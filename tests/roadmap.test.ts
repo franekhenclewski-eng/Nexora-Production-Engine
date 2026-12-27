@@ -102,6 +102,8 @@ const PART_DOCS = readdirSync(ROADMAP_DIR, { withFileTypes: true })
   .filter((d) => d.isDirectory())
   .flatMap((d) => readdirSync(join(ROADMAP_DIR, d.name)).map((f) => `docs/roadmap/${d.name}/${f}`));
 
+const ADRS = readdirSync(join(ROOT, "docs/architecture/adr")).map((file) => `docs/architecture/adr/${file}`);
+
 /** The `#### Part <n> — <title>` sections of a stage, in order, with the text below each heading. */
 function roadmapParts(numeral: string): { part: string; title: string; body: string }[] {
   return stageBody(ROADMAP, numeral)
@@ -813,7 +815,7 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
     expect(sorted(listed)).toEqual(sorted(plan));
   });
 
-  it.each([ROADMAP_PATH, STATUS_PATH, "README.md", "CLAUDE.md"])("every link in %s resolves, anchors included", (path) => {
+  it.each([ROADMAP_PATH, STATUS_PATH, "README.md", "CLAUDE.md", ...ADRS])("every link in %s resolves, anchors included", (path) => {
     expectLinksResolve(path);
   });
 });

@@ -5,8 +5,8 @@
 | Document | `NEXORA-RM-1` Stage II Part III (Part document under the roadmap's §4 Parts rule) |
 | Stage | [Stage II — Website Production Engine](../MASTER-ROADMAP.md#stage-ii--website-production-engine) |
 | Assigned | 2026-12-27, on the user's explicit instruction, to start after Part II has been closed and reported. "§18" and other numbers after "assignment" are those of that text |
-| Baseline | `main` at @@BASELINE@@ (after the closing pull request of Part II). The assessment read cdd7fc6 |
-| Status | In progress: assessed; implementation starts after Part II is reported |
+| Baseline | `main` after the closing pull request of Part II. Its commit is still open here and is written down before P1 and P2 are merged. The assessment read cdd7fc6 |
+| Status | In progress: assessed, and the feature rules are split (P1 and P2, one pull request). The list of pages (P3) comes next |
 | Governed by | [`NEXORA-OP-1`](../../policy/OPERATING-POLICY.md); where this document and the policy conflict, the policy wins |
 
 ## Objective
@@ -31,15 +31,15 @@ All were taken by the agent on 2026-12-27 after the assessment (§1). The first 
 | # | Decision | Reason |
 | --- | --- | --- |
 | 1 | The list of pages stands in the plan, in one new field `site` (pages, blocks that stand everywhere, forms). The generator resolves layout, components, wording and content needs through closed typed tables. `schemaVersion` stays 1, `ENGINE_VERSION` rises to 0.3.0 and again with each later field, and `verifyPlan` names the version before a missing field. New closed values that raise the schema come in one step | The generator may not read wishes, the client has to approve the pages, and `verifyPlan` protects the list without a change. The policy of the contract keeps the version for an added field. Without the version an old plan gives only "expected object, received undefined" (170), and this would come back with each later field |
-| 2 | A page that the brief does not name is offered in one optional question and never added. Exceptions, each with its source: start page, entry page of a collection, legal drafts, not-found page. Pages that a planned function cannot do without (basket, sign-in, search results) are named by that function | The assignment (§5.1) forbids pages from assumptions. The roadmap's "first proposal of pages" of a format is this question |
+| 2 | A page that the brief does not name is offered in one optional question and never added. Exceptions, each with its source: start page, entry page of a collection, legal pages as drafts for approval (decision 6), not-found page. Pages that a planned function cannot do without (basket, sign-in, search results) are named by that function | The assignment (§5.1) forbids pages from assumptions. The roadmap's "first proposal of pages" of a format is this question |
 | 3 | Pages enter a project as one typed data file, the same for the three frameworks, read by shared functions in `templates/common/src`. Each framework has one section renderer over closed ids and one catch-all route for the pages built in advance; a project with a server has a second route for the pages that need the request. Client text is data and never code | One logic instead of three. Each framework escapes data by itself, and the templates stay real files under types, lint and digest. Whether a page is built in advance is a setting of its route, so one route cannot hold both kinds |
 | 4 | A missing planned page or route is `failed`. A required page, capability, asset or text that is incomplete, a draft or not connected gives `generated-with-warnings`. The status ids stay. The result and the harness result rise to version 3 once. The new check `pages` compares the plan with the pages found in the built site | Today only warnings lower the status, so a project without its pages is `generated` (167). A data file compared with itself proves nothing |
 | 5 | What the engine cannot build is said: a bespoke function (a block `custom`), a provider without an adapter, and a function of a system that is not chosen, such as the stock of a shop platform. The project shows a marked notice, the report says "unsupported" with the reason, and the status is never the plain `generated`. Stage III is where it is built | An invented implementation would be false, and a refused project would lose everything else. See the limitation below |
-| 6 | Content is JSON in `src/content/`, read through one module. Each text has an origin (`client`, `existing-site`, `draft`) or is marked missing. Drafts are refused for facts: reviews, people, certificates, figures, prices, hours, contact data, legal texts. Client content and files come in through `generate <plan> --content <folder>`, with a security review of its own. Each file names its origin and the basis of its use; this Part places only files that the client hands over, and finds, buys or makes none. The words of the interface exist in Polish, English and German; other languages come from the folder | The brief holds no text for visitors and no file. Data without HTML needs no parser and cannot run code, and a Git-based CMS can edit it. No program can check a licence, and a picture from elsewhere would show a place that is not the client's. The three languages are those of the example plans; nobody here could check more |
+| 6 | Content is JSON in `src/content/`, read through one module. Each text has an origin (`client`, `existing-site`, `draft`) or is marked missing. Drafts are refused for facts: reviews, people, certificates, figures, prices, hours, contact data, legal texts. A legal page is planned and marked as a draft for the client's legal approval; its text is a marked gap until the client gives it. Client content and files come in through `generate <plan> --content <folder>`, with a security review of its own. Each file names its origin and the basis of its use; this Part places only files that the client hands over, and finds, buys or makes none. The words of the interface exist in Polish, English and German; other languages come from the folder | The brief holds no text for visitors and no file. Data without HTML needs no parser and cannot run code, and a Git-based CMS can edit it. No program can check a licence, and a picture from elsewhere would show a place that is not the client's. The three languages are those of the example plans; nobody here could check more |
 | 7 | One contract for forms, checked on both sides by the same pure function, and one way of delivery, `endpoint`. A static site posts to a configured public address; without one it shows a notice in place of a dead form, and the check `pages` takes that notice as the place of the form with the state `needs-configuration`. No success is ever faked. An integration reports `implemented`, `needs-configuration` or `unsupported`. No new package where it can be avoided | Six of the ten example plans that are not blocked are static, and each of them has a form or a booking. A server for each form would change hosting and cost. A package that only some plans need would multiply the lockfiles |
 | 8 | Modernization: an optional list `business.existingPages` in the brief (old address; keep, replace or drop; new page), and redirects as tested data. Functions that have to stay are ordinary features, and the plan asks for them. The engine never opens, crawls or changes the original | The list decides which pages the plan has, so it belongs where `verifyPlan` protects it. A second list of functions would say the same thing twice. A crawler would read untrusted pages and could be led to internal addresses |
 | 9 | Each new example brief comes with the page type that it proves, never before its rules: 13 drafts | Today most of these plans are wrong, and a golden plan would record the mistake. The 11 present briefs stay as they are: they prove the client who gives no facts |
-| 10 | Planning rules come in this order: split; list of pages; languages; restricted sites; kinds of selling, orders without an online payment, booking by its action, media; ordinary page by default and legal drafts; formats and collections; way to the main outcome. The generator starts after the list of pages, and the components can run beside both | The default hides real functions unless the rules that recognize them come first: in the trial 390 of 922 bespoke texts became pages, and 267 of 5,618 tests failed (§1.1) |
+| 10 | Planning rules come in this order: split; list of pages; languages; restricted sites; kinds of selling, orders without an online payment, booking by its action, media; ordinary page by default and legal pages; formats and collections; way to the main outcome. The generator starts after the list of pages, and the components can run beside both | The default hides real functions unless the rules that recognize them come first: in the trial 390 of 922 bespoke texts became pages, and 267 of 5,618 tests failed (§1.1) |
 
 **Limitation of exit criterion 2, said openly.** It wants every page *and capability* of the plan implemented. For the three cases of decision 5 this
 is not possible, and the criterion counts them as **reported, not implemented**. This concerns five of the 24 briefs (§1.9) and several kinds of
@@ -58,7 +58,7 @@ protected pages. For the forum the plan asks which service the client uses (ques
 service the notice stands there, and the result says `unsupported`. Reports and other contributions reach the client through a form (P18). Not chosen:
 a forum that works only in development, because it would look finished; and a service that the client did not name.
 
-**The roadmap** gets no new exit criterion in version 1.8. It adds to the scope of three later Parts what this Part hands to them (§1.4): the
+**The roadmap** gets no new exit criterion in version 1.8. It adds the contributions of visitors to the scope of this Part (§1.5), and to the scope of three later Parts what this Part hands to them (§1.4): the
 functions reported as unsupported (Stage III Part II), smaller versions of pictures (Stage III Part III), and the redirects and full addresses that
 only the host or the final domain can give (Stage IV Part I).
 
@@ -69,7 +69,7 @@ The phases are those of the assignment.
 | Phase | Content | Pull requests | State |
 | --- | --- | --- | --- |
 | A | Assessment and architecture | P1 | Assessed; recorded in P1 |
-| B | Page model and generation contract | P2, P3, P5, P9, P12, P17, P25 | Planned |
+| B | Page model and generation contract | P2, P3, P5, P9, P12, P17, P25 | In progress: the feature rules are split (P2) |
 | C | Routes, navigation, error pages | P6a, P6b, P10, P11 | Planned |
 | D | Content and composition, languages | P4, P5, P6a, P11, P15 | Planned |
 | E | Assets | P13, P14, P24 | Planned |
@@ -90,7 +90,7 @@ II). "Criteria" are those below that the change serves; criteria 8, 9 and 10 hol
 | PR | Content | Files it mainly touches | Tests and evidence | Criteria |
 | --- | --- | --- | --- | --- |
 | P1 | Assessment, this document, ADR-0009 | `docs/` | tests/roadmap.test.ts | 10 |
-| P2 | First the comparison of the assessment with `main` after the closing of Part II (§1). Then the split of the feature rules (078) into ten modules behind `features.ts`, without a new rule. The 13 drafts are stored as made-up data in a file of the tests, which `check:policy` allows; until now they stand only in a temporary folder | `src/analysis/features.ts`, `src/analysis/features/`, `tests/draft-briefs.ts` | Old and new rules give the same on every text of the tests, briefs, drafts and fixtures; the golden plans without an update | 9 |
+| P2 | First the comparison of the assessment with the repository after the closing corrections of Part II (§1). Then the split of the feature rules (078) into ten modules behind `features.ts`, without a new rule. The 13 drafts stand as made-up data in a file of the tests, which `check:policy` allows; each moves to `examples/briefs/` in the pull request that brings its rules | `src/analysis/features.ts`, `src/analysis/features/`, `tests/draft-briefs.ts` | Old and new rules give the same on every text of the tests, briefs, drafts and fixtures; the golden plans without an update | 9 |
 | P3 | `site` in the plan, filled from the present rules, with `access` on each page and an id, topic and title on each block; addresses with a digest where a title gives none; agreement of the parts; the limit of its size (193); section "Pages" in the report; engine version and its message (168, 170). The workflows name this list and no sitemap that an agent has to define | `src/types.ts`, `src/plan/`, `src/knowledge/`, new `src/analysis/pages.ts`, `src/report/`, `workflows/catalog/architecture-and-stack.yaml`, golden plans | A planted defect of each kind is refused: missing page, double address, unknown parent, missing language, dropped capability. A table by hand gives each feature of the 24 briefs and each kind of selling (§1.8) the kind that it has at the end of the Part, and each of these kinds is in the closed list | 1, 2 |
 | P4 | Components for the first pages (154): picture in `Figure`, its look for a missing picture, `Grid` compact and side, compact `Card`, figure look of `Text`, `Rows`, `Badge`, `Accordion` | `templates/common/src/design/`, `templates/common/tests/`, component folders | Contract, catalogue, `design`, `responsive` in the six variants | 3, 12 |
 | P5 | Language of the site: evidence for both languages, a third language, translators, a page that exists only in some languages (045, 156, 171). No IP address or `localhost` as the old site (186), a check of one field that waits for nothing | `src/analysis/locale.ts`, `languages.ts`, `gaps.ts`, `src/brief/schema.ts`, golden plans | Wordings in both languages, briefs in German, Ukrainian, Arabic; a page in one of two languages; private addresses in each spelling | 2, 4, 8 |
@@ -98,15 +98,15 @@ II). "Criteria" are those below that the change serves; criteria 8, 9 and 10 hol
 | P6b | Data file in the project, route for the pages built in advance and renderer, titles, navigation, footer, switch to the same page in another language, not-found page; refusal of a file that replaces a template (169); a kind that is not built yet as a marked notice; pages in `nexora.project.json` | `src/generator/render.ts`, `metadata.ts`, routes and layouts of the three frameworks, `README.md` of the templates, `tests/scaffolds.test.ts` | Names that look like code; the example projects; a list of the kinds not built yet. The test "without the brief" allows the titles of `site` and still refuses wishes, purpose, goals, audience, brand context and notes | 1, 2, 3, 6 |
 | P7 | Check `pages`, results of version 3 with the places that ADR-0009 names, status by completeness, structured limitations, state and evidence per capability (167). The matrix in CI gets six jobs, by framework and runtime, each with a budget of 12 minutes. Directly after P6b | `src/generator/generate.ts`, `result.ts`, `report.ts`, `templates/common/harness/`, `.github/workflows/ci.yml` and the test that pins the job | In a clone: a page, a route, a block, a form, an integration and a language version removed, each reported once; one test for each status; time of CI measured | 1, 2, 5, 7, 11 |
 | P8 | Restricted sites (153, 172): the values of `access`, question who may see the site, `noindex` and no sitemap, no static plan for a protected page. Until P23a a project with restricted pages has a warning and a limitation of high severity: the pages stand open | `src/analysis/`, `workflows/catalog/seo-accessibility.yaml`, layouts, `src/generator/generate.ts` | Plans of an intranet, a page with a password and a wedding; the built page has `noindex`; none of these projects is `generated` | 5, 8 |
-| P9 | Recognition of the kinds of selling with the question, dependency and pages of each (§1.8), orders without an online payment, booking by its action, media, a forum (149, 155, 157); providers that are named plainly (173, 174); "later" no longer blocks a plan | `src/analysis/features/`, `gaps.ts`, `src/dependencies/`, golden plans | Wordings in both languages and a planning test for each kind of selling; cash on delivery is not blocked, a plain online shop without a provider still is | 5, 7 |
+| P9 | Recognition of the kinds of selling with the question, dependency and pages of each (§1.8), orders without an online payment, booking by its action, media, a forum (149, 155, 157); the basket, the lessons and the discount code that a plan loses today (179); providers that are named plainly (173, 174); "later" no longer blocks a plan | `src/analysis/features/`, `gaps.ts`, `src/dependencies/`, golden plans | Wordings in both languages and a planning test for each kind of selling; cash on delivery is not blocked, a plain online shop without a provider still is | 5, 7 |
 | P10 | `Header` with logo, action and languages, one level with at most seven entries, and a mark on the entry above the current page | `Header` in three frameworks, `props.ts`, layouts | Contract, catalogue, trial at 360 px and from right to left, menu in the browser with keyboard and on a phone | 2, 3, 12 |
 | P11 | Content model: `src/content/`, one reader, origin or `missing` for each text, description of a page, `noindex` while a required fact is open, list of open points; the page for a request that fails (191); full addresses, `hreflang` and a sitemap of a public site whose domain is known. A trial of the JSON import in the three builds and in plain Node.js comes first | `templates/common/src/`, new module in `src/generator/`, layouts, renderers | A draft of a fact, an empty text and "lorem ipsum" are refused; no sitemap for a restricted site or without a domain | 4 |
-| P12 | An ordinary page by default, several pages in one feature, legal pages as drafts, a public school as a public body (151, 175, 176, 194) | `src/analysis/features/pages.ts`, `unplanned.ts`, `src/knowledge/industries.ts`, golden plans; brief `pl-parafia` | Each test that changes its result is read by itself; wordings that the drafts do not use | 1, 7, 12 |
+| P12 | An ordinary page by default, several pages in one feature, legal pages as drafts for approval without a text of the engine (decision 6), a public school as a public body (151, 175, 176, 194) | `src/analysis/features/pages.ts`, `unplanned.ts`, `src/knowledge/industries.ts`, golden plans; brief `pl-parafia` | Each test that changes its result is read by itself; wordings that the drafts do not use | 1, 7, 12 |
 | P13 | `check:policy` knows a client's content folder and refuses it in this repository. Own: it changes a required check | `scripts/check-policy.mjs` | Good and bad folders | 8 |
 | P14 | `--content <folder>`: reading rules, manifest with origin and basis of use, pictures, logo, documents; alternative texts in the check `links` (177, 178, 190, 192); three made-up sample folders; the Skill `nexora-intake` knows the folder. Security review of its own | `src/cli.ts`, new module in `src/generator/`, `templates/common/harness/links.ts`, `examples/`, `.claude/skills/nexora-intake/` | Path out of the folder, link, pipe, wrong type, SVG with code, too large, missing picture, missing alternative text, no origin; texts that look like a secret to the check `project`; the folder is unchanged after a run | 4, 8 |
 | P15 | `Table`, `Choices`, `FileField`, `Breadcrumbs`, `Pagination` (154) | As P4 | As P4 | 3, 12 |
 | P16 | `format` with its reason and the structured data that belongs to it (organization, local business, event, article, product), made only from confirmed facts; collections with list and entry page (150, 152, 179). The plan asks how many entries there are, how often they change, who edits them, and which system supplies them, and chooses a CMS or an import from a file; it names one editor for a Git-based CMS and not two. Blocks for documentation (code, contents, links to other versions), a way to another system. A sample of equal entries: the first, the last and the longest at all widths, status and links for all | `src/analysis/`, `src/knowledge/`, `src/stack/select.ts`, renderers, `templates/common/harness/`, golden plans; briefs `pl-gmina-urzad`, `en-conference-tickets`, `en-software-docs` | A plan names each format and its reason; no structured data from a missing fact; a made-up collection of 300 entries in two languages stays inside the time limit, and the report says how many were measured | 1, 4, 7, 12 |
-| P17 | Way to the main outcome (158), `business.contact` in the brief, public name of the site (180), what only the purpose promises (181), the question about the files of logo and pictures (177) | `src/brief/schema.ts`, `src/analysis/gaps.ts`, header and footer data, golden plans, `.claude/skills/nexora-intake/`; brief `pl-hydraulik` | No `tel:` or `mailto:` without a value; the question when nothing delivers the outcome | 4, 5, 12 |
+| P17 | Way to the main outcome (158), `business.contact` in the brief, public name of the site (180), what only the purpose promises (181), the question about the files of logo and pictures (177), public contact data in the instruction of the implementer (189) | `src/brief/schema.ts`, `src/analysis/gaps.ts`, header and footer data, golden plans, `.claude/skills/nexora-intake/`, `.claude/agents/nexora-implementer.md`; brief `pl-hydraulik` | No `tel:` or `mailto:` without a value; the question when nothing delivers the outcome | 4, 5, 12 |
 | P18 | Form contract, `endpoint`, the second route of the frameworks with a server, optional variables, local test receiver (183). Contributions of visitors (review, guest book, condolence, petition, report) as a purpose of a form: they go to the client, who reads and publishes them, and the page says so | `templates/common/src/`, `src/env.ts` twice, `server/` folders, renderers, `harness/` | Empty and wrong values, focus, success with the entry in the receiver, refusal, no answer, no script; each static form of the matrix once without an address and once with the receiver; a form with GET and a "sent" without a request are found | 5, 6 |
 | P23a | One password for guests, for the whole site or a part of it, without accounts. Security review of its own. It stands here, directly after the first route with a server, because until then restricted pages are open | `server/` folders, renderers, `harness/`; brief `en-wedding-guests` | Wrong password, many attempts, no session, end of the session, refusal in production without a secret; the check asks with and without a session; no protected page in the built files | 5, 8, 12 |
 | P19a | Functions of the site itself: search, filter, gallery, downloads. Above 200 pages the search index holds titles and descriptions only, and the report says so | `templates/common/src/`, components, renderers; brief `pl-ogloszenia-nieruchomosci` | Browser trial of each function in each variant, with and without a script | 5, 6, 12 |
@@ -141,12 +141,13 @@ II). "Criteria" are those below that the change serves; criteria 8, 9 and 10 hol
 
 ## Progress
 
-Each row is one pull request. "Own" says why a change is not bundled (`NEXORA-OP-1` §2.3). "Beside" names what may be open at the same time.
+Each row is one pull request, except P1 and P2, which share one. A row says "In progress" until the next change records its merge. "Own" says why a
+change is not bundled (`NEXORA-OP-1` §2.3). "Beside" names what may be open at the same time.
 
 | PR | Topic | Depends on | Beside | State |
 | --- | --- | --- | --- | --- |
 | P1 | Assessment, this document, ADR-0009. In one pull request with P2: Graphify reviews no change that only touches documents, and the merge gate needs its review | The report of Part II | — | In progress |
-| P2 | Split of the feature rules | P1 | P4 | Planned |
+| P2 | Comparison with the assessment, split of the feature rules, drafts of the briefs | P1 | P4 | In progress |
 | P3 | List of pages in the plan. Own: it changes the plan contract | P2 | P4 | Planned |
 | P4 | Components for the first pages | P1 | P2, P3, P5, P6a | Planned |
 | P5 | Languages of the site | P3 | P4, P6a, P6b | Planned |
@@ -157,7 +158,7 @@ Each row is one pull request. "Own" says why a change is not bundled (`NEXORA-OP
 | P9 | Selling, booking and media recognized | P8 | P7, P10, P11 | Planned |
 | P10 | `Header` with logo, action and languages. Own: the most delicate component | P4, P6b | P9 | Planned |
 | P11 | Content model | P7 | P9, P12 | Planned |
-| P12 | Ordinary pages and legal drafts | P9 | P11, P13, P14, P15 | Planned |
+| P12 | Ordinary pages and legal pages | P9 | P11, P13, P14, P15 | Planned |
 | P13 | Policy check for content folders. Own: it changes a required check | P11 | P12, P15 | Planned |
 | P14 | Client content and files. Own: untrusted input | P10, P13 | P12, P15, P16 | Planned |
 | P15 | Second set of components | P4 | P12, P13, P14 | Planned |
@@ -218,14 +219,33 @@ example briefs and 13 drafts of new ones, further trial briefs and 51 single wor
 contract, a dark palette and a table. No project was installed or built for it, and no framework ran a new component. The wordings quoted in 172 to
 176, 179 and 184 were planned once more at 31b1fc2, with the results that §2 gives.
 
-**Gate of the assignment (§0):** Part II is complete with the verdict READY WITH DOCUMENTED LIMITATIONS ([PART-II §3.9](PART-II.md#39-verdict)). Its
-final report still has to reach the user. Until then nothing of P2 or later is merged. The assignment puts the assessment after that report, too.
-Later on the same day the user allowed steps of this Part to begin earlier, but only those that do not collide with the closing of Part II. So the
-assessment, which only read the repository, was done before.
+**Gate of the assignment (§0):** Part II is complete with the verdict READY WITH DOCUMENTED LIMITATIONS ([PART-II §3.9](PART-II.md#39-verdict)).
+P1 and P2 are merged only after its final report has reached the user. The assignment puts the assessment and the implementation after that report,
+too. Later on the same day the user allowed steps of this Part to begin earlier, but only those that do not collide with the closing of Part II. So
+the assessment, which only read the repository, was done before the report. The split of the feature rules and the drafts of P2 were prepared before it
+too, outside `main`.
 
-**Comparison after the closing** (assignment §0.1), the first step of P2: `main` as it is then is compared with what the assessment read. The 11
-example briefs and the 13 drafts are planned again, and the numbers of §1.1 that can have changed are counted again. The result goes here, beside the
-baseline: open.
+**Comparison after the closing** (assignment §0.1), the first step of P2, done on 2026-12-27: the branch of P1 and P2, which holds the closing
+corrections of Part II, against cdd7fc6. Those corrections were not on `main` yet. The tables of §1.1 and §1.2 keep what the assessment read.
+
+- **Changed since then:** the closing corrections of Part II, P2 itself (the split, the test of its order, the drafts) and the documents. The
+  corrections are two: the question about what a feature names beside a capability now also reads what is wanted after a refusal and what stands before
+  "customer panel", and tables in a text keep their words and numbers whole (166). In the templates only `design.css` changed. The example briefs, the
+  golden plans, the workflows, the plan contract, the generator and the harness are the same.
+- **Result:** no decision, phase or place in the sequence changes.
+
+| Compared | At the assessment | Now |
+| --- | --- | --- |
+| Plans of the 11 example briefs | 40 features, 1 of them bespoke | The same 11 plans |
+| Plans of the 13 drafts | 81 features, 42 of them bespoke | The same 13 plans. One draft got another made-up address of the old site, and its plan differs only in that address |
+| 21 further trial briefs, the 51 single wordings, and 17 wordings and 4 briefs that §1 and §2 quote | Planned or read by the assessment | The same |
+| Feature rules | `features.ts` with 4,157 lines | `features.ts` with 271 lines and ten modules with 150 to 591 lines, 4,342 together |
+| Old and new feature rules on every text of the tests, briefs, drafts and fixtures | Trial split: 19,789 texts and 1,603 plans, no difference | 19,968 texts, no difference. Of 1,618 plans one differs: it has the new question about what is wanted after a refusal |
+| Ordinary page by default, tried again on the present rules | 390 of 922 bespoke texts became pages, 267 of 5,618 tests failed | 390 of 922, and 266 of 5,625 tests failed. The one less is the policy check, which had failed only because the copy had no `README.md`. The golden plans still do not notice |
+| Components, and forms, frames or pictures in them | 17, none | 17, none |
+
+Not measured again: the time in CI. The trial of the catalogue in CI now looks at more tables and one width more. P7 measures the
+time.
 
 ### 1.1 Starting point
 
@@ -277,7 +297,7 @@ always with warnings.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | clinic-modernization | modernization | Astro, static | pl, en | 4 | Booking, two languages | Booking (none), old site | `Card`, `Figure`, `Select`, `Embed` | Booking address, doctors, list of old pages |
 | en-blog-cms | blog-content | Astro, static | en | 5 | Blog, search, newsletter | CMS (not settled), newsletter (none) | `Card`, `Prose`, `Badge`, `Pagination` | Address for the newsletter, choice of the editor |
-| en-outdoor-shop | e-commerce | Next.js, server | en, de | 12 | Shop, payments, accounts, booking, blog, search, newsletter, chat, analytics | Stripe; shop platform, sign-in, database and the others (none) | `Choices`, `Table`, `Breadcrumbs`, `Pagination`, `Rows` | Platform or test keys, most providers; stock and order history **unsupported** without a platform |
+| en-outdoor-shop | e-commerce | Next.js, server | en, de | 12 | Shop, payments, accounts, booking, blog, search, newsletter, chat, analytics | Stripe; CMS (not settled); shop platform, sign-in, database and the others (none) | `Choices`, `Table`, `Breadcrumbs`, `Pagination`, `Rows` | Platform or test keys, most providers; stock and order history **unsupported** without a platform |
 | eshop-handmade | e-commerce | Next.js, server | pl, en | 6 | Shop, payments, newsletter | Przelewy24; platform and newsletter (none) | `Card`, `Figure`, `Select`, `Breadcrumbs` | Platform or test keys, address for the newsletter; stock and discount code **unsupported** without a platform |
 | eshop-missing-payment | e-commerce | Next.js, server | en | 0 | — | — | — | **Blocked:** no project |
 | member-portal | web-application | Next.js, server | en | 3 | Accounts; bespoke training plans | Sign-in, database (none) | `Card`, `Input`, `Table`, `Text` | Accounts in development only; training plans **unsupported** |
@@ -327,7 +347,7 @@ said in the document of the format that asks for one.
 | Protection of client data | READY WITH DOCUMENTED LIMITATIONS | A brief accepts personal data in its notes; no sentence of it reaches a project. A content folder is not known yet (P13) |
 | Ids of dependencies and providers | READY WITH DOCUMENTED LIMITATIONS | Enough to choose an adapter; most providers are open, and some plain names are missed (173) |
 | Configuration of the CLI, package entry (033, 040) | READY WITH DOCUMENTED LIMITATIONS | Nothing in this Part needs them (§1.6) |
-| Split of the feature rules (078) | IMPLEMENT IN THIS PART | Trial split without a difference: P2 |
+| Split of the feature rules (078) | IMPLEMENT IN THIS PART | Done in P2, without a difference (§1, "Comparison after the closing") |
 | List of pages, agreement, version (085) | IMPLEMENT IN THIS PART | No field in `ProjectPlanSchema`: P3 |
 | Pages, routes, navigation, error pages | IMPLEMENT IN THIS PART | §1.1: P6a, P6b, P10, P11 |
 | Status, result version 3, check `pages`, pages in the metadata | IMPLEMENT IN THIS PART | `generate.ts`, `result.ts`: P6b, P7 |
@@ -337,7 +357,7 @@ said in the document of the format that asks for one.
 | Contact data | IMPLEMENT IN THIS PART | `business.phone` is refused as an unknown field: P17 |
 | Forms, optional variables, delivery | IMPLEMENT IN THIS PART | A missing variable of `src/env.ts` stops the build today: P18 |
 | Search, filter, gallery, downloads, maps, booking, chat, analytics | IMPLEMENT IN THIS PART | No account or only a public address: P19a, P19b |
-| CMS as a source, entries from a file | IMPLEMENT IN THIS PART | `sanity` in one plan, an open choice in two: P16 (choice), P20 |
+| CMS as a source, entries from a file | IMPLEMENT IN THIS PART | `sanity` in one plan, an open choice in three: P16 (choice), P20 |
 | Hosted checkout in test mode; orders without payment | IMPLEMENT IN THIS PART | Three providers named; signature tried in a prototype: P22a, P22b, P22c |
 | Accounts in development, protected pages | IMPLEMENT IN THIS PART | `scrypt` and `node:sqlite` tried on Node.js 24: P23a, P23b |
 | Old pages and redirect data | IMPLEMENT IN THIS PART | Only an address in the brief: P21 |
@@ -375,16 +395,16 @@ type. The new briefs, eight of them in Polish, all of made-up clients:
 | Artist or photographer | `pl-fotograf-slubny` | Dark ground, albums, galleries for single clients | P24 |
 
 Before a brief is added, its name is checked against real businesses. Every new rule also gets wordings that the drafts do not use, in both languages.
-One improvement beyond the scope of the roadmap was found: contributions of visitors (a review, a guest book, a condolence, a signature under a
-petition) that go to the client first and stand on the site only after he has read them. Funeral homes, associations, hosts and foundations need it.
-It is a purpose of the form contract and no new system, so P18 adds it.
+One improvement that the scope of the roadmap did not name was found: contributions of visitors (a review, a guest book, a condolence, a signature
+under a petition) that go to the client first and stand on the site only after the client has read them. Funeral homes, associations, hosts and
+foundations need it. It is a purpose of the form contract and no new system, so P18 adds it, and the scope of this Part names it since version 1.8.
 
 ### 1.6 Dispositions of what Parts I and II handed over
 
 | Item | Class | Reason and place |
 | --- | --- | --- |
 | Pages composed from the components of Part II | IMPLEMENT IN THIS PART | P6b, then every page type |
-| Split of the feature rules (078) | IMPLEMENT IN THIS PART | P2, before the first new rule |
+| Split of the feature rules (078) | IMPLEMENT IN THIS PART | Done in P2, before the first new rule |
 | List of pages (085) | IMPLEMENT IN THIS PART | P3, before the first page |
 | Better language detection (045) | IMPLEMENT IN THIS PART | P5 |
 | Configuration of the CLI, package entry (033, 040) | READY WITH DOCUMENTED LIMITATIONS | Known limitation: `--catalog` and an import of the package have no user in this Part. They wait for the first one outside this repository |
@@ -492,7 +512,7 @@ fixed.
 | 185 | A modernization can end as `generated` without a word about the old site | Medium, functional | Planned: P21 |
 | 186 | `business.existingWebsite` accepts `localhost` and private IP addresses, and the workflow `site-audit` sends an agent there | Medium, security | Planned: P5 |
 | 187 | A club of beekeepers is asked about the rules for food, because the trade table knows the word only from honey producers | Low, functional | Planned: P25 |
-| 188 | STATUS gives `features.ts` about 3,400 lines; it has 4,157 | Low, documentation | Planned: P2, which changes the sentence anyway |
+| 188 | STATUS gives `features.ts` about 3,400 lines; it has 4,157 | Low, documentation | Fixed in P2: STATUS says of when that number is, and that the file is split |
 | 189 | The instruction of `nexora-implementer` forbids personal data of the client in a commit without an exception, although public contact data belongs in the client's own project | Low, documentation | Planned: P17 |
 | 190 | The path check of a project accepts a name with an invisible character that turns the direction of the text (U+202E). Harmless while only the engine names files | Low, security | Planned: P14 |
 | 191 | The Next.js and Astro templates have a page for a missing address, but none for a request that fails (`error.tsx`, `500`); SvelteKit has one | Low, functional | Planned: P11 |

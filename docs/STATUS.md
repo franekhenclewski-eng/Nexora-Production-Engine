@@ -14,7 +14,8 @@ merged in 9a6357e); the user renumbered it on 2026-12-21. **Stage I — Foundati
 below. **Stage II — Website Production Engine is in progress:** its Part I
 ([`docs/roadmap/stage-2/PART-I.md`](roadmap/stage-2/PART-I.md)) is complete, with the verdict READY WITH DOCUMENTED LIMITATIONS; its Part II
 ([`docs/roadmap/stage-2/PART-II.md`](roadmap/stage-2/PART-II.md)) is complete, with the verdict READY WITH DOCUMENTED LIMITATIONS; its Part III
-([`docs/roadmap/stage-2/PART-III.md`](roadmap/stage-2/PART-III.md)) is in progress: it is assessed, and nothing of it is built yet.
+([`docs/roadmap/stage-2/PART-III.md`](roadmap/stage-2/PART-III.md)) is in progress: it is assessed, and the feature
+rules are split for it. No project has the pages of its plan yet; the list of pages in the plan comes next.
 
 ### Stage 0 — Initial Foundation: complete (assessed 2026-12-20, closed 2026-12-21)
 
@@ -53,9 +54,9 @@ Checked: the module table of OVERVIEW §2 against every file in `src/` (24), `sc
   `scripts/merge-pr.mjs` (the gate's wrapper); both rows are added.
 - **Follow-ups** (small, not Stage 0 blockers; each is taken up in its own PR or in a bundle of independent topics,
   NEXORA-OP-1 §2.3). Stage I Part I takes up 1 as
-  NX-AUD-066 (P3) and 2 as NX-AUD-034 (P5); 4 is NX-AUD-078 and 5 is NX-AUD-031, both deferred to Stage II (P2
-  corrects only 031's OVERVIEW diagram); 3 is taken up in part as NX-AUD-065 (P3: the PR steward's restatement left out
-  the ancestor condition), and the rest of 3 is a known limitation (remainders in §3). The five,
+  NX-AUD-066 (P3) and 2 as NX-AUD-034 (P5); 4 is NX-AUD-078 and 5 is NX-AUD-031, both deferred to Stage II and
+  done there (P2 corrects only 031's OVERVIEW diagram); 3 is taken up in part as NX-AUD-065 (P3: the PR steward's
+  restatement left out the ancestor condition), and the rest of 3 is a known limitation (remainders in §3). The five,
   with the plan in [`PART-I.md`](roadmap/stage-1/PART-I.md) §3:
   1. The intake procedure is written twice, in the `nexora-intake-analyst` agent and in the `nexora-intake` Skill,
      with small differences; the agent should follow the Skill, as the PR steward follows `nexora-pr-lifecycle`.
@@ -70,10 +71,11 @@ Checked: the module table of OVERVIEW §2 against every file in `src/` (24), `sc
   3. The §2.5 merge conditions are restated in seven documents (CLAUDE.md, PR-LIFECYCLE, GUARD-RAILS,
      GRAPHIFY-LEDGER, this file, the `nexora-pr-lifecycle` Skill and the PR steward); tests keep them consistent,
      but every rule change touches all seven.
-  4. `src/analysis/features.ts` (about 3,400 lines of EN/PL keyword rules) has one owner but is large; split it by
-     capability family if Stage II adds rules to it. The hook (about 5,800 lines) stays frozen (`NEXORA-OP-1` §2.3).
-     Done in Stage II Part III (NX-AUD-078): the rules stand in ten modules in `src/analysis/features/`, `features.ts` is
-     their public door, and `tests/import-boundaries.test.ts` holds their order.
+  4. `src/analysis/features.ts` (about 3,400 lines of EN/PL keyword rules on 2026-12-22) has one owner but is
+     large; split it by capability family if Stage II adds rules to it. The hook (about 5,800 lines) stays frozen
+     (`NEXORA-OP-1` §2.3).
+     Done in Stage II Part III (NX-AUD-078), when the file had 4,157 lines: the rules stand in ten modules in
+     `src/analysis/features/`, `features.ts` is their public door, and `tests/import-boundaries.test.ts` holds their order.
   5. `src/analysis/` and `src/stack/` import each other (see "Planning engine" above); in Stage II, move
      the shared tables into a `src/knowledge/` leaf module so imports run one way (Part I finding 031). Done in Stage II
      Part I (P3); `tests/import-boundaries.test.ts` keeps it so.
@@ -144,12 +146,16 @@ names much of what it may have misread, and asks about it. The decisions are in
 [ADR-0008](architecture/adr/0008-design-system-of-a-project.md); the matrix of the example plans, the limitations and the verdict are in
 the [final engineering report](roadmap/stage-2/PART-II.md#3-final-engineering-report).
 
-**Part III** (pages and website implementation) is in progress: assessed; implementation starts after Part II is reported. Its
-[document](roadmap/stage-2/PART-III.md) has the decisions, the sequence of pull requests, the completion criteria and the defects
-that the assessment found (NX-AUD-167 to NX-AUD-194, none fixed yet). The first five decisions are in
+**Part III** (pages and website implementation) is in progress. It is assessed, and the assessment was compared with the branch that
+holds the closing corrections of Part II, before they were on `main`: nothing in the plan of the work changed. The feature rules are split into ten modules (NX-AUD-078), and the 13
+drafts of new example briefs stand in `tests/draft-briefs.ts`. The list of pages in the plan comes next. The
+[document](roadmap/stage-2/PART-III.md) of the Part has the decisions, the sequence of pull requests, the completion criteria and the
+28 defects that the assessment found (NX-AUD-167 to NX-AUD-194): one is fixed (188), and each of the other 27 has its pull request in
+the sequence. The first five decisions are in
 [ADR-0009](architecture/adr/0009-pages-of-a-generated-project.md): the plan will list the pages, and a new check will compare them
 with the built site. For exit criterion 2 the document proposes a new wording about functions that wait for the client or that the
-engine cannot build; it is not applied. The roadmap only names, in the scopes of three later Parts, what this Part hands to them.
+engine cannot build; it is not applied. The roadmap adds contributions of visitors to the scope of this Part, and names in the scopes of
+three later Parts what this Part hands to them.
 
 **Check of the Stage II exit criteria** ([`NEXORA-RM-1` §3](roadmap/MASTER-ROADMAP.md#stage-ii--website-production-engine)):
 

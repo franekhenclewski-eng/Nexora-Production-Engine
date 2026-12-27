@@ -17,6 +17,15 @@ type Edge = readonly [from: string, to: string];
 
 const slashed = (path: string): string => path.split(sep).join("/");
 
+/** Stands for an import() or require() whose module cannot be read from the source text. */
+const UNREADABLE = "(unreadable)";
+
+/** An expression without the parentheses and type assertions around it. */
+const bare = (node: ts.Expression): ts.Expression =>
+  ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isTypeAssertionExpression(node) || ts.isNonNullExpression(node)
+    ? bare(node.expression)
+    : node;
+
 /** The modules a source text imports or re-exports, in any form. Read from the syntax tree: ts.preProcessFile misses some. */
 function importsOf(text: string): string[] {
   const found: string[] = [];
@@ -25,8 +34,11 @@ function importsOf(text: string): string[] {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) target = node.moduleSpecifier;
     else if (ts.isExternalModuleReference(node)) target = node.expression;
     else if (ts.isImportTypeNode(node)) target = ts.isLiteralTypeNode(node.argument) ? node.argument.literal : undefined;
-    else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || node.expression.getText() === "require"))
-      target = node.arguments[0];
+    else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || node.expression.getText() === "require")) {
+      const argument = node.arguments[0] && bare(node.arguments[0]);
+      if (argument && ts.isStringLiteralLike(argument)) target = argument;
+      else found.push(UNREADABLE);
+    }
     if (target && ts.isStringLiteralLike(target)) found.push(target.text);
     ts.forEachChild(node, visit);
   };
@@ -119,6 +131,17 @@ describe("import boundaries of src/", () => {
       "const m = 'import m from \"./m.js\"';",
     ].join("\n");
     expect(importsOf(text)).toEqual("abcdefghijk".split("").map((name) => `./${name}.js`));
+  });
+
+  it("reads an import() behind parentheses and type assertions, and reports one that it cannot read", () => {
+    const readable = ['import(("./a.js"))', 'import("./a.js" as string)', 'import(<string>"./a.js")', "import(`./a.js`)", 'require(("./a.js"))'];
+    for (const call of readable) expect(importsOf(`const a = ${call};`), call).toEqual(["./a.js"]);
+    const unreadable = ["import(`./${name}.js`)", "import(name)", 'import("./" + name)', "require(name)"];
+    for (const call of unreadable) expect(importsOf(`const a = ${call};`), call).toEqual([UNREADABLE]);
+  });
+
+  it("src/ has no import() or require() whose module cannot be read", () => {
+    expect(files.filter((path) => importsOf(readFileSync(join(SRC, path), "utf8")).includes(UNREADABLE))).toEqual([]);
   });
 
   it("reads the imports of src/, type-only ones included", () => {

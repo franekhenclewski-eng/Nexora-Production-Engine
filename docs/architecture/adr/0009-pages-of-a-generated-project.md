@@ -5,8 +5,8 @@
 
 ## Context
 Exit criterion 2 of Stage II wants each project to implement every page and capability that its plan lists, checked by a test. At the assessment a
-plan lists no page: a feature has one yes/no mark (`standardPage`), and the word "sitemap" stands only in a workflow. A project has a start page in
-each language and a 404 page, and is still called `generated`. The generator may not read the client's wishes ([ADR-0005](0005-project-generator.md)),
+plan lists no page: a feature has one yes/no mark (`standardPage`), and the texts of several workflows name a sitemap only as something to define or to
+build from, never as data. A project has a start page in each language and a 404 page, and is still called `generated`. The generator may not read the client's wishes ([ADR-0005](0005-project-generator.md)),
 so it cannot make the list itself. And a check that compares the project's page file with the pages made from that file would prove nothing.
 
 ## Decision
@@ -51,7 +51,7 @@ so it cannot make the list itself. And a check that compares the project's page 
   test wants each of these kinds in the list. The prototype still lacks `media` (film, sound, transmission from elsewhere), `contact` (contact data,
   opening hours) and `outside` (a way to another system, such as a ticket system, a public register or a forum). If another value is needed later all
   the same, all of them come in one step.
-- **Versions:** `schemaVersion` stays 1, as [OVERVIEW](../OVERVIEW.md#plan-contract) says for an added field. `ENGINE_VERSION` rises to 0.3.0, and
+- **Versions:** `schemaVersion` stays 1, as [OVERVIEW](../OVERVIEW.md#plan-contract-projectplan) says for an added field. `ENGINE_VERSION` rises to 0.3.0, and
   again with each later change that adds a field to the plan. `verifyPlan` compares it before the structure, so an older plan is refused with its
   version and the advice to plan again, and not with a missing field.
 - **In the plan it is checked** that each wanted feature and capability is delivered and no refused one is; that ids and addresses are unique and none
@@ -59,8 +59,8 @@ so it cannot make the list itself. And a check that compares the project's page 
 
 ### 2. No page is guessed
 A usual page that the brief does not name is offered in one optional question and is not in the list. The exceptions say their source: the start page,
-the entry page of a collection, legal pages as drafts, and the not-found page, which every project has and the list does not hold. The pages that a
-planned function cannot do without (basket and checkout of a shop, sign-in, search results) are no guess: the brief names the function, and the source
+the entry page of a collection, legal pages, and the not-found page, which every project has and the list does not hold. A legal page is marked as a
+draft for the client's legal approval, and its text is a marked gap until the client gives it. The pages that a planned function cannot do without (basket and checkout of a shop, sign-in, search results) are no guess: the brief names the function, and the source
 is that feature or capability.
 
 ### 3. Pages enter a project as data
