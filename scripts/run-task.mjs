@@ -380,7 +380,11 @@ async function main(argv) {
     process.on(signal, () => {
       if (child === undefined || over) process.exit(128 + number);
       if (stopped === undefined) stop(128 + number, signal);
-      else if (Date.now() - stopped.at > SAME_SIGNAL_MS) void endAll("SIGKILL");
+      else if (stopped.leftovers) {
+        // The script itself is over, and this is the first signal. What it has left has been asked to end already.
+        Object.assign(stopped, { code: 128 + number, leftovers: false });
+        void endAll("SIGKILL");
+      } else if (Date.now() - stopped.at > SAME_SIGNAL_MS) void endAll("SIGKILL");
     });
   }
   try {
@@ -422,6 +426,7 @@ async function main(argv) {
   if (stopped === undefined && child.pid !== undefined && !(await gone(LEFT_MS)) && stopped === undefined) {
     say(`${task.script} has ended, but not all that it has started; that is ended now`);
     stop(result, "SIGTERM");
+    stopped.leftovers = true;
   }
   if (stopped !== undefined) {
     // npm ends at once, while what the script has started may still be cleaning up. Its cores are free only after that.

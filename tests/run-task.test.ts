@@ -267,6 +267,22 @@ describe.concurrent("the command", () => {
     expect(quiet.texts.err).not.toContain("has ended");
   }, 60_000);
 
+  it.runIf(process.platform !== "win32")("says that it was interrupted, also when only leftovers of the script run", async ({ onTestFinished }) => {
+    const { project, small, start } = bench(onTestFinished);
+    small("build");
+    const home = project({
+      build: 'import { spawn } from "node:child_process"; import { writeFileSync } from "node:fs"; const child = spawn(process.execPath, ["child.mjs"], { stdio: "ignore" }); child.unref(); writeFileSync("pid", String(child.pid)); setTimeout(() => {}, 1000);',
+      child: 'process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);',
+    });
+    const { child, ended, texts } = start(home, ["build"]);
+    await until(() => texts.err.includes("build has ended, but not all"));
+    const asked = Date.now();
+    child.kill("SIGINT");
+    expect(await ended).toBe(130);
+    expect(Date.now() - asked).toBeLessThan(5000);
+    await until(() => !isAlive(Number(readFileSync(join(home, "pid"), "utf8"))));
+  }, 60_000);
+
   it.runIf(process.platform !== "win32")("ends a script whose npm was ended", async ({ onTestFinished }) => {
     const { project, small, notes, startNpm } = bench(onTestFinished);
     small("build");
