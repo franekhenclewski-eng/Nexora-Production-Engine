@@ -37,7 +37,18 @@ const ADVICE = {
   full: "start nothing heavy now",
 };
 
-/** The share of the time between two os.cpus() in which the cores worked, 0 to 1; null on a system that does not say. */
+/**
+ * What the cores have done so far, in the form of os.cpus(); `stat` is the /proc/stat of Linux. There os.cpus() leaves out the
+ * time in which a core waits for a disk, so that a machine that only reads files would look busy.
+ */
+export function coreTimes(stat) {
+  const line = /^cpu +(\d+(?: \d+){7,})/m.exec(stat)?.[1];
+  if (line === undefined) return os.cpus();
+  const [user, nice, sys, idle, waiting, irq, softirq, steal] = line.split(" ").map(Number);
+  return [{ times: { user, nice, sys, idle: idle + waiting, irq, softirq, steal } }];
+}
+
+/** The share of the time between two coreTimes() in which the cores worked, 0 to 1; null on a system that does not say. */
 export function cpuShare(before, after) {
   let idle = 0;
   let all = 0;
@@ -49,6 +60,9 @@ export function cpuShare(before, after) {
   }
   return all > 0 ? Math.min(1, Math.max(0, 1 - idle / all)) : null;
 }
+
+/** A container that may use two of 64 cores is full when its programs use both, though the machine has hardly anything to do. */
+export const allowedShare = (share, { cores, coresAllowed, used }) => (share === null || coresAllowed >= cores ? share : Math.max(share, Math.min(1, used / coresAllowed)));
 
 /** The share of the memory that `memory_pressure -Q` of macOS calls free: also what programs use and macOS could still move away. */
 export function macFreeShare(output) {
@@ -75,7 +89,8 @@ export function busiest(output, { cores = new Map(), count = 5 } = {}) {
   for (const line of output.split("\n")) {
     const [, pid, cpu, kib, path] = /^\s*(\d+)\s+(\d+(?:[.,]\d+)?)\s+(\d+)\s+(.+?)\s*$/.exec(line) ?? [];
     if (path === undefined) continue;
-    const file = path.slice(path.lastIndexOf("/") + 1) || path;
+    // Only a path has a folder: threads of Linux itself have names such as "ksoftirqd/0".
+    const file = path.startsWith("/") ? path.slice(path.lastIndexOf("/") + 1) || path : path;
     // Linux shows the name of a program's first thread, and "MainThread" is what newer versions of Node.js call theirs. A program
     // may also put a title of its own there; npm and its like put their arguments, which are nobody's business.
     const name = file.replace(/^(?:node-)?MainThread$/, "node").replace(/^(npm|npx|pnpm|yarn)\s.*$/, "$1");
@@ -169,22 +184,23 @@ function secondsUsed() {
 /** One measurement, which takes a little more than `sampleMs`. */
 export async function measure({ sampleMs = SAMPLE_MS, folder = "." } = {}) {
   const windows = process.platform === "win32";
-  const [started, usedBefore, before] = [Date.now(), secondsUsed(), os.cpus()];
+  const [started, usedBefore, before] = [Date.now(), secondsUsed(), coreTimes(textOf("/proc/stat"))];
   await delay(sampleMs);
-  const [after, usedAfter, seconds] = [os.cpus(), secondsUsed(), (Date.now() - started) / 1000];
+  const [after, usedAfter, seconds] = [coreTimes(textOf("/proc/stat")), secondsUsed(), (Date.now() - started) / 1000];
+  const used = new Map([...usedAfter].map(([pid, total]) => [pid, (total - (usedBefore.get(pid) ?? 0)) / seconds]));
+  // The cores of the machine, which the load is about, and those that this session may use of them.
+  const [cores, coresAllowed] = [os.cpus().length || os.availableParallelism(), os.availableParallelism()];
   const now = {
     at: new Date().toISOString(),
     platform: process.platform,
-    // The cores of the machine, which the two next numbers are about, and those that this session may use of them.
-    cores: after.length || os.availableParallelism(),
-    coresAllowed: os.availableParallelism(),
-    cpu: cpuShare(before, after),
+    cores,
+    coresAllowed,
+    cpu: allowedShare(cpuShare(before, after), { cores, coresAllowed, used: [...used.values()].reduce((sum, one) => sum + one, 0) }),
     load: windows ? null : os.loadavg()[0],
     memory: await memoryNow(),
     disk: diskNow(folder),
   };
-  const cores = new Map([...usedAfter].map(([pid, used]) => [pid, (used - (usedBefore.get(pid) ?? 0)) / seconds]));
-  return { ...now, ...judge(now), programs: windows ? [] : busiest(await outputOf("ps", ["-Ao", "pid=,pcpu=,rss=,comm="]), { cores }) };
+  return { ...now, ...judge(now), programs: windows ? [] : busiest(await outputOf("ps", ["-Ao", "pid=,pcpu=,rss=,comm="]), { cores: used }) };
 }
 
 const percent = (share) => (share === null ? "unknown" : `${Math.round(share * 100)}%`);
@@ -196,7 +212,7 @@ export function report(now) {
   const { cores, coresAllowed, cpu, load, memory, disk, programs } = now;
   return [
     verdictOf(now),
-    `Processor  ${percent(cpu)} of ${cores} ${cores === 1 ? "core" : "cores"}${coresAllowed < cores ? `, of which this session may use ${coresAllowed}` : ""}${load === null ? "" : `; ${load.toFixed(1)} tasks running or waiting in the last minute`}`,
+    `Processor  ${percent(cpu)} of ${coresAllowed < cores ? `the ${coresAllowed} this session may use of ` : ""}${cores} ${cores === 1 ? "core" : "cores"}${load === null ? "" : `; ${load.toFixed(1)} tasks running or waiting in the last minute`}`,
     `Memory     ${gib(memory.freeBytes)} of ${gib(memory.totalBytes)} free`,
     `Disk       ${disk === null ? "unknown" : `${gib(disk.freeBytes)} of ${gib(disk.totalBytes)} free`}`,
     ...(programs.length > 0 ? ["Busiest programs (cores; memory):"] : []),

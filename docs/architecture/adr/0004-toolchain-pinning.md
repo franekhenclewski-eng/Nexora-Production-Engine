@@ -28,5 +28,5 @@ Node:
 − Revisit when typescript-eslint supports TypeScript 7 (upgrade in a dedicated PR).
 − By 2027-04-30: remove Node 22 from `engines` and the CI job, raise `@types/node` to 24, and decide whether `.nvmrc`
   moves to 26.
-− CI takes the release of each Node version that the runner image holds, or else the newest one, so a new Node or npm
-  can fail it without a change here.
+− CI takes the newest release of Node 22 and 26 (`check-latest`), and of Node 24 the one that the runner image holds, or
+  else the newest, so a new Node or npm can fail it without a change here.

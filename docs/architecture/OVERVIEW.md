@@ -89,6 +89,7 @@ import it.
 | `integrations/microsoft365/` | Registry of the "Nexora documents" OneDrive folder |
 | `scripts/check-policy.mjs` | Policy integrity, link and secret checks (CI) |
 | `scripts/merge-pr.mjs` | Wrapper of `npm run merge-pr`: runs `main`'s gate (`src/github/merge-pr-cli.ts`) from a fresh checkout of `main` (NEXORA-OP-1 §2.5) |
+| `scripts/machine-load.mjs` | `npm run machine`: how busy the machine is and whether another heavy task fits; reads only, needs Node.js alone |
 | `scripts/hooks/guard-git.mjs` | PreToolUse guard for NEXORA-OP-1 §3 — threat model, layers and limitations: [GUARD-RAILS](../quality/GUARD-RAILS.md) |
 
 ### Feature contract (`NormalizedFeature`)

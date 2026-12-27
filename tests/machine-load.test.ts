@@ -1,6 +1,7 @@
 // `npm run machine` (scripts/machine-load.mjs): how busy the machine is, on the container of a cloud session and on a
 // user's computer alike. The parts that differ by system are tried with the output of each system.
 import { spawn, spawnSync } from "node:child_process";
+import { cpus } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -34,7 +35,9 @@ interface Measurement extends State {
 }
 type Cpus = { times: Record<"user" | "nice" | "sys" | "idle" | "irq", number> }[];
 interface Module {
+  coreTimes(stat: string): Cpus;
   cpuShare(before: Cpus, after: Cpus): number | null;
+  allowedShare(share: number | null, session: { cores: number; coresAllowed: number; used: number }): number | null;
   macFreeShare(output: string): number | undefined;
   macPressure(output: string): Level | undefined;
   cachedBytes(stat: string): number;
@@ -44,7 +47,7 @@ interface Module {
   reportLine(now: Measurement): string;
   parseArguments(args: string[]): { watch: number | undefined; json: boolean } | undefined;
 }
-const { cpuShare, macFreeShare, macPressure, cachedBytes, busiest, judge, report, reportLine, parseArguments } = (await import(pathToFileURL(SCRIPT).href)) as Module;
+const { coreTimes, cpuShare, allowedShare, macFreeShare, macPressure, cachedBytes, busiest, judge, report, reportLine, parseArguments } = (await import(pathToFileURL(SCRIPT).href)) as Module;
 
 const GIB = 1024 ** 3;
 const calm: State = { cores: 4, coresAllowed: 4, cpu: 0.2, load: 1, memory: { totalBytes: 16 * GIB, freeBytes: 10 * GIB }, disk: { totalBytes: 200 * GIB, freeBytes: 50 * GIB } };
@@ -59,6 +62,23 @@ describe("the measurement", () => {
     expect(cpuShare([], [])).toBeNull();
     // A core that was switched on in between has nothing to compare with.
     expect(cpuShare([core(0, 0)], [core(0, 100), core(900, 0)])).toBe(0);
+  });
+
+  it("does not take a core that waits for a disk for a busy one", () => {
+    // user nice sys idle iowait irq softirq steal guest guest_nice
+    const [before, after] = ["cpu  100 0 50 1000 200 0 5 0 0 0\ncpu0 1 1 1 1 1 1 1 1 1 1\n", "cpu  240 0 114 1020 323 0 47 0 0 0\ncpu0 1 1 1 1 1 1 1 1 1 1\n"];
+    expect(cpuShare(coreTimes(before), coreTimes(after))).toBeCloseTo(246 / 389);
+    // Another system has no such file, and Node.js says it there.
+    expect(coreTimes("").length).toBe(cpus().length);
+  });
+
+  it("takes a session that may use a part of the cores for full when it uses that part", () => {
+    expect(allowedShare(0.03, { cores: 64, coresAllowed: 2, used: 1.9 })).toBe(0.95);
+    expect(allowedShare(0.03, { cores: 64, coresAllowed: 2, used: 2.4 })).toBe(1);
+    // The whole machine is full: then its part is, too.
+    expect(allowedShare(0.98, { cores: 64, coresAllowed: 2, used: 0.1 })).toBe(0.98);
+    expect(allowedShare(0.5, { cores: 4, coresAllowed: 4, used: 3 })).toBe(0.5);
+    expect(allowedShare(null, { cores: 4, coresAllowed: 2, used: 1 })).toBeNull();
   });
 
   it("reads the free memory of macOS, and says when it cannot", () => {
@@ -90,6 +110,7 @@ describe("the measurement", () => {
     ]);
     // What a process uses now is worth more than its average since it began.
     expect(busiest(output, { cores: new Map([["11", 0], ["12345", 0], ["13", 2]]), count: 1 })).toEqual([{ name: "Google Chrome", processes: 1, cores: 2, memoryBytes: 512 * 1024 }]);
+    expect(busiest("   15   1.0     0 ksoftirqd/0").map(({ name }) => name)).toEqual(["ksoftirqd/0"]);
     expect(busiest("")).toEqual([]);
   });
 });
@@ -127,7 +148,7 @@ describe("the judgement", () => {
       ].join("\n"),
     );
     expect(report({ ...measured, load: null, disk: null, programs: [] })).toMatch(/^Processor {2}20% of 4 cores\n.*\nDisk {7}unknown$/m);
-    expect(report({ ...measured, coresAllowed: 2, cpu: null })).toContain("Processor  unknown of 4 cores, of which this session may use 2; ");
+    expect(report({ ...measured, coresAllowed: 2, cpu: null })).toContain("Processor  unknown of the 2 this session may use of 4 cores; ");
     expect(report({ ...measured, cores: 1, coresAllowed: 1 })).toContain("20% of 1 core;");
     expect(reportLine({ ...measured, level: "full", reasons: ["processor"] })).toBe("11:40:05  processor  20%  waiting   1.0  memory free 10.0 GiB  disk free 50.0 GiB  FULL: start nothing heavy now (processor)");
   });
