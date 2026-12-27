@@ -57,7 +57,7 @@ Each row is one pull request, in the order of its dependencies. "Own" says why a
 | P1 | Assessment, this document, ADR-0008, and the design in the brief and the plan (128, first half). In one pull request: Graphify reviews no change that only touches documents, and the merge gate needs its review | — | Merged on 2026-12-24 as PR #33 (f22fb16) |
 | P2 | The design system in every project: values, characters, palette, `brand.css`, readable colours as a test (128, 129). Own: it changes every template | P1 | Merged on 2026-12-24 as PR #35 (d20bff8) |
 | P4 | The components in Astro, Next.js and SvelteKit, the contract test and the catalogue; the frames, start pages and 404 pages built from them (131). Own: it depends on P2 and changes every template | P2 | In progress |
-| P3 | The harness check `design`, also for the catalogue (130). Own: it is a gate of every project | P2, P4 | Planned |
+| P3 | The harness check `design`, also for the catalogue (130). Own: it is a gate of every project | P2, P4 | In progress |
 
 The closing change (P5: the recorded matrix, the final report and the verdict) follows them and is not listed, as a change cannot
 record its own merge.
@@ -146,7 +146,7 @@ pagination, table, radio buttons. Part III adds one when a page needs it.
 | Two projects of the same kind without a brand colour look alike | Deliberate: the plan asks for the colour, its report says that the default colours need the client's approval, and the result of the generator has to repeat it (P2) |
 | The check trusts the two files with the values: whoever adds one there passes | A test holds the colours; taste is a matter of review |
 | The check reads CSS as frameworks and Tailwind write it, and an update can change that | Mistakes are planted in a clone of every variant in CI, so an update that blinds the check fails |
-| The trial version of the check missed a few kinds of values: sizes of boxes in percent or of the window, scaling, a value used for the wrong purpose, the colour that a browser gives an unstyled control, and text on pictures | P3 closes those that can be closed without false reports and names the rest in the check |
+| The trial version of the check missed a few kinds of values: sizes of boxes in percent or of the window, scaling, a value used for the wrong purpose, the colour that a browser gives an unstyled control, and text on pictures | P3 closed those that can be closed without false reports; the head of `harness/design.ts` names the rest |
 | The other variants (Astro with a server, Next.js static, SvelteKit with a server) were not tried in the assessment | Every package is checked in all six in CI |
 | System fonts differ between machines | Pictures are for people here; comparing them is Stage III |
 | Not verified: Firefox, Safari, screen readers, real phones | Stated in the final report; browser coverage is Stage III |
@@ -159,5 +159,5 @@ Numbered on from Part I (NX-AUD-128 and later).
 | --- | --- | --- | --- |
 | 128 | The plan promised that colours and typography are derived from the client's logo, and a design system of its own when there is none; nothing does the first, and the brief had no field for a colour | Medium, functional | Fixed in P1: the fields `design.character` and `design.primaryColor`, the gap `brand-colors`, and assumptions and a workflow step without that promise. Fixed in P2: the generator makes the colours, fonts and corners of a project from them, and its result says what became of the client's colour |
 | 129 | The frames of the projects take their colours and sizes from Tailwind's own theme, so there is nothing to change in one place | Medium, architecture | Fixed in P2: Tailwind's own theme is removed, and every value stands in `src/design/tokens.css` or `src/design/brand.css` |
-| 130 | No check fails when a page uses a visual value of its own | Medium, tests | Planned: P3 |
+| 130 | No check fails when a page uses a visual value of its own | Medium, tests | Fixed in P3: the check `design` of the harness reads every built page and the catalogue of the components, and fails for a visual value that `src/design/` does not declare. `npm run check:projects` holds it: in a clone of each variant the check has to report every mistake of `tests/planted/` once, and nothing else |
 | 131 | The width check measures a page as it loads, so a menu that is too wide when it opens is not found | Low, tests | Fixed in P4: the check `responsive` opens each `<details>` with a visible button, one after the other, and measures again |

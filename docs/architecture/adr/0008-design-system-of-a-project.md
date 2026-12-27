@@ -44,7 +44,7 @@ design. Part II of Stage II ends only when a check shows that all visual values 
 − A site looks a little different on each system, because its fonts are the system's.
 − Each component is written three times. The contract finds a difference; it does not prove the look, which only people see in the
   pictures.
-− The check has limits. As a trial it missed sizes in percent or of the window, scaling, a value used for the wrong purpose, the
-  browser's colour of an unstyled control, text on pictures, and states that no page shows. P3 of Part II closes those that can be
-  closed; the file of the check names the rest.
+− The check has limits. As a trial it missed sizes in percent or of the window, scaling, a value used for the wrong purpose and the
+  browser's colour of an unstyled control; P3 of Part II closed these. It still cannot judge a text on a picture, nor the
+  contrast in a state that no page shows. The head of `harness/design.ts` names everything that it does not see or judge.
 − A sixth character raises the version of the plan contract, as every new value of a closed list does.

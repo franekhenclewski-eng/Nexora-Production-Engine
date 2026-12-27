@@ -19,7 +19,7 @@ describe("the check of the design", { timeout: 60_000 }, () => {
   /**
    * Every page shows the same mistake; "/second" one more, and it is left once while it is read; "/gone" loses its tab. Of
    * "/unstyled" a stylesheet is missing; "/broken" is answered with an error, and "/unknown" is the page for unknown addresses.
-   * A rule on every page uses two variables; only "/second" declares one of them.
+   * A rule on every page uses two variables; only "/second" declares one of them. The catalogue shows one more mistake.
    */
   const PLAYWRIGHT = `
     export const seen = { asked: {}, tokens: [], reset: "", closed: 0 };
@@ -44,19 +44,22 @@ describe("the check of the design", { timeout: 60_000 }, () => {
           if (page === "/gone") closed = true;
           if (page === "/gone" || (page === "/second" && seen.asked[page] === 1)) throw new Error("left");
           const undeclared = [["--late", "--late is declared nowhere"], ["--never", "--never is declared nowhere"]];
+          if (page.startsWith("/.catalogue/")) return { findings: ["everywhere", "in the catalogue"], declared: [], undeclared };
           return page === "/second" ? { findings: ["everywhere", "only here"], declared: ["--late"], undeclared: undeclared.slice(1) } : { findings: ["everywhere"], declared: [], undeclared };
         },
       };
     };
-    const context = { route: async () => {}, newPage };
+    const request = { get: async () => ({ text: async () => "<html><head></head><body></body></html>" }) };
+    const context = { route: async () => {}, request, newPage };
     export const chromium = { launch: async () => ({ newContext: async () => context, close: async () => {} }) };`;
   const TRY = `
     import { seen } from "playwright-core";
     import { checkDesign } from "./harness/design.ts";
-    const findings = await checkDesign("http://127.0.0.1", ["/first", "/second", "/gone", "/unstyled", "/broken", "/unknown"]).catch(String);
+    const findings = await checkDesign("http://127.0.0.1", ["/first", "/second", "/gone", "/unstyled", "/broken", "/unknown"], process.argv[2] === "with-catalogue").catch(String);
     console.log(JSON.stringify({ findings, ...seen }));
     process.exit();`;
-  const check = (tokens: string, brand: string): { findings: unknown; tokens: unknown; asked: unknown; reset: unknown; closed: unknown } => {
+  /** With the languages of a catalogue the check reads it, too. */
+  const check = (tokens: string, brand: string, catalogue?: string[]): { findings: unknown; tokens: unknown; asked: unknown; reset: unknown; closed: unknown } => {
     for (const name of ["harness", "src/design", "node_modules/playwright-core", "node_modules/tailwindcss"]) mkdirSync(join(folder, name), { recursive: true });
     for (const name of ["design", "responsive", "catalogue"]) cpSync(`templates/common/harness/${name}.ts`, join(folder, `harness/${name}.ts`));
     const files = {
@@ -70,7 +73,9 @@ describe("the check of the design", { timeout: 60_000 }, () => {
       "try.js": TRY,
     };
     for (const [name, text] of Object.entries(files)) writeFileSync(join(folder, name), text);
-    const { stdout, stderr } = spawnSync(process.execPath, ["try.js"], { cwd: folder, encoding: "utf8" });
+    mkdirSync(join(folder, ".harness/catalogue"), { recursive: true });
+    for (const locale of catalogue ?? []) writeFileSync(join(folder, `.harness/catalogue/${locale}.html`), `<html lang="${locale}"><body></body></html>`);
+    const { stdout, stderr } = spawnSync(process.execPath, ["try.js", catalogue === undefined ? "" : "with-catalogue"], { cwd: folder, encoding: "utf8" });
     expect(stderr).not.toContain("Error");
     return JSON.parse(stdout) as ReturnType<typeof check>;
   };
@@ -81,6 +86,15 @@ describe("the check of the design", { timeout: 60_000 }, () => {
     // A page that was left while it was read is read again, but no closed tab is asked, and no page that is an error.
     expect(asked).toEqual({ "/first": 1, "/second": 2, "/gone": 1, "/unstyled": 1, "/unknown": 1 });
     expect(closed).toBe(6);
+  });
+
+  it("reads the catalogue of the components after the pages, and does not pass without it", () => {
+    const { findings, asked } = check("@theme { --spacing-4: 1rem; }", "", ["pl", "ar"]);
+    expect(findings).toEqual(expect.arrayContaining(["/first: everywhere", "/.catalogue/ar: in the catalogue"]));
+    expect((findings as string[]).filter((finding) => finding.startsWith("/.catalogue/"))).toHaveLength(1);
+    expect(asked).toMatchObject({ "/first": 1, "/.catalogue/ar": 1, "/.catalogue/pl": 1 });
+    rmSync(join(folder, ".harness"), { recursive: true });
+    expect(check("@theme { --spacing-4: 1rem; }", "", []).findings).toContain("tests/components.test.ts writes it");
   });
 
   it("compares with the values of both files, without what is only in a comment", () => {
@@ -105,7 +119,13 @@ describe("the planted mistakes", () => {
 
   it("are refused when design.css does not import brand.css in the line that they follow", () => {
     writeFileSync(styles(), readFileSync(styles(), "utf8").replace('@import "./brand.css";', "@import './brand.css';"));
-    expect(() => plant(folder, "astro")).toThrow('holds the line @import "./brand.css"; 0 times');
+    expect(() => plant(folder, "astro")).toThrow('design.css of the project holds @import "./brand.css"; 0 times');
+  });
+
+  it("are refused when a look of a component is no longer the one that they change", () => {
+    const looks = join(folder, "src/design/classes.ts");
+    writeFileSync(looks, readFileSync(looks, "utf8").replace("accent-primary", "accent-ink"));
+    expect(() => plant(folder, "astro")).toThrow("classes.ts of the project holds size-6 shrink-0 accent-primary  0 times");
   });
 
   it("count only when each is reported once, and nothing else is", () => {

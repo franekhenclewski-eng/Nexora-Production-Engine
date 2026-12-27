@@ -135,7 +135,8 @@ components and their check as a trial in all three frameworks. The decisions, th
 [document](roadmap/stage-2/PART-II.md) and in [ADR-0008](architecture/adr/0008-design-system-of-a-project.md). The plan
 holds the design of the site, and every generated project takes its colours, fonts, sizes and corners from two files made for it.
 It has 17 components, the same in each framework, held by one contract test and shown in a catalogue; its frame, start pages and
-404 pages are built from them. The check that holds pages and components to the design system follows.
+404 pages are built from them. The check `design` holds the pages and the components to the design system in every
+project.
 
 **Check of the Stage II exit criteria** ([`NEXORA-RM-1` §3](roadmap/MASTER-ROADMAP.md#stage-ii--website-production-engine)):
 

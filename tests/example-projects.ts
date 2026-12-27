@@ -554,6 +554,9 @@ function tryDesign(clone: string, framework: string): string[] {
   plant(clone, framework);
   const built = run("npm", ["run", "build"], clone);
   if (built.status !== 0) return [`the planted project cannot be built:\n${lastLines(built.output)}`];
+  // The build has the planted looks of the components; the catalogue gets them from the test that writes it.
+  const written = run(process.execPath, ["node_modules/vitest/vitest.mjs", "run", "tests/components.test.ts"], clone);
+  if (written.status !== 0) return [`the catalogue of the planted project cannot be written:\n${lastLines(written.output)}`];
   const { status, stdout, output } = run(process.execPath, ["--input-type=module", "--eval", RUN_DESIGN], clone);
   if (status !== 0) return [`the check of the design ended with ${status} on the planted project:\n${lastLines(output)}`];
   // Next.js prints a line of its own before it.

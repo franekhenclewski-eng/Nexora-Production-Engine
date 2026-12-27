@@ -199,4 +199,8 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   ["<p> style { padding: 29px }", VALUE],
   ["<p> style { outline: solid 3px }", VALUE],
   ['class "in-body"', RULE],
+  // Looks of the components that no page uses. The first language of the catalogue shows them.
+  ['/.catalogue/ar: class "bg-green-100"', RULE],
+  ['/.catalogue/ar: <p class="text-sm font-bold text-line"> shows ', TEXT],
+  ['/.catalogue/ar: <input class="size-6 ', BROWSER],
 ];

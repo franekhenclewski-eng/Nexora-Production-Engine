@@ -17,9 +17,9 @@ frameworks and readable by a program. The full quality automation is Stage III.
 - **Responsive:** the site must not be wider than the window at 360, 768, 1024 and 1440 px, the widths of the
   `responsive-implementation` workflow, measured in a real browser through `playwright-core`. Each page also needs a viewport
   declaration, a title and a language.
-- **Design** (added on 2026-12-24): every visual value that the built pages show has to come from `src/design/`, and every
-  text in the HTML needs enough contrast on its ground, read in the same browser. The head of `harness/design.ts` says what
-  the check allows, what it does not see and what it does not judge.
+- **Design** (added on 2026-12-24): every visual value that the built pages and the catalogue of the components show has to
+  come from `src/design/`, and every text in the HTML needs enough contrast on its ground, read in the same browser. The head
+  of `harness/design.ts` says what the check allows, what it does not see and what it does not judge.
 - **Honest results:** without a browser the last two checks fail; they are not skipped. A check is skipped only when the
   one it needs has failed, and the harness then fails as well.
 - **Result:** `.harness/result.json` with each check's id, status, duration and details. The generator trusts it only when every

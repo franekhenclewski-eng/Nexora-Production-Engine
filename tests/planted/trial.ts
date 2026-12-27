@@ -1,10 +1,11 @@
 /**
  * Plants the mistakes of this folder into a project of the generator, so that its check "design" can be tried on them:
  * shared/ holds the same mistakes for every framework, and the folders next to it one page each that shows them, with those that
- * a framework writes in its own way. expected.ts says what the check has to report.
+ * a framework writes in its own way. Three more stand in looks of the components that no page uses, so only the catalogue shows
+ * them. expected.ts says what the check has to report.
  */
 import { appendFileSync, cpSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { EXPECTED } from "./expected.js";
 
 const FOLDER = import.meta.dirname;
@@ -14,21 +15,35 @@ const LAST_IMPORT = '@import "./brand.css";';
 /** Files that are served as they are: the proof for a search engine and a page that sends its visitor on have no mistake, the others have. */
 const FILES = ["proof.html", "sends-on.html", "bare.html", "no-doctype.html"];
 const STYLESHEETS = ["planted.css", "imported.css", "print.css", "print-more.css"];
-/** What the check has to read. */
+/** In classes.ts: a class without a rule, a text without contrast, and a control in the colour of the browser. */
+const LOOKS = [
+  ["`${notice} border-success`", "`${notice} border-success bg-green-100`"],
+  ['"text-sm font-bold text-danger"', '"text-sm font-bold text-line"'],
+  ["size-6 shrink-0 accent-primary ", "size-6 shrink-0 "],
+] as const;
+/** What the check has to read, and with them the catalogue of the components. */
 export const PLANTED_PAGES = ["/planted/", ...FILES.map((name) => `/${name}`)];
 
-/** Writes the mistakes into a project of this scaffold. They count from its next build on. */
+/** Writes the text at the only place of the other one. Otherwise the mistakes would be missing, and the check would seem to be blind. */
+function replaceIn(file: string, changes: readonly (readonly [from: string, to: string])[]): void {
+  let text = readFileSync(file, "utf8");
+  for (const [from, to] of changes) {
+    const parts = text.split(from);
+    if (parts.length !== 2) throw new Error(`${basename(file)} of the project holds ${from} ${parts.length - 1} times, and not once: the planted mistake has no place in it`);
+    text = parts.join(to);
+  }
+  writeFileSync(file, text);
+}
+
+/** Writes the mistakes into a project of this scaffold. They count from its next build on, and from the next catalogue. */
 export function plant(project: string, framework: string): void {
   const shared = (name: string): string => join(FOLDER, "shared", name);
   for (const name of ["mistakes.html", "good.html", "global.css", "module.module.css"]) cpSync(shared(name), join(project, "src/planted", name));
   for (const name of [...FILES, ...STYLESHEETS]) cpSync(shared(name), join(project, framework === "sveltekit" ? "static" : "public", name));
   cpSync(join(FOLDER, framework), project, { recursive: true });
   appendFileSync(join(project, "src/design/tokens.css"), readFileSync(shared("tokens.css")));
-  const styles = join(project, "src/design/design.css");
-  const parts = readFileSync(styles, "utf8").split(LAST_IMPORT);
-  // Otherwise the mistakes of a stylesheet would be missing, and the check would seem to be blind.
-  if (parts.length !== 2) throw new Error(`design.css of the project holds the line ${LAST_IMPORT} ${parts.length - 1} times, and not once: the planted stylesheet has no place in it`);
-  writeFileSync(styles, parts.join(`${LAST_IMPORT}\n@import "../planted/global.css";`));
+  replaceIn(join(project, "src/design/design.css"), [[LAST_IMPORT, `${LAST_IMPORT}\n@import "../planted/global.css";`]]);
+  replaceIn(join(project, "src/design/classes.ts"), LOOKS);
 }
 
 /** What the check has reported although it is no mistake, and the mistakes that it has not reported exactly once. */
@@ -58,5 +73,5 @@ for (const page of ${JSON.stringify(PLANTED_PAGES)}) {
   const { status } = await fetch(origin + page);
   if (status !== 200) throw new Error(page + " was answered with status " + status);
 }
-console.log(JSON.stringify(await checkDesign(origin, ${JSON.stringify(PLANTED_PAGES)})));
+console.log(JSON.stringify(await checkDesign(origin, ${JSON.stringify(PLANTED_PAGES)}, true)));
 process.exit();`;

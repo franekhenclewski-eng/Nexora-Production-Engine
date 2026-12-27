@@ -2,7 +2,8 @@
  * Checks that the site shows no colour, size, typeface or duration that its design system (src/design/tokens.css and
  * brand.css) does not declare, and that every text in the HTML is readable on its ground. It reads the built and running site,
  * so it does not matter how a value got there: a class, a <style>, a CSS module, an attribute or a script. A value that is
- * needed once is declared in the design system, too. Each of its values is called a token.
+ * needed once is declared in the design system, too. Each of its values is called a token. After the pages it reads the
+ * catalogue of the components (catalogue.ts), so that a component or a look that no page shows is held to the same.
  *
  * These values are always allowed: 0, 1, 1px, 1em and 100%; for boxes, grids and places also whole numbers (columns, ratios,
  * layers), simple shares such as 50% or a third, and turns by a multiple of 15 or 36 degrees; 50% for a round corner; and the
@@ -15,7 +16,8 @@
  * It does not see: pictures, <canvas>, the inside of an <iframe>, <meta name="theme-color">, the steps of an animation that a
  * script starts, an animation that is written in an SVG (<animate> cannot take a token), what appears only after an action, some
  * time after loading or in a window of another width, a stylesheet that a <noscript> links, the size that a browser gives a
- * control, and a file that holds nothing but text, without a doctype.
+ * control, what a script or a <style> of its own gives a component that no page uses, and a file that holds nothing but text,
+ * without a doctype.
  * It does not judge: whether a token of the right kind is the right one; sides inside a position, an origin or a gradient; the
  * width and height that an attribute gives a picture or a frame, as they also keep its place free while it loads; outdated
  * attributes other than color, bgcolor and align; a variable that only another page declares; the geometry of a drawing, with its
@@ -27,6 +29,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import type { BrowserContext } from "playwright-core";
+import { serveCatalogue } from "./catalogue.ts";
 import { askPage, launch, openPage } from "./responsive.ts";
 
 const DESIGN = ["src/design/tokens.css", "src/design/brand.css"];
@@ -50,8 +53,8 @@ interface Answer {
   undeclared: [name: string, finding: string][];
 }
 
-/** Opens every page once. Returns a line for each finding, with the first page that shows it. */
-export async function checkDesign(origin: string, pages: readonly string[]): Promise<string[]> {
+/** Opens every page once, and then the catalogue of the components. Returns a line for each finding, with the first page that shows it. */
+export async function checkDesign(origin: string, pages: readonly string[], withCatalogue = false): Promise<string[]> {
   const css = DESIGN.map((file) => readFileSync(file, "utf8")).join("\n").replace(/\/\*.*?\*\//gs, "");
   const tokens = [...css.matchAll(/(--[\w-]+)\s*:\s*([^;}]+)/g)].map(([, name = "", value = ""]): Token => [name, value.trim()]);
   if (tokens.length === 0) throw new Error(`${DESIGN.join(" and ")} declare nothing.`);
@@ -67,7 +70,8 @@ export async function checkDesign(origin: string, pages: readonly string[]): Pro
   try {
     const context = await browser.newContext({ serviceWorkers: "block" });
     await context.route((url) => url.origin !== origin, (route) => route.abort());
-    for (const page of pages) {
+    const catalogue = withCatalogue ? await serveCatalogue(context, origin) : [];
+    for (const page of [...pages, ...catalogue]) {
       const answer = await inspectPage(context, origin + page, { tokens, reset, transitions });
       for (const finding of answer.findings) if (!found.has(finding)) found.set(finding, page);
       for (const name of answer.declared) declared.add(name);
