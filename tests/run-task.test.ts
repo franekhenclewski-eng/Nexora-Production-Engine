@@ -270,8 +270,8 @@ describe.concurrent("the command", () => {
     const all = running("all", 1e6, { priority: "high" });
     writeTask(folder, all);
     // npm starts the command through a shell. That one is ended here, as npm does it, and tells the command nothing.
-    const env = { ...environment(), npm_lifecycle_event: "task" };
-    const shell = spawn("sh", ["-c", '"$0" "$1" build; true', process.execPath, script("run-task.mjs")], { cwd: home, env, stdio: ["ignore", "ignore", "pipe"] });
+    const env = { ...environment(), npm_lifecycle_event: "task", NODE: process.execPath, COMMAND: script("run-task.mjs") };
+    const shell = spawn("sh", ["-c", '"$NODE" "$COMMAND" build; true'], { cwd: home, env, stdio: ["ignore", "ignore", "pipe"] });
     onTestFinished(() => void shell.kill());
     let errors = "";
     shell.stderr.setEncoding("utf8").on("data", (text: string) => (errors += text));
