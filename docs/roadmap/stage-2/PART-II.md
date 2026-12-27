@@ -438,7 +438,7 @@ The user actions are in [STATUS](../../STATUS.md#user-actions-outstanding); none
 
 A review of Graphify reads the changed files it can review, not every file; it is one piece of evidence. The packages also had
 reviews of their own before the push. The closing change has its own pull request (#40), which
-cannot record its merge here. Graphify's three findings in it (GF-0214 to GF-0216) and an alert of CodeQL were all in one new test and
+cannot record its merge here. Graphify's four findings in it (GF-0214 to GF-0217) and an alert of CodeQL were all in one new test and
 are fixed.
 
 ### 3.9 Verdict
