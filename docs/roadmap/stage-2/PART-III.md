@@ -229,9 +229,10 @@ too, outside `main`.
 corrections of Part II, against cdd7fc6. Those corrections were not on `main` yet. The tables of §1.1 and §1.2 keep what the assessment read.
 
 - **Changed since then:** the closing corrections of Part II, P2 itself (the split, the test of its order, the drafts) and the documents. The
-  corrections are two: the question about what a feature names beside a capability now also reads what is wanted after a refusal and what stands before
-  "customer panel", and tables in a text keep their words and numbers whole (166). In the templates only `design.css` changed. The example briefs, the
-  golden plans, the workflows, the plan contract, the generator and the harness are the same.
+  corrections are four: the question about what a feature names beside a capability now also reads what is wanted after a refusal and what stands before
+  "customer panel", tables in a text keep their words and numbers whole (166), a check waits only for a page that the browser leaves for another one
+  (GF-0223), and a task within a task keeps its lower priority. In the templates `design.css`, `openPage` of the harness and one comment changed. The
+  example briefs, the golden plans, the workflows, the plan contract and the generator are the same.
 - **Result:** no decision, phase or place in the sequence changes.
 
 | Compared | At the assessment | Now |
