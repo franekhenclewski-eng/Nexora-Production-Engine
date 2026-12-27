@@ -51,6 +51,8 @@ export interface Process {
   parent: string;
   group: string | null;
   session: string | null;
+  began: number | null;
+  dead: boolean;
   name: string;
   memoryBytes: number;
   cores: number;
@@ -63,7 +65,7 @@ export interface Runner {
   processList(output: string, used: Used): Process[];
   windowsProcessList(output: string): Process[];
   familyOf(processes: Process[], root: number): Process[];
-  membersOf(processes: Process[], root: number, earlier: Process[]): Process[];
+  membersOf(processes: Process[], root: number | null, earlier: Process[]): Process[];
   coresOf(root: number, before: Process[], after: Process[], seconds: number): number;
   coresOfOthers(cpu: number | null, coresAllowed: number, tasks: Task[], before: Process[], after: Process[], seconds: number): number;
   chainTo(processes: Process[], pid: number): string[];

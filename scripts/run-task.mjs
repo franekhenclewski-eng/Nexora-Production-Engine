@@ -47,20 +47,25 @@ export function parseTask(args) {
 }
 
 /**
- * The processes in the output of `ps -Ao pid=,ppid=,pgid=,rss=,pcpu=,comm=`. `used` is secondsUsed(), which only Linux knows:
+ * The processes in the output of `ps -Ao pid=,ppid=,pgid=,stat=,rss=,pcpu=,comm=`. `used` is secondsUsed(), which only Linux knows:
  * there a process has the seconds of its ended children, too. Test runs start hundreds of programs that end between two looks.
+ * A process that is `dead` has ended, and keeps its number until its parent has looked.
  */
 export const processList = (output, used) =>
   output.split("\n").flatMap((line) => {
-    const [, pid, parent, group, kib, cpu, name] = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+(?:[.,]\d+)?)\s+(.*?)\s*$/.exec(line) ?? [];
+    const [, pid, parent, group, state, kib, cpu, name] = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+([A-Z]\S*)\s+(\d+)\s+(\d+(?:[.,]\d+)?)\s+(.*?)\s*$/.exec(line) ?? [];
     if (pid === undefined) return [];
     const { seconds, ended, session } = used.size === 0 ? { seconds: null, ended: null, session: null } : (used.get(pid) ?? { seconds: 0, ended: 0, session: null });
-    return [{ pid, parent, group, session, name, memoryBytes: Number(kib) * 1024, cores: Number(cpu.replace(",", ".")) / 100, seconds, ended }];
+    return [{ pid, parent, group, session, began: null, dead: state.startsWith("Z"), name, memoryBytes: Number(kib) * 1024, cores: Number(cpu.replace(",", ".")) / 100, seconds, ended }];
   });
 
-const WINDOWS_LIST = "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,WorkingSetSize,KernelModeTime,UserModeTime,Name | ConvertTo-Json -Compress";
+const WINDOWS_LIST =
+  "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,WorkingSetSize,KernelModeTime,UserModeTime,Name,@{n='Began';e={if($_.CreationDate){$_.CreationDate.ToFileTimeUtc()}}} | ConvertTo-Json -Compress";
 
-/** The same from the output of WINDOWS_LIST, whose times are in units of 100 ns. Windows has no groups and forgets ended children. */
+/**
+ * The same from the output of WINDOWS_LIST, whose times are in units of 100 ns. Windows has no groups and forgets ended children,
+ * and it soon gives the number of an ended program to another one, so there it counts when a program `began`.
+ */
 export function windowsProcessList(output) {
   try {
     return JSON.parse(output).map((one) => ({
@@ -68,6 +73,8 @@ export function windowsProcessList(output) {
       parent: String(one.ParentProcessId),
       group: null,
       session: null,
+      began: Number(one.Began),
+      dead: false,
       name: String(one.Name),
       memoryBytes: Number(one.WorkingSetSize),
       cores: 0,
@@ -79,22 +86,26 @@ export function windowsProcessList(output) {
   }
 }
 
-/** The process `root` and all that came from it. */
+/**
+ * The process `root` and all that came from it. On Windows a program names its parent also after that one has ended, and then
+ * another program may have the number; a real child did not begin before its parent.
+ */
 export function familyOf(processes, root) {
   const family = processes.filter(({ pid }) => pid === String(root));
-  for (const member of family) family.push(...processes.filter(({ pid, parent }) => parent === member.pid && !family.some((one) => one.pid === pid)));
+  const isChild = (one, member) => one.parent === member.pid && (one.began === null || one.began >= member.began);
+  for (const member of family) family.push(...processes.filter((one) => isChild(one, member) && !family.some(({ pid }) => pid === one.pid)));
   return family;
 }
 
 /**
  * What has to end with `root`: its family, and what is left of the `earlier` members. A program whose parent has ended belongs to
- * nobody any more, but it keeps its group, or on Windows the number of its parent.
+ * nobody any more, but it keeps its group.
  */
 export function membersOf(processes, root, earlier) {
   if (processes.length === 0) return earlier;
   const family = familyOf(processes, root);
-  const known = (one) => earlier.some(({ pid, parent, group }) => (group === null ? pid === one.pid && parent === one.parent : group === one.group));
-  return [...family, ...processes.filter((one) => !family.includes(one) && known(one))];
+  const known = (one) => earlier.some(({ pid, began, group }) => (group === null ? pid === one.pid && began === one.began : group === one.group));
+  return processes.filter((one) => !one.dead && (family.includes(one) || known(one)));
 }
 
 const sum = (numbers) => numbers.reduce((all, one) => all + one, 0);
@@ -142,7 +153,7 @@ async function processesNow() {
   try {
     if (WINDOWS) return windowsProcessList(await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_LIST]));
     // In this order: what ends in between is then found in the numbers of its parent, and not nowhere.
-    const output = await run("ps", ["-Ao", "pid=,ppid=,pgid=,rss=,pcpu=,comm="]);
+    const output = await run("ps", ["-Ao", "pid=,ppid=,pgid=,stat=,rss=,pcpu=,comm="]);
     return processList(output, secondsUsed());
   } catch {
     return [];
@@ -329,7 +340,7 @@ async function main(argv) {
     // Windows may soon give the number of an ended program to another one.
     for (const id of new Set([...(WINDOWS && childEnded ? [] : [child.pid]), ...members.map(({ pid, group }) => Number(group ?? pid))])) {
       // 0 and 1 are never the script, and would mean this command's own group and every process there is.
-      if (!(id > 1)) continue;
+      if (!(id > 1) || id === process.pid) continue;
       try {
         process.kill(WINDOWS ? id : -id, signal);
         found = true;
@@ -339,8 +350,14 @@ async function main(argv) {
     }
     return found;
   };
+  /** Looks again who belongs to the script; false when the system says that nothing of it is left. */
+  const renew = (processes) => {
+    // The number of an npm that has ended may be that of another program by now.
+    members = membersOf(processes, childEnded ? null : child.pid, members);
+    return processes.length === 0 || members.length > 0;
+  };
   const endAll = async (signal) => {
-    members = membersOf(await processesNow(), child.pid, members);
+    renew(await processesNow());
     if (!over) send(signal);
   };
   const stop = (code, signal) => {
@@ -374,6 +391,7 @@ async function main(argv) {
   });
   void ended.then(() => (childEnded = true));
   task.child = child.pid ?? null;
+  if (!WINDOWS && child.pid !== undefined) members = [{ pid: String(child.pid), group: String(child.pid) }];
   tryTo(() => writeTask(folder, task));
   const { nice } = PRIORITIES[task.priority];
   const sessions = new Set();
@@ -384,7 +402,7 @@ async function main(argv) {
   };
   if (child.pid !== undefined) void prefer(child.pid, String(child.pid));
   const { samples, run } = await watch(folder, task, ended, (processes) => {
-    members = membersOf(processes, child.pid, members);
+    renew(processes);
     // check:projects starts its programs in sessions of their own.
     for (const { pid, session } of familyOf(processes, child.pid)) if (session !== null) void prefer(pid, session);
     if (stopped !== undefined || isWhole(processes, chain)) return;
@@ -394,7 +412,7 @@ async function main(argv) {
   const { error, code, signal } = await ended;
   if (stopped !== undefined) {
     // npm ends at once, while what the script has started may still be cleaning up. Its cores are free only after that.
-    while (Date.now() - stopped.at < GRACE_MS && send(0)) await delay(100);
+    while (Date.now() - stopped.at < GRACE_MS && send(0) && renew(await processesNow())) await delay(100);
     if (send(0)) await endAll("SIGKILL");
     clearTimeout(stopped.timer);
   }

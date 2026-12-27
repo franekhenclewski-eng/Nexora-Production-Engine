@@ -99,16 +99,16 @@ describe("what a task is expected to use", () => {
 });
 
 describe("the processes", () => {
-  /** Lines of ps: number, parent, group, KiB, share of a core and name. */
+  /** Lines of ps: number, parent, group, KiB, share of a core and name. The state is that of a living process unless given. */
   const at = (lines: string[], seconds: Record<string, [seconds: number, ended: number]> = {}): Process[] =>
-    processList(lines.join("\n"), new Map(Object.entries(seconds).map(([pid, [own, ended]]) => [pid, { seconds: own, ended, session: "10" }])));
+    processList(lines.map((line) => line.replace(/^(\s*\d+\s+\d+\s+\d+)\s+(?=\d)/, "$1 Ss ")).join("\n"), new Map(Object.entries(seconds).map(([pid, [own, ended]]) => [pid, { seconds: own, ended, session: "10" }])));
 
   it("are counted for a script with all that it has started", () => {
     const list = at(["  10     1  10  1024  5.0 npm run test", "  11    10  10 2048 50,0 sh", "  12    11  12 4096 10.0 /a b/node", "  13     1  13 9999 99.0 x", "   1     0   1  100  0.0 init", "PID PPID PGID RSS %CPU COMMAND", ""]);
     expect(familyOf(list, 10).map(({ pid }) => pid)).toEqual(["10", "11", "12"]);
     expect(familyOf(list, 11)).toEqual([
-      { pid: "11", parent: "10", group: "10", session: null, name: "sh", memoryBytes: 2048 * 1024, cores: 0.5, seconds: null, ended: null },
-      { pid: "12", parent: "11", group: "12", session: null, name: "/a b/node", memoryBytes: 4096 * 1024, cores: 0.1, seconds: null, ended: null },
+      { pid: "11", parent: "10", group: "10", session: null, began: null, dead: false, name: "sh", memoryBytes: 2048 * 1024, cores: 0.5, seconds: null, ended: null },
+      { pid: "12", parent: "11", group: "12", session: null, began: null, dead: false, name: "/a b/node", memoryBytes: 4096 * 1024, cores: 0.1, seconds: null, ended: null },
     ]);
     expect(familyOf(list, 99)).toEqual([]);
     // A system that does not say more than ps.
@@ -136,21 +136,26 @@ describe("the processes", () => {
   });
 
   it("are read from what Windows says", () => {
-    const row = (ProcessId: number, ParentProcessId: number, Name: string, seconds: number): object => ({ ProcessId, ParentProcessId, WorkingSetSize: 1024, KernelModeTime: 0, UserModeTime: seconds * 1e7, Name });
+    const row = (ProcessId: number, ParentProcessId: number, Name: string, seconds: number, Began: number | null = ProcessId): object => ({ ProcessId, ParentProcessId, WorkingSetSize: 1024, KernelModeTime: 0, UserModeTime: seconds * 1e7, Name, Began });
     const before = windowsProcessList(JSON.stringify([row(10, 4, "node.exe", 1), row(11, 10, "cmd.exe", 7)]));
     const after = windowsProcessList(JSON.stringify([row(10, 4, "node.exe", 2), row(12, 10, "node.exe", 3)]));
-    expect(before[1]).toEqual({ pid: "11", parent: "10", group: null, session: null, name: "cmd.exe", memoryBytes: 1024, cores: 0, seconds: 7, ended: null });
+    expect(before[1]).toEqual({ pid: "11", parent: "10", group: null, session: null, began: 11, dead: false, name: "cmd.exe", memoryBytes: 1024, cores: 0, seconds: 7, ended: null });
     // The seconds of 11 are gone with it.
     expect(coresOf(10, before, after, 2)).toBe(2);
     expect(windowsProcessList("")).toEqual([]);
     // 12 has ended, and its number belongs to another program by now.
-    const later = windowsProcessList(JSON.stringify([row(11, 10, "cmd.exe", 7), row(12, 99, "other.exe", 1)]));
-    expect(membersOf(later, 10, [...before, ...after]).map(({ pid }) => pid)).toEqual(["11"]);
+    const later = windowsProcessList(JSON.stringify([row(11, 10, "cmd.exe", 7), row(12, 10, "other.exe", 1, 50)]));
+    expect(membersOf(later, null, [...before, ...after]).map(({ pid }) => pid)).toEqual(["11"]);
+    // The desktop names a parent that ended long ago, whose number the script has now. It is no part of the script.
+    const desktop = windowsProcessList(JSON.stringify([row(10, 4, "node.exe", 1, 100), row(20, 10, "explorer.exe", 1, 30), row(21, 20, "editor.exe", 1, 120), row(4, 10, "System", 1, null), row(11, 10, "cmd.exe", 1, 101)]));
+    expect(membersOf(desktop, 10, []).map(({ pid }) => pid)).toEqual(["10", "11"]);
   });
 
   it("belong to a script also after their parent has ended", () => {
     const earlier = at(["10 1 10 1 0 npm", "11 10 11 1 0 node", "20 1 20 1 0 x"]).slice(0, 2);
     expect(membersOf(at(["11 1 11 1 0 node", "12 1 11 1 0 new", "20 1 20 1 0 x"]), 10, earlier).map(({ pid }) => pid)).toEqual(["11", "12"]);
+    // What has ended is not left, though its parent has not looked yet.
+    expect(membersOf(at(["11 1 11 Z 0 0 node"]), 10, earlier)).toEqual([]);
     // The system said nothing this time.
     expect(membersOf([], 10, earlier)).toBe(earlier);
   });
