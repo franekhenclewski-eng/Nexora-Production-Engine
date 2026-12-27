@@ -97,8 +97,15 @@
       "id": "booking-provider",
       "field": "constraints.mustUse",
       "severity": "important",
-      "question": "Do you already use a booking/scheduling system (e.g. Calendly, Booksy, Cal.com)?",
+      "question": "Do you already use a booking/scheduling system (e.g. Calendly, Booksy, Cal.com)? Online booking is planned for \"Online appointment booking\"; if nobody books on the website, the client says so instead.",
       "assumption": "An external scheduling provider is embedded; the provider is chosen during architecture."
+    },
+    {
+      "id": "industry-requirements",
+      "field": "business.industry",
+      "severity": "important",
+      "question": "Which rules does the client have to follow on the website, and what is already in place? To confirm, as far as each applies: a regulated profession or licensed activity (what may be advertised and how, licence or register details, confidentiality of enquiries).",
+      "assumption": "The brief points to a trade that may have rules of its own; NEXORA names the topics and does not say what applies. Until the client or their lawyer confirms them, the website publishes no picture of a child, no legal text and no claim of compliance."
     },
     {
       "id": "privacy-compliance",
@@ -136,11 +143,25 @@
       "assumption": "Website language(s): pl, en (first is primary), inferred from the brief."
     },
     {
+      "id": "design-character",
+      "field": "design.character",
+      "severity": "optional",
+      "question": "Which character should the design have: calm, warm, editorial, bold, practical?",
+      "assumption": "design.character is not set: \"calm\" (quiet and clear) was chosen for the industry in business.industry, for client approval. The others are warm (friendly), editorial (for reading and pictures), bold (large and loud), practical (compact)."
+    },
+    {
       "id": "content-completion",
       "field": "assets.content",
       "severity": "optional",
       "question": "Which content is still missing and who will supply it?",
       "assumption": "Missing content is drafted by NEXORA from the existing material and submitted for client approval."
+    },
+    {
+      "id": "content-pages",
+      "field": "features",
+      "severity": "optional",
+      "question": "Is any of these more than text and pictures, such as something visitors order, pay, fill in or log in to: \"Doctor profiles and services list\"?",
+      "assumption": "Planned as content to read, without a function for visitors, a payment or a login: \"Doctor profiles and services list\". If one of them is to do something, the client says what, it is written into the features and the plan is made again."
     },
     {
       "id": "kpis",
@@ -159,12 +180,15 @@
   ],
   "assumptions": [
     "booking-provider: An external scheduling provider is embedded; the provider is chosen during architecture.",
+    "industry-requirements: The brief points to a trade that may have rules of its own; NEXORA names the topics and does not say what applies. Until the client or their lawyer confirms them, the website publishes no picture of a child, no legal text and no claim of compliance.",
     "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review. Health data is special-category data (GDPR Art. 9): forms and booking collect only the minimum needed, and no medical details reach third-party tools without a DPA.",
     "existing-site-access: A public audit of the existing site runs first; CMS/hosting/analytics access is requested before any migration step.",
     "hosting: Free-tier static hosting is used where the stack allows it. Any purchase remains the client's decision.",
     "project-type: Project is planned as a modernization (inferred: Existing website referenced and the purpose/notes describe a redesign or migration.)",
     "locales: Website language(s): pl, en (first is primary), inferred from the brief.",
+    "design-character: design.character is not set: \"calm\" (quiet and clear) was chosen for the industry in business.industry, for client approval. The others are warm (friendly), editorial (for reading and pictures), bold (large and loud), practical (compact).",
     "content-completion: Missing content is drafted by NEXORA from the existing material and submitted for client approval.",
+    "content-pages: Planned as content to read, without a function for visitors, a payment or a login: \"Doctor profiles and services list\". If one of them is to do something, the client says what, it is written into the features and the plan is made again.",
     "kpis: KPIs are derived from the primary outcome (\"More appointments booked online and fewer phone calls to reception.\"): completed bookings, plus organic traffic and Core Web Vitals, measured monthly against a post-launch baseline.",
     "domain: The existing domain example.com is reused."
   ],

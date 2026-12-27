@@ -95,6 +95,13 @@
       "assumption": "design.primaryColor is not set: the design starts from the default colours of the \"practical\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves."
     },
     {
+      "id": "account-access",
+      "field": "features",
+      "severity": "important",
+      "question": "Where the brief does not say it: who gets an account on the website, and do people register themselves or does the client add or approve them? User accounts are planned for \"Member login and user accounts\"; if nobody logs in on the website itself, the client says so instead.",
+      "assumption": "Accounts are opened the way the brief says. Where it does not say who may open one, nobody can register alone until the client confirms it: until then the client adds or approves each account."
+    },
+    {
       "id": "privacy-compliance",
       "field": "audience.regions",
       "severity": "important",
@@ -121,14 +128,23 @@
       "severity": "important",
       "question": "Is there a preferred or existing hosting provider?",
       "assumption": "Managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it. Any purchase remains the client's decision."
+    },
+    {
+      "id": "design-character",
+      "field": "design.character",
+      "severity": "optional",
+      "question": "Which character should the design have: calm, warm, editorial, bold, practical?",
+      "assumption": "design.character is not set: \"practical\" (compact) was chosen for the kind of site (web-application), for client approval. The others are calm (quiet and clear), warm (friendly), editorial (for reading and pictures), bold (large and loud)."
     }
   ],
   "assumptions": [
     "brand-colors: design.primaryColor is not set: the design starts from the default colours of the \"practical\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves.",
+    "account-access: Accounts are opened the way the brief says. Where it does not say who may open one, nobody can register alone until the client confirms it: until then the client adds or approves each account.",
     "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review.",
     "custom-features: A bespoke workflow is planned for \"AI-generated training plans\": NEXORA drafts the scope and acceptance criteria in the architecture phase for client approval; any paid third-party service it needs is put to the user for authorization before use, and any personal data it collects is added to the privacy policy and DPA review.",
     "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",
-    "hosting: Managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it. Any purchase remains the client's decision."
+    "hosting: Managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it. Any purchase remains the client's decision.",
+    "design-character: design.character is not set: \"practical\" (compact) was chosen for the kind of site (web-application), for client approval. The others are calm (quiet and clear), warm (friendly), editorial (for reading and pictures), bold (large and loud)."
   ],
   "stack": {
     "framework": "Next.js (App Router)",

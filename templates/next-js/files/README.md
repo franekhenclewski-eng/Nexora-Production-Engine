@@ -106,6 +106,11 @@ a line in `tests/design.test.ts`.
 `npm test` names the two colours when a text or the edge of a control is no longer readable on its ground (WCAG 2.2 AA). The
 fonts are those a computer or phone already has, so the site looks a little different from one device to another.
 
+A heading breaks a word of 15 letters or more with a hyphen, where the browser knows the language of the page. Chrome does
+not know Polish, for example, and breaks a word that is wider than the screen at any letter. Say in such a word where it may
+break: with `&shy;` between two tags, as in `<h2>Odpowiedzial&shy;ność</h2>`, and with `\u00ad` in a string of the code, as in
+`title={"Odpowiedzial\u00adność"}` for a component. Nobody sees it anywhere else.
+
 ## Components
 
 Build pages from the components in `src/components/`: `Header`, `Section`, `Stack`, `Cluster`, `Grid`, `Heading`, `Text`,

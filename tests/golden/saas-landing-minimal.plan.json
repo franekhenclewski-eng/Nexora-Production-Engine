@@ -126,6 +126,13 @@
       "assumption": "design.primaryColor is not set: the design starts from the default colours of the \"bold\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves."
     },
     {
+      "id": "design-character",
+      "field": "design.character",
+      "severity": "optional",
+      "question": "Which character should the design have: calm, warm, editorial, bold, practical?",
+      "assumption": "design.character is not set: \"bold\" (large and loud) was chosen for the kind of site (landing-page), for client approval. The others are calm (quiet and clear), warm (friendly), editorial (for reading and pictures), practical (compact)."
+    },
+    {
       "id": "kpis",
       "field": "goals.kpis",
       "severity": "optional",
@@ -144,6 +151,7 @@
     "budget: Medium budget tier: proven open-source tooling, free or freemium services where adequate.",
     "deadline: No fixed deadline: the work follows the workflow order of the plan, and dates are agreed with the client.",
     "brand-colors: design.primaryColor is not set: the design starts from the default colours of the \"bold\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves.",
+    "design-character: design.character is not set: \"bold\" (large and loud) was chosen for the kind of site (landing-page), for client approval. The others are calm (quiet and clear), warm (friendly), editorial (for reading and pictures), practical (compact).",
     "kpis: KPIs are derived from the primary outcome (\"Collect waitlist sign-ups before launch.\"): newsletter sign-ups, plus organic traffic and Core Web Vitals, measured monthly against a post-launch baseline."
   ],
   "stack": {

@@ -66,6 +66,40 @@ describe("design in the plan", () => {
     expect(character("marketing-site", { character: "warm" })).toBe("warm");
   });
 
+  it("follows the industry where the kind of site says nothing about the client, and the brief before both", () => {
+    const character = (type: ProjectType, industry: string, design?: object): string =>
+      buildPlan(brief({ project: { name: "Test", purpose: "A site", type }, business: { industry }, design })).design.character;
+    for (const type of ["marketing-site", "modernization"] as const) {
+      expect([character(type, "kindergarten"), character(type, "klub nocny"), character(type, "muzeum"), character(type, "hurtownia")]).toEqual(["warm", "bold", "editorial", "practical"]);
+      expect([character(type, "funeral home"), character(type, "handel")]).toEqual(["calm", "calm"]);
+      expect(character(type, "klub nocny", { character: "practical" })).toBe("practical");
+    }
+    expect(character("e-commerce", "piekarnia")).toBe("practical");
+    expect(character("landing-page", "law firm")).toBe("bold");
+    expect(character("portfolio", "hurtownia")).toBe("editorial");
+  });
+
+  it("does not read the industry out of a sentence", () => {
+    const plan = buildPlan(brief({ project: { name: "Test", purpose: "Website of a night club", type: "marketing-site" }, business: { brandContext: "A loud night club" } }));
+    expect(plan.design.character).toBe("calm");
+  });
+
+  it("says which character was chosen, why, and that words about the look are not applied", () => {
+    const asked = (more: object) => buildPlan(brief(more)).gaps.find(({ id }) => id === "design-character");
+    const colour = { primaryColor: "#ff2d95" };
+    const OTHERS = "The others are calm (quiet and clear), warm (friendly), editorial (for reading and pictures), practical (compact).";
+    expect(asked({ design: colour, business: { industry: "night club", brandContext: "Ciemna strona, czarne tło, neonowy róż" } })).toMatchObject({
+      field: "design.character",
+      severity: "important",
+      question: expect.stringMatching(/^Which character should the design have: calm, warm, editorial, bold, practical\? And what in business\.brandContext/),
+      assumption: expect.stringContaining(`design.character is not set: "bold" (large and loud) was chosen for the industry in business.industry, for client approval. ${OTHERS} The words of business.brandContext are not applied by themselves`),
+    });
+    const plain = asked({ design: colour });
+    expect(plain).toMatchObject({ severity: "optional", question: "Which character should the design have: calm, warm, editorial, bold, practical?" });
+    expect(plain?.assumption).toMatch(/^design\.character is not set: "calm" \(quiet and clear\) was chosen for the kind of site \(marketing-site\), .*practical \(compact\)\.$/);
+    expect(asked({ design: { character: "calm" }, business: { brandContext: "Quiet" } })).toBeUndefined();
+  });
+
   it("asks for the logo and for the colour, each on its own", () => {
     const asked = (more: object): string[] =>
       buildPlan(brief(more)).gaps.filter(({ id }) => id.startsWith("brand-")).map(({ id, field, severity }) => `${id} ${field} ${severity}`);

@@ -81,7 +81,7 @@
       "id": "payment-provider",
       "field": "constraints.mustUse",
       "severity": "blocking",
-      "question": "Which payment provider should be used (e.g. Stripe, PayU, Przelewy24), and does the client already have or will open a merchant account with it?"
+      "question": "Which payment provider should be used (e.g. Stripe, PayU, Przelewy24), and does the client already have or will open a merchant account with it? Online payments are planned for \"Online store with product pages\", \"Online payments at checkout\"; if nothing is paid on the website, the client says so instead."
     },
     {
       "id": "brand-assets",
@@ -101,8 +101,15 @@
       "id": "product-catalog",
       "field": "features",
       "severity": "important",
-      "question": "How many products will be sold and where does the product data (descriptions, prices, stock) come from?",
+      "question": "How many products will be sold and where does the product data (descriptions, prices, stock) come from? An online store is planned for \"Online store with product pages\", \"Online payments at checkout\"; if nothing is sold on the website, the client says so instead.",
       "assumption": "Up to ~100 products, entered and managed in the commerce platform's admin panel."
+    },
+    {
+      "id": "industry-requirements",
+      "field": "business.industry",
+      "severity": "important",
+      "question": "Which rules does the client have to follow on the website, and what is already in place? To confirm, as far as each applies: food (ingredients and allergens, origin, health claims).",
+      "assumption": "The brief points to a trade that may have rules of its own; NEXORA names the topics and does not say what applies. Until the client or their lawyer confirms them, the website publishes no picture of a child, no legal text and no claim of compliance."
     },
     {
       "id": "privacy-compliance",
@@ -140,6 +147,13 @@
       "assumption": "design.primaryColor is not set: the design starts from the default colours of the \"practical\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves."
     },
     {
+      "id": "design-character",
+      "field": "design.character",
+      "severity": "optional",
+      "question": "Which character should the design have: calm, warm, editorial, bold, practical?",
+      "assumption": "design.character is not set: \"practical\" (compact) was chosen for the kind of site (e-commerce), for client approval. The others are calm (quiet and clear), warm (friendly), editorial (for reading and pictures), bold (large and loud)."
+    },
+    {
       "id": "kpis",
       "field": "goals.kpis",
       "severity": "optional",
@@ -151,11 +165,13 @@
     "brand-assets: No logo is confirmed: the name of the site stands in its place.",
     "content-readiness: Content is not ready: a content workstream runs with structured placeholders and NEXORA-drafted copy submitted for client approval.",
     "product-catalog: Up to ~100 products, entered and managed in the commerce platform's admin panel.",
+    "industry-requirements: The brief points to a trade that may have rules of its own; NEXORA names the topics and does not say what applies. Until the client or their lawyer confirms them, the website publishes no picture of a child, no legal text and no claim of compliance.",
     "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review.",
     "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",
     "hosting: Managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it. Any purchase remains the client's decision.",
     "deadline: No fixed deadline: the work follows the workflow order of the plan, and dates are agreed with the client.",
     "brand-colors: design.primaryColor is not set: the design starts from the default colours of the \"practical\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves.",
+    "design-character: design.character is not set: \"practical\" (compact) was chosen for the kind of site (e-commerce), for client approval. The others are calm (quiet and clear), warm (friendly), editorial (for reading and pictures), bold (large and loud).",
     "kpis: KPIs are derived from the primary outcome (\"Sell coffee subscriptions and single bags online.\"): orders and checkout conversion rate, plus organic traffic and Core Web Vitals, measured monthly against a post-launch baseline."
   ],
   "stack": {
@@ -844,6 +860,6 @@
   ],
   "readiness": "blocked",
   "blockingQuestions": [
-    "Which payment provider should be used (e.g. Stripe, PayU, Przelewy24), and does the client already have or will open a merchant account with it?"
+    "Which payment provider should be used (e.g. Stripe, PayU, Przelewy24), and does the client already have or will open a merchant account with it? Online payments are planned for \"Online store with product pages\", \"Online payments at checkout\"; if nothing is paid on the website, the client says so instead."
   ]
 }

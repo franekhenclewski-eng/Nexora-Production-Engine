@@ -119,6 +119,13 @@
       "assumption": "design.primaryColor is not set: the design starts from the default colours of the \"editorial\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves."
     },
     {
+      "id": "design-character",
+      "field": "design.character",
+      "severity": "important",
+      "question": "Which character should the design have: calm, warm, editorial, bold, practical? And what in business.brandContext describes the look, such as a ground, a font or a colour?",
+      "assumption": "design.character is not set: \"editorial\" (for reading and pictures) was chosen for the kind of site (blog-content), for client approval. The others are calm (quiet and clear), warm (friendly), bold (large and loud), practical (compact). The words of business.brandContext are not applied by themselves: whoever writes the brief turns them into design.character and design.primaryColor, and what neither can say is agreed with the client."
+    },
+    {
       "id": "privacy-compliance",
       "field": "audience.regions",
       "severity": "important",
@@ -149,6 +156,7 @@
   ],
   "assumptions": [
     "brand-colors: design.primaryColor is not set: the design starts from the default colours of the \"editorial\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves.",
+    "design-character: design.character is not set: \"editorial\" (for reading and pictures) was chosen for the kind of site (blog-content), for client approval. The others are calm (quiet and clear), warm (friendly), bold (large and loud), practical (compact). The words of business.brandContext are not applied by themselves: whoever writes the brief turns them into design.character and design.primaryColor, and what neither can say is agreed with the client.",
     "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review.",
     "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",
     "hosting: Free-tier static hosting is used where the stack allows it. Any purchase remains the client's decision.",

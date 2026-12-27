@@ -1,14 +1,17 @@
 import { DOMAIN_NAME, type ProjectBrief } from "../brief/schema.js";
-import { DYNAMIC_CAPABILITIES, isDynamicProfile, PERSONAL_DATA_CAPABILITIES, serverNeeds } from "../knowledge/capabilities.js";
+import { DYNAMIC_CAPABILITIES, isDynamicProfile, mayCollectPersonalData, PERSONAL_DATA_CAPABILITIES, serverNeeds } from "../knowledge/capabilities.js";
 import { hostRuns, KNOWN_HOSTS } from "../knowledge/hosting.js";
+import { handlesHealthData, isGoods, requirementTopics, TOPIC_ORDER, topicText, type BusinessTexts } from "../knowledge/industries.js";
 import { nameReader } from "../knowledge/names.js";
 import { KNOWN_PLATFORMS, platformId, platformsIn, type KnownPlatform } from "../knowledge/platforms.js";
 import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS, providerTermId } from "../knowledge/providers.js";
 import { SERVICES, SUITES } from "../knowledge/services.js";
-import { containsTerm, escapeRegExp, normalizeText, removeTerms } from "../knowledge/text.js";
+import { containsTerm, escapeRegExp, normalizeText, removeTerms, withoutRefusals } from "../knowledge/text.js";
+import { DESIGN_CHARACTERS } from "../knowledge/vocabulary.js";
 import type {
   Capability,
   Classification,
+  DesignCharacter,
   GapSeverity,
   NormalizedFeature,
   ProjectProfile,
@@ -18,7 +21,7 @@ import type {
 } from "../types.js";
 import { CAPABILITIES } from "../types.js";
 import { contradictsPlainly, requiresPlainly } from "./certainty.js";
-import { designDirection } from "./design.js";
+import { designCharacter, designDirection } from "./design.js";
 import { excludedCapabilities, MARKETPLACE_TERMS, normalizeFeatures, SOCIAL_NETWORKS } from "./features.js";
 import {
   frameworksUsedWithPreferred,
@@ -30,12 +33,13 @@ import {
   prefersCms,
   preferredStack,
   requiredPlatforms,
+  selectStack,
   serverLanguages,
   unsettledNeeds,
 } from "../stack/select.js";
 import { clientHosting, siteHostOf } from "../stack/hosting.js";
 import { canonicalLocale, furtherLanguageFeatures, unplannedLanguages } from "./locale.js";
-import { featurePartsGap, notesGap, unlistedCapabilitiesGap } from "./unplanned.js";
+import { featurePartsGap, notesGap, silentReadingGaps, unlistedCapabilitiesGap } from "./unplanned.js";
 
 /**
  * Calendars and OTA listing channels (GF-0037). They hold the client's availability or sell stays on
@@ -558,33 +562,125 @@ export function statedProductCount(brief: ProjectBrief): number | undefined {
   return undefined;
 }
 
-/** Healthcare signals (industry/purpose): health data is special-category data under GDPR Art. 9. */
-const HEALTH_TERMS = [
-  "health*",
-  "healthcare",
-  "medical",
-  "medicine",
-  "clinic*",
-  // Whole words only: the stem "hospital*" would also match "hospitality" (hotels).
-  "hospital",
-  "hospitalization",
-  "hospitalisation",
-  "dental*",
-  "dentist*",
-  "patient*",
-  "therap*",
-  "physiotherap*",
-  "klinik*",
-  "przychodni*",
-  "szpital*",
-  "stomatolog*",
-  "lekar*",
-  "medyczn*",
-  "zdrowi*",
-  "pacjen*",
-  "fizjoterap*",
-  "terapi*",
-] as const;
+/** Where visitors meet or vote: no capability brings it, whichever stands beside it ("Contact form and a forum"). */
+const MEETING_TERMS = ["forum*", "message board*", "voting", "glosowan*"];
+/** Wording of a feature that keeps data of many visitors, sends them news of it or shows it live: no static page does. */
+const SERVER_FEATURE_TERMS = [
+  ...MEETING_TERMS,
+  ...["dashboard*", "admin panel*", "api", "real time*", "role based*", "audit log*", "saved search*", "user generated*"],
+  ...["upload*", "posting", "post ad*", "post job*", "post listing*", "post offer*", "post comment*", "post question*", "post a", "post their", "post your"],
+  ...["add a", "add an", "add their", "add your", "list their", "alert*", "notification*", "private messag*", "direct messag*"],
+  ...["comments", "commenting", "realtime"],
+  ...["kokpit*", "panel klient*", "panel uzytkownik*", "panel pracodawc*", "panel administr*", "panel zarzadz*", "czasie rzeczywistym"],
+  ...["wgrywan*", "wgrani*", "wgraj*", "przesylan* plik*", "przeslani* plik*", "przeslij plik*", "dodaj", "dodawan*", "dodani*", "publikowan* ogloszen*", "powiadom*"],
+  ...["od czytelnik*", "od mieszkanc*", "od uzytkownik*", "komentarz*", "komentowan*", "prywatn* wiadomosc*", "wiadomosc* prywatn*", "dziennik* zdarzen*", "zapisane wyszukiwan*"],
+];
+
+/**
+ * The same words in what the client writes, such as the documentation of an API or a comment on a law, and in what it
+ * sells or does elsewhere ("Dashboard cameras", "Fire alert service", "Posting workers abroad"). Only wordings that visitors
+ * hardly mean: a question too many costs less than a static site for "Job alert service" or "Comments by our members".
+ */
+const NO_SERVER_FEATURE = [
+  ...["api doc*", "api reference*", "api guide*", "dokumentacj* api", "dokumentacj* rest api"],
+  ...["customer comments", "client comments", "expert comments", "comments from customers", "komentarz* klient*", "komentarz* ekspert*"],
+  ...["bible comments", "comments on the law", "comments on the act", "comments on the gospel", "comments by the coach*", "comments by the editor*"],
+  ...["ewangel*", "biblii", "czytan*", "ustaw*", "kodeks*", "orzecz*", "wyrok*"].map((text) => `komentarz* do ${text}`),
+  ...["api development", "api integration service*", "programowan* api", "tworzen* api", "dashboard camera*", "dashboard repair*", "dashboard design*", "dashboard installation*", "car dashboard*", "installation of dashboard*", "kokpit* samochod*"],
+  ...["fire alert*", "alert system* installation*", "installation of alert system*", "posting worker*", "posting of worker*", "real time pcr", "dodawan* rusztowan*", "upload speed*"],
+  ...["voting location*", "voting station*", "voting result*", "wyniki glosowan*", "forum romanum", "role based training*"],
+];
+
+/** Capabilities that show content only. Of the others a form or a newsletter sends notifications, and a CMS has a panel. */
+const SHOWING_CAPABILITIES: readonly Capability[] = ["blog", "gallery", "maps", "file-downloads", "search"];
+
+/**
+ * Gap for a static site with a feature that sounds like an application (SERVER_FEATURE_TERMS), custom or beside a capability
+ * that only shows content ("Gallery where guests upload photos"): no rule plans a server for it, and a plan that is silent
+ * about it would be taken for settled.
+ */
+function serverNeedGap(brief: ProjectBrief, profile: ProjectProfile, features: readonly NormalizedFeature[]): RequirementGap | undefined {
+  const asking = features.filter(({ source, custom, standardPage, excluded, capabilities }) => {
+    if (standardPage || excluded) return false;
+    const terms = custom || capabilities.some((capability) => SHOWING_CAPABILITIES.includes(capability)) ? SERVER_FEATURE_TERMS : MEETING_TERMS;
+    return containsTerm(removeTerms(withoutRefusals(source), NO_SERVER_FEATURE), terms);
+  });
+  if (asking.length === 0 || selectStack(brief, profile).runtime !== "static") return undefined;
+  const list = asking.map((feature) => `"${feature.source}"`).join(", ");
+  return {
+    id: "server-need",
+    field: "features",
+    severity: "important",
+    question: `Do visitors add, send or see data that changes while the site runs in ${list}, and does an existing system or service keep that data?`,
+    assumption: `The static site is a provisional choice: ${list} may need a server with a database, or an external service. That is settled with the client before development starts; if the site itself keeps the data, the project type and the stack are chosen again.`,
+  };
+}
+
+/** What each character looks like, for a client who has to choose one. */
+const CHARACTER_WORDS: Readonly<Record<DesignCharacter, string>> = {
+  calm: "quiet and clear",
+  warm: "friendly",
+  editorial: "for reading and pictures",
+  bold: "large and loud",
+  practical: "compact",
+};
+
+/** Says which character was chosen for the client and why; words about the look are nowhere applied by themselves. */
+function designCharacterGap(brief: ProjectBrief, type: ProjectType): RequirementGap | undefined {
+  const { character, source } = designCharacter(brief, type);
+  if (source === "brief") return undefined;
+  const described = brief.business?.brandContext !== undefined;
+  const others = DESIGN_CHARACTERS.filter((other) => other !== character).map((other) => `${other} (${CHARACTER_WORDS[other]})`);
+  const why = source === "industry" ? "for the industry in business.industry" : `for the kind of site (${type})`;
+  return {
+    id: "design-character",
+    field: "design.character",
+    severity: described ? "important" : "optional",
+    question: `Which character should the design have: ${DESIGN_CHARACTERS.join(", ")}?${described ? " And what in business.brandContext describes the look, such as a ground, a font or a colour?" : ""}`,
+    assumption:
+      `design.character is not set: "${character}" (${CHARACTER_WORDS[character]}) was chosen ${why}, for client approval. The others are ${others.join(", ")}.` +
+      (described
+        ? " The words of business.brandContext are not applied by themselves: whoever writes the brief turns them into design.character and design.primaryColor, and what neither can say is agreed with the client."
+        : ""),
+  };
+}
+
+const businessTexts = ({ business, project, audience }: ProjectBrief): BusinessTexts => ({
+  industry: business?.industry,
+  purpose: project.purpose,
+  audience: audience.primary,
+});
+
+/** The topics that the client's trade puts on the table (src/knowledge/industries.ts). It names them and states no rule. */
+function industryGap(brief: ProjectBrief): RequirementGap | undefined {
+  const topics = requirementTopics(businessTexts(brief));
+  if (topics.length === 0) return undefined;
+  return {
+    id: "industry-requirements",
+    field: "business.industry",
+    severity: "important",
+    question: `Which rules does the client have to follow on the website, and what is already in place? To confirm, as far as each applies: ${topics.map(topicText).join("; ")}.`,
+    assumption:
+      "The brief points to a trade that may have rules of its own; NEXORA names the topics and does not say what applies. Until the client or their lawyer confirms them, the website " +
+      `${topics.some(isGoods) ? "puts none of these goods on sale and " : ""}publishes no picture of a child, no legal text and no claim of compliance.`,
+  };
+}
+
+const HEALTH_NOTE = " Health data is special-category data (GDPR Art. 9):";
+
+/**
+ * What the gaps of a plan do not ask about, by name alone ("alcohol"): the topics of trades with rules of their own and, where the
+ * plan asks about personal data, health. The table of trades is closed and a brief is free text, so the report names what was not
+ * read: a trade that was not recognised must not be passed over in silence.
+ */
+export function unreadTopics(gaps: readonly RequirementGap[]): string[] {
+  const asked = gaps.find(({ id }) => id === "industry-requirements")?.question ?? "";
+  const privacy = gaps.find(({ id }) => id === "privacy-compliance");
+  return [
+    ...TOPIC_ORDER.map(topicText).filter((text) => !asked.includes(text)).map((text) => text.replace(/ \(.*$/, "")),
+    ...(privacy !== undefined && !(privacy.assumption ?? "").includes(HEALTH_NOTE) ? ["data about health in forms"] : []),
+  ];
+}
 
 /** Options of {@link analyzeGaps}. */
 export interface AnalyzeGapsOptions {
@@ -648,6 +744,15 @@ function bookingProviderAssumption(brief: ProjectBrief, features: readonly Norma
         ? "An external table reservation system is embedded"
         : "An external scheduling provider is embedded";
   return `${provider}; the provider is chosen during architecture.`;
+}
+
+/**
+ * The features a costly capability was read from, for the question about it: a feature read wrongly is then seen before anybody
+ * opens an account or builds a store for it. Nothing when no feature names it.
+ */
+function plannedFor(features: readonly NormalizedFeature[], capability: Capability, what: string, unwanted: string): string {
+  const sources = features.filter((feature) => feature.capabilities.includes(capability)).map((feature) => `"${feature.source}"`);
+  return sources.length === 0 ? "" : ` ${what} planned for ${sources.join(", ")}; if ${unwanted}, the client says so instead.`;
 }
 
 /** Booking-provider question with examples of the right tool class (see bookingContext). */
@@ -1271,6 +1376,9 @@ export function analyzeGaps(
     });
   }
 
+  const characterGap = designCharacterGap(brief, profile.type);
+  if (characterGap) gaps.push(characterGap);
+
   if (profile.contentReadiness === "none") {
     gaps.push({
       id: "content-readiness",
@@ -1307,7 +1415,8 @@ export function analyzeGaps(
   if (has("payments") && paymentProviders.length === 0) {
     const { hinted, unhinted } = providerCandidates(brief, "payments");
     const question =
-      "Which payment provider should be used (e.g. Stripe, PayU, Przelewy24), and does the client already have or will open a merchant account with it?";
+      "Which payment provider should be used (e.g. Stripe, PayU, Przelewy24), and does the client already have or will open a merchant account with it?" +
+      plannedFor(features, "payments", "Online payments are", "nothing is paid on the website");
     if (hinted.length > 0) {
       // The client named a tool NEXORA does not recognise whose name says it handles payments: most likely the provider.
       gaps.push({
@@ -1338,8 +1447,24 @@ export function analyzeGaps(
       id: "product-catalog",
       field: "features",
       severity: "important",
-      question: "How many products will be sold and where does the product data (descriptions, prices, stock) come from?",
+      question:
+        "How many products will be sold and where does the product data (descriptions, prices, stock) come from?" +
+        plannedFor(features, "e-commerce", "An online store is", "nothing is sold on the website"),
       assumption: productCatalogAssumption(brief, classification),
+    });
+  }
+
+  if (has("user-accounts")) {
+    gaps.push({
+      id: "account-access",
+      field: "features",
+      severity: "important",
+      question:
+        "Where the brief does not say it: who gets an account on the website, and do people register themselves or does the client add or approve them?" +
+        plannedFor(features, "user-accounts", "User accounts are", "nobody logs in on the website itself"),
+      // The closed door is the safe one, also in a shop: trade prices or an administration must not be open to whoever registers.
+      assumption:
+        "Accounts are opened the way the brief says. Where it does not say who may open one, nobody can register alone until the client confirms it: until then the client adds or approves each account.",
     });
   }
 
@@ -1359,7 +1484,9 @@ export function analyzeGaps(
       question:
         (hinted.length === 0 && unhinted.length > 0
           ? `${bookingProviderQuestion(brief, features)} Is ${quotedAlternatives(unhinted)} (required by constraints.mustUse) meant as the booking system?`
-          : bookingProviderQuestion(brief, features)) + channelNote,
+          : bookingProviderQuestion(brief, features)) +
+        channelNote +
+        plannedFor(features, "booking", "Online booking is", "nobody books on the website"),
       assumption:
         hinted.length > 0
           ? `The booking/scheduling system is the one named in constraints.mustUse (${hinted.join("; ")}), embedded or integrated.`
@@ -1367,19 +1494,22 @@ export function analyzeGaps(
     });
   }
 
+  const industry = industryGap(brief);
+  if (industry) gaps.push(industry);
+
   const processesPersonalData = PERSONAL_DATA_CAPABILITIES.some(has);
+  const collecting = features.filter(mayCollectPersonalData);
   const regions = brief.audience.regions ?? [];
-  // The legal-documents dependency (privacy policy, DPA) follows the personal-data capabilities
+  // The legal-documents dependency (privacy policy, DPA) follows the personal data
   // alone; this gap additionally asks about the GDPR/UK GDPR regime, which applies to EU/UK and to
   // worldwide/international audiences (they include EU visitors).
   const euRelevant =
     regions.length === 0 ||
     regions.some((region) => containsTerm(region, EU_REGION_TERMS) || containsTerm(region, GLOBAL_REGION_TERMS)) ||
     profile.locales.some((locale) => locale.toLowerCase().split("-")[0] === "pl");
-  if (processesPersonalData && euRelevant) {
-    const healthContext = `${brief.business?.industry ?? ""}\n${brief.project.purpose}`;
-    const healthNote = containsTerm(healthContext, HEALTH_TERMS)
-      ? " Health data is special-category data (GDPR Art. 9): forms and booking collect only the minimum needed, and no medical details reach third-party tools without a DPA."
+  if ((processesPersonalData || collecting.length > 0) && euRelevant) {
+    const healthNote = handlesHealthData(businessTexts(brief))
+      ? HEALTH_NOTE + " forms and booking collect only the minimum needed, and no medical details reach third-party tools without a DPA."
       : "";
     gaps.push({
       id: "privacy-compliance",
@@ -1387,7 +1517,10 @@ export function analyzeGaps(
       severity: "important",
       question: "Does the client have a privacy policy, a designated data controller and data processing agreements?",
       assumption:
-        "GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review." +
+        (processesPersonalData
+          ? "GDPR/RODO (or UK GDPR) applies: "
+          : `${collecting.map((feature) => `"${feature.source}"`).join(", ")} may collect personal data; GDPR/RODO (or UK GDPR) then applies: `) +
+        "NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review." +
         healthNote,
     });
   }
@@ -1429,8 +1562,12 @@ export function analyzeGaps(
     });
   }
 
+  const serverNeed = serverNeedGap(brief, profile, features);
+  if (serverNeed) gaps.push(serverNeed);
+
   const featureParts = featurePartsGap(features);
   if (featureParts) gaps.push(featureParts);
+  gaps.push(...silentReadingGaps(profile, features, unlisted?.capabilities ?? []));
 
   const notes = notesGap(brief, profile, unlisted?.capabilities ?? []);
   if (notes) gaps.push(notes);

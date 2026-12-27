@@ -68,10 +68,10 @@ import it.
 | Module | Responsibility |
 | --- | --- |
 | `src/types.ts` | Shared domain contract (the domain types modules exchange; option and helper-result types stay in their own modules; see also Shared predicates below) and, re-exported from `src/knowledge/vocabulary.ts`, the value lists the schemas share (`PROJECT_TYPES`, `CAPABILITIES`, `WORKFLOW_PHASES`, `BUDGET_TIERS`, `CONTENT_READINESS`, `SITE_RUNTIMES`, `DESIGN_CHARACTERS`) |
-| `src/knowledge/` | What more than one step knows; imports nothing of the engine outside itself: the closed value lists (`vocabulary.ts`), the form, length and derivation of ids and slugs (`identifiers.ts`: `KEBAB_CASE_ID`, `MAX_SLUG_LENGTH`, `slugify`), keyword matching over normalized text and the negators (`text.ts`), which one known name a text settles on (`names.ts`: `nameReader`), known platforms and their ids (`platforms.ts`: `platformId`), known hosts, their ids and what they run (`hosting.ts`: `KNOWN_HOSTS`, `hostId`, `hostRuns`, `OWN_PLATFORM_HOSTS`), payment and booking providers and the ids of all providers (`providers.ts`), other known services (`services.ts`) and what capabilities mean for the whole engine (`capabilities.ts`) |
+| `src/knowledge/` | What more than one step knows; imports nothing of the engine outside itself: the closed value lists (`vocabulary.ts`), the form, length and derivation of ids and slugs (`identifiers.ts`: `KEBAB_CASE_ID`, `MAX_SLUG_LENGTH`, `slugify`), keyword matching over normalized text and the negators (`text.ts`), which one known name a text settles on (`names.ts`: `nameReader`), known platforms and their ids (`platforms.ts`: `platformId`), known hosts, their ids and what they run (`hosting.ts`: `KNOWN_HOSTS`, `hostId`, `hostRuns`, `OWN_PLATFORM_HOSTS`), payment and booking providers and the ids of all providers (`providers.ts`), other known services (`services.ts`), what the trade of a client means (`industries.ts`: the character of the design, the topics that the plan asks the client to confirm in the gap `industry-requirements`, and the health note of `privacy-compliance`) and what capabilities mean for the whole engine (`capabilities.ts`) |
 | `src/input/` | Reading a text file that a user names (`text-file.ts`): a regular file only, a size limit, strict UTF-8, and the place of a JSON error without the text around it. The brief and the plan loader share it |
 | `src/brief/` | Brief schema (`schema.ts`: text rules and size limits) and file loading (`load.ts`: the 1 MiB file cap, empty-file and load-failure messages) and the recognition of credentials (`credentials.ts`, see Credentials and private data below; the generator takes its known key formats out of the logs); the limits are listed in the [README](../../README.md) |
-| `src/analysis/` | Feature normalization (EN/PL), classification, locale inference, profile, gap analysis, what the design starts from (`design.ts`) |
+| `src/analysis/` | Feature normalization (EN/PL), classification, locale inference, profile, gap analysis (`gaps.ts`; `server-need` asks about a feature that a site without a server cannot offer), what the design starts from (`design.ts`) |
 | `src/stack/` | Rule-based stack recommendation with rationale, alternatives and ids (`select.ts`); the hosting a client gives, read by the table of known hosts (`hosting.ts`) |
 | `src/dependencies/` | Early detection of accounts, access, credentials, decisions and content needed |
 | `src/workflows/` | Catalog schema + loader/validator, condition matcher, adaptive planner, lifecycle order (`lifecycle.ts`) |
@@ -112,17 +112,29 @@ with a page or a plainly named bespoke function ("Booking with a 3D room configu
 pricing pages") is delivered by the workflows of its capability; the rest is not planned, and the
 `feature-parts-unplanned` gap quotes the page, when it is a commonly listed one (about us, team, services, pricing, FAQ,
 careers and the like) or, in most cases, stands in a list as one or two words and "page" ("Contact form, privacy policy
-page"), or the function. Nothing is asked about any other legal text, opening hours, contact details, delivery or returns
-next to a capability, nor about other bespoke wording there (AI, a dashboard, a loyalty programme, a job board): list what
-is wanted as a feature of its own. A system the feature connects ("integrated with our ERP") is an access dependency. A loyalty programme as the feature itself is custom; its rules or a page about it are
-a standard page.
+page"), or the function, "member profiles" and "profile członków" among them. Apart from what the gaps below ask (`server-need`, `payment-unplanned`), nothing is asked about
+any other legal text, opening hours, contact details, delivery or returns next to a capability, nor about other bespoke
+wording there (AI, a dashboard, a loyalty programme, a job board): list what is wanted as a feature of its own. A system
+the feature connects ("integrated with our ERP") is an access dependency. A loyalty programme as the feature itself is
+custom; its rules or a page about it are a standard page.
 
 The brief is also read for what the plan leaves out (`src/analysis/unplanned.ts`). These gaps only ask; they add nothing
 to the plan: `unlisted-capabilities` (a shop, payments, user accounts or booking named only in the purpose or goal),
 `notes-requirements` (notes that name a capability or a language of the site the plan lacks, or refuse a capability it
 has or, in the bare form "No German version", a language; notes that ask for several languages in general are asked
 about even when `project.locales` lists them) and `must-use-unplanned` (`constraints.mustUse` entries the plan does not
-settle on: named nowhere, or only as one of several options).
+settle on: named nowhere, only as one of several options, or only in a feature that a question repeats). So that a misread
+feature never passes in silence,
+`content-pages` names every standard page that has more than a usual page name and says that it is built as content alone;
+`refused-features` names every feature read as refused that says more than the refusal ("Order without online payment");
+`payment-unplanned` and `accounts-unplanned` ask about a feature that speaks of paying or of logging in while the plan has
+no payments, or no user accounts, or, for a feature with another capability, has them only for its other features. A
+refused shop answers neither question. The questions about what costs most name the features they were read from, so a
+capability nobody wants is seen before anyone builds it: `payment-provider` and `booking-provider` (while no provider is
+named), `product-catalog` and `account-access`. `server-need` asks about a feature that sounds like an application on a static
+site, also where a gallery, a blog, a map, downloads or a search is planned for it. The report of a plan also lists the
+topics of trades with rules of their own that the plan asks nothing about, which is no gap: a plan can be ready to start
+with it.
 
 ### Plan contract (`ProjectPlan`)
 
@@ -209,7 +221,7 @@ The design has two closed values ([ADR-0008](adr/0008-design-system-of-a-project
 
 | Field | Content |
 | --- | --- |
-| `design.character` | One of `DESIGN_CHARACTERS`: `calm`, `warm`, `editorial`, `bold`, `practical`. The brief's `design.character`, otherwise by the project type (`designDirection`, `src/analysis/design.ts`) |
+| `design.character` | One of `DESIGN_CHARACTERS`: `calm`, `warm`, `editorial`, `bold`, `practical`. The brief's `design.character`, otherwise by `business.industry` for `marketing-site` and `modernization` (`src/knowledge/industries.ts`), and else by the project type (`designCharacter`, `src/analysis/design.ts`) |
 | `design.primaryColor` | The main colour of the brand as `#rrggbb` in lower case, from the brief's `design.primaryColor`; `null` when the brief gives none: the gap `brand-colors` then asks for it (`important` when the client has brand guidelines), and the design starts from the default colours of its character |
 
 An id is the kebab-case form of the name in `KNOWN_PLATFORMS`, `FRAMEWORK_PROFILES`, `KNOWN_HOSTS` or of the provider's
@@ -570,7 +582,8 @@ briefs gave the same plans.
   end (Strapi or a required PrestaShop behind Next.js); another hosting given for a site that is built in a site builder; and a
   framework or CMS the engine does not know for a site that needs no server otherwise ("TYPO3" or "Express" with GitHub Pages):
   its `frameworkId` is `null`, so a program asks for the framework.
-- `PERSONAL_DATA_CAPABILITIES` (`src/knowledge/capabilities.ts`) — drives the legal-documents dependency, the DPA client
+- `PERSONAL_DATA_CAPABILITIES` and `mayCollectPersonalData` (`src/knowledge/capabilities.ts`), the second for a bespoke
+  feature in which visitors hand something in — together drive the legal-documents dependency, the DPA client
   document (in the client-documents table and in every planned workflow) and the privacy gap (the gap additionally
   scopes the GDPR/UK GDPR regime to EU/UK, worldwide and unspecified audiences).
 - `mustUseCapabilities` (`src/analysis/gaps.ts`) — capabilities required by `constraints.mustUse` alone (a payment

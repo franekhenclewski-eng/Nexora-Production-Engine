@@ -52,3 +52,18 @@ design. Part II of Stage II ends only when a check shows that all visual values 
   browser's colour of an unstyled control; P3 of Part II closed these. It still cannot judge a text on a picture, nor the
   contrast in a state such as hover. The head of `harness/design.ts` names everything that it does not see or judge.
 − A sixth character raises the version of the plan contract, as every new value of a closed list does.
+
+## Addition (2026-12-27): the industry
+The character came from the kind of site alone, so a funeral home, a kindergarten and a night club started from the same look.
+
+- **Input:** when the brief gives no `design.character` and the site is a `marketing-site` or a `modernization`, the short field
+  `business.industry` decides, through a closed table of trades in English and Polish (`src/knowledge/industries.ts`). A trade
+  that the table does not have, and every other kind of site, keeps the character of the kind of site.
+- **No sentence is read,** neither `business.brandContext` nor the purpose. The rule of this decision stays: a look is never taken out of a text.
+- **It is said:** without a character in the brief the plan has the gap `design-character`. Its assumption names the character,
+  what decided it and the other four. When the client described the look in words, it is `important` and says that those words
+  are not applied by themselves.
+- **Not chosen:** a sixth character (dark, luxury), which would raise the version of the plan contract; a default colour per
+  trade, because the colour follows the character already.
+- **Consequence:** two sites of the same trade without a brand colour still look alike; two of different trades often do not.
+  A wrong match costs one correction by the client, as the plan names the choice.

@@ -420,6 +420,7 @@ describe("analyzeGaps", () => {
       "budget",
       "deadline",
       "brand-colors",
+      "design-character",
       "kpis",
     ]);
     expect(gaps.find((gap) => gap.id === "project-type")?.severity).toBe("important");
@@ -436,7 +437,7 @@ describe("analyzeGaps", () => {
         goals: { primaryOutcome: "Leads", kpis: ["20 leads/month"] },
         constraints: { budgetTier: "low", deadline: "2027-03-01", hosting: "Netlify" },
         assets: { logo: true, brandGuidelines: true, content: "ready" },
-        design: { primaryColor: "#2f4f4f" },
+        design: { character: "calm", primaryColor: "#2f4f4f" },
       }),
     );
     expect(gaps).toEqual([]);

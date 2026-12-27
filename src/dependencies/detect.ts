@@ -1,6 +1,6 @@
 import { bookingChannels, bookingContext, namedProviders, providerCandidates } from "../analysis/gaps.js";
 import type { ProjectBrief } from "../brief/schema.js";
-import { PERSONAL_DATA_CAPABILITIES } from "../knowledge/capabilities.js";
+import { mayCollectPersonalData, PERSONAL_DATA_CAPABILITIES } from "../knowledge/capabilities.js";
 import { isHostingProvider } from "../knowledge/hosting.js";
 import { slugify } from "../knowledge/identifiers.js";
 import { platformsIn } from "../knowledge/platforms.js";
@@ -422,12 +422,13 @@ export function detectDependencies(
 
   // --- Legal ------------------------------------------------------------------------------------
   const personalData = PERSONAL_DATA_CAPABILITIES.filter((c) => has(profile, c));
-  if (personalData.length > 0) {
+  const collecting = features.filter(mayCollectPersonalData).map((feature) => `"${feature.source}"`);
+  if (personalData.length > 0 || collecting.length > 0) {
     add({
       id: "legal-documents",
       kind: "decision",
       title: "Privacy policy and data processing agreement",
-      reason: `Personal data is processed (${personalData.join(", ")}): the client must approve a privacy policy (drafted by NEXORA) and sign a DPA based on the data-processing-agreement template in the Microsoft 365 'Nexora documents' folder.`,
+      reason: `${personalData.length > 0 ? `Personal data is processed (${personalData.join(", ")})` : `${collecting.join(", ")} may collect personal data, and in that case`}: the client must approve a privacy policy (drafted by NEXORA) and sign a DPA based on the data-processing-agreement template in the Microsoft 365 'Nexora documents' folder.`,
       cost: "varies",
       requiresUser: true,
       neededBy: "deployment-preparation",
