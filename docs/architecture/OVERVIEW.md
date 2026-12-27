@@ -712,6 +712,7 @@ briefs gave the same plans.
 | [0006](adr/0006-project-isolation.md) | Each generated project lives outside this checkout, with its own repository, environment and guard rails |
 | [0007](adr/0007-minimal-quality-harness.md) | One minimal quality harness, the same for all scaffolds, with a result a program can read |
 | [0008](adr/0008-design-system-of-a-project.md) | A design system in every generated project, made from two closed values of the plan, and components that take every visual value from it |
+| [0009](adr/0009-pages-of-a-generated-project.md) | The list of pages stands in the plan, enters a project as data, and is compared with the built site; what the engine cannot build is said (decided, built in Stage II Part III) |
 
 ## 4. Readiness model
 

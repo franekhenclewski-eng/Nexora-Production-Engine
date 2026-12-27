@@ -3,7 +3,7 @@
 | Field      | Value                                                                                                   |
 | ---------- | ------------------------------------------------------------------------------------------------------- |
 | Roadmap ID | `NEXORA-RM-1` (cite as `NEXORA-RM-1 §<section>` or by stage, e.g. `NEXORA-RM-1 Stage II`)               |
-| Version    | 1.7 — Part II of Stage II complete; every industry and format (2026-12-27; history in §7)               |
+| Version    | 1.8 — Part III of Stage II assessed and started (2026-12-27; history in §7)                             |
 | Project    | Nexora Production Engine                                                                                |
 | Target     | Production-ready autonomous website production system                                                   |
 | Adopted    | 2026-12-20, on the user's explicit instruction                                                          |
@@ -205,6 +205,8 @@ layouts take their visual values only from its design system.
 
 #### Part III — Page Generation & Website Implementation
 
+**Document:** [Part III — Page Generation & Website Implementation](stage-2/PART-III.md)
+
 **Objective:** Implement the complete website that an approved plan describes.
 
 **Scope:**
@@ -340,6 +342,8 @@ resumes from its recorded state, and a run stops where the user must decide.
 - Shared execution context and the contracts for what one agent hands to the next.
 - Prevention of conflicting changes.
 - Aggregation of the results.
+- The functions that a generated project reports as unsupported, built with the workflows of its plan as far as the
+  client's decisions allow.
 
 **Delivers:** Coordinated execution of the development workflows by the agents.
 
@@ -354,7 +358,7 @@ change is attributed to one agent and task, and a test shows that conflicting ch
 
 - Functional and end-to-end tests with Playwright in the browser.
 - Responsive validation and visual regression.
-- Accessibility checks, and performance measurement and optimization.
+- Accessibility checks, and performance measurement and optimization, smaller versions of large pictures included.
 - SEO checks only for sites meant for search engines; for a restricted site the check is that it cannot be indexed.
 - Audits of existing websites.
 - A quality report for each run.
@@ -412,6 +416,8 @@ handover.
 - Hosting and deployment architecture for the technology stacks in use.
 - Preparation of VPS and other infrastructure, and domain and DNS workflows.
 - Environment and deployment configuration, and its validation.
+- What a website cannot bring itself or only with its final domain: permanent redirects from old addresses at the host of a
+  static site, and canonical addresses, language links and sitemap when the domain is settled only here.
 - Credential boundaries: where production credentials are kept and what may read them.
 
 **Delivers:** A deployment configuration for each website, validated before anything is deployed.
@@ -566,6 +572,7 @@ change to the product direction must be documented with its rationale (§7).
 | 1.5 | 2026-12-23 | Stage II has been assessed and its Part I started, with a document of its own. The assessment confirms the four Parts and changes no objective, exit criterion, scope or dependency. The date on which Stage I closed is corrected to that of the merge that closed it, 2026-12-23 (UTC). |
 | 1.6 | 2026-12-24 | Part I of Stage II is complete, and Part II started on the user's instruction, with a document of its own. Its assessment changes no objective, exit criterion, scope or dependency. |
 | 1.7 | 2026-12-27 | Part II of Stage II is complete. On the user's instruction: the objective names websites of every industry and format, and the assessment at the start and at the end of each Part looks for improvements that this needs, which the agent adds without asking (§1, §2, §4). The first such assessment, at the end of Stage II Part II on the user's instruction, planned trial briefs of many industries and formats. What it found to be a defect is corrected in that Part; what needs new pages, components or planning rules is placed here, because the scopes named website types only and the example briefs show few industries. Stage II Part III is widened by the formats of a site, ordinary and legal pages, collections of entries, further components, the kinds of selling, the way to the main outcome, booking wording, the languages of a translator, restricted sites, media hosted elsewhere, and a second colour, a typeface and a dark ground of the client's brand, and it names what the Parts before it hand over. Stage II Part IV is widened by the coverage of the example briefs, and both Parts by deliverables and completion conditions that show it. In Stage III, a restricted site is checked for not being indexed in place of the SEO budget (exit criterion 2 and Part III), as it cannot meet both; Stage V Part I names industries. The other exit criteria, the exit criteria that each Part settles and the dependencies are unchanged. |
+| 1.8 | 2026-12-27 | Part III of Stage II started with its assessment, on the user's instruction, and has a document of its own. The assessment changes no objective, exit criterion or dependency, and not the scope of the Part itself. What it hands to later Parts is added to their scopes, so that it is not lost: the functions that a project reports as unsupported to Stage III Part II, smaller versions of pictures to Stage III Part III, and redirects at the host and full addresses to Stage IV Part I. It proposes a clearer wording of exit criterion 2 for functions that wait for the client's account and for those that the engine cannot build; the wording stands in the document of the Part and is not applied here. |
 
 ## Final Product Vision
 
