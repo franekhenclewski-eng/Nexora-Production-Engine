@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { chainTo, coresOf, coresOfOthers, describeTasks, estimate, familyOf, GIB, isWhole, type Machine, membersOf, NOW, parseTask, place, type Process, processList, readRuns, readTasks, removeTask, type Run, running, runOf, saveRun, SCRIPTS, type Task, waiting, windowsProcessList, withLock, writeTask } from "./machine-task-modules.js";
+import { chainTo, coresOf, coresOfOthers, describeTasks, dropLock, estimate, familyOf, GIB, isWhole, type Machine, membersOf, NOW, parseTask, place, type Process, processList, readRuns, readTasks, removeTask, type Run, running, runOf, saveRun, SCRIPTS, type Task, waiting, windowsProcessList, withLock, writeTask } from "./machine-task-modules.js";
 
 const MINUTE = 60_000;
 
@@ -233,10 +233,30 @@ describe("the notes", () => {
     expect(withLock(folder, () => undefined)).toBe(true);
     // The owner of this one was ended in the middle.
     mkdirSync(join(folder, "lock"));
+    writeFileSync(join(folder, "lock", "ended"), "");
     expect(withLock(folder, () => undefined)).toBe(false);
     utimesSync(join(folder, "lock"), new Date(NOW - 9 * MINUTE), new Date(Date.now() - 9 * MINUTE));
     expect(withLock(folder, () => undefined)).toBe(false);
     expect(withLock(folder, () => undefined)).toBe(true);
+    expect(readdirSync(folder)).toEqual([]);
+  });
+
+  it("are never freed by a task whose lock was given to another one", () => {
+    let inner: boolean | undefined;
+    withLock(folder, () => {
+      // One that saw an old lock here a moment ago wants to remove that one now.
+      dropLock(folder, "ended");
+      dropLock(folder, "");
+      inner = withLock(folder, () => undefined);
+    });
+    expect(inner).toBe(false);
+    // One that was held up for so long that its lock counted as lost.
+    withLock(folder, () => {
+      rmSync(join(folder, "lock"), { recursive: true });
+      mkdirSync(join(folder, "lock"));
+      writeFileSync(join(folder, "lock", "next"), "");
+    });
+    expect(readdirSync(join(folder, "lock"))).toEqual(["next"]);
   });
 
   it("keep the last five runs of each call", () => {

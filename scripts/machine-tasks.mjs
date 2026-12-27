@@ -3,6 +3,7 @@
  * keeps a note of itself in one folder of the user, so tasks of several checkouts and sessions know of each other without a
  * program that runs all the time. The decision (place) is made from these notes alone and is the same whoever makes it.
  */
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -194,28 +195,53 @@ export function writeTask(folder, task) {
 
 export const removeTask = (folder, id) => rmSync(taskFile(folder, id), { force: true });
 
-/**
- * Runs `work`, which does not wait for anything, while no other task does the same; false when another one is at it. So two
- * tasks never take the same cores and the same memory. A lock whose owner was ended in the middle is removed after a while.
- */
-export function withLock(folder, work) {
+/** Removes a lock when it is still that of `owner`: another one has a file of another name in it, and a folder with a file stays. */
+export function dropLock(folder, owner) {
   const lock = path.join(folder, "lock");
   try {
-    mkdirSync(lock);
+    if (owner !== "") rmSync(path.join(lock, owner), { force: true });
+    rmdirSync(lock);
+  } catch {
+    // It is gone, or it is the lock of another task by now.
+  }
+}
+
+/** The name in the lock when its owner was ended in the middle, or else null. The name is read first, so it is not that of a later owner. */
+function lostOwner(folder) {
+  const lock = path.join(folder, "lock");
+  try {
+    const [owner = ""] = readdirSync(lock);
+    return Date.now() - statSync(lock).mtimeMs > SILENT_MS ? owner : null;
+  } catch {
+    // Its owner has removed it meanwhile.
+    return null;
+  }
+}
+
+/**
+ * Runs `work`, which does not wait for anything, while no other task does the same; false when another one is at it. So two
+ * tasks never take the same cores and the same memory. The lock is a folder with the name of its owner in it. It gets its place
+ * with that name, and only where there is no other one. A lock whose owner was ended in the middle is removed after a while.
+ */
+export function withLock(folder, work) {
+  const owner = randomUUID();
+  const own = path.join(folder, `lock-${owner}`);
+  mkdirSync(own);
+  try {
+    writeFileSync(path.join(own, owner), "");
+    renameSync(own, path.join(folder, "lock"));
   } catch (error) {
-    // Windows says EPERM while the last owner is removing it.
-    if (error.code !== "EEXIST" && !(process.platform === "win32" && error.code === "EPERM")) throw error;
-    try {
-      if (Date.now() - statSync(lock).mtimeMs > SILENT_MS) rmdirSync(lock);
-    } catch {
-      // Its owner has removed it meanwhile.
-    }
+    rmSync(own, { recursive: true, force: true });
+    // Windows says EPERM where there is another folder.
+    if (!["EEXIST", "ENOTEMPTY"].includes(error.code) && !(process.platform === "win32" && error.code === "EPERM")) throw error;
+    const lost = lostOwner(folder);
+    if (lost !== null) dropLock(folder, lost);
     return false;
   }
   try {
     work();
   } finally {
-    rmdirSync(lock);
+    dropLock(folder, owner);
   }
   return true;
 }

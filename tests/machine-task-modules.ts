@@ -42,6 +42,7 @@ export interface Tasks {
   writeTask(folder: string, task: Task): void;
   removeTask(folder: string, id: string): void;
   withLock(folder: string, work: () => void): boolean;
+  dropLock(folder: string, owner: string): void;
   readRuns(folder: string, call: string): Run[];
   saveRun(folder: string, call: string, run: Run): void;
   describeTasks(tasks: Task[], now: number): string[];
@@ -72,7 +73,7 @@ export interface Runner {
   isWhole(processes: Process[], chain: string[]): boolean;
   runOf(cores: number, samples: { cores: number; memoryBytes: number }[], average: number, seconds: number): Run;
 }
-export const { SCRIPTS, estimate, place, readTasks, writeTask, removeTask, withLock, readRuns, saveRun, describeTasks } = (await import(pathToFileURL(script("machine-tasks.mjs")).href)) as Tasks;
+export const { SCRIPTS, estimate, place, readTasks, writeTask, removeTask, withLock, dropLock, readRuns, saveRun, describeTasks } = (await import(pathToFileURL(script("machine-tasks.mjs")).href)) as Tasks;
 export const { parseTask, processList, windowsProcessList, familyOf, membersOf, coresOf, coresOfOthers, chainTo, isWhole, runOf } = (await import(pathToFileURL(script("run-task.mjs")).href)) as Runner;
 
 export const waiting = (id: string, change: Partial<Task> = {}): Task => ({
