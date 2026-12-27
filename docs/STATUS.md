@@ -156,7 +156,7 @@ required text or the statement that they are decoration, a box for a missing pic
 rows for prices and hours, badges, questions with their answers and large numbers; the components are now 20. No page uses
 them yet. The
 [document](roadmap/stage-2/PART-III.md) of the Part has the decisions, the sequence of pull requests, the completion criteria and the
-28 defects that the assessment found (NX-AUD-167 to NX-AUD-194): three are fixed (170, 188 and 193), and each of the other 25, like the two that the review of P3 added (195 and 196), has its pull request in
+28 defects that the assessment found (NX-AUD-167 to NX-AUD-194): three are fixed (170, 188 and 193), and each of the other 25, like the four that reviews of the first steps added (195 to 198), has its pull request in
 the sequence. The first five decisions are in
 [ADR-0009](architecture/adr/0009-pages-of-a-generated-project.md): the plan lists the pages, and a new check will compare them
 with the built site. For exit criterion 2 the document proposes a new wording about functions that wait for the client or that the
