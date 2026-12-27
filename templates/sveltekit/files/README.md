@@ -49,11 +49,12 @@ The last two checks use the program file named in `HARNESS_BROWSER`, else the br
 installed Chrome or Edge. Without any browser they fail. A page that a server makes for each request is checked only when
 another page leads to it.
 
-Both checks load nothing from another server, so the result never depends on one. A page may ask one for something, such as a
-map or a film; the check then sees the page without it. The catalogue of the components may not: a picture, background, font,
-stylesheet or frame that it asks another server for is an error, with its address. That includes what the `<head>` and the
-styles of the start page bring, as the catalogue is shown in them. No script runs in the catalogue, so a script from another
-server is not reported there.
+Both checks refuse what a page asks another server for; only a redirect from the site itself to one is followed. A page may
+ask for something, such as a map or a film; the check then sees the page without it. The catalogue of the components may not:
+a picture, background, font, stylesheet or frame that it asks another server for is an error, with its address. That includes
+what the `<head>` and the styles of the start page bring, as the catalogue is shown in them. No script of the catalogue runs,
+so one from another server is not reported there. Of a frame with a page of the site, the check reports neither the scripts
+nor what loads late.
 
 A page that computes without end is stopped after a minute. The site has to stand at the root of its address; a base
 path is not supported.

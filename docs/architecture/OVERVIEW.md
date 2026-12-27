@@ -331,10 +331,12 @@ the pictures; no built file holds it. Every page gets a tab of its own at each w
 SvelteKit and Next.js it also builds pages of its own and tries in a browser what no unit test runs, such as the menu when the
 page changes, and what a form holds when it is filled in early, sent or reset, or gets other values or options.
 
-**No other server** is needed for the checks `responsive` and `design`: the browser refuses what a page asks one for. For a page
-that is no error, as a site can need a map or a film. For the catalogue `responsive` reports each such address once, also one
-that only the `<head>` or the styles of the start page bring, but not what a state such as hover asks for. Its policy
-refuses scripts before they are asked for, so a foreign script is not reported.
+**No other server** is needed for the checks `responsive` and `design`: the browser refuses what a page asks one for. Only
+a redirect from the site itself is followed. For a page that is no error, as a site can need a map or a film. For the
+catalogue `responsive` reports each such address once, also one that only the `<head>` or the styles of the start page bring,
+but not what a state such as hover asks for. The policy of the catalogue refuses scripts before they are asked for, so a foreign
+script is not reported. That policy does not reach into a frame with a page of the site: there a foreign script is refused only
+when it is asked for, and goes unreported, as does what loads late.
 
 **A project counts as made** only when the install passed, the harness wrote a result with each of its checks exactly once,
 all of them passed, the exit code agrees, and no file was changed or left over (`files-changed`). A missing or malformed

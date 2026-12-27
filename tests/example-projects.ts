@@ -201,6 +201,8 @@ const FOREIGN = ["https://other.invalid/ground.png", "https://other.invalid/pict
 const ASKING = `<details name="group"><summary>x</summary>x</details>
 <details name="group"><summary>x</summary><p style="background-image: url('${FOREIGN[0]}')">x</p></details>
 <p style="height: 20000px">x</p><img loading="lazy" src="${FOREIGN[1]}" alt="x" width="20" height="20">`;
+/** As a site with a strict policy in its <head> has it: the page may not fetch anything itself. The late picture is still heard. */
+const POLICY = `<meta http-equiv="content-security-policy" content="connect-src 'none'">`;
 /** Six things that nobody can see, each in another way. */
 const UNSEEN = `<a href="#x" style="opacity: 0">faded</a><p hidden>hidden</p><input style="visibility: hidden"><button disabled hidden>x</button>
 <details name="group"><summary style="display: none">x</summary>closed for ever</details><details name="group"><summary>x</summary>x</details>
@@ -253,7 +255,10 @@ function checkCatalogue(project: string, framework: string): string[] {
   plant(files.header, 'role="list"', `role="list" ${files.wide}`);
   writeFileSync(join(project, files.extra), readFileSync(join(project, files.prose), "utf8").replace("function Prose(", "function Extra("));
   // Before those of the languages in the alphabet.
-  const more = Object.entries({ "a-foreign": ASKING, "a-seen": SEEN, "a-unseen": UNSEEN }).map(([name, html]) => ({ file: join(project, `.harness/catalogue/${name}.html`), html }));
+  const more = Object.entries({ "a-foreign": ASKING, "a-seen": SEEN, "a-strict": ASKING.replace("picture.png", "strict.png"), "a-unseen": UNSEEN }).map(([name, html]) => ({
+    file: join(project, `.harness/catalogue/${name}.html`),
+    html: `<html lang="en" dir="ltr">${name === "a-strict" ? POLICY : ""}<body>${html}</body></html>\n`,
+  }));
   try {
     const report = ".harness/planted.json";
     const tested = run(process.execPath, ["node_modules/vitest/vitest.mjs", "run", "tests/components.test.ts", "--reporter=json", `--outputFile=${report}`], project);
@@ -269,14 +274,14 @@ function checkCatalogue(project: string, framework: string): string[] {
       ...locales.map((locale) => `the catalogue shows every look of src/design/classes.ts, and no other: ${locale}`),
     ];
     if (names.join("\n") !== expected.sort().join("\n")) return [`the tests of the components did not find exactly the planted mistakes, but:\n${names.join("\n")}`];
-    for (const { file, html } of more) writeFileSync(file, `<html lang="en" dir="ltr"><body>${html}</body></html>\n`);
+    for (const { file, html } of more) writeFileSync(file, html);
     const unseen = "things that nobody can see, not even with the menu open";
     /** Compares what the check says about the catalogue, which is the same for each language. */
     const misreported = (expected: readonly string[]): string[] => {
       const measured = run(process.execPath, ["--input-type=module", "--eval", MEASURE_CATALOGUE], project);
       const planted = [360, 768, 1024, 1440].map((width) => `/.catalogue/a-unseen at ${width} px: 6 ${unseen}`);
       // Each once, although the page is opened at four widths.
-      const asking = FOREIGN.map((address) => `/.catalogue/a-foreign: asks another server for ${address}`);
+      const asking = [...FOREIGN.map((address) => `/.catalogue/a-foreign: asks another server for ${address}`), `/.catalogue/a-strict: asks another server for https://other.invalid/strict.png`];
       const lines = [...planted, ...locales.flatMap((locale) => expected.map((line) => `/.catalogue/${locale} at ${line}`)), ...asking].join();
       return measured.stdout.trim().split("\n").at(-1) === lines ? [] : [`the responsive check did not report exactly this:\n${lines}\nbut:\n${lastLines(measured.output)}`];
     };

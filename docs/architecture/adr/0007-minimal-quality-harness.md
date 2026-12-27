@@ -45,4 +45,5 @@ or a film. Only a redirect from the site to another server is followed. For the 
 an error. `responsive` names each address of a picture, background, font, stylesheet or frame once, with the first page of the
 catalogue that asks for it, also when it comes from the frame of the start page. A script is not reported, because the
 Content-Security-Policy of the catalogue refuses each one before it is asked for. What only a state such as hover asks for stays
-unseen.
+unseen. So do the scripts and what loads late in a frame with a page of the site: that policy does not reach into it, and no
+component has a frame.

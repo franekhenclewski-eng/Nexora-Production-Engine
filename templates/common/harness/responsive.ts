@@ -21,7 +21,7 @@ export async function checkPages(origin: string, pages: readonly string[], withC
   const browser = await launch();
   try {
     const context = await browser.newContext({ serviceWorkers: "block" });
-    // Only the site itself: the result must not depend on another server.
+    // Only the site itself. A redirect from it to another server is followed: Playwright asks this about its first address only.
     await context.route((url) => url.origin !== origin, (route) => route.abort());
     // A set, because what a page lacks is the same at every width.
     const problems = new Set<string>();
@@ -55,7 +55,7 @@ async function measureAt(context: BrowserContext, url: string, width: number, fo
     await openPage(tab, url);
     await photograph(tab, url, width);
     const measurement = await askPage(tab, () => tab.evaluate(measure));
-    return { ...measurement, unseen: await findUnseen(tab, url, width) };
+    return { ...measurement, unseen: await askPage(tab, () => findUnseen(tab, url, width)) };
   } finally {
     await tab.close();
   }
@@ -85,10 +85,10 @@ async function tryToAsk<Answer>(tab: Page, question: () => Promise<Answer>, atte
   }
 }
 
-/** Unlike goto(), evaluate() has no limit of its own: a page can compute, or wait for a font, without end. */
+/** Unlike goto(), evaluate() has no limit of its own: a page can compute, or wait for a font or picture, without end. */
 async function tooLong(): Promise<never> {
   await sleep(30_000, undefined, { ref: false });
-  throw new Error("no answer within 30 s; does its code compute, or a font load, without end?");
+  throw new Error("no answer within 30 s; does its code compute, or a font or picture load, without end?");
 }
 
 const HIDDEN =

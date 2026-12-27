@@ -9,7 +9,8 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 let folder = "";
 /**
  * "/left" is left four times during the measurement, "/gone" loses its tab. "/broken" is answered with an error, and "/unknown"
- * is the page for unknown addresses. Every page asks for the addresses of ASKED.
+ * is the page for unknown addresses. Every page asks for the addresses of ASKED. The first question for what nobody can see
+ * fails: it has to be asked like the others, with their limit of time.
  */
 const ASKED = [
   ["image", "https://other.example/a.png"],
@@ -23,6 +24,7 @@ const ASKED = [
 ];
 const PLAYWRIGHT = `
   export const asked = {};
+  let failed = false;
   const newPage = async () => {
     let page, closed = false;
     const listeners = [];
@@ -40,7 +42,8 @@ const PLAYWRIGHT = `
       isClosed: () => closed,
       close: async () => { closed = true; },
       evaluate: async (question) => {
-        if (question.name === "listUnseen") return [];
+        if (question.name === "listUnseen" && failed) return [];
+        if (question.name === "listUnseen") { failed = true; throw new Error("left"); }
         asked[page] = (asked[page] ?? 0) + 1;
         if (page === "/gone") closed = true;
         if (page === "/gone" || (page === "/left" && asked[page] % 5 > 0)) throw new Error("left");

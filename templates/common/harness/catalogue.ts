@@ -37,7 +37,8 @@ export async function serveCatalogue(context: BrowserContext, origin: string): P
 /**
  * Notes each address of another server that the catalogue asks for, with the first of its pages that does. Nothing for another
  * page: that one can need a map or a film. Call it before the tab opens the page. It does not see what is asked for only in a
- * state such as hover, nor a script: the catalogue refuses each one before it is asked for, also those of the start page.
+ * state such as hover, nor a script: the catalogue refuses each one before it is asked for, also those of the start page. That
+ * policy does not reach into a frame with a page of the site: a script and a late picture there are not noted.
  */
 export function noteForeign(tab: Page, url: string, foreign: Map<string, string>): void {
   const { origin, pathname } = new URL(url);
@@ -104,8 +105,9 @@ async function listUnseen(): Promise<string[]> {
     const link = element.closest<HTMLElement>("a, button:enabled");
     if ((link && !canBeHit(link)) || !isShown(element)) unseen.push(name);
   }
-  // What waits until a visitor comes near is asked for now. noteForeign() hears of it before this last request is answered.
+  // What waits until a visitor comes near is asked for now. noteForeign() hears of a picture before
+  // its decode() ends, and of the rest before the page has its own address again. A policy of the site can refuse that request.
   for (const lazy of document.querySelectorAll('[loading="lazy" i]')) lazy.setAttribute("loading", "eager");
-  await fetch(location.href);
+  await Promise.allSettled([fetch(location.href), ...[...document.images].map((image) => image.decode())]);
   return unseen;
 }
