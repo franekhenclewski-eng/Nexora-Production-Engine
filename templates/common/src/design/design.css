@@ -257,6 +257,7 @@
   /* An editor can write a width of its own, wider than a phone, into the table. */
   table {
     width: 100%;
+    min-width: 0 !important;
     max-width: 100%;
   }
   th,
@@ -269,28 +270,39 @@
   }
   /* Two columns always fit a phone: each has room for a usual word, and a longer one, such as an address, breaks. */
   :is(th, td):first-child,
-  table:not(:has(tr > :nth-child(3))) :is(th, td) {
+  table:not(:has(tr > :nth-child(3), [colspan], [rowspan])) :is(th, td) {
     min-width: var(--container-cell);
   }
-  /* More of them do not. There a column is never narrower than its longest word, and what has no room is scrolled in the box that
-     the table becomes, at every width, because a text can stand in half of a wide page. The height that an editor wrote into a table
-     is a least height, but a box would hide the last rows below it. */
+  /* More of them do not, and a cell over several columns or rows hides how many there are. There a column is never narrower than its
+     longest word, and what has no room is scrolled in the box that the table becomes, at every width, because a text can stand in
+     half of a wide page. The height that an editor wrote into a table is a least height, but a box would hide the last rows below it. */
   @media screen {
-    table:has(tr > :nth-child(3)) {
+    table:has(tr > :nth-child(3), [colspan], [rowspan]) {
       display: block;
       height: auto !important;
       overflow-x: auto;
 
       :is(th, td) {
-        /* With a share, even a small one, the columns take all the room of the box. */
-        width: calc(100% / 24);
         min-width: 0;
+        /* The box would cut off the ring around a link that has the focus. */
+        padding-inline-start: var(--spacing-1);
         overflow-wrap: break-word;
+      }
+      /* An empty caption as wide as the box: with it a small table fills the box too, and each column still gets the room that its
+         text needs. */
+      &:not(table table) {
+        container-type: inline-size;
+
+        &::before {
+          content: "";
+          display: table-caption;
+          width: 100cqi;
+        }
       }
     }
   }
-  @media screen and (width < theme(--breakpoint-md)) {
-    table:has(tr > :nth-child(3)) {
+  @media print, (width < theme(--breakpoint-md)) {
+    table:has(tr > :nth-child(3), [colspan], [rowspan]) {
       font-size: var(--text-sm);
       line-height: var(--text-sm--line-height);
 
@@ -299,10 +311,19 @@
       }
     }
   }
-  /* Nothing scrolls on paper. There a column has room for a number or a short word, up to ten columns, which always fit a page. */
+  /* Nothing scrolls on paper. There up to fifteen columns keep room for a number, up to nine for a short word, and both always fit
+     the text. With up to five the first one keeps its own. */
   @media print {
-    table:has(tr > :nth-child(3)):not(:has(tr > :nth-child(11))) :is(th, td) {
-      min-width: calc(var(--spacing-12) + var(--spacing-4));
+    container-type: inline-size;
+
+    table:has(tr > :nth-child(3)):not(:has(tr > :nth-child(16)), :has(table), table table) :is(th, td) {
+      min-width: calc(100cqi / 16);
+    }
+    table:has(tr > :nth-child(3)):not(:has(tr > :nth-child(10)), :has(table), table table) :is(th, td) {
+      min-width: calc(100cqi / 11);
+    }
+    table:has(tr > :nth-child(3)):not(:has(tr > :nth-child(6)), :has(table), table table) :is(th, td):first-child {
+      min-width: var(--container-cell);
     }
   }
 }
