@@ -52,7 +52,8 @@ component has a frame.
 ## Addition, 2026-12-27: the catalogue cuts nothing off
 In the catalogue, a text or field that a box with `overflow: hidden` or `clip` cuts off is an error, in whole or in part, at each
 width, with everything closed and with everything open. `responsive` names it with that box. An ellipsis is no excuse: no component
-has one. Not reported are a text for screen readers only, a picture, as it can be cut to its form, what can be scrolled, a list that
-shows nothing while it is closed, and less than two pixels. What a round corner, a `clip-path` or `contain: paint` cuts off stays
-unseen. The pages of the site are not held to this: there a slide can wait for its script, or a text show only its start, on purpose,
-and a false alarm would stop the whole project.
+has one. Not reported are a text for screen readers only, a picture, as it can be cut to its form, and the text in an SVG, what can be
+scrolled, a list that shows nothing while it is closed, less than two pixels, and the little that a line as high as the size of its
+letters takes off them. What a round corner, a `clip-path` or `contain: paint` cuts off stays unseen. The pages of the site are not
+held to this: there a slide can wait for its script, or a text show only its start, on purpose, and a false alarm would stop the
+whole project.

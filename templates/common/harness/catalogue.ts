@@ -121,34 +121,39 @@ async function listUnseen(): Promise<Unseen> {
     return line !== undefined && link.contains(document.elementFromPoint(line.x + line.width / 2, line.y + line.height / 2));
   };
   const AXES = [
-    ["left", "right", "clientLeft", "clientWidth", "overflowX"],
-    ["top", "bottom", "clientTop", "clientHeight", "overflowY"],
+    ["left", "right", "clientLeft", "clientWidth", "offsetWidth", "overflowX"],
+    ["top", "bottom", "clientTop", "clientHeight", "offsetHeight", "overflowY"],
   ] as const;
   /** The next box around it that can cut it off. An absolutely placed element leaves those that have no position. */
   const boxAround = (element: Element): Element | null => {
     const { position } = getComputedStyle(element);
     if (position === "fixed") return null;
-    return position === "absolute" ? (element as HTMLElement).offsetParent : element.parentElement;
+    if (position === "absolute") return (element as HTMLElement).offsetParent;
+    // A legend stands on the border of its fieldset, which cuts off only the rest.
+    return (element.matches("fieldset > legend") ? element.parentElement : element)?.parentElement ?? null;
   };
   /** The box that cuts off a text or field, by more than what comes from rounding. */
   const findCutter = (node: Node, element: Element, isOpen: boolean): Element | undefined => {
     const range = document.createRange();
     range.selectNode(node);
-    const lineHeight = node === element ? Infinity : Number.parseFloat(getComputedStyle(element).lineHeight);
+    const { lineHeight, fontSize } = getComputedStyle(element);
+    // The box of the letters is higher than they are. A line as high as their size takes next to nothing off them, a lower one does.
+    const enough = node === element ? Infinity : Math.max(Number.parseFloat(lineHeight), Number.parseFloat(fontSize));
     const lines = [...range.getClientRects()].map(({ left, right, top, bottom, height }) => {
-      // The box of the letters can be higher than their line, without a letter that reaches so far.
-      const spare = Math.max(0, (height - lineHeight) / 2 || 0);
+      const spare = Math.max(0, (height - enough) / 2 || 0);
       return { left, right, top: top + spare, bottom: bottom - spare };
     });
-    for (const [start, end, border, size, overflow] of AXES) {
+    for (const [start, end, border, size, full, overflow] of AXES) {
       for (let box = node === element ? boxAround(element) : element; box && box !== document.body; box = boxAround(box)) {
         const style = getComputedStyle(box);
         // It can be scrolled there.
         if (/auto|scroll/.test(style[overflow])) break;
         // An overflow has no effect on what is no block.
         if (style[overflow] === "visible" || /^(?:inline|contents)$/.test(style.display)) continue;
-        const from = box.getBoundingClientRect()[start] + box[border];
-        const to = from + box[size];
+        // Both sides as they are drawn. In a box that is scaled, clientWidth is the size before that.
+        const place = box.getBoundingClientRect();
+        const from = place[start] + box[border];
+        const to = place[end] - ((box as HTMLElement)[full] - box[border] - box[size]);
         if (!lines.some((line) => from - line[start] >= 2 || line[end] - to >= 2)) continue;
         // A box of one pixel holds a text for a screen reader. What shows nothing at all while a list is closed waits for that list.
         const isMeant = (box.clientWidth <= 1 && box.clientHeight <= 1) || (!isOpen && lines.every((line) => line[end] <= from || line[start] >= to));
@@ -174,14 +179,17 @@ async function listUnseen(): Promise<Unseen> {
   const cutOff = new Map<Node, string>();
   for (const isOpen of [false, true]) {
     for (const details of document.querySelectorAll("details")) {
-      // Of those with the same name the browser keeps only one open. One whose button nobody can see stays closed.
+      // Of those with the same name the browser keeps only one open.
       details.removeAttribute("name");
-      details.open = isOpen && (details.querySelector(":scope > summary") ?? details).checkVisibility();
+      const wasOpen = details.open;
+      // Its button can go while it is open. Where nobody can see a button even now, it stays as it was.
+      details.open = false;
+      details.open = (details.querySelector(":scope > summary") ?? details).checkVisibility() ? isOpen : wasOpen;
     }
     finishAnimations();
     for (const { node, element, name } of contents) {
       // A picture can be cut to its form.
-      const box = element.matches("img") || !isShown(element) ? undefined : findCutter(node, element, isOpen);
+      const box = element.closest("img, svg") || !isShown(element) ? undefined : findCutter(node, element, isOpen);
       if (box) cutOff.set(node, `${name} by <${box.localName} class="${box.getAttribute("class") ?? ""}">`);
     }
   }
