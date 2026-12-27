@@ -32,6 +32,8 @@ const SAMPLE_MS = { first: 1000, later: 5000 };
 const FIRST_SAMPLES = 10;
 /** A script that was asked to end gets so long for it. */
 const GRACE_MS = 10_000;
+/** What a script leaves running when it ends by itself has this time to end, too, before it is ended. */
+const LEFT_MS = 2000;
 /** One Ctrl+C may arrive twice, from the terminal and from npm. Only a later one means that somebody will not wait. */
 const SAME_SIGNAL_MS = 1000;
 const WINDOWS = process.platform === "win32";
@@ -356,6 +358,11 @@ async function main(argv) {
     members = membersOf(processes, childEnded ? null : child.pid, members);
     return processes.length === 0 || members.length > 0;
   };
+  /** Waits until nothing of the script is left, for `ms` at the most; false when something still is. */
+  const gone = async (ms) => {
+    for (const end = Date.now() + ms; send(0) && renew(await processesNow()); await delay(100)) if (Date.now() >= end) return false;
+    return true;
+  };
   const endAll = async (signal) => {
     renew(await processesNow());
     if (!over) send(signal);
@@ -410,17 +417,22 @@ async function main(argv) {
     stop(128 + SIGNALS.SIGTERM, "SIGTERM");
   });
   const { error, code, signal } = await ended;
+  const result = code ?? (signal ? 128 + (os.constants.signals[signal] ?? 0) : 1);
+  const good = code === 0 && stopped === undefined;
+  if (stopped === undefined && child.pid !== undefined && !(await gone(LEFT_MS)) && stopped === undefined) {
+    say(`${task.script} has ended, but not all that it has started; that is ended now`);
+    stop(result, "SIGTERM");
+  }
   if (stopped !== undefined) {
     // npm ends at once, while what the script has started may still be cleaning up. Its cores are free only after that.
-    while (Date.now() - stopped.at < GRACE_MS && send(0) && renew(await processesNow())) await delay(100);
-    if (send(0)) await endAll("SIGKILL");
+    if (!(await gone(stopped.at + GRACE_MS - Date.now()))) await endAll("SIGKILL");
     clearTimeout(stopped.timer);
   }
   over = true;
   if (error !== undefined) say(`npm could not be started: ${error.message}`);
   // A run that failed may have ended early, and one that was seen only once says little about the next one.
-  if (code === 0 && stopped === undefined && samples.length > 1) await remember(folder, call, run);
-  process.exitCode = stopped?.code ?? code ?? (signal ? 128 + (os.constants.signals[signal] ?? 0) : 1);
+  if (good && samples.length > 1) await remember(folder, call, run);
+  process.exitCode = stopped?.code ?? result;
 }
 
 if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) await main(process.argv.slice(2));

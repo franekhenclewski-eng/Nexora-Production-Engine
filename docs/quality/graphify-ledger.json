@@ -6393,12 +6393,99 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "test-infrastructure",
-      "severityLevel": "low",
       "resolution": "White space may stand around the equals sign. The search also finds the short forms {style} and {className}, attributes that an element hands on together, and a link or a picture taken from the framework itself. It stays a search in the text that knows the usual ways to write these, and its comment names two that it misses.",
       "evidence": [
         "test:tests/scaffolds.test.ts › GF-0217 a class or a style is found in each of the usual ways to write it",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/40#discussion_r5066992619"
+      ],
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0218",
+      "title": "A stale-lock cleanup can delete a lock that another task has just taken, letting two tasks share the cores and memory",
+      "aliases": [],
+      "graphifyKeys": [
+        "8f49f0664a5c0e9689750e473898b9e02a9e81c2f7af4c94bff7643e9c5c5537"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/41#discussion_r5067455287"
+      ],
+      "file": "scripts/machine-tasks.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "539f948d2b9cad1ead2fe41166217487b63f82dc4f0883655af7a026939ec148"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "reliability",
+      "severityLevel": "medium",
+      "resolution": "The lock now holds a file with the name of its owner and gets its place together with it. It is removed by that name only, and a folder that holds the name of another task stays. In a trial with three programs that took the lock all the time, and some of which ended while they had it, two were at the notes at once 30 times before and never after the change.",
+      "evidence": [
+        "test:tests/machine-tasks.test.ts › GF-0218 are never freed by a task whose lock was given to another one",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/41#discussion_r5067455287"
+      ]
+    },
+    {
+      "id": "GF-0219",
+      "title": "Expected allocation gives 5 cores out of the 4 the session allows",
+      "aliases": [],
+      "graphifyKeys": [
+        "efe580f828afbf64a232834adca251d3b68a3e0eb2fefc194de71ec9c2de467b"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/41#discussion_r5067455290"
+      ],
+      "file": "tests/machine-tasks.test.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "539f948d2b9cad1ead2fe41166217487b63f82dc4f0883655af7a026939ec148"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "Intended: a task shares cores only with those of its own priority and above, and what a lower one holds counts as free, because the operating system gives a core to the more important task as soon as it wants it. The comment of place and OVERVIEW say so. With the proposed 3 cores a low task that has waited long would take a core from a more important one, which is what the test forbids. Graphify's gate for this review (review_status for PR #41 at 539f948): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/machine-tasks.test.ts › who has waited long starts before a higher priority, but takes nothing from it",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/41#discussion_r5067455290"
+      ]
+    },
+    {
+      "id": "GF-0220",
+      "title": "A background child can outlive the task and go uncounted",
+      "aliases": [],
+      "graphifyKeys": [
+        "7835a4495167157e1e823526722f6dfe1e9c673462784fb9472f5ae848d22b35"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/41#discussion_r5067455302"
+      ],
+      "file": "scripts/run-task.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "539f948d2b9cad1ead2fe41166217487b63f82dc4f0883655af7a026939ec148"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "reliability",
+      "severityLevel": "medium",
+      "resolution": "What a script leaves running when it ends by itself is now ended before the note goes: it has two seconds to end alone, then it is asked to, and after ten more seconds it is ended. The exit code of the script stays. A program that has left the group of the script in the last seconds before the end can still be missed; OVERVIEW says so.",
+      "evidence": [
+        "test:tests/run-task.test.ts › GF-0220 leaves nothing running of a script that ended by itself",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/41#discussion_r5067455302"
       ]
     }
   ]

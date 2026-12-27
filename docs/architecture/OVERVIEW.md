@@ -114,7 +114,9 @@ sessions of a user on one computer know of each other through notes in `~/.cache
   Linux says what programs that have ended used, so only there a script comes to want fewer cores.
 - **Everyone has a turn:** a waiting task moves up by one priority every ten minutes, up to `high`, where the time of waiting
   decides. This changes the order, not the share.
-- **The end:** when the command or its npm is ended, the script has ten seconds to clean up, and then nothing of it is left.
+- **The end:** when the command or its npm is ended, the script has ten seconds to clean up, and then nothing of it is left. What a
+  script leaves running when it ends by itself is ended in the same way, as nobody would count it any more. Only a program that has
+  left the group of the script in the last seconds before the end can be missed.
 - **Limits:** no running script is paused, because its tests would run into their time limits. Scripts started without the command
   count as other programs. When the command itself is ended with SIGKILL, its script goes on. Where the system has no `ps`, or
   Windows no PowerShell, nothing is learned. There is code for macOS and Windows, but it has run on Linux only.

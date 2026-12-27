@@ -61,6 +61,11 @@ function bench(onTestFinished: TestContext["onTestFinished"]) {
     },
     /** So a script starts also on a machine that has little memory left at the moment. */
     small: (...call: string[]): void => saveRun(folder, JSON.stringify(call), { cores: 1, coresUsed: 0.5, memoryPeak: 1024, seconds: 1 }),
+    /** As if another task were at the notes. */
+    lock: (): void => {
+      mkdirSync(join(folder, "lock"));
+      writeFileSync(join(folder, "lock", "another"), "");
+    },
     notes: (): string[] => readdirSync(folder).filter((name) => name !== "runs.json"),
     /** The note of the task that `child` runs, once it says that the script runs. */
     noteOf: async (child: ChildProcess): Promise<Task> => {
@@ -113,10 +118,10 @@ describe.concurrent("the command", () => {
   }, 60_000);
 
   it("does not decide while another task does", async ({ onTestFinished }) => {
-    const { folder, project, small, start } = bench(onTestFinished);
+    const { folder, project, small, start, lock } = bench(onTestFinished);
     small("lint");
     const home = project({ lint: 'console.log("runs");' });
-    mkdirSync(join(folder, "lock"));
+    lock();
     const { ended, texts } = start(home, ["lint"]);
     await new Promise((resolve) => setTimeout(resolve, 6000));
     expect(texts).toEqual({ out: "", err: "" });
@@ -237,6 +242,31 @@ describe.concurrent("the command", () => {
     await until(() => !isAlive(pid));
   }, 60_000);
 
+  it.runIf(process.platform !== "win32")("GF-0220 leaves nothing running of a script that ended by itself", async ({ onTestFinished }) => {
+    const { folder, project, small, notes, start } = bench(onTestFinished);
+    small("build");
+    small("lint");
+    // One stays in the group of the script, and one leaves it and does not listen. The script itself does well.
+    const home = project({
+      build: 'import { spawn } from "node:child_process"; import { writeFileSync } from "node:fs"; const pids = [[], ["deaf"]].map((args) => { const child = spawn(process.execPath, ["child.mjs", ...args], { detached: args.length > 0, stdio: "ignore" }); child.unref(); return child.pid; }); writeFileSync("pids", JSON.stringify(pids)); setTimeout(() => console.log("done"), 4000);',
+      child: 'if (process.argv[2] === "deaf") process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);',
+      // What ends a moment later by itself is no reason to say anything.
+      lint: 'import { spawn } from "node:child_process"; spawn(process.execPath, ["-e", "setTimeout(() => {}, 300)"], { stdio: "ignore" }).unref();',
+    });
+    const { ended, texts } = start(home, ["build"]);
+    expect(await ended).toBe(0);
+    expect(texts.out).toContain("done");
+    expect(texts.err).toContain("build has ended, but not all that it has started");
+    const pids = JSON.parse(readFileSync(join(home, "pids"), "utf8")) as number[];
+    expect(pids).toHaveLength(2);
+    await until(() => !pids.some(isAlive));
+    expect(notes()).toEqual([]);
+    expect(readRuns(folder, '["build"]')).toHaveLength(2);
+    const quiet = start(home, ["lint"]);
+    expect(await quiet.ended).toBe(0);
+    expect(quiet.texts.err).not.toContain("has ended");
+  }, 60_000);
+
   it.runIf(process.platform !== "win32")("ends a script whose npm was ended", async ({ onTestFinished }) => {
     const { project, small, notes, startNpm } = bench(onTestFinished);
     small("build");
@@ -307,12 +337,12 @@ describe.concurrent("the command", () => {
   }, 60_000);
 
   it.runIf(process.platform !== "win32")("ends at once when the script has ended already", async ({ onTestFinished }) => {
-    const { folder, project, small, start } = bench(onTestFinished);
+    const { project, small, start, lock } = bench(onTestFinished);
     small("lint");
     const { child, ended, texts } = start(project({ lint: 'setTimeout(() => console.log("done"), 3000);' }), ["lint"]);
     await until(() => texts.err.includes("starts"));
     // Another task is at the notes, so the command waits before it can note what the run used.
-    mkdirSync(join(folder, "lock"));
+    lock();
     await until(() => texts.out.includes("done"));
     await new Promise((resolve) => setTimeout(resolve, 1000));
     const asked = Date.now();

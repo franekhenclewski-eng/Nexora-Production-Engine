@@ -241,7 +241,7 @@ describe("the notes", () => {
     expect(readdirSync(folder)).toEqual([]);
   });
 
-  it("are never freed by a task whose lock was given to another one", () => {
+  it("GF-0218 are never freed by a task whose lock was given to another one", () => {
     let inner: boolean | undefined;
     withLock(folder, () => {
       // One that saw an old lock here a moment ago wants to remove that one now.
