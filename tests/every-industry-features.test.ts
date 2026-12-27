@@ -2929,6 +2929,7 @@ describe("a word of a trade that begins like the word of a function", () => {
     ["Enquiry form not required", ["contact-form"]],
     ["Formularz kontaktowy – niepotrzebny", ["contact-form"]],
     ["Contact form is not needed.", ["contact-form"]],
+    ["Contact / form not needed", ["contact-form"]],
   ])("%s rules out the form", (source, excluded) => {
     const read = normalizeFeatures([source]);
     expect(read.flatMap(({ capabilities }) => capabilities)).toEqual([]);
@@ -2937,7 +2938,7 @@ describe("a word of a trade that begins like the word of a function", () => {
 
   it.each([
     ...["Contact form where phone is not required", "Contact form is not needed on the home page", "Long contact form not needed", "Contact form for the salon not needed"],
-    ...["Contact / form not needed", "For members, contact form not required", "Contact form not required, but nice to have"],
+    ...["For members, contact form not required", "Dla członków, formularz kontaktowy niepotrzebny", "Contact form not required, but nice to have", "Formularz kontaktowy niepotrzebny, ale mile widziany"],
     ...["Formularz kontaktowy, w którym telefon nie jest wymagany", "W formularzu kontakt nie jest wymagany"],
   ])("%s keeps the form", (source) => {
     const read = normalizeFeatures([source]);

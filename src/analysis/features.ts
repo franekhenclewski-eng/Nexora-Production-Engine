@@ -195,6 +195,8 @@ const ONLY_FORM = new RegExp(`^(?:(?:an?|the|any|zadn[a-z]*) )*${FORM}(?: (?:ple
 const FORM_LISTED = /^(?:forms?|formularz(?:a|y|ow)(?: kontaktow[a-z]*)?)$/;
 const REFUSES = /^(|.*? )(?:(?:do not|don['’]?t|nie) (?:want|need|have|include|chce|chcemy|potrzebuj[a-z]*|ma|bedzie)|no need (?:for|of)|no|not|without|bez|brak) (.+)$/;
 const FORM_UNNEEDED = new RegExp(`^(?:the )?${FORM} (?:(?:is|are|jest|sa) )?(?:not (?:needed|wanted|required|necessary)|unnecessary|niepotrzebn[a-z]*|zbedn[a-z]*|nie (?:jest )?potrzebn[a-z]*)$`);
+/** A clause that takes back a "not needed" or keeps it to some visitors: "but nice to have", "For members, ...". */
+const FORM_KEPT = /(?<![a-z])(?:nice to have|optional|welcome|opcjonaln[a-z]*|mile widzian[a-z]*|przyda(?:lby)? sie)(?![a-z])|^(?:only )?for [a-z]+$|^(?:tylko )?dla [a-z]+$/;
 /** Words that ask for a form themselves; "contact" does so only where no form is refused. */
 const ASKS_FORM = /(?<![a-z])(?:forms?|formularz[a-z]*|quotes?|zapytani[a-z]* ofertow[a-z]*)(?![a-z])/;
 /**
@@ -214,7 +216,7 @@ function refusesForm(said: string): boolean {
     refused ||= ONLY_FORM.test(first) || others.some((thing, at) => at % 2 === 1 && (/^(?:and|i|oraz)$/.test(others[at - 1] ?? "") ? FORM_LISTED : ONLY_FORM).test(thing));
     return before;
   });
-  return refused && !wanted.some((clause) => ASKS_FORM.test(clause));
+  return refused && !wanted.some((clause) => ASKS_FORM.test(clause) || FORM_KEPT.test(clause));
 }
 
 /** All capabilities across features, deduplicated, in CAPABILITIES order. */
