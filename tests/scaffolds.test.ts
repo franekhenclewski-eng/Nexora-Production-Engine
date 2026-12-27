@@ -311,9 +311,11 @@ describe("what else names the scaffolds", () => {
     expect(files.length).toBeGreaterThan(1);
     // The elements that a component writes, and other pictures. Paragraphs, lists and <main> are plain HTML in a page, too.
     // A class on any other element would rebuild a component, such as Section, Grid or Text.
-    const OWN = /<(?:a|article|button|details|figure|footer|h[1-6]|header|img|input|picture|section|select|style|svg|textarea|video)\b|\b(?:class(?:Name|:[\w-]+)?|style)=[^\s>]*/g;
-    const COMMENT = /\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g;
-    const own = (text: string): string[] => text.replace(COMMENT, "").replace(/<(?:body|main)\b[^>]*>|<div class="[^"]*">(?=%sveltekit\.body%<\/div>)/g, "").match(OWN) ?? [];
+    const OWN = /(<(?:a|article|button|details|figure|footer|h[1-6]|header|img|input|picture|section|select|style|svg|textarea|video)\b|\b(?:class(?:Name|:[\w-]+)?|style)=[^\s>]*)/;
+    // Read first and passed over: a comment, and the one element that carries the frame.
+    const FRAME = /\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|<(?:body|main)\b[^>]*>|<div class="[^"]*">(?=%sveltekit\.body%<\/div>)/;
+    const TOKEN = new RegExp(`${FRAME.source}|${OWN.source}`, "g");
+    const own = (text: string): string[] => [...text.matchAll(TOKEN)].flatMap(([, found]) => found ?? []);
     expect(files.flatMap((path) => own(read(path)).map((found) => `${path}: ${found}`))).toEqual([]);
     expect(own('<body class="flex"><main className="grow"><!-- A plain <a> --><p>{/* <h1 class="x"> */}</p></main></body>')).toEqual([]);
     expect(own('<main><div class="px-4"><p className={text}><ul class:list={all}><li style="margin: 0"><a href="/">')).toEqual(['class="px-4"', "className={text}", "class:list={all}", 'style="margin:', "<a"]);
