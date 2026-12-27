@@ -103,7 +103,7 @@ export async function openPage(tab: Page, url: string): Promise<void> {
 /** Runs in the page: no <meta> sends the visitor on without a delay. Until the page is read, that is not known. */
 function isToStay(): boolean {
   const refreshes = [...document.querySelectorAll<HTMLMetaElement>('meta[http-equiv="refresh" i]')];
-  return document.readyState !== "loading" && !refreshes.some(({ content }) => /^\s*0*(?:\.[\d.]*)?[\s;,]+\S/.test(content));
+  return document.readyState !== "loading" && !refreshes.some(({ content }) => /^\s*(?=[\d.])0*(?:\.[\d.]*)?[\s;,]+\S/.test(content));
 }
 
 /** The answer of the page to a question, such as evaluate(), within a limit of time. */

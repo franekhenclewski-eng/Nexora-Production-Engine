@@ -33,6 +33,7 @@ const REFRESH = {
   "/half": ["0,/good", "/good"],
   "/stuck": ["0;url=/download"],
   "/seen": ["3;url=/good", "/good"],
+  "/seen-too": ["\n 5; url=/good", "/good"],
   "/again": ["0", "/again"],
 };
 const PLAYWRIGHT = `
@@ -122,11 +123,11 @@ it("measures again a page that was left during the measurement, but asks no clos
 });
 
 it("measures the page behind one that sends its visitor on at once, and not that one", { timeout: 60_000 }, () => {
-  writeFileSync(join(folder, "try.js"), TRY.replace(/\[.*\]/, '["/sends-on", "/twice", "/stuck", "/seen", "/again"]'));
+  writeFileSync(join(folder, "try.js"), TRY.replace(/\[.*\]/, '["/sends-on", "/twice", "/stuck", "/seen", "/seen-too", "/again"]'));
   const { stdout, stderr } = spawnSync(process.execPath, ["try.js"], { cwd: folder, encoding: "utf8" });
   expect(stderr).not.toContain("Error");
   // A visitor sees a page that waits, one that the browser cannot leave, and one that only loads itself again.
-  expect(JSON.parse(stdout)).toEqual({ problems: [], asked: { "/good": 8, "/stuck": 4, "/seen": 4, "/again": 4 } });
+  expect(JSON.parse(stdout)).toEqual({ problems: [], asked: { "/good": 8, "/stuck": 4, "/seen": 4, "/seen-too": 4, "/again": 4 } });
 });
 
 it("names each address of another server once that the catalogue asks for, and none that only a page of the site does or that is the site's own", { timeout: 60_000 }, () => {

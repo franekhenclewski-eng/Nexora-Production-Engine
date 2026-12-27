@@ -60,6 +60,9 @@ The last two checks use the program file named in `HARNESS_BROWSER`, else the br
 installed Chrome or Edge. Without any browser they fail. A page that a server makes for each request is checked only when
 another page leads to it.
 
+A page that is built in advance and sends its visitor on needs the status: `Astro.redirect("/en/", 301)`. Without it Astro
+shows a page of its own for two seconds first, which both checks read and find without a language and a design.
+
 Both checks refuse what a page asks another server for; only a redirect from the site itself to one is followed, and
 what a Worker asks for can get through. A page may ask for something, such as a map or a film; the check then sees the
 page without it. Its styles may not: `design` reports each address of another server in them, also one that only a
