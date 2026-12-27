@@ -184,8 +184,8 @@
       "id": "account-access",
       "field": "features",
       "severity": "important",
-      "question": "Who gets an account on the website, and do people register themselves or does the client add or approve them? User accounts are planned for \"Customer accounts with order history\"; if nobody logs in there, the client says so instead.",
-      "assumption": "People register themselves with an e-mail address, and nobody has to approve them."
+      "question": "Where the features do not say it: who gets an account on the website, and do people register themselves or does the client add or approve them? User accounts are planned for \"Customer accounts with order history\"; if nobody logs in on the website itself, the client says so instead.",
+      "assumption": "Accounts are opened the way the features say. Where they say nothing, customers register themselves with an e-mail address, and the client adds or approves every other account."
     },
     {
       "id": "booking-provider",
@@ -240,7 +240,7 @@
   "assumptions": [
     "design-character: design.character is not set: \"practical\" (compact) was chosen for the kind of site (e-commerce), for client approval. The others are calm (quiet and clear), warm (friendly), editorial (for reading and pictures), bold (large and loud). The words of business.brandContext are not applied by themselves: whoever writes the brief turns them into design.character and design.primaryColor, and what neither can say is agreed with the client.",
     "product-catalog: Up to ~100 products, entered and managed in the commerce platform's admin panel.",
-    "account-access: People register themselves with an e-mail address, and nobody has to approve them.",
+    "account-access: Accounts are opened the way the features say. Where they say nothing, customers register themselves with an e-mail address, and the client adds or approves every other account.",
     "booking-provider: An external scheduling provider is embedded; the provider is chosen during architecture.",
     "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review.",
     "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",

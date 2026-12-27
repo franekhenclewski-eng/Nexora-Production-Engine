@@ -919,6 +919,14 @@ const OFFERED = [
   /Auth\.js(?= with OAuth apps, or )|, or Supabase Auth/g,
 ] as const;
 
+/**
+ * The end of a question that names the features a capability was read from (plannedFor in gaps.ts). A tool named there is only
+ * repeated, not settled: "Partner login via Keycloak SSO" does not decide on Keycloak.
+ */
+const READ_FROM = / (?:is|are) planned for ".*$/s;
+/** Gaps that only repeat features and ask what they mean: they settle nothing either. */
+const ONLY_ASK = new Set(["server-need", "payment-unplanned", "accounts-unplanned", "refused-features", "content-pages"]);
+
 /** A text of the plan without what it only offers; what it quotes is the client's and stays. */
 const withoutOffers = (text: string): string =>
   text
@@ -954,7 +962,7 @@ export function mustUseGap(
     ...(hostedByClient ? [hosting] : []),
   ];
   const mayOffer = [
-    ...gaps.flatMap((gap) => [gap.question, gap.assumption ?? ""]),
+    ...gaps.filter((gap) => !ONLY_ASK.has(gap.id)).flatMap((gap) => [gap.question.replace(READ_FROM, " "), gap.assumption ?? ""]),
     ...chosen,
     ...dependencies.flatMap((dependency) => [dependency.title, dependency.reason]),
     ...(hostedByClient ? [] : [hosting]),

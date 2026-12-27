@@ -98,8 +98,8 @@
       "id": "account-access",
       "field": "features",
       "severity": "important",
-      "question": "Who gets an account on the website, and do people register themselves or does the client add or approve them? User accounts are planned for \"Member login and user accounts\"; if nobody logs in there, the client says so instead.",
-      "assumption": "People register themselves with an e-mail address, and nobody has to approve them."
+      "question": "Where the features do not say it: who gets an account on the website, and do people register themselves or does the client add or approve them? User accounts are planned for \"Member login and user accounts\"; if nobody logs in on the website itself, the client says so instead.",
+      "assumption": "Accounts are opened the way the features say. Where they say nothing, the client adds or approves each account."
     },
     {
       "id": "privacy-compliance",
@@ -139,7 +139,7 @@
   ],
   "assumptions": [
     "brand-colors: design.primaryColor is not set: the design starts from the default colours of the \"practical\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves.",
-    "account-access: People register themselves with an e-mail address, and nobody has to approve them.",
+    "account-access: Accounts are opened the way the features say. Where they say nothing, the client adds or approves each account.",
     "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review.",
     "custom-features: A bespoke workflow is planned for \"AI-generated training plans\": NEXORA drafts the scope and acceptance criteria in the architecture phase for client approval; any paid third-party service it needs is put to the user for authorization before use, and any personal data it collects is added to the privacy policy and DPA review.",
     "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",

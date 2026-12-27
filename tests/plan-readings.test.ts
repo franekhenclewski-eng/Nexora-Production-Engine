@@ -359,13 +359,25 @@ describe("what a costly capability was read from", () => {
     ["payment-provider", "Donations", 'Online payments are planned for "Donations"; if nothing is paid on the website, the client says so instead.'],
     ["booking-provider", "Online booking", 'Online booking is planned for "Online booking"; if nobody books on the website, the client says so instead.'],
     ["product-catalog", "Online shop", 'An online store is planned for "Online shop"; if nothing is sold on the website, the client says so instead.'],
-    ["account-access", "Customer accounts", 'User accounts are planned for "Customer accounts"; if nobody logs in there, the client says so instead.'],
+    ["account-access", "Customer accounts", 'User accounts are planned for "Customer accounts"; if nobody logs in on the website itself, the client says so instead.'],
     // Read as accounts although everybody sees it: the question shows the client what the plan made of it.
     ["account-access", "Oferta widoczna dla zalogowanych i niezalogowanych", 'planned for "Oferta widoczna dla zalogowanych i niezalogowanych"'],
   ])("the question %s names it, so a wrong reading is seen: %s", (id, feature, sentence) => {
     const question = gapOf(planOf(["Contact form", feature]), id)?.question;
     expect(question).toContain(sentence);
     expect(question).not.toContain("Contact form");
+  });
+
+  it.each(["Accounts are created by our staff", "Sign in with Google", "Wholesale zone, accounts approved by us", "Admin login so we can edit the menu"])(
+    "%s: nobody is let in by an assumption",
+    (feature) => {
+      const gap = gapOf(planOf([feature]), "account-access");
+      expect(gap?.assumption).toBe("Accounts are opened the way the features say. Where they say nothing, the client adds or approves each account.");
+    },
+  );
+
+  it("customers of a shop register themselves", () => {
+    expect(gapOf(planOf(["Online shop", "Customer accounts"]), "account-access")?.assumption).toContain("customers register themselves");
   });
 
   it("who gets an account is asked only when there are accounts", () => {

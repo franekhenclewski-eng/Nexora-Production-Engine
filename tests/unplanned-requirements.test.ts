@@ -279,6 +279,11 @@ describe("constraints.mustUse entries reflected nowhere (NX-AUD-090)", () => {
     [["Payload"], ["Online shop", "Blog"]],
     [["Mapbox"], ["Location map"]],
     [["No cookies", "Storybook", "Material Design", "SOC 2 compliance"], ["Contact form", "Newsletter"]],
+    // A question that repeats the feature does not settle on the tool named in it.
+    [["Keycloak"], ["Partner login via Keycloak SSO"]],
+    [["Zoom"], ["Booking of lessons held on Zoom"]],
+    [["Google Pay"], ["Płatności online kartą i Google Pay za zajęcia"]],
+    [["Airtable"], ["Contact form, payment at the salon as listed in Airtable"]],
   ])("%j gives one gap that quotes each", (mustUse, features) => {
     const result = plan(mustUse, features);
     const found = result.gaps.filter((entry) => entry.id === "must-use-unplanned");
@@ -292,6 +297,11 @@ describe("constraints.mustUse entries reflected nowhere (NX-AUD-090)", () => {
     const rank = { blocking: 0, important: 1, optional: 2 };
     const ranks = result.gaps.map((entry) => rank[entry.severity]);
     expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+  });
+
+  it("a shop that names its stock system does not settle on it, but the payment provider stays settled", () => {
+    const gap = plan(["Sage", "Stripe"], ["Online shop with Sage stock levels"]).gaps.find(({ id }) => id === "must-use-unplanned");
+    expect(gap?.question).toMatch(/^"Sage": required/);
   });
 
   it.each<[string, string[]]>([

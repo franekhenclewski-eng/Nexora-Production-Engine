@@ -746,7 +746,6 @@ function bookingProviderAssumption(brief: ProjectBrief, features: readonly Norma
   return `${provider}; the provider is chosen during architecture.`;
 }
 
-/** Booking-provider question with examples of the right tool class (see bookingContext). */
 /**
  * The features a costly capability was read from, for the question about it: a feature read wrongly is then seen before anybody
  * opens an account or builds a store for it. Nothing when no feature names it.
@@ -756,6 +755,7 @@ function plannedFor(features: readonly NormalizedFeature[], capability: Capabili
   return sources.length === 0 ? "" : ` ${what} planned for ${sources.join(", ")}; if ${unwanted}, the client says so instead.`;
 }
 
+/** Booking-provider question with examples of the right tool class (see bookingContext). */
 function bookingProviderQuestion(brief: ProjectBrief, features: readonly NormalizedFeature[]): string {
   const { kind, examples } = bookingContext(brief, features);
   const system =
@@ -1460,9 +1460,14 @@ export function analyzeGaps(
       field: "features",
       severity: "important",
       question:
-        "Who gets an account on the website, and do people register themselves or does the client add or approve them?" +
-        plannedFor(features, "user-accounts", "User accounts are", "nobody logs in there"),
-      assumption: "People register themselves with an e-mail address, and nobody has to approve them.",
+        "Where the features do not say it: who gets an account on the website, and do people register themselves or does the client add or approve them?" +
+        plannedFor(features, "user-accounts", "User accounts are", "nobody logs in on the website itself"),
+      // The closed door is the safe one: a price list for the trade or an administration must not be open to whoever registers.
+      assumption:
+        "Accounts are opened the way the features say. Where they say nothing, " +
+        (has("e-commerce")
+          ? "customers register themselves with an e-mail address, and the client adds or approves every other account."
+          : "the client adds or approves each account."),
     });
   }
 

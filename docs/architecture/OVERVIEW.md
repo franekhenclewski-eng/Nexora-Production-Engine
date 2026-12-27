@@ -123,7 +123,8 @@ to the plan: `unlisted-capabilities` (a shop, payments, user accounts or booking
 `notes-requirements` (notes that name a capability or a language of the site the plan lacks, or refuse a capability it
 has or, in the bare form "No German version", a language; notes that ask for several languages in general are asked
 about even when `project.locales` lists them) and `must-use-unplanned` (`constraints.mustUse` entries the plan does not
-settle on: named nowhere, or only as one of several options). So that a misread feature never passes in silence,
+settle on: named nowhere, only as one of several options, or only in a feature that a question repeats). So that a misread
+feature never passes in silence,
 `content-pages` names every standard page that has more than a usual page name and says that it is built as content alone;
 `refused-features` names every feature read as refused that says more than the refusal ("Order without online payment");
 `payment-unplanned` and `accounts-unplanned` ask about a feature that speaks of paying or of logging in while the plan has
