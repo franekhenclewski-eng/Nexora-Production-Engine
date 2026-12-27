@@ -44,7 +44,8 @@ the built site:
   it, and every page needs a viewport declaration, a title and a language. Each page is measured as it loads, and again
   with each part that opens by a click (`<details>`), such as the menu of a phone. The catalogue of the components is
   measured in the same way, and each of its texts, pictures and fields has to be visible, at least with the menu open; a
-  link that shows itself only with the focus, such as the one past the menu, gets it.
+  link that shows itself only with the focus, such as the one past the menu, gets it. No box with `overflow: hidden` or
+  `clip` may cut off a text or field there, not even with an ellipsis. On the pages of the site nothing looks for that.
 - It reads the styles of every page. A colour, size, font or duration that `src/design/` does not declare is an error, and
   so are a class without a rule, a style that names left or right instead of start or end, and a text with too little
   contrast on its ground. The message names the page, the class or element and the value. `harness/design.ts` begins with

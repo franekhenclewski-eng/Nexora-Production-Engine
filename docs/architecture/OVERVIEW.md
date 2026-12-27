@@ -325,8 +325,9 @@ names, properties and HTML in each framework, and `Field`, the inner frame of th
 `tests/components.test.ts` gives the expected HTML of each one, with the names of its looks, and holds the components on
 disk, in this contract and in `tests/catalogue.ts` to the same set; only `tests/render.ts` differs per framework. The test
 writes the catalogue, every component in every look, to `.harness/catalogue/`. There the check `responsive` shows it in the
-styles of the built site (`harness/catalogue.ts`), measures it like a page, wants everything in it to be visible and keeps
-the pictures; no built file holds it. Every page gets a tab of its own at each width, which is closed after it. The frame, the start pages and the 404 pages are built from the components.
+styles of the built site (`harness/catalogue.ts`), measures it like a page, wants everything in it to be visible and no
+text or field to be cut off by its box, and keeps the pictures; no built file holds it. Every page gets a tab of its own at
+each width, which is closed after it. The frame, the start pages and the 404 pages are built from the components.
 `npm run check:projects` plants mistakes in the components of a clone of each variant and wants exactly those reported, and
 the types have to refuse a class, a style and the browser's names of a first value. It also builds pages of its own and tries in
 a browser what no unit test runs: in every framework that without scripts the header, the labels and the heading of the page

@@ -203,7 +203,19 @@ const SEEN = `<style>
 <details name="group"><summary>x</summary>x</details><details name="group"><summary>x</summary><a href="#x">x</a></details>
 <input type="hidden"><input list="list"><datalist id="list"><option>x</option></datalist><button disabled style="pointer-events: none">x</button>
 <script type="application/ld+json">{}</script><noscript>x</noscript><template>x</template>
-<a href="#x"><svg width="20" height="20"><title>x</title><desc>x</desc><path d="M0 0h20v20H0z"/></svg></a>`;
+<a href="#x"><svg width="20" height="20"><title>x</title><desc>x</desc><path d="M0 0h20v20H0z"/></svg></a>
+${[
+  // A text for a screen reader, a picture cut to its form, texts that scroll, and one whose line is lower than its letters.
+  '<p style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap">spoken</p>',
+  `<div style="width: 20px; height: 20px; overflow: hidden"><img alt="x" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" style="width: 40px; max-width: none; height: 40px"></div>`,
+  '<div style="width: 20px; height: 20px; overflow: auto"><p style="width: 200px; height: 200px; padding: 50px">scrolls</p></div>',
+  '<p style="overflow: hidden; font-size: 40px; line-height: 1">tight</p>',
+  // A field that is a pixel too high for its box, and texts that leave theirs.
+  '<div style="border: 9px solid; height: 40px; overflow: hidden"><input style="display: block; margin: 0; height: 23px; min-height: 0"></div>',
+  '<div style="height: 4px; overflow: hidden"><p style="position: absolute">placed</p><p style="position: fixed; pointer-events: none">fixed</p></div>',
+  // Closed, a list without height shows nothing; open, it is whole.
+  '<style>.list { height: 0; overflow: hidden } [open] + .list { height: auto }</style><details><summary>x</summary></details><p class="list">opened</p>',
+].join("\n")}`;
 /** A ground and a picture from another server: the first in a list that has to be opened, the second far down and asked for late. */
 const FOREIGN = ["https://other.invalid/ground.png", "https://other.invalid/picture.png"];
 const ASKING = `<details name="group"><summary>x</summary>x</details>
@@ -212,10 +224,19 @@ const ASKING = `<details name="group"><summary>x</summary>x</details>
 /** As a site with a strict policy in its <head> has it: the page may not fetch anything itself. The late picture is still heard. */
 const POLICY = `<meta http-equiv="content-security-policy" content="connect-src 'none'">`;
 /** Seven things that nobody can see, or reach, each in another way. */
-const UNSEEN = `<a href="#x" style="opacity: 0">faded</a><p hidden>hidden</p><input style="visibility: hidden"><button disabled hidden>x</button>
+const UNSEEN = `<a href="#x" style="display: block; height: 4px; overflow: hidden; opacity: 0">faded</a><p hidden>hidden</p><input style="visibility: hidden"><button disabled hidden>x</button>
 <details name="group"><summary style="display: none">x</summary>closed for ever</details><details name="group"><summary>x</summary>x</details>
 <a href="#x" style="position: absolute; left: -99rem">outside</a>
 <div style="position: relative"><a href="#x">covered</a><div style="position: absolute; inset: 0"></div></div>`;
+/** Eight texts and fields that a box cuts off: to each side, in each state, wholly, and with a sign that says so. */
+const CUT = `<style>.half { height: 10px; overflow: hidden; line-height: 20px }</style>
+<p class="half"><span style="overflow: hidden">below</span></p>
+<p style="overflow: hidden; text-indent: -4px">at the start, which makes nothing longer</p>
+<p style="width: 20px; overflow-x: clip; white-space: nowrap">at the end</p>
+<p style="width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">with an ellipsis</p>
+<div class="half"><div><input></div></div>
+<style>details:not([open]) + .closed { height: 10px }</style><details name="group"><summary>x</summary><p class="half">only when open</p></details><p class="closed" style="overflow: hidden; line-height: 20px">only when closed</p>
+<div style="height: 0; overflow: hidden"><p>wholly</p></div>`;
 
 /**
  * The catalogue of a verified project: its pictures are there, no built file holds it, and mistakes in the components are found.
@@ -264,7 +285,7 @@ function checkCatalogue(project: string, framework: string): string[] {
   plant(files.header, 'role="list"', `role="list" ${files.wide}`);
   writeFileSync(join(project, files.extra), readFileSync(join(project, files.prose), "utf8").replace("function Prose(", "function Extra("));
   // Before those of the languages in the alphabet.
-  const more = Object.entries({ "a-foreign": ASKING, "a-seen": SEEN, "a-strict": ASKING.replace("picture.png", "strict.png"), "a-unseen": UNSEEN }).map(([name, html]) => ({
+  const more = Object.entries({ "a-cut": CUT, "a-foreign": ASKING, "a-seen": SEEN, "a-strict": ASKING.replace("picture.png", "strict.png"), "a-unseen": UNSEEN }).map(([name, html]) => ({
     file: join(project, `.harness/catalogue/${name}.html`),
     html: `<html lang="en" dir="ltr">${name === "a-strict" ? POLICY : ""}<body>${html}</body></html>\n`,
   }));
@@ -288,7 +309,9 @@ function checkCatalogue(project: string, framework: string): string[] {
     /** Compares what the check says about the catalogue, which is the same for each language. */
     const misreported = (expected: readonly string[]): string[] => {
       const measured = run(process.execPath, ["--input-type=module", "--eval", MEASURE_CATALOGUE], project);
-      const planted = [360, 768, 1024, 1440].map((width) => `/.catalogue/a-unseen at ${width} px: 7 ${unseen}`);
+      const planted = Object.entries({ "a-cut": "8 things that are cut off", "a-unseen": `7 ${unseen}` }).flatMap(([page, what]) =>
+        [360, 768, 1024, 1440].map((width) => `/.catalogue/${page} at ${width} px: ${what}`),
+      );
       // Each once, although the page is opened at four widths.
       const asking = [...FOREIGN.map((address) => `/.catalogue/a-foreign: asks another server for ${address}`), `/.catalogue/a-strict: asks another server for https://other.invalid/strict.png`];
       const lines = [...planted, ...locales.flatMap((locale) => expected.map((line) => `/.catalogue/${locale} at ${line}`)), ...asking].join();
