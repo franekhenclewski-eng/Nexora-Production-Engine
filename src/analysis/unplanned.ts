@@ -323,7 +323,7 @@ export function unlistedCapabilitiesGap(
 
 /** An age check, which a shop with alcohol or vapes names beside its basket. All its names mean the same function. */
 const AGE_CHECK =
-  /(?<![a-z0-9])(?:age (?:verification|confirmation|gate|check)s?|(?:verif(?:y|ying|ication of)|check(?:ing)?|confirm(?:ing|ation of)?) (?:(?:the|your|their|customers?['’]?|buyer['’]?s) )*age|(?:weryfikacj|potwierdzen|potwierdzan|sprawdzan|sprawdzen|kontrol)[a-z]* (?:[a-z]+ )?(?:wieku|pelnoletnosci|ukonczenia 18))(?![a-z0-9])/;
+  /(?<![a-z0-9])(?:age (?:verification|confirmation|gate|check)s?|(?:verif(?:y|ying|ication of)|check(?:ing)?|confirm(?:ing|ation of)?) (?:(?:the|your|their|(?:customer|buyer)(?:['’]?s|s['’])?) )*ages?|(?:weryfikacj|potwierdzen|potwierdzan|sprawdzan|sprawdzen|kontrol)[a-z]* (?:[a-z]+ )?(?:wieku|pelnoletnosci|ukonczenia 18))(?![a-z0-9])/;
 
 /** Bespoke functions that no capability workflow builds. Goods sold under the same names are left out below. */
 const FUNCTION_NAMES = [

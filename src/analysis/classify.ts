@@ -216,15 +216,16 @@ const APPLICATION_START = new RegExp(
   PURPOSE_OPENING +
     "(?:(?:progressive )?(?:web|browser)(?: based)? ?app(?:lication)?|aplikacj[aei] (?:(?:web|internet)ow(?:a|ej)|przegladarkow(?:a|ej))|(?:web|internet)ow(?:a|ej) aplikacj[aei])(?![a-z0-9])" +
     // A firm that builds, sells or teaches them, and a page about one.
-    "(?! (?:development|developers?|programmers?|design|designers?|testing|testers?|security|consult|agency|company|studio|services?|hosting|builder|maker|training|courses?|integrators?|vendors?|resellers?|landing|launch|website|site|page|(?:prototype |demo )?presentation))" +
+    "(?! (?:developments?|developers?|programmers?|design(?:s|ers?|ing)?|testing|testers?|security|consult(?:ing|anc(?:y|ies)|ants?|ations?)|agency|company|studios?|services?|hosting|builders?|makers?|" +
+    "training|courses?|integrators?|vendors?|resellers?|landing|launch(?:es|ed|ing)?|websites?|sites?|pages?|(?:prototype |demo )?presentations?)(?![a-z0-9]))" +
     // "Our web app needs a public website": the site is for the one that exists.
     "(?! (?:needs|requires|wants) (?:[a-z]+ ){1,3}(?:website|web site|site|page)(?![a-z]))",
 );
 const FORUM_START = new RegExp(
   PURPOSE_OPENING +
-    "(?:(?:(?:community|discussion|online|internet) )+forum(?! (?:event|conference|meeting|hall|evening|night))|" +
+    "(?:(?:(?:community|discussion|online|internet) )+forum(?! (?:events?|conferences?|meetings?|halls?|evenings?|nights?)(?![a-z0-9]))|" +
     "(?:internetowe )?forum (?:dyskusyjne|internetowe|spolecznosciowe|online)|internetowe forum)(?![a-z0-9])" +
-    "(?! (?:development|developer|design|hosting|software|agency|company|services?|sponsorship|archive|brochure|website|site|page))" +
+    "(?! (?:developments?|developers?|design(?:s|ers?|ing)?|hosting|software|agency|company|services?|sponsorships?|archive[ds]?|brochures?|websites?|sites?|pages?)(?![a-z0-9]))" +
     // A council holds its forum in a hall.
     "(?! of (?:the |our )?(?:[a-z]+ )?council(?![a-z]))",
 );

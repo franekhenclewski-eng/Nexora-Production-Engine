@@ -172,7 +172,7 @@ const TRADES: readonly Trade[] = [
   trade("calm", "school*, szkola, szkoly, szkole, szkol, szkolu, szkoln*, licea, liceum*, technikum*, tutor*, private lesson*, korepetyc*, language school*, pupils", { topics: ["children"], allAges: true }),
   trade("calm", "education*, edukac*, oswiat*, course*, kurs, kursy, kursow*, training*, szkolen*, akademi*, academy, academies, e learning, elearning", { general: true }),
   // Organisations and advice.
-  trade("calm", "senior club*, klub* senior*, hr, charit*, foundation*, ngo, non profit*, nonprofit*, non governmental*, food bank*, bank* zywnosci, association*, fundacj*, stowarzyszen*, organizacj* pozarzadow*, volunt*, wolontar*, consult*, doradz*, doradc*, doradzt*, coach*, translat*, tlumacz*, business service*, uslug* dla firm", { general: true }),
+  trade("calm", "senior club*, klub* senior*, hr, charit*, foundation*, ngo, non profit*, nonprofit*, non governmental*, association*, fundacj*, stowarzyszen*, organizacj* pozarzadow*, volunt*, wolontar*, consult*, doradz*, doradc*, doradzt*, coach*, translat*, tlumacz*, business service*, uslug* dla firm", { general: true }),
 ];
 
 /** Who a business works for, a clause that says nothing about its own trade: "software for law firms". */

@@ -1,4 +1,4 @@
-import { containsTerm, removeTerms, withoutRefusals } from "./text.js";
+import { containsTerm, NEGATORS, normalizeText, removeTerms, withoutRefusals } from "./text.js";
 import type { Capability, ProjectType } from "./vocabulary.js";
 
 /** What a capability means for the whole engine: predicates and sets that more than one step reads. */
@@ -48,6 +48,22 @@ const TO_ORDER = /(?<!(?:^| )(?:how|click|tap|call|ready|easy|want|wish|need)) t
 /** "Umów" at the start is "arrange", unless a kind of contract follows ("Umów o pracę wzory"); elsewhere it is the genitive of "contracts". */
 const ARRANGE = /^\s*umów\s(?!(?:o|najmu|zlecenia|sprzedaży|kupna|dzierżawy)\s)/iu;
 
+/**
+ * Personal data that is ruled out itself ("Statistics without personal data", "Nie zbieramy danych osobowych"): only words of
+ * collecting stand between the negator and it, and nothing behind it limits the refusal ("without personal data stored abroad").
+ */
+const NO_PERSONAL_DATA = new RegExp(
+  `(?<![a-z0-9])(?:${[...NEGATORS].join("|")}|never|(?:do|does)n['’]?t) ` +
+    "(?:[a-z]+ (?:or|nor|ani|lub) )?" +
+    "(?:(?:any|the|your|of|for|collect[a-z]*|gather[a-z]*|process(?:ing)?|ask(?:ing)?|requir(?:e|ing)|contain(?:ing)?|(?:giv|provid|enter)ing|" +
+    "zadn[a-z]*|zbiera[a-z]*|gromadz[a-z]*|pobiera[a-z]*|przetwarza[a-z]*|wymaga[a-z]*|zawiera[a-z]*|podawania|podania) )*" +
+    "(?:personal data|dan(?:e|ych) osobow(?:e|ych))(?=$| ?[^a-z0-9 ]| (?:and|or|nor|but|i|oraz|ani|lub|ale) )",
+  "g",
+);
+/** The wording of a feature without that; a dash ends a clause. */
+const withoutRefusedData = (source: string): string =>
+  source.split(/\s[-–—]\s/).map((part) => normalizeText(part).replace(NO_PERSONAL_DATA, " ")).join(" ");
+
 /** The part of a NormalizedFeature that this predicate reads. */
 interface SourceFeature {
   source: string;
@@ -59,7 +75,7 @@ interface SourceFeature {
  * book") and does not refuse it ("No petition"). It has no capability that says so, and what it asks for is not known yet: a text says "may".
  */
 export const mayCollectPersonalData = ({ source, custom }: SourceFeature): boolean =>
-  custom && (ARRANGE.test(source) || containsTerm(removeTerms(withoutRefusals(source).replace(TO_ORDER, " "), NOT_COLLECTING_TERMS), COLLECTING_TERMS));
+  custom && (ARRANGE.test(source) || containsTerm(removeTerms(withoutRefusals(withoutRefusedData(source)).replace(TO_ORDER, " "), NOT_COLLECTING_TERMS), COLLECTING_TERMS));
 
 /** Capabilities that need server-side endpoints whatever the project type. */
 export const DYNAMIC_CAPABILITIES: readonly Capability[] = ["e-commerce", "user-accounts", "payments"];
