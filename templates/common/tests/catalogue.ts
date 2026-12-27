@@ -15,10 +15,10 @@ const image = (left = 0, width = 12) => ({ src: `data:image/svg+xml,${encodeURIC
 const picture: Part = ["img", image()];
 /** Twice as high as it is wide, and so higher than every box. */
 const tall: Part = ["img", image(6, 4.5)];
-/** Stands for a film, wider than a phone, or for a player for sound. It has no address, because the harness asks no other server for one. */
-const frame = (title: string, width: number | string, height: number, allow: string): Part => [
+/** Stands for a film, a form or a player for sound. No browser asks for its address, because it holds a page of its own. */
+const frame = (title: string, src: string, size: { width?: number | string; height: number }): Part => [
   "iframe",
-  { srcdoc: `<body style='margin: 0'><img src='${image().src}' alt='' style='width: 100%; height: 100vh; object-fit: cover'>`, title, width, height, allow },
+  { srcdoc: `<body style='margin: 0'><img src='${image().src}' alt='' style='width: 100%; height: 100vh; object-fit: cover'>`, src, title, ...size, allow: "autoplay; fullscreen" },
 ];
 
 /** Every component in every look. The harness shows it in the styles of the built site; it is no page of the site. */
@@ -30,8 +30,8 @@ export function catalogue(locale: string): Part[] {
   const long = new Intl.ListFormat(locale).format(months);
   /** Longer than a phone is wide, without a place to break. */
   const word = months.join("").replaceAll(" ", "");
-  /** One long line with places to break, and one without. */
-  const code = `const months = [${months.map((month) => JSON.stringify(month)).join(", ")}];\n${word}();`;
+  /** One long line with places to break, one that begins with a word of this language, and one without a place to break. */
+  const code = `const months = [${months.map((month) => JSON.stringify(month)).join(", ")}];\n${JSON.stringify(short)}: 1,\n${word}();`;
   const items = months.slice(0, 5).map((label, index) => ({ label, href: `#${index}` }));
   const options = months.map((label, index) => ({ label, value: String(index) }));
 
@@ -54,6 +54,7 @@ export function catalogue(locale: string): Part[] {
             ["li", {}, [["Card", { title: word, level: 3 }, [["Text", {}, [word]]]]]],
             ["li", {}, [["Card", { title: third, level: 3 }, [["Text", {}, [long]]], [["Figure", { shape: "tall" }, [picture]]]]]],
             ["li", {}, [["Card", { title: second, level: 3 }, [["Text", {}, [long]]], [["Figure", { shape: "whole" }, [["picture", {}, [tall]]]]]]]],
+            ["li", {}, [["Card", { title: third, level: 3 }, [["Text", {}, [long]]], [["Figure", { shape: "whole" }, [frame(third, "https://player.vimeo.com/video/", { height: 150 })]]]]]],
           ]],
         ]]]],
         ["Section", { tone: "muted" }, [["Grid", { columns: "halves" }, [
@@ -81,8 +82,16 @@ export function catalogue(locale: string): Part[] {
             ["h4", {}, [third]], ["p", {}, [["a", { href: "#" }, [word]]]],
             ["h5", {}, [short]], ["dl", {}, items.slice(0, 2).flatMap(({ label }): Part[] => [["dt", {}, [label]], ["dd", {}, [long]]])],
             ["h6", {}, [second]], ["pre", {}, [["code", {}, [code]]]],
-            ["figure", {}, [frame(short, 560, 315, "fullscreen"), ["figcaption", {}, [long]]]], frame(second, "100%", 150, "autoplay; fullscreen"),
-            ["table", {}, [["tbody", {}, items.slice(0, 2).map(({ label }): Part => ["tr", {}, [["th", {}, [label]], ["td", {}, [long]]]])]]],
+            ["figure", {}, [frame(short, "https://www.youtube-nocookie.com/embed/", { width: 560, height: 315 }), ["figcaption", {}, [long]]]],
+            frame(third, "https://www.youtube.com/embed/", { width: 315, height: 560 }),
+            frame(second, "https://open.spotify.com/embed/", { width: "100%", height: 152 }), frame(third, "https://forms.office.com/", { width: 640, height: 480 }),
+            frame(short, "https://embed.podcasts.apple.com/", { height: 175 }),
+            ["table", {}, [["tbody", {}, items.slice(0, 2).map(({ label }): Part => ["tr", {}, [["td", {}, [long]], ["td", {}, [label]]]])]]],
+            ["table", {}, [
+              ["thead", {}, [["tr", {}, items.slice(0, 4).map(({ label }): Part => ["th", {}, [label]])]]],
+              ["tbody", {}, [["tr", {}, [["td", {}, [short]], ["td", {}, ["120"]], ["td", {}, ["60"]], ["td", {}, [long]]]]]],
+            ]],
+            ["h1", {}, [third]],
           ]],
           ["Stack", {}, [["Heading", { level: 3 }, [second]], ["Figure", { caption: long }, [["a", { href: "#" }, [["img", { ...image(), alt: short }]]]]], ["Heading", { level: 4 }, [third]], ["Text", {}, [long]]]],
         ]]]],

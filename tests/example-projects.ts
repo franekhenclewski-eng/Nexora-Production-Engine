@@ -174,10 +174,12 @@ const COMPONENTS: Record<string, { button: string; header: string; wide: string;
 /**
  * Measures the catalogue of the components alone, on the site as it was built, and whether each box of a picture has the form
  * that its class gives it and the picture fills it, or for "whole" has the proportions of the picture. In a text from a CMS a
- * long line of code stays in its box and a film keeps its form, but a player for sound the height it was given. A long word of a
- * heading breaks where its language allows it, or at a soft hyphen, and a word that fits a line does not. The arrow of a list
- * stands on the side that its text keeps free, also in a part of the page with another direction. A checkbox is drawn by its class, never so round that it looks like a radio button,
- * and has a tick in the colour of its text only when it is ticked; where the visitor has replaced all colours, the browser paints it.
+ * long line of code stays in its box and begins at its left, and a film keeps its form, but a form, a player for sound and an
+ * upright film the height they were given. No usual word of a table is torn, and a first heading is as large as the second. A long
+ * word of a heading breaks where its language allows it, or at a soft hyphen, and a word that fits a line does not. The arrow of a
+ * list stands on the side that its text keeps free, also in a part of the page with another direction. A checkbox is drawn by its
+ * class, never so round that it looks like a radio button, and has a tick in the colour of its text only when it is ticked; where
+ * the visitor has replaced all colours, the browser paints it.
  */
 const MEASURE_CATALOGUE = `
 import { serveCatalogue } from "./harness/catalogue.ts";
@@ -200,12 +202,42 @@ for (const address of await serveCatalogue(context, origin, [])) {
   // The pages with planted mistakes hold no component, and have no <main>.
   const misfits = await tab.evaluate(() => {
     if (!document.querySelector("main")) return "";
-    const [code, film, sound] = ["pre", "iframe[allow=fullscreen]", "iframe[allow^=autoplay]"].map((name) => document.querySelector(name));
-    const fills = (frame) => frame.offsetWidth === frame.parentElement.clientWidth;
+    const code = document.querySelector("pre");
+    const frame = (address, box = ".prose") => document.querySelector(box + " iframe[src*='" + address + "']");
+    const [film, upright, sound, form, podcast, whole] = [frame("nocookie"), frame("youtube.com"), frame("spotify"), frame("forms"), frame("podcasts"), frame("vimeo", "figure")];
+    const fills = (box) => box.offsetWidth === box.parentElement.clientWidth;
+    const isFilm = (box) => fills(box) && Math.abs(box.offsetWidth / box.offsetHeight - 16 / 9) < 0.02;
+    // As wide as it was given, or as its place is.
+    const keeps = (box, width, height) => box.offsetWidth === Math.min(width, box.parentElement.clientWidth) && box.offsetHeight === height;
+    /** Where the letter at this place of the text stands. */
+    const boxOf = (text, at) => {
+      const range = document.createRange();
+      range.setStart(text, at);
+      range.setEnd(text, at + 1);
+      return range.getBoundingClientRect();
+    };
+    const line = code.querySelector("code").firstChild;
+    const isTorn = ({ firstChild: text }) => [...text.data.matchAll(/[^ ,،]+/g)].some(({ 0: word, index }) =>
+      word.length <= 14 && boxOf(text, index).top + 5 < boxOf(text, index + word.length - 1).top);
+    // A drawing written into the page, in the link of a picture that is cut to its form.
+    const link = document.querySelector("figure > .cropped > a");
+    const drawing = link.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "svg"));
+    drawing.setAttribute("viewBox", "0 0 1 2");
+    const [drawn, place] = [drawing, link.parentElement].map((element) => element.getBoundingClientRect());
+    drawing.remove();
+    const [heading, second] = ["h1", "h2"].map((name) => getComputedStyle(document.querySelector(".prose " + name)));
     return Object.entries({
       code: code.scrollWidth <= code.clientWidth && getComputedStyle(code).overflowX === "visible",
-      film: fills(film) && Math.abs(film.offsetWidth / film.offsetHeight - 16 / 9) < 0.02,
-      sound: fills(sound) && sound.offsetHeight === 150,
+      "code that begins with a word": boxOf(line, line.data.indexOf("\\n") + 1).left - code.getBoundingClientRect().left < 24,
+      film: isFilm(film),
+      "film in a figure": isFilm(whole),
+      "upright film": keeps(upright, 315, 560),
+      sound: fills(sound) && sound.offsetHeight === 152,
+      form: keeps(form, 640, 480),
+      podcast: keeps(podcast, 300, 175),
+      table: ![...document.querySelectorAll(".prose :is(th, td)")].some(isTorn),
+      drawing: Math.abs(drawn.width - place.width) < 1 && Math.abs(drawn.height - place.height) < 1,
+      "first heading": heading.fontSize === second.fontSize && heading.marginTop === "32px",
     }).filter(([, fits]) => !fits).map(([name]) => name).join(" and ");
   });
   if (misfits !== "") problems.push(address + " has something in a text that does not fit: " + misfits);

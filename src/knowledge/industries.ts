@@ -79,7 +79,8 @@ const NO_TRADE = consuming(
     "power bank*, data bank*, photo bank*, box office*, home office*, state of the art, art of, in the event, old school, new school, church street, church road, " +
     "social media link*, social media profile*, media kit*, prawo do, foundation cream*, magazyn* energii, bar code*, food for thought, " +
     "bar stool*, bar exam*, beer mat*, wine cabinet*, szaf* na wino, szaf* do wina, lodowk* na wino, cotton gin*, church hall*, former school*, tax free, " +
-    "bartending school*, computer doctor*, pc doctor*, phone doctor*",
+    "bartending school*, computer doctor*, pc doctor*, phone doctor*, shoe doctor*, car doctor*, phone clinic*, " +
+    "full of vitamins, rich in vitamins, source of vitamins, bogat* w witaminy",
 );
 
 /**
@@ -97,11 +98,12 @@ const TRADES: readonly Trade[] = [
   trade("practical", "shopping cent*, shopping mall*, galeri* handlow*, centr* handlow*, park* handlow*", { general: true }),
   // "Win" alone is also an English verb.
   trade("practical", "hurtowni* win, hurtow* sprzedaz* win, sprzedaz* win, import* win, producen* win, dystrybu* win, degustac* win", { topics: ["alcohol"] }),
+  trade("practical", "hurtowni* lekow, dystrybu* lekow, producen* lekow, import* lekow", { topics: ["medicines"] }),
   // Suppliers of other trades.
   trade("practical", "software, oprogramowan*, saas, it services, it company, it compan*, it support, it consult*, it outsourcing, uslug* it, firm* it, branz* it, informatyk*, informatyczn*, web develop*, app develop*, aplikacj* mobiln*, tworzenie stron, hosting*, ai, data analytics, robotic*, cybersecurity, cyber security, cyberbezpieczenstw*, data center*, legal tech, legaltech, medtech, edtech, fintech, proptech, artificial intelligence, sztuczn* inteligencj*, telecom*, telekomunikac*", { supplier: true }),
   trade("editorial", "marketing*, advertising*, agencj* reklamow*, reklam*, branding, seo, public relations, pr agenc*, agencj* pr, web design*, seo agenc*, agencj* seo, agencj* interaktywn*, digital agenc*, creative agenc*, agencj* kreatywn*", { supplier: true }),
   trade("practical", "equipment, supplies, furniture, machine*, wyposazen*, sprzet*, mebl*, maszyn*, narzedz*, tools, tool shop*, uniform*, odziez* robocz*, workwear, packaging, opakowan*", { supplier: true }),
-  trade("practical", "construction*, builder*, building compan*, building contractor*, renovat*, renowac*, remont*, budow*, cleaning*, sprzatan*", { supplier: true }),
+  trade("practical", "construction*, builder*, building compan*, building contractor*, renovat*, renowac*, remont*, budow*, cleaning*, sprzatan*, sprzatajac*", { supplier: true }),
   // How a business sells or makes, whatever it is.
   trade("practical", "wholesal*, hurtowni*, hurtow*, hurt, distributor*, distribution, dystrybu*, importer*, exporter*, eksporter*, manufactur*, producer*, producen*, produkcj* przemyslow*, factor*, fabryk*, przemysl*, industrial*, logist*, spedyc*, freight*, haulage, transport*, courier*, kurier*, warehous*, magazynowan*, self storage, przeprowadzk*, moving compan*, removals", { general: true }),
   trade("calm", "hospice*, hospicj*, funeral*, undertaker*, cremat*, cemeter*, pogrzeb*, krematori*, cmentar*, nagrob*, tombstone*, headstone*", { topics: ["profession"] }),
@@ -121,9 +123,12 @@ const TRADES: readonly Trade[] = [
   trade("warm", "plant nurser*, tree nurser*, garden nurser*, szkolk* drzew*, szkolk* roslin*, szkolk* krzew*, garden cent*, centrum ogrodnicz*"),
   trade("warm", "kindergarten*, preschool*, pre school*, nursery, nurseries, day nurser*, day care, daycare*, childcare*, child care, childmind*, babysit*, nanny, nannies, creche*, montessori*, after school*, playroom*, playgroup*, soft play, kids club*, kid's club*, children's, childrens, kids', for children, for kids, for toddlers, for babies, birthday part*, summer camp*, youth club*, scout*, orphanage*, newborn*, przedszkol*, zlob*, klubik*, opiek* nad dziecmi, opiekun* dziec*, niani*, swietlic*, sal* zabaw, bawialni*, koloni* letni*, polkoloni*, obozy dla dzieci, harcer*, dzieciec*, dla dzieci, dla malych dzieci, dla niemowl*, dla maluch*, dom* dziecka, noworodk*, urodzin* dla dzieci, szkolk* pilkarsk*, szkolk* sportow*", { topics: ["children"] }),
   // Health and other professions; a trade is calm where people come with a worry.
-  trade("calm", "pharmac*, aptek*, chemist, chemists, supplement*, suplement*, cbd, cannabis, hemp shop*, konop*, marihuan*, medicinal, sports nutrition, odzywk* sportow*, sprzedaz* lekow, lek* na recepte, lek* bez recepty", { topics: ["medicines"] }),
+  trade("calm", "pharmac*, farmaceut*, aptek*, chemist, chemists, vitamin shop*, vitamin store*, vitamins, witaminy, witaminami, herbalist*, herbal medicine*, herbal shop*, zielarsk*, zielarni*, supplement*, suplement*, cbd, cannabis, hemp shop*, konop*, marihuan*, medicinal, sports nutrition, odzywk* sportow*, sprzedaz* lekow, lek* na recepte, lek* bez recepty", { topics: ["medicines"] }),
   trade("calm", "health food*, zdrow* zywnos*", { topics: ["food"] }),
   trade("bold", "health club*"),
+  // Advice on money and work, by a word that health uses too.
+  trade("calm", "debt counsel*, credit counsel*", { topics: ["profession"] }),
+  trade("calm", "career counsel*, careers counsel*"),
   trade("practical", "tree surgeon*, tree surgery"),
   trade("calm", HEALTH_PROFESSIONS, { topics: ["profession"] }),
   trade("calm", "law, law firm*, law office*, law practice*, lawyer*, attorney*, solicitor*, barrister*, bar association*, legal*, notar*, mediator*, mediation*, bailiff*, kancelari*, adwoka*, radc* prawn*, radcow prawn*, prawnik*, prawnicz*, prawnicy, prawo, pomoc* prawn*, uslug* prawn*, obslug* prawn*, porad* prawn*, doradztw* prawn*, komorni*, mediacj*, rzeczni* patentow*, patent attorney*, sworn translat*, certified translat*, tlumacz* przysiegl*", { topics: ["profession"] }),
@@ -142,13 +147,13 @@ const TRADES: readonly Trade[] = [
   trade("calm", "alcoholism, alcohol addiction*, alcohol rehab*, alkoholizm*, uzaleznien* od alkoholu, uzaleznien* alkoholow*", { topics: ["profession"] }),
   trade("bold", "night club*, nightclub*, nightlife, klub* nocn*, zyci* nocn*, dyskotek*, disco, cocktail bar*, koktajlbar*, music club*, klub* muzyczn*", { topics: ["alcohol"] }),
   trade("warm", "pub, puby, pubu, wine bar*, winebar*, beer garden*, tavern*, tawern*", { topics: ["alcohol", "food"] }),
-  trade("warm", "alcohol*, wine, wines, wineries, winery, vineyard*, winemak*, beer, craft beer*, brewer*, brewing, spirits, liquor*, vodka*, whisky*, whiskey*, rum, gin, cider*, liqueur*, distiller*, alkohol*, wino, wina, winem, winami, winach, winu, winnic*, winiar*, winotek*, enotek*, enoturyst*, piwo, piwa, piwem, piw, browar*, wodk*, nalewk*, likier*, cydr*, miod* pitn*, gorzeln*, destylarni*", { topics: ["alcohol"] }),
+  trade("warm", "alcohol*, wine, wines, wineries, winery, vineyard*, winemak*, beer, craft beer*, brewer*, brewing, spirits, liquor*, vodka*, whisky*, whiskey*, rum, gin, cider*, liqueur*, distiller*, alkohol*, wino, wina, winem, winami, winach, winu, winnic*, winiar*, winotek*, enotek*, enoturyst*, piwo, piwa, piwem, piw, browar*, wodk*, nalewk*, likier*, cydr*, miod* pitn*, gorzeln*, destylarni*, monopolow*", { topics: ["alcohol"] }),
   // Occasions.
   trade("warm", "wedding*, bridal*, slubn*, slub, sluby, wesel*, florist*, flower*, flowers, kwiaciarn*, kwiat*, florystyk*, florystyczn*"),
   trade("bold", "festival*, festiwal*, conference*, konferenc*, trade fair*, exhibition organi*, targi, targow*, concert*, koncert*"),
   // Beauty, food and stay.
   trade("warm", "beauty*, drugstore*, drogeri*, perfum*, hair*, barber*, nail salon*, nail studio*, nail bar*, brow bar*, lash*, cosmetic*, cosmetolog*, makeup*, make up, spa, spa salon*, massage*, manicur*, pedicur*, tanning*, wellness*, kosmet*, fryzj*, uroda, urody, paznok*, rzes*, masaz*, solari*, makijaz*"),
-  trade("warm", "bakery, bakeries, baker, bakers, baking, pastry, patisser*, confection*, cake*, restaurant*, cafe*, coffee*, tea shop*, tea room*, pizz*, bistro*, eatery, eateries, diner, canteen*, catering*, caterer*, gastro*, food*, sushi, sushi bar*, tea house*, supermarket*, beekeep*, bar przekask*, kebab*, burger*, ice cream*, gelat*, butcher*, cheese*, dairy, dairies, grocer*, greengrocer*, deli, delicatessen*, farm shop*, chocolat*, chocolate bar*, candy bar*, cereal bar*, protein bar*, honey, apiar*, drinks, beverage*, napoj*, meat, meats, miesn*, mieso, miesa, spice*, vegan*, snack bar*, salad bar*, coffee bar*, juice bar*, piekar*, cukier*, cukiern*, ciasta, tort, torty, tortow, restaurac*, kawiar*, kawa, kawy, herbaciar*, herbat*, bar mleczn*, bary mleczn*, stolowk*, jadlodaj*, gospoda, karczm*, lody, lodziar*, masar*, wedlin*, rzezni*, serowar*, sery, nabial*, mleczar*, spozywcz*, delikates*, warzyw*, owoc*, czekolad*, miod, miody, pasiek*, przypraw*, wegan*, zywnos*, diet* pudelkow*", { topics: ["food"] }),
+  trade("warm", "bakery, bakeries, baker, bakers, baking, pastry, patisser*, confection*, cake*, restaurant*, cafe*, coffee*, tea shop*, tea room*, pizz*, bistro*, eatery, eateries, diner, canteen*, catering*, caterer*, gastro*, food*, sushi, sushi bar*, tea house*, supermarket*, beekeep*, bar przekask*, kebab*, burger*, ice cream*, gelat*, butcher*, cheese*, dairy, dairies, grocer*, greengrocer*, deli, delicatessen*, farm shop*, chocolat*, chocolate bar*, candy bar*, cereal bar*, protein bar*, honey, apiar*, drinks, beverage*, napoj*, meat, meats, miesn*, mieso, miesa, spice*, vegan*, snack bar*, salad bar*, coffee bar*, espresso bar*, juice bar*, smoothie bar*, milk bar*, dessert bar*, piekar*, cukier*, cukiern*, ciasta, tort, torty, tortow, restaurac*, kawiar*, kawa, kawy, herbaciar*, herbat*, bar mleczn*, bary mleczn*, stolowk*, jadlodaj*, gospoda, karczm*, lody, lodziar*, masar*, wedlin*, rzezni*, serowar*, sery, nabial*, mleczar*, spozywcz*, delikates*, warzyw*, owoc*, czekolad*, miod, miody, pasiek*, przypraw*, wegan*, zywnos*, diet* pudelkow*", { topics: ["food"] }),
   trade("bold", "bar, bary, baru", { topics: ["alcohol", "food"] }),
   trade("warm", "travel agen*, tour operator*, biur* podrozy, organizator* turystyki", { topics: ["profession"] }),
   trade("warm", "hotel*, hostel*, motel*, guest house*, guesthouse*, bed and breakfast*, b&b, holiday home*, holiday let*, holiday rental*, vacation rental*, accommodation*, campsite*, camping*, glamping*, holiday cottage*, resort*, hospitality, tourism, travel, tour guide*, pensjonat*, agroturyst*, nocleg*, apartamenty na wynajem, wynajem apartament*, domki, domkow, domk* letniskow*, kemping*, schronisk*, hotelars*, turysty*, podroz*, przewodni* turystyczn*, uzdrowisk*"),
@@ -184,6 +189,35 @@ const CUSTOMERS_IN_PURPOSE = new RegExp(`(?<!(?<![a-z0-9])${SITE} )${CUSTOMERS.s
 const WANTED = /(?<![a-z0-9])(?:orders|enquiries|inquiries|clients|customers|leads|bookings|zamowien[a-z]*|klientow|zapytan[a-z]*) (?:from|among|wsrod|od|z|ze) [^;.()]*/g;
 /** Where it stands: "in a former church", "obok urzędu gminy". */
 const PLACE = /(?<![a-z0-9])(?:near|next to|close to|opposite|beside|in (?:a|an|the) (?:former|old)|niedaleko|nieopodal|blisko|obok|naprzeciwko|w poblizu|w dawn[a-z]*|w byl[a-z]*|w starym|w starej|w (?:gminie|powiecie)|na terenie|przy) [^,;.()]*/g;
+const SERVED = "(?:schools|preschools|kindergartens|nurseries|hospitals|clinics|hotels|restaurants|pubs|shops|stores|offices|churches|parishes|firms|companies|businesses|clients|customers|councils|institutions)";
+/**
+ * Where it works and whom it supplies, told in a sentence of its own: "We work in schools and churches", "Naszymi klientami
+ * są szpitale", "a quartet that plays in churches". "We work in a school" and "We work with children" are its own trade,
+ * and what it delivers stays ("We deliver wine to hotels").
+ */
+const AT_CUSTOMERS = new RegExp(
+  `(?<![a-z0-9])(?:${[
+    `(?:we|i|who|that|which) (?:(?:also|often|mostly|mainly) )?works? (?:for|in|at|with) (?!an? |the )${KEPT}`,
+    `(?:we|i|who|that|which) (?:(?:also|often|mostly|mainly) )?(?:play|perform)s? (?:[a-z]+ ){0,2}(?:in|at) `,
+    `(?:we|who|that|which) serves? (?:[a-z]+ ){0,2}${SERVED}(?![a-z])`,
+    `(?<=(?<![a-z])(?:suppl(?:y|ies|ying)|deliver(?:s|ing)?) (?:[a-z,]+ ){0,5})to (?!an? |the |you)${KEPT}`,
+    "works (?:hang|are shown) in ",
+    "our (?:clients|customers) (?:are|include) ",
+    `(?:obslugujemy|zaopatrujemy|wspolpracujemy z|pracujemy dla) ${KEPT}`,
+    "pracujemy (?:w|we|na) (?:[a-z]+ )?[a-z]+(?:ach|ech)(?![a-z])",
+    "(?:gramy|wystepujemy|grajac[a-z]*|wystepujac[a-z]*) (?:w|we|na) ",
+    `(?<=(?<![a-z])dostarcza(?:my|jac[a-z]*) (?:[a-z,]+ ){0,5})do ${KEPT}`,
+    "(?:naszymi klientami sa|nasi klienci to|wsrod naszych klientow sa) ",
+  ].join("|")})[^;:.()]*`,
+  "g",
+);
+const DRINK = "(?:beers?|wines?|drinks?|spirits?|gins?|rums?|cocktails?|ciders?|prosecco|champagnes?|piw[a-z]*|win(?:o|a|em|ami|ach|u)?|napoj[a-z]*|koktajl[a-z]*|szampan[a-z]*|cydr[a-z]*)(?![a-z])";
+const DRINKS = `${DRINK}(?:(?:,| and| or| i| oraz| lub) ${DRINK})*`;
+/** Drinks without alcohol are food, whatever they imitate: "alcohol-free wine", "piwo bezalkoholowe", "root beer". */
+const ALCOHOL_FREE = new RegExp(
+  `(?<![a-z0-9])(?:(?:alcohol free|non alcoholic|bezalkoholow[a-z]*) ${DRINKS}|${DRINKS} (?:bezalkoholow[a-z]*|bez alkoholu|without alcohol)|(?:ginger|root) beers?(?![a-z]))`,
+  "g",
+);
 /** Where the first thing named ends: "clinic website with booking software" is no software company. */
 const HEAD_END = /[,;.()]| (?:with|and|that|which|z|ze|i|oraz|ktor[a-z]*) /;
 
@@ -191,7 +225,9 @@ const HEAD_END = /[,;.()]| (?:with|and|that|which|z|ze|i|oraz|ktor[a-z]*) /;
 function tradesIn(text: string, customers: RegExp): Trade[] {
   let rest = normalizeText(text)
     .replace(/’/g, "'")
+    .replace(ALCOHOL_FREE, " drinks ")
     .replace(PLACE, " ")
+    .replace(AT_CUSTOMERS, " ")
     .replace(WANTED, " ")
     .replace(customers, " ")
     .replace(NO_TRADE, " , ")
@@ -216,6 +252,19 @@ function tradesIn(text: string, customers: RegExp): Trade[] {
 export const characterOfIndustry = (industry: string | undefined): DesignCharacter | undefined =>
   industry === undefined ? undefined : tradesIn(industry, CUSTOMERS)[0]?.character;
 
+/**
+ * A sector and no trade: "sport" is a football academy for children as well as a tennis club, so the field alone settles
+ * no topic. A trade ("hotel", "photographer") does.
+ */
+const SECTOR = new RegExp(
+  "^(?:(?:and|i|oraz|the|industry|sector|branza|sektor|" +
+    "sports?|sportowa|recreation|rekreacja|leisure|fitness|wellness|music|muzyka|muzyczna|dance|taniec|entertainment|rozrywka|rozrywkowa|events?|eventy|beauty|uroda|" +
+    "culture|kultura|arts?|sztuka|media|blog|blogging|design|photography|fotografia|hospitality|hotelarstwo|hotelarska|tourism|turystyka|turystyczna|travel|podroze|" +
+    "pets?|animals|zwierzeta|agriculture|farming|rolnictwo|rolnicza)(?:[ ,|&]+|$))+$",
+);
+/** Where the client itself ends in a purpose: "Wedding photos in churches", "Hotel z kaplicą". */
+const CLIENT_END = /[;.()]| (?:with|z|ze|and|i|oraz|in|w|we|at|na) /;
+
 /** The fields of a brief that say what the client does and for whom. */
 export interface BusinessTexts {
   industry?: string | undefined;
@@ -237,6 +286,7 @@ const CHILDREN = /(?<![a-z])(?:child|kids?(?![a-z])|toddler|teenager|teens|pupil
 /**
  * The topics that the trade makes the client confirm, in the order of the table. The short field `industry` decides; the
  * purpose is a sentence, and is read for the trade only when the industry names none, but always for goods that are sold.
+ * Beside a mere sector ("sport") the client that the purpose begins with is read too.
  * The audience is read last, for the few groups that tell the trade.
  */
 export function requirementTopics({ industry, purpose, audience }: BusinessTexts): RequirementTopic[] {
@@ -246,6 +296,10 @@ export function requirementTopics({ industry, purpose, audience }: BusinessTexts
   const topics = new Set(named.flatMap((entry) => entry.topics ?? []));
   for (const topic of inPurpose.flatMap((entry) => entry.topics ?? [])) {
     if (!named.some(settles) || isGoods(topic)) topics.add(topic);
+  }
+  if (industry !== undefined && SECTOR.test(normalizeText(industry))) {
+    const client = normalizeText(purpose).split(CLIENT_END)[0] ?? "";
+    for (const topic of tradesIn(client, CUSTOMERS_IN_PURPOSE).flatMap((entry) => entry.topics ?? [])) topics.add(topic);
   }
   if (![...named, ...inPurpose].some(settles)) {
     for (const [terms, topic] of AUDIENCE_TOPICS) if (containsTerm(audience, terms)) topics.add(topic);
@@ -269,6 +323,7 @@ const HEALTH_TERMS = [
   "pacjen*",
   "pharmac*",
   "aptek*",
+  "farmaceut*",
   "prescription*",
   // No bare "recepty": it also means a recipe for something.
   "na recepte",
@@ -294,6 +349,13 @@ const OTHER_HEALTH_TERMS = [
   "computer doctor*",
   "pc doctor*",
   "phone doctor*",
+  "shoe doctor*",
+  "car doctor*",
+  "phone clinic*",
+  "debt counsel*",
+  "credit counsel*",
+  "career counsel*",
+  "careers counsel*",
   "health club*",
   "health food*",
   "home care product*",
@@ -315,6 +377,20 @@ const OTHER_HEALTH_TERMS = [
 /** An audience is named by its interests too ("health-conscious families"), so there only patients count. */
 const PATIENT_TERMS = ["patients", "pacjen*", "people in therapy", "osoby w terapii"] as const;
 
+/**
+ * Health workers as the customers of another trade ("Accounting firm for doctors and nurses"), always in the plural: a site
+ * "for a dentist" is the dentist's own, and so may be one "for doctors in Leeds" (see SITE).
+ */
+const HEALTH_CUSTOMERS = new RegExp(
+  `(?<!(?<![a-z0-9])${SITE} )(?<![a-z0-9])(?:for|dla) (?:[a-z]+ ){0,2}(?:doctors|nurses|midwives|physicians|surgeons|dentists|(?:psycho|physio)?therapists|psychologists|medics|pharmacists|opticians|clinics|hospitals|` +
+    "health ?care (?:staff|workers|professionals|companies)|lekarzy|pielegniarek|poloznych|chirurgow|dentystow|stomatologow|(?:fizjo|psycho)?terapeutow|psychologow|farmaceutow|medykow|optykow|szpitali|klinik|gabinetow)(?![a-z])[^;.()]*",
+  "g",
+);
+const PATIENT_STEMS = ["patient*", "pacjen*"] as const;
+
 /** True when the client works with people's health, so that a form or a booking may hold data about it. */
-export const handlesHealthData = ({ industry = "", purpose, audience }: BusinessTexts): boolean =>
-  containsTerm(removeTerms(`${industry}\n${purpose}`, OTHER_HEALTH_TERMS), HEALTH_TERMS) || containsTerm(audience, PATIENT_TERMS);
+export function handlesHealthData({ industry = "", purpose, audience }: BusinessTexts): boolean {
+  if (containsTerm(audience, PATIENT_TERMS) || containsTerm(`${industry}\n${purpose}`, PATIENT_STEMS)) return true;
+  const own = [industry, purpose].map((text) => normalizeText(text).replace(AT_CUSTOMERS, " ").replace(HEALTH_CUSTOMERS, " "));
+  return containsTerm(removeTerms(own.join(" | "), OTHER_HEALTH_TERMS), HEALTH_TERMS);
+}

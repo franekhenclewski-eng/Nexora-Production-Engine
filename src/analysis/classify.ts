@@ -209,26 +209,41 @@ const LANDING_TERMS = [
 ] as const;
 
 const PURPOSE_OPENING =
-  "^(?:(?:an?|the|our|new|simple|responsive|internal|private|build|we need|we want|create|now[aey]|prosta|prostej|responsywn[aey]|wewnetrzn[aey]|budowa|zbudowac|stworzenie|stworzyc|wykonanie|potrzebujemy|chcemy) )*";
+  "^(?:(?:an?|the|our|new|simple|small|custom|bespoke|dedicated|online|responsive|internal|private|build|building|creation of|(?:(?:design|planning) and )?development of|we need|i need|we want|i want|" +
+  "(?:we are|we['’]re|i am|i['’]m) looking for|looking for|create|now[aey]|prost[aey]j?|mal[aey]j?|nasz[aey]j?|dedykowan[aey]j?|responsywn[aey]j?|wewnetrzn[aey]j?|budowa|zbudowac|stworzenie|stworzyc|" +
+  "(?:zaprojektowanie i )?(?:wykonanie|opracowanie|wdrozenie)|zaprojektowanie|potrzebujemy|potrzebuje|szukamy|zalezy nam na|chcemy|chcialbym|chcialabym|chcielibysmy) )*";
 const APPLICATION_START = new RegExp(
   PURPOSE_OPENING +
-    "(?:(?:progressive )?web(?: based)? ?app(?:lication)?|aplikacj[aei] (?:web|internet)ow(?:a|ej)|(?:web|internet)ow(?:a|ej) aplikacj[aei])(?![a-z0-9])" +
-    "(?! (?:development|developer|design|testing|security|consult|agency|company|studio|services?|hosting|builder|maker|landing|launch|website|site|page))" +
+    "(?:(?:progressive )?(?:web|browser)(?: based)? ?app(?:lication)?|aplikacj[aei] (?:(?:web|internet)ow(?:a|ej)|przegladarkow(?:a|ej))|(?:web|internet)ow(?:a|ej) aplikacj[aei])(?![a-z0-9])" +
+    // A firm that builds, sells or teaches them, and a page about one.
+    "(?! (?:development|developers?|programmers?|design|designers?|testing|testers?|security|consult|agency|company|studio|services?|hosting|builder|maker|training|courses?|integrators?|vendors?|resellers?|landing|launch|website|site|page|(?:prototype |demo )?presentation))" +
     // "Our web app needs a public website": the site is for the one that exists.
     "(?! (?:needs|requires|wants) (?:[a-z]+ ){1,3}(?:website|web site|site|page)(?![a-z]))",
 );
 const FORUM_START = new RegExp(
   PURPOSE_OPENING +
-    "(?:(?:community|discussion|online|internet) forum(?! (?:event|conference|meeting|hall))|" +
+    "(?:(?:(?:community|discussion|online|internet) )+forum(?! (?:event|conference|meeting|hall|evening|night))|" +
     "(?:internetowe )?forum (?:dyskusyjne|internetowe|spolecznosciowe|online)|internetowe forum)(?![a-z0-9])" +
-    "(?! (?:development|developer|design|hosting|software|agency|company|services?|sponsorship|archive|brochure|website|site|page))",
+    "(?! (?:development|developer|design|hosting|software|agency|company|services?|sponsorship|archive|brochure|website|site|page))" +
+    // A council holds its forum in a hall.
+    "(?! of (?:the |our )?(?:[a-z]+ )?council(?![a-z]))",
 );
-/** The site named after the application: it presents it ("Aplikacja internetowa - wizytówka kancelarii", "...: product website"). */
-const PRESENTING_CLAUSE =
-  /^(?:(?:(?:a|the|our|its|new|public|company|product|marketing|promotional|brochure|business|conference|event) )*(?:website|web site|site|landing page|web page|page)(?![a-z])|(?:strona (?:firm|wykonawc|produkt|konferenc|wydarz|informac|wizytow|promoc)|wizytowk))/;
-/** What only people who meet have: a date, a hall, speakers. */
+/** What a page that presents something is called: "product website", "one-page website", "strona internetowa produktu". */
+const PRESENTING_KIND = "(?:company|product|marketing|promotional|brochure|business|conference|event|sales|presentation|landing|info|information)";
+const PRESENTED = "(?:firm|wykonawc|produkt|konferenc|wydarz|informac|wizytow|promoc|promuj|marketing|reklam|sprzedaz|prezent|naszej aplikacj|aplikacj)";
+/**
+ * A clause that calls the site a page about the application ("Aplikacja internetowa - wizytówka kancelarii", "...: product
+ * website"). The noun closes it or tells what the page is for. Otherwise the clause goes on about the application itself
+ * ("... Our site shows field records", "..., a page per dealer with orders").
+ */
+const PRESENTING_CLAUSE = new RegExp(
+  `^(?:(?:(?:an?|the|our|its|new|public|simple|small|one page|single page) )*(?:${PRESENTING_KIND} (?:web ?site|site|web ?page|page)(?![a-z])|` +
+    "(?:web ?site|web site|site|web ?page|page)(?=$| (?:about|presenting|promoting|of the product|for (?:the|our) (?:product|app|application|launch)|with (?:(?:the|a|our) )?(?:pricing|prices|price list|offer|description))(?![a-z])))|" +
+    `strona (?:(?:internetow[a-z]*|www) )?${PRESENTED}|(?:(?:prosta|nasza|firmowa) )?wizytowk)`,
+);
+/** What only people who meet have: a date, a hall, speakers. "Meetings" alone may be announced on a forum. */
 const EVENT_CLAUSE =
-  /(?<![a-z])(?:conference|konferenc[a-z]*|kongres[a-z]*|speakers|prelegen[a-z]*|town hall|(?:weekly|monthly|yearly|annual|regular) meetings?|(?:cotygodniow|comiesieczn|coroczn|regularn)[a-z]* spotkan[a-z]*)(?![a-z])|^\d{1,2} [a-z]+(?: \d{4})?$/;
+  /(?<![a-z])(?:conference|konferenc[a-z]*|kongres[a-z]*|speakers|prelegen[a-z]*|town hall|(?:weekly|monthly|yearly|annual|regular) meetings? (?:in|at)|(?:cotygodniow|comiesieczn|coroczn|regularn)[a-z]* spotkan[a-z]* (?:w|na)|agendas?)(?![a-z])|^\d{1,2} [a-z]+(?: \d{4})?$/;
 
 /**
  * True for a purpose that begins with the application itself ("Web application for monitoring a fleet", "Community forum for

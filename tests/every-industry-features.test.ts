@@ -760,3 +760,212 @@ describe("signing up for a training session is a booking", () => {
     expect(plan.profile.capabilities).toEqual(["booking"]);
   });
 });
+
+describe("second reading: the words beside the one that decides", () => {
+  it.each([
+    "Płatność w hotelu lub z góry przez internet",
+    "Płatność na miejscu lub przelewem online",
+    "Płatność w recepcji lub szybkim przelewem",
+    "Płatność w kasie muzeum lub przez stronę",
+    "Płatność w klubie albo na stronie internetowej",
+    "Płatność w hotelu lub na stronie",
+    "Płatność w gabinecie lub zdalnie",
+    "Płatność w recepcji hotelu lub online",
+    "Płatność w gabinecie, a za teleporady online",
+    "Płatność gotówką, kartą lub online",
+    "Płatność kartą na miejscu lub z góry online",
+    "Zapłata kartą przy odbiorze albo z góry na stronie",
+    "Pay at the hotel or in advance online",
+    "Pay on arrival or prepay online",
+    "Pay at the salon or online by card",
+    "Pay in person or online",
+    "Pay at the hotel reception or via our website",
+    "Payment at the clinic or securely online",
+    "Pay at the shop counter or online",
+    "Pay in person or through PayPal",
+    "Pay in the studio by card or online",
+    "Card payment at the salon or upfront online",
+  ])("paid at the place, or online: %s", (source) => {
+    expect(reading(source)).toEqual(["payments"]);
+  });
+
+  it.each([
+    "Payment is taken at the salon",
+    "Card payments at the vet",
+    "Payment at the campsite reception",
+    "Payments in the library",
+    "Płatność kartą w naszych gabinetach",
+    "Płatność kartą możliwa we wszystkich naszych salonach",
+    "Płatność w sekretariacie szkoły",
+    "Płatność u notariusza",
+    "Płatność kartą na basenie",
+    "Płatność w przedszkolu",
+    "Płatność w kawiarni",
+    "Płatność w urzędzie",
+    "Płatność w salonie i strona po angielsku",
+    "Płatność tylko w salonie, bez płatności online",
+    "Pay at the hotel, not online",
+    "Możliwość zapłaty kartą u fryzjera w salonie",
+  ])("paid at the place alone: %s", (source) => {
+    expect(reading(source)).toEqual("page");
+  });
+
+  it.each([
+    "Płatny dostęp do ścianki wspinaczkowej",
+    "Płatny dostęp do parku linowego",
+    "Płatny dostęp do bazy noclegowej",
+    "Paid access to the climbing wall",
+    "Paid access to the campsite showers",
+    "Paid access to the golf course",
+    "Paid content disclosure",
+    "Oznaczenie płatnych treści",
+    "Płatne ogłoszenia w gazecie - jak zlecić",
+    "Przyjmowanie płatnych ogłoszeń w redakcji",
+    "Datki rzeczowe dla schroniska",
+    "Zbiórka rzeczowa dla schroniska",
+  ])("paid entry to a place, a notice in print and gifts in kind are no online payment: %s", (source) => {
+    expect(reading(source)).toEqual("custom");
+  });
+
+  it.each([
+    "Paid access",
+    "Paid access for subscribers",
+    "Paid access to our recipes",
+    "Paid access to courses and webinars",
+    "Płatny dostęp do bazy danych",
+    "Płatny dostęp do biblioteki nagrań",
+    "Płatny dostęp do numerów archiwalnych",
+    "Darowizny pieniężne i rzeczowe online",
+    "Płatne ogłoszenia online",
+  ])("paid access to what a website holds is one: %s", (source) => {
+    expect(reading(source)).toEqual(["payments"]);
+  });
+
+  it.each([
+    "Profile członków drużyny",
+    "Profile członków drużyny piłkarskiej",
+    "Profile członków grupy muzycznej",
+    "Profile członków OSP",
+    "Profile członków teatru",
+    "Member profiles of our dance group",
+    "Member profiles of the jazz trio",
+    "Member profiles of our rugby squad",
+    "Member profiles of the research group",
+    "Link to our trade portal",
+    "Link to the dealer portal on another domain",
+    "Button to our wholesale portal",
+    "Przycisk do panelu klienta",
+  ])("the members of a team, and a link to a portal, need no accounts: %s", (source) => {
+    expect(reading(source)).toEqual("custom");
+  });
+
+  it.each([
+    "Member profiles for our community",
+    "Member profiles with photos",
+    "Public member profiles",
+    "Profile członków i forum",
+    "Customer portal",
+    "Links to partner portals and a client portal",
+    "Link to our customer portal and user login",
+    "Panel klienta z linkiem do faktur",
+  ])("the profiles of members of the site, and its own portal, need them: %s", (source) => {
+    expect(reading(source)).toEqual(["user-accounts"]);
+  });
+
+  it.each([
+    "Zapisz się na masaż pleców",
+    "Zapisz się do fryzjera online",
+    "Zapisz się do lekarza online",
+    "Zapisz się na manicure",
+    "Zapisz się na strzyżenie",
+    "Zapisz się na masaż gorącymi kamieniami",
+    "Zapisz się na bezpłatną konsultację",
+    "Sign up for a deep tissue massage",
+    "Sign up for hot yoga",
+    "Sign up for a free consultation",
+    "Register for a consultation",
+  ])("signing up for an activity is a booking: %s", (source) => {
+    expect(reading(source)).toEqual(["booking"]);
+  });
+
+  it.each([
+    "Sign up for a free account",
+    "Sign up for our yoga community",
+    "Sign up for the consultation portal",
+    "Zapisz się na konsultacje społeczne",
+    "Zapisz się do bazy lekarzy",
+    "Zapisz się do programu lojalnościowego",
+  ])("signing up for an account is none: %s", (source) => {
+    expect(reading(source)).toEqual(["user-accounts"]);
+  });
+
+  it.each([
+    "Oferta mieszkań z możliwością filtrowania",
+    "Możliwość dodania opinii",
+    "Możliwość wystawienia opinii o produkcie",
+    "Możliwość porównania produktów",
+    "Integracja oferty z Allegro",
+    "Reviews left by customers after purchase",
+    "Customers rate the products",
+    "Allow customers to review products",
+    "Menu with allergen filter",
+    "Opinie dodawane przez klientów",
+    "Alert o nowych ofertach pracy",
+    "Obserwowane oferty",
+    "User-submitted events",
+    "Aktualna dostępność produktów w sklepach",
+  ])("a function, however it is worded: %s", (source) => {
+    expect(reading(source)).toEqual("custom");
+  });
+
+  it.each([
+    "Export products to 30 countries",
+    "Export offer",
+    "Import produktów prosto od producentów",
+    "Import of products directly from growers",
+    "Usługa sortowania produktów",
+    "Kalendarz lekarzy dyżurnych",
+    "Wystawianie opinii i orzeczeń psychologicznych",
+    "Wydarzenia i powiadomienia parafialne",
+  ])("the trade of the client, told with the word of a function: %s", (source) => {
+    expect(reading(source)).toEqual("page");
+  });
+
+  it.each([
+    "Aplikacja przeglądarkowa do planowania produkcji",
+    "Browser-based application for school timetables",
+    "Custom web application for a dental lab",
+    "I want a web app for my cleaning business staff",
+    "We are looking for a web application to manage orders",
+    "Chciałbym aplikację webową do zarządzania zleceniami",
+    "Development of a web application for warehouse management",
+    "Opracowanie aplikacji webowej do obsługi zgłoszeń",
+    "Small web app for a family bakery to plan deliveries",
+    "Web application for farmers. The site shows weather data and field records",
+    "Web app for our dealers, a page per dealer with orders",
+    "Web app for tenants, website must work on phones",
+    "Web app - a site where neighbours share tools",
+    "Community forum for dog owners, monthly meetings announced",
+    "Online community forum for gardeners",
+  ])("the application itself: %s", (purpose) => {
+    expect(classifyProject(brief(purpose, ["Contact form"]), ["contact-form"]).type).toBe("web-application");
+  });
+
+  it.each([
+    "Aplikacja webowa do faktur - strona internetowa produktu",
+    "Aplikacja webowa do faktur, strona marketingowa",
+    "Web application prototype presentation page",
+    "Web application testers for hire",
+    "Web app training for beginners",
+    "Web application integrator for hospitals",
+    "Web app vendor presenting its products",
+    "We are looking for a web app developer",
+    "Building web apps for clinics",
+    "Bespoke web app studio",
+    "Discussion forum evenings at the library",
+    "Community forum of the parish council - agendas and minutes",
+    "Community forum meetings in the town hall",
+  ])("a website about one, or a meeting: %s", (purpose) => {
+    expect(classifyProject(brief(purpose, ["Contact form"]), ["contact-form"]).type).toBe("marketing-site");
+  });
+});

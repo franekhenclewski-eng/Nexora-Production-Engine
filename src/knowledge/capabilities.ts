@@ -1,4 +1,4 @@
-import { containsTerm, removeTerms } from "./text.js";
+import { containsTerm, removeTerms, withoutRefusals } from "./text.js";
 import type { Capability, ProjectType } from "./vocabulary.js";
 
 /** What a capability means for the whole engine: predicates and sets that more than one step reads. */
@@ -21,9 +21,10 @@ export const PERSONAL_DATA_CAPABILITIES: readonly Capability[] = [
 
 /** Words of a function in which visitors hand something in: a form under any name. */
 const COLLECTING_TERMS = [
-  ...["submit*", "submission*", "send", "sending", "upload*", "apply", "applying", "application form*", "intake form*"],
-  ...["sign up*", "signup*", "signing", "sign the", "sign a", "enrol*", "registration*", "register for", "rsvp*"],
-  ...["order", "ordering", "request", "requesting", "waiting list*", "waitlist*", "call back", "callback*", "leave a message"],
+  ...["submit*", "submission*", "send", "sending", "upload*", "apply", "applying online", "applying with", "application form*", "intake form*"],
+  // No bare "signing", "applying" or "requesting": a book is signed, make-up applied and a permit requested elsewhere.
+  ...["sign up*", "signup*", "signing up", "online signing", "signing online", "document signing", "sign the", "sign a", "enrol*", "registration*", "register for", "rsvp*"],
+  ...["order", "ordering", "request", "requesting a", "requesting online", "waiting list*", "waitlist*", "call back", "callback*", "leave a message"],
   ...["condolence*", "petition*", "guest book*", "guestbook*", "survey*", "questionnaire*", "personal data"],
   // Not a bare "cv": an artist shows one.
   ...["with cv", "with a cv", "your cv", "zostaw cv", "z cv", "cv database*", "baz* cv"],
@@ -38,8 +39,14 @@ const COLLECTING_TERMS = [
 const NOT_COLLECTING_TERMS = [
   ...["in order", "order of", "order by", "sort order", "display order", "alphabetical order", "chronological order"],
   ...["made to order", "on request", "by request", "apply filter*", "zapisy posiedzen*", "zapisy nagran*", "zapisy rozmow*"],
-  ...["zapisy transmisj*", "zamowien* publiczn*", "na zamowienie"],
+  ...["zapisy transmisj*", "zapisy umow*", "zapisy w ksieg*", "zapisy archiwaln*", "zamowien* publiczn*", "na zamowienie"],
+  ...["holy orders", "order pick up", "order pickup", "how to apply", "submission guideline*", "request for proposal*", "requests for proposal*", "requesting a permit", "requesting a visa"],
+  ...["upload speed*", "land survey*", "building survey*", "topographic survey*", "drone survey*", "survey result*", "wyniki ankiet*"],
 ];
+/** Goods at the end of a text ("Kitchens to order"); "How to order" and "Click to order" are an order. */
+const TO_ORDER = /(?<!(?:^| )(?:how|click|tap|call|ready|easy|want|wish|need)) to order(?= \||$)/g;
+/** "Umów" at the start is "arrange", unless a kind of contract follows ("Umów o pracę wzory"); elsewhere it is the genitive of "contracts". */
+const ARRANGE = /^\s*umów\s(?!(?:o|najmu|zlecenia|sprzedaży|kupna|dzierżawy)\s)/iu;
 
 /** The part of a NormalizedFeature that this predicate reads. */
 interface SourceFeature {
@@ -49,11 +56,10 @@ interface SourceFeature {
 
 /**
  * True for a custom feature whose wording says that visitors hand something in ("Zgłoś nieruchomość", "Online condolence
- * book"). It has no capability that says so, and what it asks for is not known yet: a text says "may".
+ * book") and does not refuse it ("No petition"). It has no capability that says so, and what it asks for is not known yet: a text says "may".
  */
 export const mayCollectPersonalData = ({ source, custom }: SourceFeature): boolean =>
-  // "Umów" at the start is "arrange"; anywhere else it may be the genitive of "contracts".
-  custom && (/^\s*umów\s/iu.test(source) || containsTerm(removeTerms(source, NOT_COLLECTING_TERMS), COLLECTING_TERMS));
+  custom && (ARRANGE.test(source) || containsTerm(removeTerms(withoutRefusals(source).replace(TO_ORDER, " "), NOT_COLLECTING_TERMS), COLLECTING_TERMS));
 
 /** Capabilities that need server-side endpoints whatever the project type. */
 export const DYNAMIC_CAPABILITIES: readonly Capability[] = ["e-commerce", "user-accounts", "payments"];

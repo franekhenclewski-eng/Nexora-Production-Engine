@@ -68,7 +68,8 @@ is read as a newline), zero-width characters (U+200B, U+2060, U+FEFF; a leading 
 `notes` and in the fields with fixed values or a date, which are not trimmed; the others are rejected at the ends too) or
 bidirectional formatting characters (U+061C, U+200E, U+200F, U+202A–U+202E, U+2066–U+2069), and every text field except
 `notes` needs at least one letter or digit. The joiners U+200C and U+200D are allowed only between two letters of a script
-that spells words with them, such as Arabic (Persian), Devanagari or Sinhala, and U+200D also inside an emoji sequence.
+that spells words with them, such as Arabic (Persian), Devanagari or Sinhala. U+200D may also stand behind a Malayalam
+letter with virama, at the end of a word too, and inside an emoji sequence.
 The optional `project.slug` names the project's folders: lower-case ASCII letters and digits joined by single hyphens,
 at most `MAX_SLUG_LENGTH` (40) characters, and not a name OneDrive and Windows reserve, such as `con`; without it the
 slug is derived from the name ("Piekarnia Złoty Kłos" gives `piekarnia-zloty-klos`), and `nexora validate` prints it.

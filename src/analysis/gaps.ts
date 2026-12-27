@@ -6,7 +6,7 @@ import { nameReader } from "../knowledge/names.js";
 import { KNOWN_PLATFORMS, platformId, platformsIn, type KnownPlatform } from "../knowledge/platforms.js";
 import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS, providerTermId } from "../knowledge/providers.js";
 import { SERVICES, SUITES } from "../knowledge/services.js";
-import { containsTerm, escapeRegExp, normalizeText, removeTerms } from "../knowledge/text.js";
+import { containsTerm, escapeRegExp, normalizeText, removeTerms, withoutRefusals } from "../knowledge/text.js";
 import { DESIGN_CHARACTERS } from "../knowledge/vocabulary.js";
 import type {
   Capability,
@@ -574,10 +574,19 @@ const SERVER_FEATURE_TERMS = [
   ...["komentarz*", "komentowan*", "prywatn* wiadomosc*", "wiadomosc* prywatn*", "glosowan*", "dziennik* zdarzen*", "zapisane wyszukiwan*"],
 ];
 
-/** The same words in what the client writes: the documentation of an API, and what customers or an expert said. */
-const WRITTEN_BY_CLIENT = [
+/**
+ * The same words in what the client writes, such as the documentation of an API or a comment on a law, and in what it
+ * sells or does elsewhere ("Dashboard cameras", "Fire alert service", "Posting workers abroad").
+ */
+const NO_SERVER_FEATURE = [
   ...["api doc*", "api reference*", "api guide*", "dokumentacj* api", "dokumentacj* rest api"],
   ...["customer comments", "client comments", "expert comments", "comments from customers", "komentarz* klient*", "komentarz* ekspert*"],
+  ...["bible comments", "legal comments", "match comments", "comments on the law", "comments on the act", "comments on the gospel", "comments by the", "comments by our"],
+  ...["prawn*", "sportow*", "biblijn*", "polityczn*", "gospodarcz*"].map((kind) => `komentarz* ${kind}`),
+  ...["ewangel*", "biblii", "czytan*", "ustaw*", "kodeks*", "przepis*", "orzecz*", "wyrok*"].map((text) => `komentarz* do ${text}`),
+  ...["api development", "api integration service*", "programowan* api", "tworzen* api", "dashboard camera*", "dashboard repair*", "dashboard design*", "dashboard installation*", "car dashboard*", "installation of dashboard*", "kokpit* samochod*"],
+  ...["fire alert*", "alert system*", "alert service*", "posting worker*", "posting of worker*", "real time pcr", "dodawan* rusztowan*", "upload speed*"],
+  ...["voting location*", "voting station*", "voting result*", "wyniki glosowan*", "forum romanum", "economic forum*", "forum gospodarcz*", "role based training*"],
 ];
 
 /**
@@ -585,7 +594,7 @@ const WRITTEN_BY_CLIENT = [
  * for a feature it does not know, and a plan that is silent about it would be taken for settled.
  */
 function serverNeedGap(brief: ProjectBrief, profile: ProjectProfile, features: readonly NormalizedFeature[]): RequirementGap | undefined {
-  const asking = features.filter((feature) => feature.custom && containsTerm(removeTerms(feature.source, WRITTEN_BY_CLIENT), SERVER_FEATURE_TERMS));
+  const asking = features.filter((feature) => feature.custom && containsTerm(removeTerms(withoutRefusals(feature.source), NO_SERVER_FEATURE), SERVER_FEATURE_TERMS));
   if (asking.length === 0 || selectStack(brief, profile).runtime !== "static") return undefined;
   const list = asking.map((feature) => `"${feature.source}"`).join(", ");
   return {

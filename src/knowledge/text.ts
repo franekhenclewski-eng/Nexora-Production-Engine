@@ -151,3 +151,25 @@ export const NEGATORS: ReadonlySet<string> = new Set([
   "zadne",
   "zaden",
 ]);
+
+/** Not a refusal of what follows: "No-code API", "No limit on uploads", "Nie tylko forum". */
+const NO_REFUSAL = /^(?:code|shows?|more|limits?|limitu|limitow|ograniczen|only|tylko|przegap[a-z]*)$/;
+/** An account that is waived leaves the rest wanted: "Bez logowania dodawanie ogłoszeń". */
+const WAIVED = /(?:^| )(?:no|without|bez) (?:an? |the )?(?:logowania|login|log in|rejestracji|registration|accounts?|konta|zakladania konta)(?: (?:needed|required))?(?= |$)/g;
+/** A function that is switched off: "Comments disabled", "Forum closed". "Closed forum" is one for members. */
+const SWITCHED_OFF = / (?:(?:is|are|jest|sa) )?(?:disabled|turned off|switched off|closed|not (?:allowed|possible|available|needed)|unavailable|wylaczon[a-z]*|zamkniet[a-z]*|niedostepn[a-z]*|niemozliw[a-z]*)$/;
+
+/** What a feature text asks for: without the clauses that refuse something or say that it is switched off (normalized). */
+export function withoutRefusals(text: string): string {
+  return text
+    .split(/[,;:.!?()\n]|\s[-–—]\s/)
+    .map((raw) => {
+      const clause = normalizeText(raw).replace(WAIVED, " ").trim();
+      if (SWITCHED_OFF.test(clause)) return "";
+      const words = clause.split(" ");
+      const at = words.findIndex((word, index) => NEGATORS.has(word) && !NO_REFUSAL.test(words[index + 1] ?? ""));
+      return at < 0 ? clause : words.slice(0, at).join(" ");
+    })
+    .filter((clause) => clause !== "")
+    .join(" | ");
+}

@@ -210,6 +210,23 @@ describe("words that mislead in business.industry", () => {
     ["tree surgeon", "practical", ""],
     ["chocolate bars", "warm", "food"],
     ["bar stools", undefined, ""],
+    // A bar without alcohol, a drink without it, and one that has some.
+    ["milk bar", "warm", "food"],
+    ["espresso bar", "warm", "food"],
+    ["smoothie bar", "warm", "food"],
+    ["non-alcoholic beer", "warm", "food"],
+    ["ginger beer", "warm", "food"],
+    ["sklep monopolowy", "warm", "alcohol"],
+    // Goods for health.
+    ["firma farmaceutyczna", "calm", "medicines"],
+    ["hurtownia leków", "practical", "medicines"],
+    ["vitamin shop", "calm", "medicines"],
+    ["sklep zielarski", "calm", "medicines"],
+    // A word of health in another trade.
+    ["debt counselling", "calm", "profession"],
+    ["career counselling", "calm", ""],
+    ["marriage counselling", "calm", "profession"],
+    ["firma sprzątająca szkoły", "practical", ""],
   ])("%s", (industry, character, topics) => {
     expect([characterOfIndustry(industry), requirementTopics({ industry, purpose: "Website", audience: "Customers" }).join(",")]).toEqual([character, topics]);
   });
@@ -259,6 +276,44 @@ describe("the requirements of a trade", () => {
     // These say how the client works, not in what trade.
     expect(topics("Hurtownia piwa i wódki", "hurtownia")).toBe("alcohol");
     expect(topics("Kindergarten run by a foundation", "foundation")).toBe("children");
+  });
+
+  it.each([
+    // The industry names only a sector: the purpose says what the client is.
+    ["sport", "Website of a football academy for children", "children"],
+    ["sport", "Strona szkółki piłkarskiej dla dzieci", "children"],
+    ["hospitality", "Website of a restaurant", "food"],
+    ["hospitality", "Website of a restaurant with a wine cellar", "alcohol,food"],
+    ["tourism", "Website of a travel agency", "profession"],
+    ["turystyka", "Strona biura podróży", "profession"],
+    ["kultura", "Strona gminnego ośrodka kultury", "public"],
+    ["agriculture", "Farm that sells cheese and honey", "food"],
+    ["uroda", "Strona kliniki medycyny estetycznej", "profession"],
+    // Where it works, or whom it has as customers.
+    ["hospitality", "Strona hotelu z kaplicą", ""],
+    ["sport", "Website of a tennis club next to a school", ""],
+    ["music", "Website of a jazz band that plays in churches", ""],
+    ["photography", "Wedding photos in churches", ""],
+    ["design", "Interior design for restaurants", ""],
+  ])("of a sector: %s, %s", (industry, purpose, expected) => {
+    expect(topics(purpose, industry)).toBe(expected);
+  });
+
+  it.each([
+    ["Website of an electrician. We work in schools and churches.", ""],
+    ["Strona elektryka. Pracujemy w szkołach, kościołach i urzędach.", ""],
+    ["Strona firmy sprzątającej. Obsługujemy szkoły, przedszkola i szpitale.", ""],
+    ["We supply linen to hotels and restaurants.", ""],
+    ["We deliver wine and beer to restaurants.", "alcohol"],
+    ["Website of a string quartet that plays in churches", ""],
+    ["Website of a school. We work with children and parents.", "children"],
+    ["We serve craft beer and burgers.", "alcohol,food"],
+    // Without alcohol.
+    ["Online shop with alcohol-free wine", "food"],
+    ["Sklep z piwem bezalkoholowym", "food"],
+    ["Shop with alcohol-free beer and craft beer", "alcohol,food"],
+  ])("tell the client from its customers and its goods: %s", (purpose, expected) => {
+    expect(topics(purpose)).toBe(expected);
   });
 
   it("are read from the audience only when nothing else names the trade", () => {
@@ -340,6 +395,25 @@ describe("the note on health data", () => {
     for (const client of others) expect(note(client), JSON.stringify(client)).toBe(false);
   });
 
+  it("does not stand for one who only has doctors or hospitals as customers", () => {
+    const others: Client[] = [
+      { industry: "accounting", purpose: "Accounting firm for doctors and nurses" },
+      { industry: "workwear", purpose: "Online shop with uniforms for nurses and doctors" },
+      { industry: "software", purpose: "Software for psychotherapists" },
+      { industry: "photography", purpose: "Portraits for doctors and lawyers" },
+      { industry: "szkolenia", purpose: "Szkolenia dla fizjoterapeutów i pielęgniarek" },
+      { purpose: "Strona biura tłumaczeń. Naszymi klientami są kancelarie prawne i szpitale." },
+      { industry: "debt counselling" },
+      { industry: "career counselling" },
+      { industry: "shoe repair", purpose: "Website of the shoe doctor" },
+    ];
+    for (const client of others) expect(note(client), JSON.stringify(client)).toBe(false);
+    for (const purpose of ["Physiotherapy for nurses and athletes", "Fizjoterapia dla lekarzy i sportowców", "Online booking for a dental clinic", "Dentist. We work with children."]) {
+      expect(note({ purpose }), purpose).toBe(true);
+    }
+    expect(note({ industry: "farmaceutyka" })).toBe(true);
+  });
+
   it("is a reading of the texts alone", () => {
     expect(handlesHealthData({ purpose: "Strona gabinetu stomatologicznego", audience: "Klienci" })).toBe(true);
     expect(handlesHealthData({ industry: "biuro rachunkowe", purpose: "Strona biura", audience: "Firmy" })).toBe(false);
@@ -366,6 +440,8 @@ describe("personal data in a feature that no rule knows", () => {
     ["Guestbook", "Księga gości"],
     ["Customer survey", "Ankieta dla klientów"],
     ["Waiting list", "Wniosek o przyjęcie dziecka"],
+    ["How to order", "Umów kominiarza"],
+    ["Apply for a grant online", "Zapisy do żłobka"],
   ])("%s / %s may collect it", (english, polish) => {
     expect([custom(english), custom(polish)]).toEqual([true, true]);
   });
@@ -382,6 +458,12 @@ describe("personal data in a feature that no rule knows", () => {
     ["Seasonal fireworks animation", "Zamówienia publiczne"],
     ["Webcam", "Zapisy posiedzeń rady"],
     ["CV", "CV artystki"],
+    ["Book signing dates", "Umów o pracę wzory"],
+    ["Applying for a grant: how we help", "Zapisy w księgach"],
+    ["Order pick-up hours", "Zapisy archiwalne"],
+    ["Kitchens to order", "Zapisy umowy"],
+    ["Request for proposals archive", "Dodawanie ogłoszeń bez rejestracji"],
+    ["No uploads", "Umów o dzieło wzory"],
   ])("%s / %s says nothing of it", (english, polish) => {
     expect([custom(english), custom(polish)]).toEqual([false, false]);
   });
@@ -446,6 +528,38 @@ describe("a feature that a static site may not serve", () => {
     expect(plan.stack.runtime).toBe("static");
     expect(gapOf(plan, "server-need")).toMatchObject({ severity: "important", field: "features" });
     expect(asked({ features: ["Our team", feature] })).toContain(`The static site is a provisional choice: "${feature}" may need a server`);
+  });
+
+  it.each([
+    "Bez powiadomień push",
+    "No push notifications",
+    "No uploads",
+    "Comments disabled",
+    "Comments turned off",
+    "Forum closed, read-only archive",
+    "Lista ofert pracy z filtrowaniem, bez powiadomień",
+    "Fire alert service",
+    "Alert systems installation",
+    "Car dashboard repair",
+    "Dashboard cameras",
+    "Naprawa kokpitów samochodowych",
+    "Voting locations",
+    "Wyniki głosowania",
+    "Forum Romanum tour",
+    "Real-time PCR tests",
+    "Komentarz do Ewangelii na niedzielę",
+    "Match comments by the coach",
+    "Komentarze do ustawy",
+    "Posting workers abroad",
+    "API development services",
+    "Programowanie API",
+    "Role-based training",
+  ])("is not asked about when it is refused, or a service or text of the client: %s", (feature) => {
+    expect(asked({ features: ["Our team", feature] })).toBeUndefined();
+  });
+
+  it.each(["Nie tylko forum", "Closed forum for members", "Dashboard for our drivers", "Alerts by SMS", "No limit on uploads", "Dodawanie ogłoszeń bez rejestracji"])("is still asked about: %s", (feature) => {
+    expect(asked({ features: ["Our team", feature] })).toBeDefined();
   });
 
   it("is not asked about without such wording, nor when the plan has a server", () => {
