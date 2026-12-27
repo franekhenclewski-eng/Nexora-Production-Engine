@@ -152,13 +152,6 @@
       "severity": "optional",
       "question": "The project was classified as \"blog-content\" (confidence 80%). Is this the right archetype?",
       "assumption": "Project is planned as a blog-content (inferred: Blog is the only content capability and the purpose is publishing-oriented.)"
-    },
-    {
-      "id": "industry-topics-unread",
-      "field": "business.industry",
-      "severity": "optional",
-      "question": "NEXORA read none of these in the brief. Does one of them apply to the client after all: alcohol; tobacco and nicotine; medicines, supplements and medical products; weapons and other dangerous goods; gambling; content or goods for adults; a regulated profession or licensed activity; a public body; children and pupils; belief, politics or union membership; food; data about health?",
-      "assumption": "The plan takes it that the client has nothing to do with: alcohol; tobacco and nicotine; medicines, supplements and medical products; weapons and other dangerous goods; gambling; content or goods for adults; a regulated profession or licensed activity; a public body; children and pupils; belief, politics or union membership; food; data about health. If one applies, business.industry or project.purpose has to name it, because it changes what the website may publish, sell and collect."
     }
   ],
   "assumptions": [
@@ -167,8 +160,7 @@
     "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review.",
     "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",
     "hosting: Free-tier static hosting is used where the stack allows it. Any purchase remains the client's decision.",
-    "project-type: Project is planned as a blog-content (inferred: Blog is the only content capability and the purpose is publishing-oriented.)",
-    "industry-topics-unread: The plan takes it that the client has nothing to do with: alcohol; tobacco and nicotine; medicines, supplements and medical products; weapons and other dangerous goods; gambling; content or goods for adults; a regulated profession or licensed activity; a public body; children and pupils; belief, politics or union membership; food; data about health. If one applies, business.industry or project.purpose has to name it, because it changes what the website may publish, sell and collect."
+    "project-type: Project is planned as a blog-content (inferred: Blog is the only content capability and the purpose is publishing-oriented.)"
   ],
   "stack": {
     "framework": "Astro",

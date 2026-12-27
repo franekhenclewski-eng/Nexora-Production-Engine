@@ -128,13 +128,6 @@
       "severity": "optional",
       "question": "Which character should the design have: calm, warm, editorial, bold, practical?",
       "assumption": "design.character is not set: \"practical\" (compact) was chosen for the kind of site (web-application), for client approval. The others are calm (quiet and clear), warm (friendly), editorial (for reading and pictures), bold (large and loud)."
-    },
-    {
-      "id": "industry-topics-unread",
-      "field": "business.industry",
-      "severity": "optional",
-      "question": "NEXORA read none of these in the brief. Does one of them apply to the client after all: alcohol; tobacco and nicotine; medicines, supplements and medical products; weapons and other dangerous goods; gambling; content or goods for adults; a regulated profession or licensed activity; a public body; children and pupils; belief, politics or union membership; food; data about health?",
-      "assumption": "The plan takes it that the client has nothing to do with: alcohol; tobacco and nicotine; medicines, supplements and medical products; weapons and other dangerous goods; gambling; content or goods for adults; a regulated profession or licensed activity; a public body; children and pupils; belief, politics or union membership; food; data about health. If one applies, business.industry or project.purpose has to name it, because it changes what the website may publish, sell and collect."
     }
   ],
   "assumptions": [
@@ -143,8 +136,7 @@
     "custom-features: A bespoke workflow is planned for \"AI-generated training plans\": NEXORA drafts the scope and acceptance criteria in the architecture phase for client approval; any paid third-party service it needs is put to the user for authorization before use, and any personal data it collects is added to the privacy policy and DPA review.",
     "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",
     "hosting: Managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it. Any purchase remains the client's decision.",
-    "design-character: design.character is not set: \"practical\" (compact) was chosen for the kind of site (web-application), for client approval. The others are calm (quiet and clear), warm (friendly), editorial (for reading and pictures), bold (large and loud).",
-    "industry-topics-unread: The plan takes it that the client has nothing to do with: alcohol; tobacco and nicotine; medicines, supplements and medical products; weapons and other dangerous goods; gambling; content or goods for adults; a regulated profession or licensed activity; a public body; children and pupils; belief, politics or union membership; food; data about health. If one applies, business.industry or project.purpose has to name it, because it changes what the website may publish, sell and collect."
+    "design-character: design.character is not set: \"practical\" (compact) was chosen for the kind of site (web-application), for client approval. The others are calm (quiet and clear), warm (friendly), editorial (for reading and pictures), bold (large and loud)."
   ],
   "stack": {
     "framework": "Next.js (App Router)",

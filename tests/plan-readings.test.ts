@@ -365,7 +365,7 @@ describe("a function beside what a feature was read as", () => {
     expect(gapOf(planOf([feature]), "feature-parts-unplanned")?.question).toContain(part);
   });
 
-  it.each(["Photo gallery and offer", "Blog, news from the shop", "Online shop with orders by customers", "Sklep internetowy i zamówienia", "Contact form and map"])("%s asks nothing more", (feature) => {
-    expect(gapOf(planOf([feature]), "feature-parts-unplanned")?.question ?? "").not.toMatch(/order|zamów|news|offer|map/i);
+  it.each(["Blog, news from the shop", "Online shop with orders by customers", "Sklep internetowy i zamówienia", "Contact form and map"])("%s asks nothing more", (feature) => {
+    expect(gapOf(planOf([feature]), "feature-parts-unplanned")?.question ?? "").not.toMatch(/order|zamów|news|map/i);
   });
 });

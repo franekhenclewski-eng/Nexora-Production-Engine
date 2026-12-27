@@ -157,13 +157,6 @@
       "assumption": "Missing content is drafted by NEXORA from the existing material and submitted for client approval."
     },
     {
-      "id": "industry-topics-unread",
-      "field": "business.industry",
-      "severity": "optional",
-      "question": "NEXORA read none of these in the brief. Does one of them apply to the client after all: alcohol; tobacco and nicotine; medicines, supplements and medical products; weapons and other dangerous goods; gambling; content or goods for adults; a public body; children and pupils; belief, politics or union membership; food?",
-      "assumption": "The plan takes it that the client has nothing to do with: alcohol; tobacco and nicotine; medicines, supplements and medical products; weapons and other dangerous goods; gambling; content or goods for adults; a public body; children and pupils; belief, politics or union membership; food. If one applies, business.industry or project.purpose has to name it, because it changes what the website may publish, sell and collect."
-    },
-    {
       "id": "content-pages",
       "field": "features",
       "severity": "optional",
@@ -195,7 +188,6 @@
     "locales: Website language(s): pl, en (first is primary), inferred from the brief.",
     "design-character: design.character is not set: \"calm\" (quiet and clear) was chosen for the industry in business.industry, for client approval. The others are warm (friendly), editorial (for reading and pictures), bold (large and loud), practical (compact).",
     "content-completion: Missing content is drafted by NEXORA from the existing material and submitted for client approval.",
-    "industry-topics-unread: The plan takes it that the client has nothing to do with: alcohol; tobacco and nicotine; medicines, supplements and medical products; weapons and other dangerous goods; gambling; content or goods for adults; a public body; children and pupils; belief, politics or union membership; food. If one applies, business.industry or project.purpose has to name it, because it changes what the website may publish, sell and collect.",
     "content-pages: Planned as content to read, without a function for visitors, a payment or a login: \"Doctor profiles and services list\". If one of them is to do something, the client says what, it is written into the features and the plan is made again.",
     "kpis: KPIs are derived from the primary outcome (\"More appointments booked online and fewer phone calls to reception.\"): completed bookings, plus organic traffic and Core Web Vitals, measured monthly against a post-launch baseline.",
     "domain: The existing domain example.com is reused."

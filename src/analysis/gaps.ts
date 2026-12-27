@@ -1,7 +1,7 @@
 import { DOMAIN_NAME, type ProjectBrief } from "../brief/schema.js";
 import { DYNAMIC_CAPABILITIES, isDynamicProfile, mayCollectPersonalData, PERSONAL_DATA_CAPABILITIES, serverNeeds } from "../knowledge/capabilities.js";
 import { hostRuns, KNOWN_HOSTS } from "../knowledge/hosting.js";
-import { handlesHealthData, isGoods, otherTopics, requirementTopics, topicText, type BusinessTexts } from "../knowledge/industries.js";
+import { businessTexts, handlesHealthData, isGoods, requirementTopics, topicText } from "../knowledge/industries.js";
 import { nameReader } from "../knowledge/names.js";
 import { KNOWN_PLATFORMS, platformId, platformsIn, type KnownPlatform } from "../knowledge/platforms.js";
 import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS, providerTermId } from "../knowledge/providers.js";
@@ -645,29 +645,11 @@ function designCharacterGap(brief: ProjectBrief, type: ProjectType): Requirement
   };
 }
 
-const businessTexts = ({ business, project, audience }: ProjectBrief): BusinessTexts => ({
-  industry: business?.industry,
-  purpose: project.purpose,
-  audience: audience.primary,
-});
-
-/** The topics that the client's trade puts on the table (src/knowledge/industries.ts), and the others. It names them and states no rule. */
-function industryGaps(brief: ProjectBrief): RequirementGap[] {
-  const texts = businessTexts(brief);
-  const topics = requirementTopics(texts);
-  const others = [...otherTopics(topics), ...(handlesHealthData(texts) ? [] : ["data about health"])];
-  // The table of trades is closed and a brief is free text: what was not read there has to be visible, too.
-  const unread: RequirementGap = {
-    id: "industry-topics-unread",
-    field: "business.industry",
-    severity: "optional",
-    question: `NEXORA read none of these in the brief. Does one of them apply to the client after all: ${others.join("; ")}?`,
-    assumption:
-      `The plan takes it that the client has nothing to do with: ${others.join("; ")}. If one applies, business.industry or project.purpose has to name it, ` +
-      "because it changes what the website may publish, sell and collect.",
-  };
-  if (topics.length === 0) return [unread];
-  const read: RequirementGap = {
+/** The topics that the client's trade puts on the table (src/knowledge/industries.ts). It names them and states no rule. */
+function industryGap(brief: ProjectBrief): RequirementGap | undefined {
+  const topics = requirementTopics(businessTexts(brief));
+  if (topics.length === 0) return undefined;
+  return {
     id: "industry-requirements",
     field: "business.industry",
     severity: "important",
@@ -676,7 +658,6 @@ function industryGaps(brief: ProjectBrief): RequirementGap[] {
       "The brief points to a trade that may have rules of its own; NEXORA names the topics and does not say what applies. Until the client or their lawyer confirms them, the website " +
       `${topics.some(isGoods) ? "puts none of these goods on sale and " : ""}publishes no picture of a child, no legal text and no claim of compliance.`,
   };
-  return [read, unread];
 }
 
 /** Options of {@link analyzeGaps}. */
@@ -1463,7 +1444,8 @@ export function analyzeGaps(
     });
   }
 
-  gaps.push(...industryGaps(brief));
+  const industry = industryGap(brief);
+  if (industry) gaps.push(industry);
 
   const processesPersonalData = PERSONAL_DATA_CAPABILITIES.some(has);
   const collecting = features.filter(mayCollectPersonalData);

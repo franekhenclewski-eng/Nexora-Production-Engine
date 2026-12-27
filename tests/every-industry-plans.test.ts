@@ -6,9 +6,10 @@
 import { describe, expect, it } from "vitest";
 import { validateBrief } from "../src/brief/schema.js";
 import { mayCollectPersonalData } from "../src/knowledge/capabilities.js";
-import { characterOfIndustry, handlesHealthData, requirementTopics, topicText, type RequirementTopic } from "../src/knowledge/industries.js";
+import { characterOfIndustry, handlesHealthData, requirementTopics, topicText, unreadTopics, type RequirementTopic } from "../src/knowledge/industries.js";
 import { buildPlan } from "../src/plan/build.js";
 import { verifyPlan } from "../src/plan/verify.js";
+import { renderPlanMarkdown } from "../src/report/markdown.js";
 import type { DesignCharacter, ProjectPlan } from "../src/types.js";
 
 interface Client {
@@ -149,10 +150,9 @@ describe("a plan for every trade", () => {
       const plan = planOf({ industry });
       expect(plan.design.character, industry).toBe("calm");
       expect(gapOf(plan, "industry-requirements"), industry).toBeUndefined();
-      const unread = gapOf(plan, "industry-topics-unread");
-      expect(unread, industry).toMatchObject({ severity: "optional", field: "business.industry" });
-      for (const topic of ALL_TOPICS) expect(unread?.question, topic).toContain(topicText(topic).replace(/ \(.*$/, ""));
-      expect(unread?.assumption, industry).toContain("food; data about health. If one applies");
+      const line = renderPlanMarkdown(plan).split("\n").find((text) => text.startsWith("**Not read in the brief:**"));
+      for (const topic of ALL_TOPICS) expect(line, topic).toContain(topicText(topic).replace(/ \(.*$/, ""));
+      expect(line, industry).toContain("food; data about health. The plan takes it that none of these applies.");
       expect(gapOf(plan, "design-character")?.assumption, industry).toContain("for the kind of site (marketing-site)");
     }
   });
@@ -599,10 +599,11 @@ describe("the requirements of a trade", () => {
   });
 
   it("say which of them the plan did not read, so that a trade it does not know is not passed over", () => {
-    const unread = gapOf(planOf({ industry: "wine shop and restaurant" }), "industry-topics-unread")?.assumption ?? "";
-    expect(unread).toContain("nothing to do with: tobacco and nicotine; medicines, supplements and medical products;");
-    expect(unread).not.toMatch(/alcohol|food/);
-    expect(gapOf(planOf({ industry: "dentist" }), "industry-topics-unread")?.question).not.toContain("data about health");
+    const unreadOf = (industry: string): string[] => unreadTopics({ industry, purpose: "Company website", audience: "Customers" });
+    expect(unreadOf("wine shop and restaurant").slice(0, 2)).toEqual(["tobacco and nicotine", "medicines, supplements and medical products"]);
+    expect(unreadOf("wine shop and restaurant")).not.toContain("food");
+    expect(unreadOf("wine shop and restaurant")).toContain("data about health");
+    expect(unreadOf("dentist")).not.toContain("data about health");
   });
 
   it("are one question that names topics and states no law", () => {

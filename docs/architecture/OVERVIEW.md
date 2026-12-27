@@ -123,12 +123,12 @@ has or, in the bare form "No German version", a language; notes that ask for sev
 about even when `project.locales` lists them) and `must-use-unplanned` (`constraints.mustUse` entries the plan does not
 settle on: named nowhere, or only as one of several options). So that a misread feature never passes in silence,
 `content-pages` names every standard page that has more than a usual page name and says that it is built as content alone;
-`industry-topics-unread` stands in every plan and names the topics of trades with rules of their own that the brief did not show;
 `refused-features` names every feature read as refused that says more than the refusal ("Order without online payment");
 `payment-unplanned` and `accounts-unplanned` ask about a feature that speaks of paying or of logging in while the plan has
 no payments, or no user accounts, or has them only for its other features. A refused shop answers neither question.
 `server-need` asks about a feature that sounds like an application on a static site, also where a gallery, a blog, a map,
-downloads or a search is planned for it.
+downloads or a search is planned for it. The report of a plan also lists the topics of trades with rules of their own that the brief
+did not show, which is no gap: a plan can be ready to start with it.
 
 ### Plan contract (`ProjectPlan`)
 
