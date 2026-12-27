@@ -11,7 +11,7 @@ export function Select({ name, id, label, hint, error, options, value, ref, ...r
   const parts = fieldParts({ name, id, hint, error }, rest);
   const keys = optionKeys(options);
   const own = useRef<HTMLSelectElement>(null);
-  useImperativeHandle(ref, () => own.current as HTMLSelectElement);
+  useImperativeHandle(ref, () => own.current as HTMLSelectElement, []);
   useLayoutEffect(() => {
     if (own.current) giveFirstValue(own.current, value);
   });

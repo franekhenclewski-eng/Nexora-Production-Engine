@@ -41,8 +41,8 @@ export const grid: Record<Columns, string> = {
 };
 
 export const card = {
-  // The card cuts the corners of its picture, and only the outer ones.
-  root: "relative flex h-full flex-col overflow-hidden rounded-card border border-line bg-surface text-ink [&>figure>*]:rounded-none",
+  // The picture has the outer corners of the card. The card cuts nothing off, or the ring of a link with the focus would not be seen.
+  root: "relative flex h-full flex-col rounded-card border border-line bg-surface text-ink [&>figure>*]:rounded-b-none",
   body: "flex grow flex-col gap-2 p-6",
   // The link covers the card.
   link: "underline-offset-link after:absolute after:inset-0 hover:underline",

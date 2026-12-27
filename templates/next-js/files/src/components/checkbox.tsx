@@ -10,7 +10,7 @@ export function Checkbox({ name, id, hint, error, checked, children, ref, ...res
   const parts = fieldParts({ name, id, hint, error }, rest);
   return (
     <div className={field.choice}>
-      <input {...parts.control} ref={useFirstValue(ref)} type="checkbox" defaultChecked={checked ?? false} className={field.checkbox} />
+      <input {...parts.control} ref={useFirstValue(parts.control.id, ref)} type="checkbox" defaultChecked={checked ?? false} className={field.checkbox} />
       <div className={field.root}>
         <label htmlFor={parts.control.id}>{children}</label>
         {hint && <p id={parts.hint} className={text.note}>{hint}</p>}

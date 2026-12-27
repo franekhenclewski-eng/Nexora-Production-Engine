@@ -46,6 +46,7 @@ export interface GridProps {
   columns?: Columns;
 }
 
+/** The picture of a card, its "media", is a Figure. */
 export interface CardProps {
   title: string;
   level: Level;
@@ -65,7 +66,7 @@ export interface FieldProps {
   name: string;
   /** Says also when the field may be left empty; the required ones are marked for the browser only. */
   label: string;
-  /** The same as the name, unless two forms of a page use that name. */
+  /** The same as the name, with "-" for its spaces, unless two forms of a page use that name. */
   id?: string;
   hint?: string;
   error?: string;
@@ -73,7 +74,7 @@ export interface FieldProps {
 
 export interface InputProps extends FieldProps {
   type?: "text" | "email" | "tel" | "number" | "date" | "time" | "password" | "search";
-  /** What stands in the field at first. A later one replaces it too, but never what a visitor has typed or chosen. */
+  /** What stands in the field at first. A later one replaces it in an untouched field, and never another text or choice. */
   value?: string;
 }
 

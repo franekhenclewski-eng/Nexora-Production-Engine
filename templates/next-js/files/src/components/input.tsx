@@ -11,7 +11,7 @@ export function Input({ name, id, label, hint, error, type = "text", value, ref,
   const parts = fieldParts({ name, id, hint, error }, rest);
   return (
     <Field label={label} hint={hint} error={error} parts={parts}>
-      <input {...parts.control} ref={useFirstValue(ref)} type={type} defaultValue={value} className={field.control} />
+      <input {...parts.control} ref={useFirstValue(parts.control.id, ref)} type={type} defaultValue={value} className={field.control} />
     </Field>
   );
 }

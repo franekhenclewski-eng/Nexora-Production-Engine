@@ -11,7 +11,7 @@
     background-color: var(--color-surface);
     color: var(--color-ink);
     line-height: var(--text-base--line-height);
-    /* A long word breaks instead of leaving its box, also where a card would cut it off unseen. */
+    /* A long word breaks instead of leaving its box. */
     overflow-wrap: anywhere;
   }
 
@@ -56,7 +56,8 @@
   &::-webkit-details-marker {
     display: none;
   }
-  [dir="rtl"] & {
+  [dir="rtl"] &:not([dir="ltr"]),
+  &[dir="rtl"] {
     background-position:
       left var(--spacing-4) center,
       left calc(var(--spacing-4) + var(--spacing-chevron)) center;

@@ -80,7 +80,7 @@ fonts are those a computer or phone already has, so the site looks a little diff
 Build pages from the components in `src/lib/components/`: `Header`, `Section`, `Stack`, `Cluster`, `Grid`, `Heading`,
 `Text`, `Link`, `Button`, `Card`, `Figure`, `Prose` (a text from a CMS or a file), `Notice`, `Input`, `Textarea`, `Select`
 and `Checkbox`. In a page, import the file: `import Button from "#lib/components/Button.svelte"`. What each one takes
-stands in `src/design/props.ts`; the other attributes of its element pass through, except for a class or a style. How they
+stands in `src/design/props.ts`; the other attributes of its element pass through, except for a class or a style, and `Header` takes no others. How they
 look is in `src/design/classes.ts`. They have no text of their own and work without a script in the browser.
 
 `npm run verify` draws every component in every look into `.harness/catalogue/`, one picture for each language and width,

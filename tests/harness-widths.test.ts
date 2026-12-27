@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
 // How templates/common/harness/responsive.ts asks the browser, with a stand-in for Playwright. What it measures is tried in
@@ -38,12 +38,22 @@ beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "widths-"));
   for (const name of ["harness", "node_modules/playwright-core"]) mkdirSync(join(folder, name), { recursive: true });
   for (const file of ["harness/responsive.ts", "harness/catalogue.ts"]) cpSync(join("templates/common", file), join(folder, file));
+  symlinkSync(resolve("node_modules/parse5"), join(folder, "node_modules/parse5"), "junction");
   writeFileSync(join(folder, "package.json"), `{ "type": "module" }`);
   writeFileSync(join(folder, "node_modules/playwright-core/package.json"), `{ "type": "module", "exports": "./index.js" }`);
   writeFileSync(join(folder, "node_modules/playwright-core/index.js"), PLAYWRIGHT);
   writeFileSync(join(folder, "try.js"), TRY);
 });
 afterEach(() => rmSync(folder, { recursive: true, force: true }));
+
+it("measures the pages of the site also when the catalogue of the components cannot be shown, and says so", { timeout: 60_000 }, () => {
+  writeFileSync(join(folder, "try.js"), TRY.replace(/\[.*\]/, '["/good", "/gone"], true'));
+  const { stdout } = spawnSync(process.execPath, ["try.js"], { cwd: folder, encoding: "utf8" });
+  expect(JSON.parse(stdout)).toEqual({
+    problems: [expect.stringMatching(/^the catalogue of the components could not be shown \(Error: There is no .*\)$/), "/gone: could not be measured (Error: left)"],
+    asked: { "/good": 4, "/gone": 1 },
+  });
+});
 
 it("measures again a page that was left during the measurement, but asks no closed tab", { timeout: 60_000 }, () => {
   const { stdout, stderr } = spawnSync(process.execPath, ["try.js"], { cwd: folder, encoding: "utf8" });

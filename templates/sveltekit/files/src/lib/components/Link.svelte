@@ -3,7 +3,8 @@
   import type { LinkProps } from "../../design/props.ts";
   import type { Native } from "./native.ts";
 
-  const { look, href, children, ...rest }: Native<"a", LinkProps> = $props();
+  const { look, href, download, children, ...rest }: Native<"a", LinkProps> = $props();
 </script>
 
-<a {...rest} {href} class={look ? button[look] : link}>{@render children?.()}</a>
+<!-- Svelte would write true and false as words, and so as the name of the file. -->
+<a {...rest} {href} download={download === true ? "" : download || undefined} class={look ? button[look] : link}>{@render children?.()}</a>

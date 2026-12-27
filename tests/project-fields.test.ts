@@ -40,9 +40,22 @@ describe("a field whose first value changes", () => {
     ["keeps what a visitor has typed", "own", "one", "two", "own"],
     ["keeps what was typed before the code of the page arrived", "own", undefined, "one", "own"],
   ])("%s", (_, value, before, defaultValue, shown) => {
-    const text = { type: "text", value, defaultValue };
+    const text = { type: "text", value, defaultValue, cloneNode: () => ({ ...text }) };
     expect(showFirstValue(text, before)).toBe(defaultValue);
     expect(text.value).toBe(shown);
+  });
+
+  it("shows the new one also where the browser has cleaned the one before", () => {
+    const clean = (value = "", defaultValue = ""): object => ({
+      type: "email",
+      defaultValue,
+      get value() { return value; },
+      set value(next: string) { value = next.trim(); },
+      cloneNode: () => clean(value, defaultValue),
+    });
+    const address = clean("a@example.org", "b@example.org");
+    showFirstValue(address, " a@example.org ");
+    expect(address).toHaveProperty("value", "b@example.org");
   });
 
   it("is a tick for a checkbox, whose value stays", () => {

@@ -168,7 +168,7 @@ import { startSite } from "./harness/site.ts";
 const { origin } = await startSite();
 const problems = await checkPages(origin, [], true);
 const context = await (await launch()).newContext({ viewport: { width: 360, height: 900 } });
-for (const address of await serveCatalogue(context, origin)) {
+for (const address of await serveCatalogue(context, origin, [])) {
   const tab = await context.newPage();
   await tab.goto(origin + address);
   const uncut = await tab.evaluate(() => [...document.querySelectorAll("figure img")].filter((picture) => {
@@ -194,10 +194,11 @@ const SEEN = `<style>
 <input type="hidden"><input list="list"><datalist id="list"><option>x</option></datalist><button disabled style="pointer-events: none">x</button>
 <script type="application/ld+json">{}</script><noscript>x</noscript><template>x</template>
 <a href="#x"><svg width="20" height="20"><title>x</title><desc>x</desc><path d="M0 0h20v20H0z"/></svg></a>`;
-/** Six things that nobody can see, each in another way. */
+/** Seven things that nobody can see, or reach, each in another way. */
 const UNSEEN = `<a href="#x" style="opacity: 0">faded</a><p hidden>hidden</p><input style="visibility: hidden"><button disabled hidden>x</button>
 <details name="group"><summary style="display: none">x</summary>closed for ever</details><details name="group"><summary>x</summary>x</details>
-<a href="#x" style="position: absolute; left: -99rem">outside</a>`;
+<a href="#x" style="position: absolute; left: -99rem">outside</a>
+<div style="position: relative"><a href="#x">covered</a><div style="position: absolute; inset: 0"></div></div>`;
 
 /**
  * The catalogue of a verified project: its pictures are there, no built file holds it, and mistakes in the components are found.
@@ -258,7 +259,7 @@ function checkCatalogue(project: string, framework: string): string[] {
     const expected = [
       "Button", "Checkbox", "Header", "Header", "Input", "Select",
       ...["Checkbox", "Input", "Select", "Textarea"].map((name) => `${name}: what a page says about the control is added to the hint, and an error counts more`),
-      "every component and every look has its markup in the contract, and every component stands in the catalogue",
+      "every component has its markup in the contract", "every look has its markup in the contract", "every component stands in the catalogue",
       ...locales.map((locale) => `the catalogue shows every look of src/design/classes.ts, and no other: ${locale}`),
     ];
     if (names.join("\n") !== expected.sort().join("\n")) return [`the tests of the components did not find exactly the planted mistakes, but:\n${names.join("\n")}`];
@@ -267,7 +268,7 @@ function checkCatalogue(project: string, framework: string): string[] {
     /** Compares what the check says about the catalogue, which is the same for each language. */
     const misreported = (expected: readonly string[]): string[] => {
       const measured = run(process.execPath, ["--input-type=module", "--eval", MEASURE_CATALOGUE], project);
-      const planted = [360, 768, 1024, 1440].map((width) => `/.catalogue/a-unseen at ${width} px: 6 ${unseen}`);
+      const planted = [360, 768, 1024, 1440].map((width) => `/.catalogue/a-unseen at ${width} px: 7 ${unseen}`);
       const lines = [...planted, ...locales.flatMap((locale) => expected.map((line) => `/.catalogue/${locale} at ${line}`))].join();
       return measured.stdout.trim().split("\n").at(-1) === lines ? [] : [`the responsive check did not report exactly this:\n${lines}\nbut:\n${lastLines(measured.output)}`];
     };
@@ -393,7 +394,13 @@ export default function Page() {
 import { useEffect, useState } from "react";
 import { Checkbox } from "../../../components/checkbox.tsx";
 import { Input } from "../../../components/input.tsx";
+import { Select } from "../../../components/select.tsx";
 import { Textarea } from "../../../components/textarea.tsx";
+
+/** React calls a function that stays the same once for each field, not again while a visitor types in another one. */
+const note = (field: object | null): void => {
+  document.body.dataset.refs = (document.body.dataset.refs ?? "") + (field ? "+" : "-");
+};
 
 export default function Page() {
   const [count, setCount] = useState(1);
@@ -401,9 +408,10 @@ export default function Page() {
   useEffect(() => void (document.body.dataset.ready = "true"), []);
   return [true, more].map((shown, index) => shown && (
     <form key={index}>
-      <Input name="input" label="L" value={"text " + count} />
-      <Textarea name="textarea" label="L" value={"\\ntext\\r\\n" + count} />
-      <Checkbox name="checkbox" value="yes" checked={count % 2 === 1}>L</Checkbox>
+      <Input ref={note} name="input" label="L" value={"text " + count} />
+      <Textarea ref={note} name="textarea" label="L" value={"\\ntext\\r\\n" + count} />
+      <Select ref={note} name="select" label="L" options={[{ value: "a", label: "A" }]} />
+      <Checkbox ref={note} name="checkbox" value="yes" checked={count % 2 === 1}>L</Checkbox>
       <button type="button" className="next" onClick={() => setCount(count + 1)}>next</button>
       <button type="button" className="more" onClick={() => setMore(true)}>more</button>
     </form>
@@ -454,6 +462,9 @@ say(await tab.evaluate(() => {
   return ["x", "y", "width", "height"].every((side) => Math.abs(own[side] - box[side]) <= 1) ? "filled" : "not filled";
 }));
 await early(() => tab.selectOption("[name=select]", "a"));
+await tab.click("header summary");
+await tab.click('header nav a:text-is("A")');
+say(await tab.evaluate(() => (document.querySelector("header details").open ? "open" : "closed")));
 let times = 0;
 const send = async (text) => {
   await tab.fill("[name=text]", text);
@@ -474,6 +485,7 @@ say((await tab.locator("[name=select] option").allTextContents()).join());
 await tab.focus("[name=kept]");
 await tab.selectOption("[name=kept]", "c");
 say(await tab.evaluate(() => document.activeElement.name + " " + document.activeElement.value));
+await early(() => tab.fill("[name=textarea]", "own"), "/trial/first/");
 await tab.goto(origin + "/trial/first/");
 await tab.waitForSelector("[data-ready]");
 await tab.click(".more");
@@ -483,9 +495,11 @@ await tab.click(".next >> nth=0");
 say(await both());
 for (const name of ["input", "textarea"]) for (const place of [0, 1]) await tab.fill("[name=" + name + "] >> nth=" + place, "own");
 await tab.click(".next >> nth=0");
-say(await both());`,
-    report: ["filled", "0", ...["text,;area,;select,a", "text,bad;area,bad;select,a", "text,bad;area,bad;select,c", "text,worse;area,worse;select,c", "text,;area,;select,a", "text,;area,;select,c"], "C", "kept c",
-      "text 1,/text/1,yes;text 1,/text/1,yes", "text 2,/text/2;text 2,/text/2", "own,own,yes;own,own,yes"],
+say(await both());
+say(await tab.evaluate(() => document.body.dataset.refs));`,
+    report: ["filled", "0", "text,;area,;select,a", "closed", ...["text,bad;area,bad;select,a", "text,bad;area,bad;select,c", "text,worse;area,worse;select,c", "text,;area,;select,a", "text,;area,;select,c"], "C", "kept c",
+      "0", "input,text 1;textarea,own;select,a;checkbox,yes",
+      "text 1,/text/1,a,yes;text 1,/text/1,a,yes", "text 2,/text/2,a;text 2,/text/2,a", "own,own,a,yes;own,own,a,yes", "++++++++"],
   },
 };
 const tryPages = (steps: string): string => `
@@ -501,11 +515,11 @@ try {
   tab.on("pageerror", (error) => say(String(error)));
   const held = () => tab.evaluate(() => [...new FormData(document.forms[0])].join(";").replaceAll("\\n", "\\\\n"));
   /** Loads the page, and the visitor does something before its code arrives. */
-  const early = async (act) => {
+  const early = async (act, page = "/trial/a/") => {
     const { promise: done, resolve: goOn } = Promise.withResolvers();
     await tab.route(/\\.js$/, async (route) => { await done; await route.continue(); });
-    await tab.goto(origin + "/trial/a/", { waitUntil: "commit" });
-    await tab.waitForSelector("#more");
+    await tab.goto(origin + page, { waitUntil: "commit" });
+    await tab.waitForSelector("form button >> nth=-1");
     await act();
     say(String(await tab.locator("[data-ready]").count()));
     goOn();
