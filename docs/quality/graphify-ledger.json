@@ -5406,9 +5406,9 @@
       "lastSeenAt": "2026-12-27",
       "rootCauseCategory": "functional",
       "severityLevel": "medium",
-      "resolution": "Meant so: `value` is what stands in the field at first. A later one replaces it too, but never what a visitor has typed, as in an <input>. The browser trial of check:projects holds both halves for SvelteKit. The property says so now. Graphify's gate for this review (review_status for PR #36 at 0c14615): advisory, blocking_count 0.",
+      "resolution": "Meant so: `value` is what stands in the field at first. A later one replaces it in an untouched field, and never another text that a visitor has typed, as in an <input>. The browser trial of check:projects holds both halves for SvelteKit. The property says so now. Graphify's gate for this review (review_status for PR #36 at 0c14615): advisory, blocking_count 0.",
       "evidence": [
-        "doc:templates/common/src/design/props.ts › A later one replaces it too, but never what a visitor has typed or chosen."
+        "doc:templates/common/src/design/props.ts › A later one replaces it in an untouched field, and never another text or choice."
       ]
     },
     {
