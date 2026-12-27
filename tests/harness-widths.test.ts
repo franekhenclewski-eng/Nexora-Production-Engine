@@ -10,7 +10,7 @@ let folder = "";
 /**
  * "/left" is left four times during the measurement, "/gone" loses its tab. "/broken" is answered with an error, and "/unknown"
  * is the page for unknown addresses. Every page asks for the addresses of ASKED. The first question for what nobody can see
- * fails: it has to be asked like the others, with their limit of time.
+ * fails: it has to be asked like the others, with their limit of time. In "/.catalogue/cut" four things are cut off.
  */
 const ASKED = [
   ["image", "https://other.example/a.png"],
@@ -42,7 +42,7 @@ const PLAYWRIGHT = `
       isClosed: () => closed,
       close: async () => { closed = true; },
       evaluate: async (question) => {
-        if (question.name === "listUnseen" && failed) return [];
+        if (question.name === "listUnseen" && failed) return { unseen: [], cutOff: page === "/.catalogue/cut" ? ["a", "b", "c", "d"] : [] };
         if (question.name === "listUnseen") { failed = true; throw new Error("left"); }
         asked[page] = (asked[page] ?? 0) + 1;
         if (page === "/gone") closed = true;
@@ -106,5 +106,16 @@ it("names each address of another server once that the catalogue asks for, and n
     ["https://other.example/a.png", "https://other.example/a.woff2", "http://127.0.0.1:8080/frame.html"].map(
       (address) => `/.catalogue/ar: asks another server for ${address} (no component may: keep the file in the project; src/ or tests/catalogue.ts names the address)`,
     ),
+  );
+});
+
+it("says at each width what is cut off in the catalogue, with the first three as examples", { timeout: 60_000 }, () => {
+  mkdirSync(join(folder, ".harness/catalogue"), { recursive: true });
+  writeFileSync(join(folder, ".harness/catalogue/cut.html"), "<html><body></body></html>");
+  writeFileSync(join(folder, "try.js"), TRY_CATALOGUE);
+  const { stdout } = spawnSync(process.execPath, ["try.js"], { cwd: folder, encoding: "utf8" });
+  const problems = JSON.parse(stdout) as string[];
+  expect(problems.filter((problem) => !problem.includes("another server"))).toEqual(
+    [360, 768, 1024, 1440].map((width) => `/.catalogue/cut at ${width} px: 4 things that are cut off (a, b, c)`),
   );
 });

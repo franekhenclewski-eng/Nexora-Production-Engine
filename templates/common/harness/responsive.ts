@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { type Browser, type BrowserContext, chromium, type LaunchOptions, type Page } from "playwright-core";
-import { findUnseen, noteForeign, photograph, serveCatalogue } from "./catalogue.ts";
+import { findUnseen, noteForeign, photograph, serveCatalogue, type Unseen } from "./catalogue.ts";
 
 /** The breakpoints that every page has to fit, in CSS pixels. */
 const WIDTHS = [360, 768, 1024, 1440];
@@ -14,8 +14,8 @@ interface Measurement {
 
 /**
  * Opens every page at every width, and with them the catalogue of the components. Returns a line for each one that is wider
- * than the window, or lacks what a page declares, for a catalogue with something that nobody can see, and for each address of
- * another server that the catalogue asks for.
+ * than the window, or lacks what a page declares, for a catalogue with something that nobody can see or that is cut off, and for
+ * each address of another server that the catalogue asks for.
  */
 export async function checkPages(origin: string, pages: readonly string[], withCatalogue = false): Promise<string[]> {
   const browser = await launch();
@@ -35,11 +35,12 @@ export async function checkPages(origin: string, pages: readonly string[], withC
     for (const page of [...pages, ...catalogue]) {
       try {
         for (const width of WIDTHS) {
-          const { missing, excess, elements, hidden, unseen } = await measureAt(context, origin + page, width, foreign);
+          const { missing, excess, elements, hidden, unseen, cutOff } = await measureAt(context, origin + page, width, foreign);
           for (const what of missing) problems.add(`${page}: ${what}`);
           const which = elements.join(", ") || "the body";
           if (excess > 0) problems.add(`${page} at ${width} px: ${excess} px too wide (${which})${hidden ? HIDDEN : ""}`);
           if (unseen.length > 0) problems.add(`${page} at ${width} px: ${unseen.length} things that nobody can see, not even with the menu open (${unseen.slice(0, 3).join(", ")})`);
+          if (cutOff.length > 0) problems.add(`${page} at ${width} px: ${cutOff.length} things that are cut off (${cutOff.slice(0, 3).join(", ")})`);
         }
       } catch (error) {
         problems.add(`${page}: could not be measured (${String(error).split("\n")[0]})`);
@@ -52,7 +53,7 @@ export async function checkPages(origin: string, pages: readonly string[], withC
 }
 
 /** Opens the page in a tab of its own: in the same one, a page that is still on its way to another would stop the next goto(). */
-async function measureAt(context: BrowserContext, url: string, width: number, foreign: Map<string, string>): Promise<Measurement & { unseen: string[] }> {
+async function measureAt(context: BrowserContext, url: string, width: number, foreign: Map<string, string>): Promise<Measurement & Unseen> {
   const tab = await context.newPage();
   noteForeign(tab, url, foreign);
   try {
@@ -60,7 +61,7 @@ async function measureAt(context: BrowserContext, url: string, width: number, fo
     await openPage(tab, url);
     await photograph(tab, url, width);
     const measurement = await askPage(tab, () => tab.evaluate(measure));
-    return { ...measurement, unseen: await askPage(tab, () => findUnseen(tab, url, width)) };
+    return { ...measurement, ...(await askPage(tab, () => findUnseen(tab, url, width))) };
   } finally {
     await tab.close();
   }
