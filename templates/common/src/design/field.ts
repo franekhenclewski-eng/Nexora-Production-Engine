@@ -21,14 +21,19 @@ export function fieldParts<Rest extends Said>({ name, id = name, hint, error }: 
   };
 }
 
-type Options = SelectProps["options"];
 /** Tells the options of a list apart, also two with the same value. By its place alone, a choice would move when the list changes. */
-export const optionKey = (options: Options, { value }: Options[number], index: number): string =>
-  `${options.slice(0, index).filter((option) => option.value === value).length} ${value}`;
+export function optionKeys(options: SelectProps["options"]): string[] {
+  const seen = new Map<string, number>();
+  return options.map(({ value }) => {
+    const times = seen.get(value) ?? 0;
+    seen.set(value, times + 1);
+    return `${times} ${value}`;
+  });
+}
 
 /** Whether a list shows what a reset of the form brings back, and so nothing that a visitor has chosen. */
 export function isUntouched(list: HTMLSelectElement): boolean {
-  if (list.multiple) return false;
+  if (list.multiple) return [...list.options].every(({ selected, defaultSelected }) => selected === defaultSelected);
   if ([...list.options].some(({ defaultSelected }) => defaultSelected)) return list.selectedOptions[0]?.defaultSelected === true;
   // A list that opens shows its first option then, one that is always open shows none.
   return list.selectedIndex === (list.size > 1 ? -1 : 0);

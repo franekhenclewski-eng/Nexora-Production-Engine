@@ -73,16 +73,18 @@ export interface FieldProps {
 
 export interface InputProps extends FieldProps {
   type?: "text" | "email" | "tel" | "number" | "date" | "time" | "password" | "search";
-  /** What stands in the field at first. */
+  /** What stands in the field at first. A later one replaces it too, but never what a visitor has typed or chosen. */
   value?: string;
 }
 
 export interface TextareaProps extends FieldProps {
+  /** As in InputProps. */
   value?: string;
 }
 
 export interface SelectProps extends FieldProps {
   options: readonly { value: string; label: string }[];
+  /** As in InputProps. Without it the list shows its first option. */
   value?: string;
 }
 

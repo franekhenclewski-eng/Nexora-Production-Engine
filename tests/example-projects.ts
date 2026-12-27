@@ -359,6 +359,7 @@ import { useActionState, useEffect, useState } from "react";
 import { Figure } from "../../../components/figure.tsx";
 import { Input } from "../../../components/input.tsx";
 import { Select } from "../../../components/select.tsx";
+import { Textarea } from "../../../components/textarea.tsx";
 
 const options = ${OPTIONS};
 interface Sent { times: number; text?: string; choice?: string }
@@ -375,6 +376,7 @@ export default function Page() {
       <Figure><Image fill src="/favicon.svg" alt="" /></Figure>
       <form action={send} data-times={sent.times}>
         <Input name="text" label="L" value={sent.text} />
+        <Textarea name="area" label="L" value={sent.text} />
         <Select name="select" label="L" options={shown} value={sent.choice} />
         <button id="send">send</button>
         <button type="button" id="more" onClick={() => show([{ value: "new", label: "New" }, ...shown.toReversed()])}>more</button>
@@ -449,7 +451,7 @@ say((await tab.locator("[name=select] option").allTextContents()).join());
 await tab.focus("[name=kept]");
 await tab.selectOption("[name=kept]", "c");
 say(await tab.evaluate(() => document.activeElement.name + " " + document.activeElement.value));`,
-    report: ["filled", "0", "text,;select,a", "text,bad;select,a", "text,bad;select,c", "text,worse;select,c", "text,;select,a", "text,;select,c", "C", "kept c"],
+    report: ["filled", "0", ...["text,;area,;select,a", "text,bad;area,bad;select,a", "text,bad;area,bad;select,c", "text,worse;area,worse;select,c", "text,;area,;select,a", "text,;area,;select,c"], "C", "kept c"],
   },
 };
 const tryPages = (steps: string): string => `
