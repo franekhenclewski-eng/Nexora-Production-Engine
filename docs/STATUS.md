@@ -135,8 +135,9 @@ come with Part III. The matrix of the example plans, the limitations and the ver
 project takes its colours, fonts, larger text sizes and corners from a file made for it, and the rest of its values from one that all
 projects share. It has 17 components, the same in each framework, held by one contract test and shown in a catalogue; its frame, start
 pages and 404 pages are built from them. The check `design` holds the pages and the components to the design system in every project.
-At its end trial briefs of many trades and formats were planned: 17 defects were corrected, and 13 points have their place in the
-roadmap ([§1.6](roadmap/stage-2/PART-II.md#16-industries-and-formats-assessed-at-the-end-of-the-part)). The decisions are in
+At its end trial briefs of many trades and formats were planned: 17 defects were corrected, and 13 points have their place in
+the roadmap ([§1.6](roadmap/stage-2/PART-II.md#16-industries-and-formats-assessed-at-the-end-of-the-part)). A plan now also
+names much of what it may have misread, and asks about it. The decisions are in
 [ADR-0008](architecture/adr/0008-design-system-of-a-project.md); the matrix of the example plans, the limitations and the verdict are in
 the [final engineering report](roadmap/stage-2/PART-II.md#3-final-engineering-report).
 

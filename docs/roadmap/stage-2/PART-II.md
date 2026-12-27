@@ -61,7 +61,7 @@ Each row is one pull request, in the order of its dependencies. "Own" says why a
 | P2 | The design system in every project: values, characters, palette, `brand.css`, readable colours as a test (128, 129). Own: it changes every template | P1 | Merged on 2026-12-24 as PR #35 (d20bff8) |
 | P4 | The components in Astro, Next.js and SvelteKit, the contract test and the catalogue; the frames, start pages and 404 pages built from them (131). Own: it depends on P2 and changes every template | P2 | Merged on 2026-12-27 as PR #36 (c01201e) |
 | P3 | The harness check `design`, also for the catalogue (130), and with it what the review of the whole Part left open: a checkbox that the component draws, a name for the form of a picture and the width of a line, a favicon in the main colour, texts that a box of the catalogue cuts off, and files of other servers in the catalogue and in styles. Own: it is a gate of every project | P2, P4 | Merged on 2026-12-27 as PR #37 (5a35cec) |
-| P6 | Planning for every trade and format: the 17 defects that the assessment at the end of the Part found (132 to 148, §1.6). Own: it depends on P3, and changes the planning rules and the templates that all projects share | P3 | Merged on @@DATE6 as PR #@@PR6 (@@MERGE6) |
+| P6 | Planning for every trade and format: the 17 defects that the assessment at the end of the Part found (132 to 148, §1.6), and questions with which a plan names what it may have misread. Own: it depends on P3, and changes the planning rules and the templates that all projects share | P3 | Merged on @@DATE6 as PR #@@PR6 (@@MERGE6) |
 
 The closing change (P5) follows them and is not listed, as a change cannot record its own merge. It holds the recorded matrix, the
 final report and the verdict, and with them the rule on every industry and format (the operating policy, `NEXORA-PR-1`, CLAUDE.md
@@ -173,6 +173,15 @@ design of 17 more and at the templates. A second pass merged the points with one
 One was **refuted:** that `calm` and `practical` are nearly the same design on phones without the named fonts. They still differ in
 the size of titles, corners, tint and default colour, and nobody compares two characters on one site.
 
+The corrections had reviews of their own, and these showed that closed lists of words always miss some wording. So a plan now
+also says what it may have misread. It asks about a feature that speaks of paying or logging in when no payment or account is
+planned for it (`payment-unplanned`, `accounts-unplanned`). It names what it read as a page with content only, apart from the
+usual pages (`content-pages`), and what it read as refused although it says more (`refused-features`). It asks who gets an
+account and who lets them in (`account-access`); where the features are silent, only the customers of a shop register themselves.
+The questions about payments and bookings (while no provider is named), the shop and the accounts name the features they were
+read from. The report of a plan lists the topics of regulated trades that the plan asks nothing about, so that a trade it does
+not know is not passed over in silence.
+
 Limits: the duties of a trade were not looked up, so the plan names topics to confirm and no law. The points on code blocks, films
 and long words were found in the code, not in a browser; since P6 `npm run check:projects` tries their correction in one.
 
@@ -187,7 +196,7 @@ Numbered on from Part I (NX-AUD-128 and later).
 | 130 | No check fails when a page uses a visual value of its own | Medium, tests | Fixed in P3: the check `design` of the harness reads every built page and the catalogue of the components, and fails for a visual value that `src/design/` does not declare. `npm run check:projects` holds it: in a clone of each variant the check has to report every mistake of `tests/planted/` once, and nothing else |
 | 131 | The width check measures a page as it loads, so a menu that is too wide when it opens is not found | Low, tests | Fixed in P4: the check `responsive` opens each `<details>` with a visible button, one after the other, and measures again |
 | 132 | A page word such as "ofert", "produkt" or "review" turns a function (import, filter, alert, comparison) into a plain page, and nobody asks about it | High, functional | Fixed in P6: a closed set of phrases in Polish and English recognizes such functions, also for saved entries, the panel of a professional and what visitors add. They are bespoke features, so the plan asks about them |
-| 133 | A web application, a forum or a job portal is planned as a static marketing site and accepted | High, functional | Fixed in P6: a purpose that begins with a web application or a forum gives one; member profiles, private messages, roles and the panel of an employer need accounts; and a static site beside a bespoke feature that sounds like an application is a question (`server-need`) |
+| 133 | A web application, a forum or a job portal is planned as a static marketing site and accepted | High, functional | Fixed in P6: a purpose that begins with a web application or a forum gives one; private messages, user roles and the panel of an employer need accounts; profiles of members are asked about and not planned as accounts, because a choir may only want to present its members; and a static site is a question (`server-need`) beside a feature that sounds like an application, also where a gallery, a blog, a map, downloads or a search is planned for it |
 | 134 | "Prices after login" is planned as a public page, so confidential prices could be published | High, functional | Fixed in P6: such wording needs user accounts |
 | 135 | Paying by card at the premises is read as an online payment and blocks the plan | High, functional | Fixed in P6: more places and "we accept cards" are read as payment on site, unless an online way is named as well |
 | 136 | Ordering a service online is planned as a product shop and blocked on a payment provider | High, functional | Fixed in P6: an ordered service from a closed list is a bespoke feature that the plan asks about; ordered goods stay a shop |
@@ -195,11 +204,11 @@ Numbered on from Part I (NX-AUD-128 and later).
 | 138 | Personal data that a custom feature collects raises neither the privacy question nor the legal documents | High, legal | Fixed in P6: one shared rule for the gap, the legal documents and the data processing agreement recognizes a feature in which visitors hand something in |
 | 139 | No plan asks what the client's trade is obliged to do: regulated goods and professions, public bodies, children, belief | High, legal | Fixed in P6: a closed table of trades gives one important question, `industry-requirements`, with topics to confirm; it states no law |
 | 140 | An age check that names the checkout or the basket disappears from the plan | Medium, functional | Fixed in P6: it is a known function, so the plan asks about it |
-| 141 | Paid membership, paid access and offerings are planned without payments | Medium, functional | Fixed in P6: this wording needs payments, and for a paid membership accounts as well |
+| 141 | Paid membership, paid access and offerings are planned without payments | Medium, functional | Fixed in P6: a paid membership needs payments and accounts; offerings in wordings such as "Tithes and offerings" or "Ofiara online", paid content and paid listings need payments; dues need them only when they are paid on the website. "Paid access" may mean a sauna or a course, so the plan asks whether it is paid on the website (`payment-unplanned`) |
 | 142 | Signing up for a training session gives user accounts, a database and an application | Medium, functional | Fixed in P6: it is a booking |
 | 143 | The industry never influences the design: a funeral home, a kindergarten and a night club look the same | Medium, functional | Fixed in P6: without a character in the brief, a closed table chooses it from `business.industry` for marketing sites and modernizations |
 | 144 | The plan does not say that the look was chosen for the client, nor that wishes for the look were not applied | Medium, functional | Fixed in P6: the gap `design-character` names the choice, its reason and the other four. When the brief describes the look in words, it is important and says that these words are not applied by themselves |
-| 145 | Long lines of code and embedded films make a text page wider than a phone | Medium, functional | Fixed in P6: in a text code wraps, and a film or map takes at most the width of the text and keeps its form. The catalogue shows both |
+| 145 | Long lines of code and embedded films make a text page wider than a phone | Medium, functional | Fixed in P6: in a text code wraps, and a film or a map takes at most the width of the text. A film from YouTube, Vimeo, Dailymotion or Loom has the form 16:9; every other frame, and an upright film in a usual size, keeps the height that it was given. A table of three or more columns scrolls in its own box on a phone. The catalogue shows code, films, a form and tables |
 | 146 | Names in Persian, Sinhala and some Indic spellings are refused by the brief | Medium, functional | Fixed in P6: the two joining characters are allowed between two letters of a script that needs them; paths stay strict |
 | 147 | `Figure` always crops to 3:2 or a square | Medium, functional | Fixed in P6: an upright shape (`tall`), and one that shows the whole picture (`whole`) |
 | 148 | Long words in large headings break at any letter, without a hyphen | Low, functional | Fixed in P6: words of 15 letters or more are hyphenated in the language of the page, where the browser knows it. Chrome does not know Polish, so the README of a project names the soft hyphen |
@@ -250,6 +259,7 @@ catalogue for the components, as most of them stand on no page yet.
 | Design in the brief and the plan | `src/brief/schema.ts`, `src/types.ts`, `src/analysis/design.ts` | `design.character` (one of five) and `design.primaryColor`; the plan always has a character, and the colour or `null` |
 | Trades | `src/knowledge/industries.ts` | A closed table in Polish and English: which character suits a trade, which topics its client has to confirm, and whether its forms may receive health data |
 | Planning rules | `src/analysis/`, `src/knowledge/capabilities.ts`, `src/dependencies/detect.ts`, `src/brief/schema.ts` | Functions, accounts, payments, bookings, health data and personal data that the trial briefs showed as misread, and names that the brief refused (132 to 138, 140 to 142, 146) |
+| Questions about the reading | `src/analysis/unplanned.ts`, `src/analysis/gaps.ts`, `src/report/markdown.ts` | What a plan read as a page, as refused, or without a payment or a login; the features that its costly capabilities were read from; the topics of regulated trades that it asks nothing about (§1.6) |
 | Palette and characters | `src/generator/design/` | Twelve colours from one, by a pure function; fonts, sizes and corners for each character; the colour of the favicon |
 | Values of a project | `src/design/tokens.css`, `brand.css` | The scale that every site shares, and what makes this site itself. Only `brand.css` is written by the generator |
 | Components | `src/components/`; in SvelteKit `src/lib/components/` | 17 per framework, each a thin file, and `Field`, the common frame of `Input`, `Textarea` and `Select`. Classes, property types and the wiring of a form field are shared |
@@ -293,14 +303,14 @@ framework. How the parts work together is in [OVERVIEW](../../architecture/OVERV
   widths, everything in it has to be visible, no box may cut off a text or a field, it may ask no other server for anything, and its
   pictures are kept for people.
 - **Pages:** the frame, the start pages and the 404 pages are built from the components, and write no link, heading, section or
-  control of their own. Only `<body>` and `<main>` have a class.
+  control of their own. Only `<body>` and `<main>` have a class. In SvelteKit a `<div>` in `app.html` has the class of `<body>`.
 
 ### 3.5 Quality harness
 
-`npm run verify` in a project now runs eight checks: the seven of [Part I](PART-I.md#35-quality-harness) and `design`. With the clean
-`install` of the generator a project counts as made only when all nine passed. `responsive` also measures the catalogue, names each
-address of another server that the catalogue asks for and each text or field that a box of it cuts off, and measures every page again
-with each menu opened (131).
+`npm run verify` in a project now runs eight checks: the seven of [Part I](PART-I.md#35-quality-harness) and `design`. With the
+clean `install` of the generator a project counts as made only when all nine passed. `responsive` also measures the catalogue.
+It names each address of another server that the catalogue asks for. It counts the texts and fields that a box of the catalogue
+cuts off, and names the first three. It measures every page again with each menu opened (131).
 
 `design` opens the built pages and then the catalogue in a browser. It fails for a visual value that is not one of `src/design/`, a
 class without a rule, a style that names left or right instead of start or end, a file of another server in a style, a stylesheet
@@ -370,8 +380,11 @@ now made):
   reported. A redirect of the site to another server is followed, and what a Worker asks for can get through.
 - **Alike:** two sites of one trade or kind without a brand colour look alike until the client gives one. Fonts differ from one system
   to another. There is no dark design (159), and no second colour or typeface of the client (160).
-- **Trades and formats:** the words for trades, functions and services are closed lists in Polish and English, so a wording that they do
-  not have is planned as before. The plan names topics of a trade and states no law. What 149 to 161 describe is still so.
+- **Trades and formats:** the words for trades, functions and services are closed lists in Polish and English, so a wording that
+  they do not have can still be misread. The plan then names or asks about much of it (§1.6), but not all: a job board or a
+  weather widget beside a blog is still neither planned nor asked about. The plan names topics of a trade and states no law.
+  What 149 to 161 describe is still so, with two exceptions: the plan asks about a login where a feature names a password (153),
+  and a table of three or more columns in a text scrolls in its own box on a phone (154).
 - **By hand:** the favicon stays as it is when somebody changes `brand.css`. Chrome does not hyphenate Polish, so a long word in a
   heading needs a soft hyphen there. In Astro the menu of a phone stays open after a link to a part of the same page.
 - **Not verified:** Firefox, Safari, screen readers and real phones.
@@ -410,8 +423,10 @@ The user actions are in [STATUS](../../STATUS.md#user-actions-outstanding); none
   ledger holds it as a false positive with its evidence. #@@PR6: @@SCORE6.
 - **CodeQL** reported three alerts on earlier heads of #36 and two on one of #37, in the checks of the harness. All were fixed before
   the merges.
-- #34 (92dba3a) taught the triage the new form of Graphify's comments, with one finding of its own (GF-0177, fixed); it is no
-  package of this Part. Pull request #n is at `https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/n`.
+- #34 (92dba3a) taught the triage the new form of Graphify's comments, with one finding of its own (GF-0177, fixed). #39
+  (77b41fa) added `npm run machine`, which says how busy the machine is, on the user's request; it also lets CI take the newest
+  Node.js 22 and 26, and had seven findings of its own (GF-0197 to GF-0203, all fixed). Neither is a package of this Part. Pull
+  request #n is at `https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/n`.
 
 | Check | Result |
 | --- | --- |

@@ -51,12 +51,13 @@ For non-critical uncertainty: choose a reasonable solution, **document the assum
 - Expand tests, improve performance, reliability, security and documentation.
 - Maintain project status (`docs/STATUS.md`) and documentation.
 - Continue implementation across multiple iterations without re-asking.
-- **Look for improvements at every stage, unasked.** At the start and at the end of each Part, phase and larger change,
-  assess whether the system as it stands serves every industry and website format (`NEXORA-PR-1` §1), and what is
-  missing, too narrow or out of date. What is needed is added, extended or updated without asking the user: in the
-  work under way when it belongs there or that work needs it, otherwise in the roadmap (`NEXORA-RM-1` §4), at the
-  Part that will build it. Each improvement names the kind of project that needs it and is verified like any other
-  change. §3 and §4 stay as they are: money, credentials, legal commitments and irreversible steps are still asked for.
+- **Look for improvements at every stage, unasked.** At every stage of work (§8a), and in full at the start and at the
+  end of each Part, phase and larger change, assess whether the system as it stands serves every industry and website
+  format (`NEXORA-PR-1` §1), and what is missing, too narrow or out of date. What is needed is added, extended or
+  updated without asking the user: in the work under way when it belongs there or that work needs it, otherwise in the
+  roadmap (`NEXORA-RM-1` §4), at the Part that will build it. Each improvement names the kind of project that needs it
+  and is verified like any other change. §3 and §4 stay as they are: what they reserve for the user is still asked for,
+  such as money, credentials, legal commitments, irreversible or production operations and external communication.
 
 Do not introduce unnecessary complexity, parallel systems or duplicate abstractions.
 Do not sacrifice maintainability or security for superficial speed.
