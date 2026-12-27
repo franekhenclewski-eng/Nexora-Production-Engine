@@ -131,7 +131,7 @@ export const COLLECT_TERMS = [
   "w sklepie",
 ] as const;
 
-/** Word indexes (in normalized `text`) where any of the keywords starts. */
+/** Word indexes (in normalized `text`) where any of the keywords starts: keyword by keyword, so not in the order of the text, and an index may stand twice. */
 export function termWordIndexes(text: string, terms: readonly string[]): number[] {
   const indexes: number[] = [];
   if (!hasTerm(text, terms)) return indexes;

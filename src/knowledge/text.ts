@@ -38,17 +38,23 @@ export function escapeRegExp(value: string): string {
  * boundary. A phrase ending in an article or possessive ("book a", "book your") takes no plural
  * tail: "Book as a gift card" and "Book yours today" are not "book a"/"book your". A single-word
  * term ("our", "a") keeps the tail ("ours", "as"). A product named by an ordinary word (ORDINARY_USES)
- * is not matched where the words around it show the ordinary meaning, and takes no plural tail either.
+ * is not matched where the words around it show the ordinary meaning, and a product takes no plural tail either. The same
+ * table names the other words that a stem begins ("koszyk*" is a cart, "koszykówka" is basketball).
  */
 const NO_PLURAL_LAST_WORD = /\s(?:a|an|the|your|our|my|their)$/;
 
 const WORD_START = "(?<![a-z0-9])";
 
+type OtherUse = { before?: string; after?: string; rest?: string; plural?: true };
+
 /**
- * Products of the keyword tables whose name is an ordinary word too: the words right before or after it that show
- * the ordinary meaning ("sanity checks", "town square"). Not a full list: any other use counts as the product.
+ * Keywords with another meaning: products whose name is an ordinary word too ("sanity checks", "town square"), and words
+ * of a function that are something else in a trade ("golf cart", "statystyki meczów"). `before` and `after` are the
+ * words right beside the keyword that show it, and `rest` is what follows the letters of a stem in another word or phrase
+ * ("koszyk*" in "koszykówka", "blog*" in "błogi relaks"). `plural` keeps the plural tail, which a product has none of.
+ * Not a full list: any other use counts as the product or function.
  */
-const ORDINARY_USES: ReadonlyMap<string, { before?: string; after?: string }> = new Map([
+const ORDINARY_USES: ReadonlyMap<string, OtherUse> = new Map<string, OtherUse>([
   ["sanity", { after: "check|test" }],
   [
     "payload",
@@ -68,6 +74,59 @@ const ORDINARY_USES: ReadonlyMap<string, { before?: string; after?: string }> = 
   ["mews", { before: "cobbled|converted|historic|quiet|victorian|in a", after: "house|home|cottage|street|apartment|flat|building|development" }],
   ["acuity*", { before: "visual|hearing|mental" }],
   ["hugo", { after: "boss" }],
+  // A shop: basketball, basket weaving and gift baskets; the golf cart; the hour a guest leaves the hotel.
+  [
+    "koszyk*",
+    {
+      before: "wiklin[a-z]*|(?<!(?:kart[a-z]*|bon[a-z]*) )prezentow[a-z]*|upominkow[a-z]*|swiateczn[a-z]*|wielkanocn[a-z]*|piknikow[a-z]*|kwiatow[a-z]*",
+      rest: "ar|ow[a-z]|[a-z]* (?:wiklin|prezent|upomin|swiat|wielkan|piknik|kwiat|rattan|pleci)",
+    },
+  ],
+  ["cart", { plural: true, before: "golf|food|coffee|ice cream|hot dog|horse|hand|luggage|go", after: "racing|hire|track(?!ing|er)" }],
+  ["checkout*", { before: "check in and|check in|late|early", rest: " (?:time|hour|until|till|before|policy|[0-9])" }],
+  // Payments: braided hair, donors of organs and deeds, a depository, and what is collected or gathered instead of money.
+  ["wplat*", { rest: "a(?:[cjn](?!h)|l)" }],
+  ["donat*", { rest: "ell|ariusz|yst|yw|yzm" }],
+  ["deposit*", { rest: "or" }],
+  [
+    "zbiork*",
+    {
+      before: "miejsc[a-z]*|punkt[a-z]*|selektywn[a-z]*",
+      rest: "[a-z]* (?:selektywn|odpad|smieci|elektro|makulatur|surowc|zuzyt|tekstyl|odziez|zywnosc|krwi|podpis|harcer|zuch|druzyn|zastep|uczestnik)",
+    },
+  ],
+  // A blog: bliss and blessings, articulation, goods called "artykuły", the entry fee and the entry in a register.
+  ["blog*", { rest: "osl|osta[nw]|osc|o(?![a-z])|ie(?![a-z])|i(?:ej|ch|m)(?![a-z])|i (?:relaks(?!acyjn)|odpocz|wypocz|spokoj|stan(?![a-z])|nastroj|sen(?![a-z])|masaz(?!yst))|a (?:cisz|chwil|atmosf)" }],
+  [
+    "artykul*",
+    {
+      rest: "ac|(?<!porad[a-z]* (?:i|oraz) artykul)(?:y|ow|ami|om|ach)? (?:agd|rtv|biurow|spozywcz|papiernicz|szkoln(?!ego|ej)|gospodarst[a-z]* domow|higienicz|sanitarn|przemyslow|budowlan|elektryczn|metalow|dzieciec(?!ego|ej)|zoologiczn|dekoracyjn|reklamow|chemiczn|pierwszej potrzeby|wyposazenia)",
+    },
+  ],
+  ["wpis*", { rest: "ow[eya](?![a-z])|ow(?:ego|ych|ym|emu)|a(?:c(?!h)|n|l|w)|yw|uj|z|[a-z]* (?:na list|do (?:rejestr|ewidencj|ksieg|krs|ceidg))" }],
+  // Contact: what touches, not whom to reach.
+  ["contact*", { rest: "less|able| (?:lens|sport(?!s? (?:department|office|director|editor|desk))|adhesive|glue|grill|dermatitis|juggling|improv)" }],
+  [
+    "kontakt*",
+    { rest: "ron|or|ow[a-z]* (?:sport|zapal)|ow(?:e|ego|ym) zoo|ow[a-z]*(?<=(?:sport[a-z]*|klej[a-z]*|grill[a-z]*|zoo|minizoo) kontaktow[a-z]*)" },
+  ],
+  // Accounts, chat, languages: the circus, the hide of a photographer, the multi-core processor.
+  ["konto*", { rest: "r|tek" }],
+  ["czat*", { rest: "own" }],
+  ["wieloj*", { rest: "a" }],
+  // Search: a lamp, rescuers, headhunters, the ranking in Google, animals that look for a home.
+  ["search*", { before: "executive", rest: "light| and rescue|(?<=(?:job|career) search) coach| (?:warrant|party(?! )|dogs?(?![a-z ])|dog training)| engine (?:optim|market|position|rank)" }],
+  ["szukaj*", { rest: "a (?:[a-z]+ )?(?:dom(?:u|ow)?(?![a-z])|rodzin|opiekun|wlascicie)|ac" }],
+  // Visits counted: the results of a team, laboratory analysis.
+  ["statystyk*", { rest: "[a-z]* (?:druzyn|mecz|zawodni|lig|sezon|gracz|rozgryw|turniej|spotkan|bramk|strzelc)" }],
+  ["analityk*", { rest: "[a-z]* (?:medycz|laborator|chemicz)" }],
+  ["galeri*", { rest: "owiec|[a-z]* handlow" }],
+  // A map of the place: thoughts and dreams, the plumber who finds a leak, the visit at the customer's home.
+  ["map", { plural: true, before: "mind|treasure|body" }],
+  ["mapa*", { rest: "[a-z]* (?:mysli|marzen)" }],
+  ["mapy", { after: "mysli|marzen" }],
+  ["lokalizac*", { rest: "[a-z]* (?:wyciek|nieszczel|uster|awari|oprogram|(?:gier|gry)(?! (?:teren|miejsk|plener))|zwarc|przewod(?!nik)|kabl)" }],
+  ["dojazd*", { before: "bezplatn[a-z]*|darmow[a-z]*|koszt[a-z]*", rest: "[a-z]* (?:gratis|w cenie|do (?:klient|pacjent|chor(?:ego|ej|ych)(?![a-z])|domu(?! (?!klient|pacjent|chor)[a-z])|kazd[a-z]* (?:klient|pacjent|chor|dom|adres|miejsc|zlecen)))" }],
 ]);
 
 function compileTerm(term: string): RegExp {
@@ -77,11 +136,12 @@ function compileTerm(term: string): RegExp {
     .map(escapeRegExp)
     .join("[a-z0-9]*");
   const ordinary = ORDINARY_USES.get(term);
-  const plural = stem || ordinary || NO_PLURAL_LAST_WORD.test(term) ? "" : "(?:s|es)?";
+  const plural = stem || (ordinary && !ordinary.plural) || NO_PLURAL_LAST_WORD.test(term) ? "" : "(?:s|es)?";
   const tail = stem ? "" : `${plural}(?![a-z0-9])`;
   const before = ordinary?.before ? `(?<!${WORD_START}(?:${ordinary.before}) )` : "";
   const after = ordinary?.after ? `(?! (?:${ordinary.after}))` : "";
-  return new RegExp(`${WORD_START}${before}${body}${tail}${after}`);
+  const rest = ordinary?.rest ? `(?!${ordinary.rest})` : "";
+  return new RegExp(`${WORD_START}${before}${body}${rest}${tail}${after}`);
 }
 
 const termCache = new Map<string, RegExp>();

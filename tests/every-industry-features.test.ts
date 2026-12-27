@@ -1511,3 +1511,94 @@ describe("the form, the club and the review site that a feature names", () => {
     ["Zostaw nam opinię w Google", "page"],
   ])("a review on this site or on another one, in either order: %s", expectReading);
 });
+
+describe("a word of a trade that begins like the word of a function", () => {
+  const other: Array<[string, Capability]> = [
+    ["Drużyna koszykówki", "e-commerce"],
+    ["Treningi koszykarskie dla dzieci", "e-commerce"],
+    ["Wiklinowe koszyki na zamówienie", "e-commerce"],
+    ["Koszyki prezentowe", "e-commerce"],
+    ["Golf cart rental", "e-commerce"],
+    ["Checkout time 11:00", "e-commerce"],
+    ["Late checkout", "e-commerce"],
+    ["Wplatane warkoczyki", "payments"],
+    ["Zbiórka odpadów wielkogabarytowych", "payments"],
+    ["Zbiórka harcerska", "payments"],
+    ["Błogi relaks w saunie", "blog"],
+    ["Błogosławieństwo pierścionków", "blog"],
+    ["Ćwiczenia artykulacji", "blog"],
+    ["Artykuły biurowe", "blog"],
+    ["Wpisowe na turniej", "blog"],
+    ["Wpis na listę zabytków", "blog"],
+    ["Dobór soczewek kontaktowych", "contact-form"],
+    ["Sporty kontaktowe", "contact-form"],
+    ["Contactless delivery", "contact-form"],
+    ["Kontorsjonistka i pokazy cyrkowe", "user-accounts"],
+    ["Czatownia fotograficzna", "live-chat"],
+    ["Psy szukają domu", "search"],
+    ["Search and rescue", "search"],
+    ["Executive search", "search"],
+    ["Statystyki meczów i zawodników", "analytics"],
+    ["Analityka medyczna", "analytics"],
+    ["Mapa myśli", "maps"],
+    ["Lokalizacja wycieków", "maps"],
+    ["Dojazd do klienta", "maps"],
+    ["Dojazd do domu klienta", "maps"],
+    ["Darmowy dojazd do domu", "maps"],
+    ["Dojazd do każdego pacjenta", "maps"],
+    ["Kontaktowe zoo dla dzieci", "contact-form"],
+    ["Job search coaching", "search"],
+    ["Koty szukają nowego domu", "search"],
+  ];
+  it.each(other)("%s is no %s", (source, capability) => {
+    const read = reading(source);
+    expect(Array.isArray(read) ? read : []).not.toContain(capability);
+    // It is a feature of the client all the same: nothing of the brief is taken for a refusal.
+    expect(read).not.toBe("excluded");
+  });
+
+  it.each<[string, Capability]>([
+    ["Sklep z koszykiem", "e-commerce"],
+    ["Dodawanie do koszyka", "e-commerce"],
+    ["Sklep internetowy: koszyki prezentowe", "e-commerce"],
+    ["Cart and checkout", "e-commerce"],
+    ["Wpłata na konto fundacji", "payments"],
+    ["Zbiórka na remont dachu", "payments"],
+    ["Blog z poradami", "blog"],
+    ["Wpisy na blogu", "blog"],
+    ["Artykuły o zdrowiu", "blog"],
+    ["Archiwum wpisów", "blog"],
+    ["Formularz kontaktowy", "contact-form"],
+    ["Contact lenses and a contact form", "contact-form"],
+    ["Konto klienta", "user-accounts"],
+    ["Czat na żywo", "live-chat"],
+    ["Szukaj w katalogu", "search"],
+    ["Search the catalogue", "search"],
+    ["Statystyki odwiedzin", "analytics"],
+    ["Mapa dojazdu", "maps"],
+    ["Google and offline maps", "maps"],
+    ["Lokalizacja sklepu", "maps"],
+    // The words of a trade beside the function, and other words that begin like them.
+    ["Karty prezentowe / koszyk", "e-commerce"],
+    ["Abandoned cart tracking", "e-commerce"],
+    ["Blogi seniorów", "blog"],
+    ["Artykuły szkolnego psychologa", "blog"],
+    ["Artykuły gospodarstwa agroturystycznego", "blog"],
+    ["Porady i artykuły budowlane", "blog"],
+    ["Zajęcia sportowe / kontakt", "contact-form"],
+    ["Strona kontaktowa zoo", "contact-form"],
+    ["Contact sports department", "contact-form"],
+    ["Search coaches by city", "search"],
+    ["Search dogs for adoption", "search"],
+    ["Search party venues", "search"],
+    ["Klienci szukają produktów po nazwie", "search"],
+    ["Lokalizacja gier terenowych", "maps"],
+    ["Lokalizacja / przewodnik", "maps"],
+    ["Dojazd do domu weselnego", "maps"],
+    ["Dojazd do domu kultury", "maps"],
+    ["Dojazd do Chorzowa", "maps"],
+    ["Dojazd do każdego oddziału", "maps"],
+  ])("%s stays %s", (source, capability) => {
+    expect(reading(source)).toContain(capability);
+  });
+});

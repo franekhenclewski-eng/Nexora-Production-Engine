@@ -120,7 +120,7 @@ const ONLINE_COURSE_TERMS = [
   "elearning",
 ] as const;
 /** "Contact lenses" / "Soczewki kontaktowe" are an optician's products, not a contact form. */
-const LENS_TERMS = ["lens", "lenses", "soczewk*"] as const;
+const LENS_TERMS = ["lens", "lenses", "soczewk*", "soczewek"] as const;
 
 export const SOCIAL_NETWORKS = ["facebook", "instagram", "linkedin", "tiktok", "youtube", "twitter", "pinterest"] as const;
 /** Where private messages are sent without the site ("Prywatne wiadomości na Facebooku"). */
