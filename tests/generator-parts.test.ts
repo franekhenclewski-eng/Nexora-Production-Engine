@@ -189,7 +189,7 @@ describe("renderScaffold", () => {
     const { files, frameworkVersion, variables } = renderScaffold(own, planOf());
     expect(files.map(({ path }) => path)).toEqual([
       ".env.example", ".githooks.md", ".githooks/pre-commit", ".gitignore", ".npmrc", "README.md", "eslint.config.js", "harness/behaviour.json", "harness/run.js", "nested/_gitignore",
-      "package-lock.json", "package.json", "public/robots.txt", "src/design/brand.css", "src/page.txt", "src/site.ts", "vendor/test-framework.tgz",
+      "package-lock.json", "package.json", "public/favicon.svg", "public/robots.txt", "src/design/brand.css", "src/page.txt", "src/site.ts", "vendor/test-framework.tgz",
     ]);
     expect(files.filter(({ executable }) => executable).map(({ path }) => path)).toEqual([".githooks/pre-commit"]);
     const text = (name: string) => files.find(({ path }) => path === name)?.content;

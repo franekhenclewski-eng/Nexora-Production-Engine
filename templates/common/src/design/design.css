@@ -33,6 +33,10 @@
   ::placeholder {
     color: var(--color-ink-muted);
   }
+
+  hr {
+    border-block-start-width: var(--border-width-thin);
+  }
 }
 
 /* The arrow of a list that opens, instead of the browser's: that one looks different in each, and touches the edge of a select. */
@@ -155,7 +159,7 @@
   }
   th,
   td {
-    border-block-end: 1px solid var(--color-line);
+    border-block-end: var(--border-width-thin) solid var(--color-line);
     padding-block: var(--spacing-2);
     padding-inline-end: var(--spacing-4);
     text-align: start;

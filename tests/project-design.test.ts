@@ -9,9 +9,9 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { CHARACTERS, designNotes, paletteOf, textSizes } from "../src/generator/design/characters.js";
-import { ALWAYS_READABLE, contrast, makePalette, PART_CONTRAST } from "../src/generator/design/palette.js";
+import { ALWAYS_READABLE, contrast, makePalette, PART_CONTRAST, shadeForTabs } from "../src/generator/design/palette.js";
 import type { Palette } from "../src/generator/design/palette.js";
-import { BRAND_FILE, brandCss } from "../src/generator/render.js";
+import { BRAND_FILE, brandCss, faviconSvg } from "../src/generator/render.js";
 import { DESIGN_CHARACTERS } from "../src/types.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -54,6 +54,22 @@ describe("the palette", () => {
       return problems.length > 0 ? [`${primary} (${tint}): ${problems.join(", ")}`] : [];
     });
     expect(wrong).toEqual([]);
+  });
+});
+
+describe("the shade for the tabs of a browser", () => {
+  /** Chrome and Firefox: the tab in front and one behind it, in a light and in a dark window. */
+  const TABS = ["#ffffff", "#dee1e6", "#f0f0f4", "#35363a", "#202124", "#42414d", "#1c1b22"];
+
+  it("is seen on each of them, for every colour, as well as one colour can", GRID_RUN, () => {
+    // What a grey reaches that has the same contrast on the darkest light tab and on the lightest dark one.
+    const best = Math.sqrt(contrast("#dee1e6", "#42414d"));
+    expect(best).toBeGreaterThan(2.7);
+    expect(GRID.map(shadeForTabs).filter((shade) => !TABS.every((tab) => contrast(shade, tab) > 0.97 * best))).toEqual([]);
+  });
+
+  it("keeps the hue: a red stays red, a grey stays grey", () => {
+    expect(["#ff0000", "#400000", "#ffd400", "#000000", "#ffffff"].map(shadeForTabs)).toEqual(["#ff3628", "#bd7367", "#a08400", "#878787", "#878787"]);
   });
 });
 
@@ -197,6 +213,11 @@ describe("the notes for the report", () => {
     const wrong = GRID.flatMap(notes).filter((note) => Number(/a contrast of ([\d.]+):1/.exec(note)?.[1] ?? 0) >= PART_CONTRAST);
     expect(wrong).toEqual([]);
   });
+});
+
+it("the favicon has the shade of the client's colour, or of the character's own", () => {
+  const colours = [null, "#ffd400"].map((primaryColor) => /fill="(#[0-9a-f]{6})"/.exec(faviconSvg({ character: "warm", primaryColor }))?.[1]);
+  expect(colours).toEqual([CHARACTERS.warm.primary, "#ffd400"].map(shadeForTabs));
 });
 
 describe("brand.css", () => {

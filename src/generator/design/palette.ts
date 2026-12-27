@@ -121,6 +121,24 @@ function readableOn(surfaces: readonly string[], hex: string, ratio: number): st
   return shade;
 }
 
+/** About the darkest tab of a light browser window and the lightest of a dark one: what is seen on both is seen on every other. */
+const LIGHT_TAB = "#dee1e6";
+const DARK_TAB = "#42414d";
+
+/** The shade of a colour that is seen best on light and dark tabs alike: the one with the same contrast on both. */
+export function shadeForTabs(hex: string): string {
+  const color = toOklch(hex);
+  let low = 0;
+  let high = 1;
+  for (let step = 0; step < 12; step += 1) {
+    const middle = (low + high) / 2;
+    const shade = toHex({ ...color, l: middle });
+    if (contrast(shade, DARK_TAB) < contrast(shade, LIGHT_TAB)) low = middle;
+    else high = middle;
+  }
+  return toHex({ ...color, l: high });
+}
+
 /** `tint` is how much of the brand's hue the greys have (chroma of OKLCH, 0 for none). */
 export function makePalette({ primary, tint }: { primary: string; tint: number }): Palette {
   const brand = toOklch(primary);

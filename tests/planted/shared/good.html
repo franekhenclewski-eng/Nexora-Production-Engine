@@ -1,6 +1,6 @@
 <!-- What a site may do. The check has to say nothing about it. -->
-<div class="grid grid-cols-3 gap-4"><p class="col-span-2">x</p><p class="aspect-3/2 w-fit">x</p></div>
-<div class="grid grid-cols-[1fr_2fr] gap-px">x</div>
+<div class="grid grid-cols-3 gap-4"><p class="col-span-2">x</p><p class="aspect-photo w-fit">x</p></div>
+<div class="grid grid-cols-[1fr_2fr] gap-(--border-width-thin)">x</div>
 <div class="-mx-4 z-10 translate-y-1/2 rotate-45 order-2">x</div>
 <div class="absolute left-1/2 -translate-x-1/2 top-0">x</div>
 <div class="absolute inset-0 -z-10"></div>
@@ -10,7 +10,7 @@
 <div class="flex -space-x-2"><p class="w-1/3">x</p><p class="basis-1/2 grow">x</p></div>
 <div class="transition hover:bg-surface-muted focus-visible:outline-primary min-h-dvh max-h-[90vh] md:grid-cols-2">x</div>
 <div class="duration-(--transition-duration-quick) ease-soft animate-appear opacity-(--opacity-dim) tracking-wide">x</div>
-<div class="aspect-photo bg-tinted inset-shadow-deep leading-loose blur-soft"></div>
+<div class="aspect-auto bg-tinted inset-shadow-deep leading-loose blur-soft"></div>
 <div class="bg-linear-to-r from-primary via-surface to-surface-muted">x</div>
 <div class="mt-[calc(var(--spacing-4)*-1)] h-[calc(100dvh-var(--spacing-12))]">x</div>
 <div class="bg-vivid shadow-vivid text-shadow-mixed"></div><div class="shadow-mixed inset-shadow-mixed"></div><div class="drop-shadow-mixed"></div>
@@ -34,7 +34,8 @@
 <table><tr class="relative bg-ink text-surface after:absolute after:inset-0"><td>x</td></tr></table>
 <div class="outline-offset-(--spacing-1) border-spacing-2 text-hero bg-fade [clip-path:var(--clip-path-tag)]"></div>
 <p class="good-outline" style="--good-width: var(--text-decoration-thickness-strong)">x</p>
-<div class="ring-1 ring-line ring-offset-1 ring-offset-surface inset-ring-1 inset-ring-line"></div>
+<div class="ring ring-line ring-offset-(length:--border-width-thin) ring-offset-surface inset-ring-(length:--border-width-thin) inset-ring-line"></div>
+<div class="outline outline-line border border-line underline decoration-(length:--border-width-thin) h-(--border-width-thin)"></div>
 <div class="good-rules">x</div>
 <div class="good-by-hand good-words"><i class="good-start"></i></div>
 <div class="good-scope"><b class="good-limit 2nd świat">x</b></div>
@@ -54,14 +55,14 @@
 <svg viewBox="0 0 10 10" aria-hidden="true" class="hidden"><symbol id="star"><path d="M0 0h9v9z"></path><line x2="9" stroke="currentColor"></line></symbol><symbol id="dot"><circle r="3" fill="currentColor"></circle></symbol><defs><path id="arc" d="M0 0h9v9"></path><marker id="tip"><path fill="context-stroke" d="M0 0h9v9z"></path></marker></defs></svg>
 <svg viewBox="0 0 10 10" aria-hidden="true" class="size-6 fill-primary"><use href="#star"></use><use href="#arc" class="fill-ink"></use><line x2="9" class="fill-none stroke-line"></line></svg>
 <svg viewBox="0 0 10 10" aria-hidden="true" class="size-6"><use href="#dot" class="size-6"></use><line x2="9" class="stroke-line"></line></svg>
-<iframe title="x" src="about:blank" class="aspect-4/3 w-full border-0"></iframe>
-<video class="aspect-4/3" controls muted></video>
+<iframe title="x" src="about:blank" class="aspect-photo w-full border-0"></iframe>
+<video class="aspect-photo" controls muted></video>
 <form class="flex flex-col gap-2">
   <label for="n">x</label><input id="n" name="n" class="w-full rounded-control border border-field px-4 py-2" placeholder="x" />
   <textarea name="t" aria-label="t" class="border border-field">x</textarea><select name="s" aria-label="s"><option>1</option></select>
   <input type="checkbox" name="c" aria-label="c" class="accent-primary" /><input type="radio" name="r" aria-label="r" class="appearance-none border border-field size-4" />
   <input type="checkbox" name="w" aria-label="w" class="size-6 appearance-none border border-field before:block before:size-2 before:bg-line" /><input type="checkbox" name="x" aria-label="x" checked class="size-6 appearance-none border border-line bg-ink before:block before:size-2 before:bg-surface" />
-  <input type="checkbox" name="y" aria-label="y" disabled class="size-6 appearance-none border border-line" /><input type="radio" name="z" aria-label="z" class="size-6 appearance-none ring-1 ring-field" />
+  <input type="checkbox" name="y" aria-label="y" disabled class="size-6 appearance-none border border-line" /><input type="radio" name="z" aria-label="z" class="size-6 appearance-none ring ring-field" />
   <label><input type="checkbox" role="switch" name="v" class="peer sr-only" /><span class="block size-6 peer-checked:bg-primary"></span>x</label>
   <label class="relative"><input type="radio" name="o" class="absolute inset-0 opacity-0" />x</label><label><input type="checkbox" name="d" class="hidden" />x</label>
   <button type="submit" class="rounded-control bg-primary px-4 py-2 text-on-primary font-bold">x</button><button type="submit" disabled class="text-ink-muted">x</button>

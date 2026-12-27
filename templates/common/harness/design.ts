@@ -5,12 +5,13 @@
  * got there: a class, a <style>, a CSS module, an attribute or a script. A value that is needed once is declared in the design
  * system, too. Each of its values is called a token.
  *
- * These values are always allowed: 0, 1, 1px, 1em and 100%; for boxes, grids and places also whole numbers (columns, ratios,
- * layers), simple shares such as 50% or a third, and turns by a multiple of 15 or 36 degrees; 50% for a round corner; and the
- * place of an element in a list, when a delay counts with it: calc(var(--i) * var(--a-token)). Rules for print and for forced
- * colours are free, and so are the colours of a mask, the sides and the contrast of a text for screen readers only, the accent of
- * a control that nobody sees, the widths of Tailwind's class "container", a value for older browsers that the same selector
- * replaces in an @supports, and the curve of fade() and slide() of Astro, with their times as long as the site sets none.
+ * These values are always allowed: 0, 1, 1em and 100%; for boxes, grids and places also whole numbers (columns, layers), simple
+ * shares such as 50% or a third, and turns by a multiple of 15 or 36 degrees; 50% for a round corner; and the place of an element
+ * in a list, when a delay counts with it: calc(var(--i) * var(--a-token)). Rules for print and for forced colours are free, and so
+ * are the colours of a mask, the sides, the contrast and the 1px of a text for screen readers only, the accent of a control that
+ * nobody sees, the widths of Tailwind's class "container", what Tailwind's reset gives a plain element, a value for older browsers
+ * that the same selector replaces in an @supports, and the curve of fade() and slide() of Astro, with their times as long as the
+ * site sets none.
  * A token with color(display-p3 ...) behind one with color-mix() is reported, because there the build keeps only its colour for
  * older browsers, and every visitor sees that one. Write it with oklch().
  * It does not see: pictures, <canvas>, the inside of an <iframe>, <meta name="theme-color">, the steps of an animation that a
@@ -19,8 +20,9 @@
  * control, and a file that holds nothing but text, without a doctype.
  * It does not judge: whether a token of the right kind is the right one; sides inside a position, an origin or a gradient; the
  * width and height that an attribute gives a picture or a frame, as they also keep its place free while it loads; outdated
- * attributes other than color, bgcolor and align; a variable that only another page declares; the geometry of a drawing, with its
- * stroke-width and the opacity of its fills and strokes; the classes in a shadow root and in a <noscript>; what an opacity takes
+ * attributes other than color, bgcolor and align; a variable that only another page declares; the geometry of a drawing in an SVG,
+ * with its stroke-width and the opacity of its fills and strokes, and in CSS, where the arrow of a list and the tick of a checkbox
+ * are drawn with simple turns and shares; the classes in a shadow root and in a <noscript>; what an opacity takes
  * from the contrast of a text; and the contrast of a text on a picture, on a layer with an opacity or one that a ::before or ::after
  * paints, in a table with a ground in a column, in a state such as hover, in an SVG, in ::before or ::after, in a shadow root, or
  * anywhere but in the middle of its first line; and a box that is disabled, or whose edge or tick is a shadow, a gradient, a letter
@@ -146,10 +148,11 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer> {
       if (!SHARES.test(unit) && !breakpoints.has(length)) found.add(`${kind} ${condition} :: ${length} is no breakpoint of the design system; use the value of a --breakpoint-* or --container-* token, or declare one in src/design/`);
     }
   };
+  /** The box of a text for screen readers only, such as the one with which a framework announces a new page: nothing of it is seen. */
+  const isCutOff = (style: CSSStyleDeclaration): boolean => style.getPropertyValue("clip").startsWith("rect(0") || style.getPropertyValue("clip-path") === "inset(50%)";
   /** The parts of a shorthand, such as margin, stand in the order top, right, bottom, left; those of the corners begin at the top left. */
   const isSided = (style: CSSStyleDeclaration, property: string, value: string): boolean => {
-    // A text for screen readers only, such as the one with which a framework announces a new page, has no side to be seen on.
-    if (style.getPropertyValue("clip").startsWith("rect(0")) return false;
+    if (isCutOff(style)) return false;
     if (/^(?:text-align|float|clear|justify-(?:content|items|self))$/.test(property)) return /^(?:left|right)$/.test(value);
     const twin = property.replace(/^(?!--)(.*-)?(left|right)\b(?!-style)/, (_, start = "", side: string) => start + (side === "left" ? "right" : "left"));
     // The middle is the middle from both sides.
@@ -163,7 +166,7 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer> {
     const text = style.cssText.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""').replace(/url\([^)]*\)/g, "url()").replace(/\s+/g, " ");
     for (const declaration of text.split(";")) {
       const [, property, value = ""] = /^\s*([\w-]+)\s*:\s*(.*?)\s*(?:!important\s*)?$/s.exec(declaration) ?? [];
-      if (property === undefined) continue;
+      if (property === undefined || (/^-?1px$/.test(value) && isCutOff(style))) continue;
       // The page transitions of Astro name their animations astroFadeIn, astroSlideToLeft and the like.
       if (style.getPropertyValue("animation-name").startsWith("astro") && /^[, ]*$/.test(transitions.reduce((rest, own) => rest.replaceAll(own, ""), value))) continue;
       declarations.push({ where, property, value, raw: style.getPropertyValue(property), base, sided: isSided(style, property, value), important: style.getPropertyPriority(property) !== "", list });
@@ -275,6 +278,7 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer> {
     [/^--font-weight-/, /^font(?:-weight)?$/],
     [/^--font-(?!weight-)/, /^font(?:-family)?$/],
     [/^--radius-/, /radius$|^clip-path$/],
+    [/^--aspect-/, /^aspect-ratio$/],
     [/^--(?:spacing|container|breakpoint)-/, /^(?!font|letter-|outline(?!-offset)|border(?!-spacing)|.*(?:color|fill|stroke|opacity|scale))/],
   ];
   const FREE_WORDS = /^(?:transparent|currentcolor|inherit|initial|unset|revert|revert-layer)$/i;
@@ -311,8 +315,9 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer> {
       const [before, behind] = [text.slice(0, index), text.slice(index + number.length)];
       const isFactor = isProduct || (text.includes("var(") && (/(?:\*|\(.*var\([^()]*\) ?\/) ?$/.test(before) || /^ ?\*/.test(behind)));
       const isScaled = endsIn(SCALED) || /\b(?:scale|matrix)\w*\([^()]*$/i.test(before);
+      if (endsIn(/^aspect-ratio$/)) return number;
       // Tailwind writes "fully round" as a size beyond 1e6.
-      if (size === 0 || (size === 1 && /^(?:px|em)?$/.test(unit)) || (size === 100 && unit === "%") || size > 1e6) continue;
+      if (size === 0 || (size === 1 && /^(?:em)?$/.test(unit)) || (size === 100 && unit === "%") || size > 1e6) continue;
       if (size === 50 && unit === "%" && ends.every((end) => /radius$/.test(end))) continue;
       if (isScaled || !SHARES.test(unit) || (isFactor && unit === "")) return number;
       if (/^(?:fr)?$/.test(unit) ? !Number.isInteger(size) : !isSimple(size, unit) && !endsIn(/position/)) return number;
@@ -384,7 +389,7 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer> {
   };
   for (const [name, value] of tokens) explain(name, value);
   /** What the tokens themselves are made of, such as a font that Next.js loads: it writes its name in a variable, and in a class. */
-  const parts = new Set(tokens.flatMap(([, value]) => namesIn(value)));
+  const parts = new Set(tokens.flatMap(([, value]) => namesIn(value)).filter((name) => !known.has(name)));
   const adopted = declarations.filter(({ property }) => parts.has(property)).map(({ raw }) => raw);
   for (const declaration of declarations) {
     const { where, property, value, raw, base, sided } = declaration;
