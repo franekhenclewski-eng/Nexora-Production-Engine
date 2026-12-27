@@ -90,7 +90,36 @@ import it.
 | `scripts/check-policy.mjs` | Policy integrity, link and secret checks (CI) |
 | `scripts/merge-pr.mjs` | Wrapper of `npm run merge-pr`: runs `main`'s gate (`src/github/merge-pr-cli.ts`) from a fresh checkout of `main` (NEXORA-OP-1 §2.5) |
 | `scripts/machine-load.mjs` | `npm run machine`: how busy the machine is and whether another heavy task fits; reads only, needs Node.js alone |
+| `scripts/run-task.mjs`, `scripts/machine-tasks.mjs` | `npm run task`: starts heavy npm scripts by priority and shares the machine between them ([below](#sharing-the-machine-between-heavy-tasks)) |
 | `scripts/hooks/guard-git.mjs` | PreToolUse guard for NEXORA-OP-1 §3 — threat model, layers and limitations: [GUARD-RAILS](../quality/GUARD-RAILS.md) |
+
+### Sharing the machine between heavy tasks
+
+`npm run task -- [--priority high|normal|low] <script>` runs one of a closed list of npm scripts. Tasks of all checkouts and
+sessions of a user on one computer know of each other through notes in `~/.cache/nexora/`; no program runs all the time.
+
+- **Start:** the higher priority first, then who has waited longest. A task gets a part of the cores that its own and higher
+  priorities and other programs leave; the test runner takes it as its number of workers. What lower priorities hold counts as
+  free. Tasks of one priority that wait together share evenly.
+- **While they run:** the operating system moves the power at every moment. Where all want the same cores, `high` gets about
+  three times the time of `normal` and nine times that of `low`; what nobody else wants is free for each. On Linux this also holds
+  between sessions, where the usual priority of a program alone has no effect; a program that the script starts in a session of
+  its own gets the priority a few seconds later. On Windows the more important task has the core and the other one what is left. A
+  script that has started keeps its number of workers.
+- **Memory** cannot be taken back, so a task of any priority waits until there is enough, or starts with fewer cores, and nobody
+  behind it in the order overtakes. After five minutes it starts with one core all the same when no other task runs whose end
+  could make room.
+- **Learning:** the cores and the memory that a script needs are the highest of its last five successful runs with the same
+  arguments. Before the first one they come from the table in `machine-tasks.mjs`. A run of a second or two teaches nothing. Only
+  Linux says what programs that have ended used, so only there a script comes to want fewer cores.
+- **Everyone has a turn:** a waiting task moves up by one priority every ten minutes, up to `high`, where the time of waiting
+  decides. This changes the order, not the share.
+- **The end:** when the command or its npm is ended, the script has ten seconds to clean up, and then nothing of it is left. What a
+  script leaves running when it ends by itself is ended in the same way, as nobody would count it any more. Only a program that has
+  left the group of the script in the last seconds before the end can be missed.
+- **Limits:** no running script is paused, because its tests would run into their time limits. Scripts started without the command
+  count as other programs. When the command itself is ended with SIGKILL, its script goes on. Where the system has no `ps`, or
+  Windows no PowerShell, nothing is learned. There is code for macOS and Windows, but it has run on Linux only.
 
 ### Feature contract (`NormalizedFeature`)
 
@@ -392,8 +421,9 @@ from the components. `npm run check:projects` plants mistakes in the components 
 exactly those reported, and the types have to refuse a class, a style and the browser's names of a first value. It also
 builds pages of its own and tries in a browser what no unit test runs: in every framework that without scripts the
 header, the labels and the heading of the page show their texts, the menu opens, a link leads on and the start page of
-the project shows its heading, and for SvelteKit and Next.js the menu when the page changes, and what a form with every
-kind of field holds when it is filled in early, sent or reset, or gets other values or options.
+the project shows its heading, that a link of the menu closes it, also one to a part of the same page, and for
+SvelteKit and Next.js what a form with every kind of field holds when it is filled in early, sent or reset, or gets other
+values or options.
 
 **No other server** is needed for the checks `responsive` and `design`: the browser refuses what a page asks one for. A
 WebSocket of a page is closed at once. Only a redirect from the site itself is followed, and what a Worker asks for can
@@ -401,7 +431,9 @@ get through; the WebSockets of one and what a SharedWorker asks for mostly do. F
 can need a map or a film. In the styles of a page it is one: `design` reports each address of another server in a rule
 or a `style` attribute, also for a state such as hover, a font or print. The site's own address counts as such for both
 checks once a page gives it itself in `<link rel="canonical">`, but not that of a stylesheet, which neither can read
-there. A page whose script sends its visitor to another server at once is not read; when no page is left, or the script
+there. A page that sends its visitor on at once with a `<meta>`, as a redirect of Astro does, is no page that a visitor
+sees: both checks wait until the browser has left it, for 10 seconds at most, and read the page behind it. A page whose
+script sends its visitor to another server at once is not read; when no page is left, or the script
 leads to the same page elsewhere, `design` fails. For the catalogue `responsive` reports each address that is asked for
 once, also one that only the `<head>` or the styles of the start page bring. The policy of the catalogue refuses scripts
 before they are asked for, so a foreign script is not reported. That policy does not reach into a frame with a page of

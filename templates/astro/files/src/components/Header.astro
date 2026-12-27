@@ -23,6 +23,13 @@ const { name, home, current, navigation } = Astro.props;
               </li>
             ))}
           </ul>
+          <script>
+            // A link to another part of this page loads nothing anew, so the menu would stay open above it.
+            document.addEventListener("click", ({ target }) => {
+              const items = target instanceof Element && target.closest("a")?.closest("header nav > details + ul");
+              if (items) items.previousElementSibling?.removeAttribute("open");
+            });
+          </script>
         </nav>
       )
     }

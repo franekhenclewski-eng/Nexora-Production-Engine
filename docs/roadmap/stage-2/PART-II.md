@@ -225,6 +225,10 @@ Numbered on from Part I (NX-AUD-128 and later).
 | 159 | No dark design is possible | Medium, functional | Deferred to Stage II Part III: a fixed dark ground as a choice of the design. Until then the plan says that a look described in words is not applied by itself (144) |
 | 160 | A second brand colour or the client's own typeface cannot be stated or used | Low, functional | Deferred to Stage II Part III: the client's own brand material |
 | 161 | The example briefs cover no public body, event, course, documentation, listings or community site, so the exit criteria of the stage cannot show that these work | Medium, tests | Deferred to Stage II Part IV: coverage of the example briefs, each added in Part III with its page type. Stage V Part I names industries |
+| 162 | In Astro the menu of a phone stays open above the page after a link to a part of the same page | Medium, functional | Fixed after the closing: a script of `Header`, which a page gets only with a navigation, closes it. `npm run check:projects` tries it in a browser in each framework |
+| 163 | The plan says nothing about an AI assistant, a dashboard, a loyalty programme, a legal text and other things that a feature names beside a capability (the rest of 083) | Medium, functional | Fixed after the closing: the gap `feature-parts-unplanned` asks about them, in Polish and English |
+| 164 | The workflow `design-system` asks for tokens and components that the generator already makes | Low, documentation | Fixed after the closing: it asks to check and complete them, and to build only what is missing |
+| 165 | On a busy computer the checks `responsive` and `design` can read a page that sends its visitor on at once, such as a redirect of Astro, before the browser has left it, and report mistakes that are none | Medium, reliability | Fixed after the closing: both wait until the browser has left such a page, for 10 seconds at most |
 
 ## 3. Final engineering report
 
@@ -269,7 +273,7 @@ catalogue for the components, as most of them stand on no page yet.
 The paths from the row "Values of a project" on are those of a project. The files of the components come from the folder of their
 framework, and `brand.css` is written for each project; the others come from `templates/common/`, so they are the same in every
 framework. How the parts work together is in [OVERVIEW](../../architecture/OVERVIEW.md#generator), why they are so in
-[ADR-0008](../../architecture/adr/0008-design-system-of-a-project.md). The three scaffolds have version 5.
+[ADR-0008](../../architecture/adr/0008-design-system-of-a-project.md). The three scaffolds have version 6.
 
 ### 3.3 Design system
 
@@ -294,7 +298,8 @@ framework. How the parts work together is in [OVERVIEW](../../architecture/OVERV
   components on disk, in the contract and in the catalogue have to be the same set, and every look has to be in both.
 - **No way around the design system:** the property types leave out `class` and `style`, and in Astro `class:list`. A component has no
   text of its own; texts that look like markup stay texts.
-- **Menu:** a `<details>`, so it opens without a script. The code of Next.js and SvelteKit closes it when the page changes.
+- **Menu:** a `<details>`, so it opens without a script. Where scripts run, a link of the menu closes it, also one to a
+  part of the same page (162).
 - **Form fields:** in Next.js and SvelteKit a field shows a first value that comes later, for example after the form was sent, but
   never in place of what a visitor has typed or chosen. A list is always one that opens, for one choice; the types refuse another.
   The checkbox draws its box and its tick itself, so the check `design` can measure both.
@@ -325,8 +330,8 @@ check does not see and does not judge.
   and things that are cut off. The contract test and `responsive` have to report exactly these;
 - a file that gives components a class, a style and the browser's names of a first value. The types have to refuse exactly these;
 - pages with a menu and the four kinds of fields. In every framework they and the start page of the project are opened without
-  scripts: the texts and the heading show, the menu opens and a link leads on. In Next.js and SvelteKit the pages are then used as a
-  visitor does, also before their code has arrived;
+  scripts: the texts and the heading show, the menu opens and a link leads on. With scripts, a link of the
+  open menu closes it. In Next.js and SvelteKit the forms are then used as a visitor does, also before their code has arrived;
 - eight pages that fit and eight that are too wide, one of them only with its menu open, and a style that asks another server for a
   picture. `responsive` has to report exactly those eight, at all four widths, and for the catalogue that server. In Part I these
   were five and six pages;
@@ -388,7 +393,7 @@ now made):
   What 149 to 161 describe is still so, with two exceptions: the plan asks about a login where a feature names a password (153),
   and a table of three or more columns in a text scrolls in its own box on a phone (154).
 - **By hand:** the favicon stays as it is when somebody changes `brand.css`. Chrome does not hyphenate Polish, so a long word in a
-  heading needs a soft hyphen there. In Astro the menu of a phone stays open after a link to a part of the same page.
+  heading needs a soft hyphen there.
 - **Not verified:** Firefox, Safari, screen readers and real phones.
 - **The workflow `design-system`** has one text for every plan. Since 2026-12-27 it asks to check and complete the tokens and
   components that a project already has, and to build only the missing ones. Which these are it does not say: that differs

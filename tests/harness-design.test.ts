@@ -44,6 +44,7 @@ describe("the check of the design", { timeout: 60_000 }, () => {
           return answer(page, "document", { "/broken": 500, "/unknown": 404 }[page] ?? 200);
         },
         waitForLoadState: async () => {},
+        waitForFunction: async () => {},
         isClosed: () => closed,
         close: async () => { closed = true; seen.closed += 1; },
         evaluate: async (question, { tokens, reset }) => {
