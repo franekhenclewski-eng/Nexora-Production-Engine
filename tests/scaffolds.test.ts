@@ -302,6 +302,16 @@ describe("what else names the scaffolds", () => {
     expect(tracked.filter((path) => !paths.has(path))).toEqual([]);
   }, 60_000);
 
+  it.each(SCAFFOLDS.map((scaffold) => [scaffold.id, scaffold] as const))("%s: the frame and the pages of a project write no link, heading, section, header, footer, picture or control of their own", (_, scaffold) => {
+    const files = [...new Set(scaffold.runtimes.flatMap((runtime) => scaffold.templates(runtime)))]
+      .flatMap((folder) => templateFiles(folder).map((path) => relative(ROOT, join(folder, path)).replaceAll("\\", "/")))
+      .filter((path) => /\/src\/.*\.(?:astro|tsx|svelte)$/.test(path) && !path.includes("/components/"));
+    expect(files.length).toBeGreaterThan(1);
+    // The elements that a component writes, and other pictures. Paragraphs, lists and <main> are plain HTML in a page, too.
+    const OWN = /<(?:a|article|button|details|figure|footer|h[1-6]|header|img|input|picture|section|select|svg|textarea|video)\b/g;
+    expect(files.flatMap((path) => [...read(path).matchAll(OWN)].map(([element]) => `${path}: ${element}>`))).toEqual([]);
+  });
+
   it("the CI of a project runs all its checks, and audits its dependencies in a job of its own", () => {
     const { on, permissions, jobs } = parse(read("templates/common/.github/workflows/ci.yml")) as Record<string, Record<string, { steps: { run?: string }[] }>>;
     expect({ on, permissions }).toEqual({ on: { pull_request: null, push: { branches: ["main"] } }, permissions: { contents: "read" } });

@@ -7,6 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { HARNESS_CHECKS } from "../src/generator/result.js";
 import { agentTools, frontMatterOf, toolsOf } from "./agent-tools.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -284,5 +285,24 @@ describe("NX-AUD-086: the intake writes the JSON plan, the documented interface,
       expect(rows.find((line) => line.startsWith(`| \`${agent}\` |`)), agent).toContain("`plan.json`");
     const contents = read("docs/integrations/MICROSOFT-365.md").split("\n").find((line) => line.startsWith("| Contents |"));
     expect(contents).toContain("(`brief.yaml`, `PLAN.md`, `plan.json`)");
+  });
+});
+
+describe("Stage II Part II: the agents work with the design system and the components of a project", () => {
+  const agent = (name: string): string => norm(read(`.claude/agents/${name}.md`));
+
+  it("the implementer builds pages from the components, with values of src/design/ only", () => {
+    expect(agent("nexora-implementer")).toMatch(/Build pages from its components .* Take every colour, size, font and corner from `src\/design\/`/);
+  });
+
+  it("the architect plans no second set of components or values, and finds the first one", () => {
+    const text = agent("nexora-architect");
+    expect(text).toContain("Plan no second component library, theme or set of values.");
+    expect(readdirSync(join(ROOT, /`(templates\/[^`]+)` lists them/.exec(text)?.[1] ?? "no folder"))).toContain("Button.astro");
+  });
+
+  it("the validator reports every check that a project has, by its name", () => {
+    const list = /report each check of `\.harness\/result\.json`: ([^.]+)\./.exec(agent("nexora-qa-validator"))?.[1] ?? "";
+    expect(list.match(/\w+(?=`)/g)).toEqual(expect.arrayContaining([...HARNESS_CHECKS]));
   });
 });

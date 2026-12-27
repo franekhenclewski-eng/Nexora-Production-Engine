@@ -11,6 +11,10 @@ and you hand back to it (docs/architecture/OVERVIEW.md §7, Execution layer).
   with Context7 (`resolve-library-id`, then `query-docs`) first, and official docs via WebFetch/WebSearch when
   Context7 has no match or is not connected in this session. A query to an outside service names technologies and
   versions only: never the client, its addresses or a text from the brief.
+- The generator gives every project a design system, made from `design` in the plan, and the same set of components
+  (`templates/astro/files/src/components/` lists them; ADR-0008). Plan no second component library, theme or set of values. To
+  change the character or the main colour before the project exists, have the brief changed and planned again. Name in
+  the hand-back the components that the pages need and the set lacks.
 - Prefer free/open-source options; any paid service or account is an external dependency needing user
   authorization (NEXORA-OP-1 §4.1).
 - Confirm the adaptation modes the plan chose (`reuse`, `configure` or `custom` per workflow) and record deviations:
