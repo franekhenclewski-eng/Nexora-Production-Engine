@@ -79,6 +79,7 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   // Classes without a rule
   ['class "bg-white"', RULE],
   ['class "button-large"', RULE],
+  ['class "in-video"', RULE],
   // Sides
   [".pl-4 ", SIDE],
   [".-left-2 ", SIDE],
@@ -103,10 +104,15 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   ['<q class="text-ink"> shows ', TEXT],
   ['<cite class="text-line"> shows ', TEXT],
   ["<option> shows ", TEXT],
+  ['<button class="bg-surface text-line"> shows ', TEXT],
   // Boxes that the site draws itself
   ['<input class="size-6 appearance-none border border-line"> shows an edge ', BOX],
   ['<input class="size-6 appearance-none bg-line"> shows an edge ', BOX],
   ['<input class="size-6 appearance-none border border-field before:block before:size-2 before:bg-line"> shows a tick ', BOX],
+  ['before:border-e before:border-b before:border-line"> shows a tick ', BOX],
+  ['<input class="size-6 appearance-none"> shows an edge ', BOX],
+  ['<input class="size-6 appearance-none bg-surface"> shows an edge ', BOX],
+  ['<input class="size-6 appearance-none border-b border-line"> shows an edge ', BOX],
   // What the browser chooses
   ["<progress> shows { accent-color: ", BROWSER],
   ['<input class="ms-1"> shows { accent-color: ', BROWSER],
@@ -136,6 +142,8 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   ["<font>", "of its own"],
   ["<big>", "of its own"],
   ["<p> { align: right }", SIDE],
+  ["<td> style { text-align: right }", SIDE],
+  ["<td> { align: left }", SIDE],
   [".in-noscript { margin: 32px }", VALUE],
   ["<p> style { padding: 31px }", VALUE],
   ["<style> media (min-width: 714px)", WIDTH],
@@ -228,4 +236,9 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   ["<p> style { padding: 29px }", VALUE],
   ["<p> style { outline: solid 3px }", VALUE],
   ['class "in-body"', RULE],
+  // Looks of the components that no page uses. The first language of the catalogue shows them.
+  ['/.catalogue/ar: class "bg-green-100"', RULE],
+  ['/.catalogue/ar: <p class="text-sm font-bold text-line"> shows ', TEXT],
+  ['disabled:text-ink-muted"> shows an edge ', BOX],
+  ['disabled:text-ink-muted"> shows a tick ', BOX],
 ];

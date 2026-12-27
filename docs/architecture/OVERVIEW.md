@@ -297,7 +297,8 @@ plan without installing it. `npm run check:projects` (`tests/example-projects.ts
 projects for real: of every example brief and of two briefs of its own for the variants no example selects (Next.js static,
 SvelteKit with a server). It wants the install and every check passed, one commit, a clean Git status and no path of the
 engine in the project, and it installs and checks a clone of one project per variant. In the clone it then plants the mistakes
-of `tests/planted/`, builds once more, and wants the check `design` to report each of them once and nothing else.
+of `tests/planted/`, three of them in looks of components that no page uses, builds once more, and wants the check `design` to
+report each of them once and nothing else.
 
 The same few files change in every project (`src/generator/render.ts`): the name in `package.json` and `package-lock.json`, the
 name and languages in `src/site.ts`, `{{name}}` and `{{slug}}` in `README.md`. The name is the client's text, so it reaches
@@ -314,12 +315,13 @@ text on it is white, dark or black, and its shade for borders is darkened only a
 names the pairs of colours that are readable for every main colour; a test tries a grid of 4096
 (`PALETTE_STEP=5 npx vitest run tests/project-design.test.ts` tries 140 608). `tests/design.test.ts` of a project holds its
 own files to the same pairs, also after somebody has changed them. The check `design` of the harness
-([ADR-0007](adr/0007-minimal-quality-harness.md)) reads the built pages and refuses every visual value that comes from
-neither `tokens.css` nor `brand.css`. The favicon is in no template either: `faviconSvg` writes it into the folder of the
-files that are served as they are (`publicFolder` of the scaffold), in the shade of the main colour with the same contrast on
-light and dark browser tabs (`shadeForTabs`), about 2.8:1, which is as much as one colour can have on both. The digest of a
-scaffold covers `brand.css` and the favicon too, so a change of the palette or of a character needs a new `version` of all
-three. A template folder is not a project by itself: only the generator adds `brand.css`, which `design.css` imports.
+([ADR-0007](adr/0007-minimal-quality-harness.md)) reads the built pages and the catalogue of the components, and refuses
+every visual value that comes from neither `tokens.css` nor `brand.css`. The favicon is in no template either: `faviconSvg`
+writes it into the folder of the files that are served as they are (`publicFolder` of the scaffold), in the shade of the main
+colour with the same contrast on light and dark browser tabs (`shadeForTabs`), about 2.8:1, which is as much as one colour can
+have on both. The digest of a scaffold covers `brand.css` and the favicon too, so a change of the palette or of a character
+needs a new `version` of all three. A template folder is not a project by itself: only the generator adds `brand.css`, which
+`design.css` imports.
 
 **The components** stand in `src/components/` of a project (SvelteKit: `src/lib/components/`): 17 of them, with the same
 names, properties and HTML in each framework, and `Field`, the inner frame of the form fields. What they share is in
@@ -327,8 +329,10 @@ names, properties and HTML in each framework, and `Field`, the inner frame of th
 `tests/components.test.ts` gives the expected HTML of each one, with the names of its looks, and holds the components on
 disk, in this contract and in `tests/catalogue.ts` to the same set; only `tests/render.ts` differs per framework. The test
 writes the catalogue, every component in every look, to `.harness/catalogue/`. There the check `responsive` shows it in the
-styles of the built site (`harness/catalogue.ts`), measures it like a page, wants everything in it to be visible and keeps
-the pictures; no built file holds it. Every page gets a tab of its own at each width, which is closed after it. The frame, the start pages and the 404 pages are built from the components.
+styles of the built site (`harness/catalogue.ts`), measures it like a page, wants everything in it to be visible and no
+text or field to be cut off by its box, and keeps the pictures; no built file holds it. Every page gets a tab of its own at
+each width, which is closed after it. The check `design` reads the catalogue, too, so a look that no page uses is held to the
+design system as well. The frame, the start pages and the 404 pages are built from the components.
 `npm run check:projects` plants mistakes in the components of a clone of each variant and wants exactly those reported, and
 the types have to refuse a class, a style and the browser's names of a first value. It also builds pages of its own and tries in
 a browser what no unit test runs: in every framework that without scripts the header, the labels and the heading of the page

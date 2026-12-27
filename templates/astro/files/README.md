@@ -44,12 +44,14 @@ the built site:
   it, and every page needs a viewport declaration, a title and a language. Each page is measured as it loads, and again
   with each part that opens by a click (`<details>`), such as the menu of a phone. The catalogue of the components is
   measured in the same way, and each of its texts, pictures and fields has to be visible, at least with the menu open; a
-  link that shows itself only with the focus, such as the one past the menu, gets it.
-- It reads the styles of every page. A colour, size, font or duration that `src/design/` does not declare is an error, and
-  so are a class without a rule, a style that names left or right instead of start or end, and a text with too little
-  contrast on its ground. The message names the page, the class or element and the value. `harness/design.ts` begins with
-  what this check allows and what it does not see, such as pictures, and what appears only after a click or some time after
-  loading. The page transitions of Astro may keep their own times and curve; another time comes from `src/design/`, as in
+  link that shows itself only with the focus, such as the one past the menu, gets it. No box with `overflow: hidden` or
+  `clip` may cut off a text or field there, not even with an ellipsis. On the pages of the site nothing looks for that.
+- It reads the styles of every page and of the catalogue of the components, so also of a component that no page uses. A
+  colour, size, font or duration that `src/design/` does not declare is an error, and so are a class without a rule, a
+  style that names left or right instead of start or end, a text with too little contrast on its ground, and a checkbox or
+  radio button that the site draws itself and nobody can see. The message names the page, the class or element and the value. `harness/design.ts` begins with what this check allows and what it
+  does not see, such as pictures, and what appears only after a click or some time after loading. The page
+  transitions of Astro may keep their own times and curve; another time comes from `src/design/`, as in
   `fade({ duration: "var(--transition-duration-page)" })`.
 
 The last two checks use the program file named in `HARNESS_BROWSER`, else the browser of `harness:browser`, else an
@@ -111,6 +113,14 @@ one takes stands in `src/design/props.ts`; the other attributes of its element p
 style, and `Header` takes no others. How they look is in `src/design/classes.ts`. They have no text of their own and work without a script in the
 browser.
 
+Astro writes colours, classes and `left` or `right` into the HTML of a Markdown file, and `npm run verify` reports them. For
+such a file in a `Prose`:
+
+- Set `markdown: { syntaxHighlight: false }` in `astro.config.ts`, and name no language at a block of code.
+- Do not align the columns of a table (`:---`, `---:`).
+- For footnotes, write rules for `.footnotes` and `.data-footnote-backref` in `design.css`; for a list of tasks, rules for
+  `.contains-task-list` and `.task-list-item`, and one that gives the boxes in it an `accent-color`.
+
 `npm run verify` draws every component in every look into `.harness/catalogue/`, one picture for each language and width,
 such as `en-360.png`, and `en-360-open.png` with the menu of a phone open. The pictures are for people, for example a
 client who has to approve the look. They are no part of the site. Names of months stand for the texts: Node.js has them in
@@ -121,6 +131,7 @@ To add a component:
 
 1. Write `src/components/<Name>.astro`, its properties in `src/design/props.ts` and its look in `src/design/classes.ts`,
    only with values of `src/design/`, and with `start` and `end` instead of left and right.
+   Give it no styles in its own file: the catalogue has only those of the start page.
 2. Add the HTML it has to write to `contract` in `tests/components.test.ts`, with the name of each look in place of its class.
 3. Show it in each of its looks in `tests/catalogue.ts`.
 

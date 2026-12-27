@@ -168,7 +168,7 @@ describe("the looks of the components", async () => {
     ["button.secondary", ["border", "border-field"]],
     ["field.control", ["border", "border-field"]],
     ["field.select", ["border", "border-field"]],
-    ["field.checkbox", ["tick", "border", "border-field", "checked:border-primary-edge", "checked:text-on-primary"]],
+    ["field.checkbox", ["tick", "border", "border-field", "checked:border-primary-edge", "checked:text-on-primary", "aria-invalid:border-danger", "disabled:border-field", "disabled:bg-surface-muted", "disabled:text-ink-muted"]],
     ["header.button", ["border", "border-field"]],
   ])("show the edge of a control, or its tick: %s", (name, edge) => {
     expect(new Map(looksOf({ ...classes })).get(name)?.split(" ")).toEqual(expect.arrayContaining(edge));

@@ -3,39 +3,44 @@
  * brand.css) does not declare, that every text in the HTML is readable on its ground, and that a checkbox or a radio button
  * which the site draws itself can be seen, with its tick. It reads the built and running site, so it does not matter how a value
  * got there: a class, a <style>, a CSS module, an attribute or a script. A value that is needed once is declared in the design
- * system, too. Each of its values is called a token.
+ * system, too. Each of its values is called a token. After the pages it reads the catalogue of the components (catalogue.ts), so
+ * that a component or a look that no page shows is held to the same.
  * No rule or style may name a file of another server either, not even for a state such as hover or for print. The site itself
  * is none, nor is the address that one of its pages gives itself in <link rel="canonical">.
  *
  * These values are always allowed, but not in an aspect-ratio: 0, 1, 1em and 100%; for boxes, grids and places also whole
- * numbers (columns, layers), simple shares such as 50% or a third, and turns by a multiple of 15 or 36 degrees; 50% for a round
- * corner; and the place of an element in a list, when a delay counts with it: calc(var(--i) * var(--a-token)).
- * Rules for print and for forced colours are free, and so
- * are the colours of a mask, the sides, the contrast and the 1px of a text for screen readers only, the accent of a control that
- * nobody sees, the widths of Tailwind's class "container", what Tailwind's reset gives a plain element, a value for older browsers
- * that the same selector replaces in an @supports, and the curve of fade() and slide() of Astro, with their times as long as the
- * site sets none.
+ * numbers (columns, layers), simple shares such as 50% or a third, and turns by a multiple of 15 or 36 degrees; 50% for a
+ * round corner; and the place of an element in a list, when a delay counts with it: calc(var(--i) * var(--a-token)). Rules for
+ * print and for forced colours are free, and so are the colours of a mask, the sides, the contrast and the 1px of a text for
+ * screen readers only, the accent of a control that nobody sees, the widths of Tailwind's class "container", what Tailwind's
+ * reset gives a plain element, a value for older browsers that the same selector replaces in an @supports, and the curve of
+ * fade() and slide() of Astro, with their times as long as the site sets none.
  * A token with color(display-p3 ...) behind one with color-mix() is reported, because there the build keeps only its colour for
  * older browsers, and every visitor sees that one. Write it with oklch().
+ * It holds to the same what a CMS or Markdown writes into a text: its classes, its colours and columns set to the left or right.
+ * Write a rule for such a class in src/design/design.css, and switch the rest off where the text is made. A text needs its
+ * contrast in a disabled control, too, although WCAG leaves that one free.
  * It does not see: pictures, <canvas>, the inside of an <iframe>, <meta name="theme-color">, the steps of an animation that a
  * script starts, an animation that is written in an SVG (<animate> cannot take a token), what appears only after an action, some
  * time after loading or in a window of another width, a stylesheet that a <noscript> links, the size that a browser gives a
- * control, a file that holds nothing but text, without a doctype, and in a rule for print a shorthand with var() of which a
- * later declaration replaces a part.
+ * control, the colours of a <meter>, what a script or a <style> of its own gives a component that no page uses, a file that
+ * holds nothing but text, without a doctype, and in a rule for print a shorthand with var() of which a later declaration
+ * replaces a part.
  * It does not judge: whether a token of the right kind is the right one; sides inside a position, an origin or a gradient; the
  * width and height that an attribute gives a picture or a frame, as they also keep its place free while it loads; outdated
  * attributes other than color, bgcolor and align; a variable that only another page declares; the geometry of a drawing in an SVG,
  * with its attributes for the width of its strokes and the opacity of its fills and strokes, and in CSS, where the arrow of a
- * list and the tick of a checkbox are drawn with simple turns and shares; the classes in a shadow root and in a
- * <noscript>; what an opacity takes from the
- * contrast of a text; and the contrast of a text on a picture, on a layer with an opacity or one that a ::before or ::after paints,
- * in a table with a ground in a column, in a state such as hover, in an SVG, in ::before or ::after, in a shadow root, or anywhere
- * but in the middle of its first line; and a box that is disabled, or whose edge or tick is a shadow, a gradient, a letter or
- * another element.
+ * list and the tick of a checkbox are drawn with simple turns and shares; the classes in a shadow root and in a <noscript>; what
+ * an opacity takes from the contrast of a text; the contrast of a text on a picture, on a layer with an opacity or one that a
+ * ::before or ::after paints, in a table with a ground in a column, in a state such as hover, in an SVG, in ::before or
+ * ::after, in a shadow root, or anywhere but in the middle of its first line; a box that is disabled, whose edge or tick is a
+ * shadow, an outline, a gradient, a letter or another element, or whose edge stands in its ::before or ::after; the tick of a
+ * box that is not ticked on the page; and a ticked box that has none.
  */
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import type { BrowserContext } from "playwright-core";
+import { serveCatalogue } from "./catalogue.ts";
 import { readStylesheet } from "./links.ts";
 import { askPage, launch, openPage } from "./responsive.ts";
 
@@ -62,8 +67,8 @@ interface Answer {
 /** The declarations of a rule or an element that name files, and what the addresses in them are relative to. */
 type Style = [where: string, css: string, base: string];
 
-/** Opens every page once. Returns a line for each finding, with the first page that shows it. */
-export async function checkDesign(origin: string, pages: readonly string[]): Promise<string[]> {
+/** Opens every page once, and then the catalogue of the components. Returns a line for each finding, with the first page that shows it. */
+export async function checkDesign(origin: string, pages: readonly string[], withCatalogue = false): Promise<string[]> {
   const css = DESIGN.map((file) => readFileSync(file, "utf8")).join("\n").replace(/\/\*.*?\*\//gs, "");
   const tokens = [...css.matchAll(/(--[\w-]+)\s*:\s*([^;}]+)/g)].map(([, name = "", value = ""]): Token => [name, value.trim()]);
   if (tokens.length === 0) throw new Error(`${DESIGN.join(" and ")} declare nothing.`);
@@ -79,7 +84,8 @@ export async function checkDesign(origin: string, pages: readonly string[]): Pro
   try {
     const context = await browser.newContext({ serviceWorkers: "block" });
     await context.route((url) => url.origin !== origin, (route) => route.abort());
-    for (const page of pages) {
+    const catalogue = withCatalogue ? await serveCatalogue(context, origin, pages) : [];
+    for (const page of [...pages, ...catalogue]) {
       const answer = await inspectPage(context, origin + page, { tokens, reset, transitions });
       for (const finding of answer.findings) if (!found.has(finding)) found.set(finding, page);
       for (const name of answer.declared) declared.add(name);
@@ -509,7 +515,7 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer & 
     return (light + 0.05) / (dark + 0.05);
   };
   const nameOfColour = (parts: number[]): string => `rgb(${parts.slice(0, 3).join(", ")})`;
-  /** 1.4.3 of WCAG 2.2 AA. */
+  /** 1.4.3 of WCAG 2.2 AA, here also for a disabled control. */
   const readText = (element: Element, what: string, { color, fontSize, fontWeight }: CSSStyleDeclaration, boxOf: () => DOMRect | undefined): void => {
     if (isForReaders(element)) return;
     const ground = groundOf(element, boxOf);
@@ -519,22 +525,42 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer & 
     const needed = parseFloat(fontSize) >= (Number(fontWeight) >= 700 ? 18.66 : 24) ? 3 : 4.5;
     if (contrast < needed) found.add(`${what} shows ${color} on ${nameOfColour(colour)} :: a contrast of ${contrast.toFixed(2)}:1 is too low to read; it takes ${needed}:1`);
   };
+  /** The colours of the borders of an element and of its own ground. */
+  const coloursOf = (style: CSSStyleDeclaration): string[] =>
+    ["top", "right", "bottom", "left"]
+      .filter((side) => style.getPropertyValue(`border-${side}-width`) !== "0px")
+      .map((side) => style.getPropertyValue(`border-${side}-color`))
+      .concat(style.backgroundColor)
+      .filter((colour) => paint(colour)[3] !== 0);
   /** 1.4.11 of WCAG 2.2 AA, for a checkbox or a radio button that the site draws itself: its edge, which is a border or its ground, and its tick. */
-  const readBox = (element: HTMLInputElement, tag: string, { borderTopColor, borderTopWidth, boxShadow }: CSSStyleDeclaration): void => {
+  const readBox = (element: HTMLInputElement, tag: string, style: CSSStyleDeclaration): void => {
     const boxOf = (): DOMRect => element.getBoundingClientRect();
     const [around, own] = [groundOf(element.parentElement ?? document.body, boxOf), groundOf(element, boxOf)];
     if (!around || !own) return;
-    const [page, ground] = [paint(...around), paint(...own)];
-    const read = (what: string, colour: number[], behind: number[]): void => {
+    const page = paint(...around);
+    /** Of several colours the one that is seen best counts. */
+    const read = (what: string, colours: number[][], behind: number[]): void => {
+      const [colour = behind] = colours.sort((a, b) => contrastOf(b, behind) - contrastOf(a, behind));
       const contrast = contrastOf(colour, behind);
       if (contrast < 3) found.add(`${tag} shows ${what} ${nameOfColour(colour)} on ${nameOfColour(behind)} :: a contrast of ${contrast.toFixed(2)}:1 is too low to see; it takes 3:1`);
     };
-    const edges = [...(borderTopWidth === "0px" ? [] : [paint(...own, borderTopColor)]), ...(ground.join() === page.join() ? [] : [ground])];
-    const edge = edges.sort((a, b) => contrastOf(b, page) - contrastOf(a, page))[0];
-    if (edge && boxShadow === "none") read("an edge", edge, page);
-    for (const part of element.checked ? ["::before", "::after"] : []) {
-      const { backgroundColor, content, opacity } = getComputedStyle(element, part);
-      if (content !== "none" && opacity !== "0" && paint(backgroundColor)[3] !== 0) read("a tick", paint(...own, backgroundColor), ground);
+    const parts = ["::before", "::after"]
+      .map((part) => getComputedStyle(element, part))
+      .filter(({ content, display, opacity }) => content !== "none" && display !== "none" && opacity !== "0");
+    const edges = coloursOf(style).map((colour) => paint(...own, colour));
+    /** What has no edge of its own may get it from its ::before or ::after, or from an element of about its size in its place. */
+    const isDrawnElsewhere = (): boolean => {
+      const { x, y, width, height } = boxOf();
+      const hit = document.elementsFromPoint(x + width / 2, y + height / 2);
+      // These sizes are rounded, and 0 for an inline element such as a label.
+      const isAsSmall = ({ clientWidth, clientHeight }: Element): boolean => clientWidth > 0 && clientWidth - width < 1 && clientHeight - height < 1;
+      return parts.length > 0 || !hit.includes(element) || hit.some((layer) => layer !== element && isAsSmall(layer));
+    };
+    const hasEdge = edges.some((edge) => edge.join() !== page.join());
+    if (style.boxShadow === "none" && style.outlineStyle === "none" && (hasEdge || !isDrawnElsewhere())) read("an edge", edges, page);
+    for (const part of element.checked ? parts : []) {
+      const colours = coloursOf(part).map((colour) => paint(...own, colour));
+      if (colours.length > 0) read("a tick", colours, paint(...own));
     }
   };
   const hasFill = (element: Element): boolean => element instanceof SVGGeometryElement && !(element instanceof SVGLineElement);
@@ -552,6 +578,8 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer & 
     // Shown only where <use> or a text along a path names it.
     if (element.closest("symbol, defs, pattern, marker")?.matches("symbol, defs")) continue;
     const style = getComputedStyle(element);
+    // Never drawn, so it has no style at all: what stands in a <video>, an <audio> or a <progress>.
+    if (style.color === "") continue;
     const properties = ["color", "background-color", "font-family"];
     if (element instanceof SVGGeometryElement) properties.push("stroke");
     if (hasFill(element) || (element instanceof SVGUseElement && hasUnpainted(element))) properties.push("fill");

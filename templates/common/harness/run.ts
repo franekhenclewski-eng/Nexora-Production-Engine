@@ -95,7 +95,7 @@ await check(
   ["build"],
 );
 await check("responsive", () => readPages(async (...built) => (await import("./responsive.ts")).checkPages(...built, true)), ["build"]);
-await check("design", () => readPages(async (...built) => (await import("./design.ts")).checkDesign(...built)), ["build"]);
+await check("design", () => readPages(async (...built) => (await import("./design.ts")).checkDesign(...built, true)), ["build"]);
 
 const status = results.every((result) => result.status === "passed") ? "passed" : "failed";
 const result = { schemaVersion: 2, status, startedAt, node: process.version, checks: results };

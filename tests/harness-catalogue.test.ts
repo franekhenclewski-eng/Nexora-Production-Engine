@@ -113,11 +113,12 @@ describe("the catalogue of the components", () => {
     const tab = (open: number): object => ({
       screenshot: async ({ path }: { path: string }) => void taken.push(path),
       locator: () => ({ count: async () => open }),
-      evaluate: async () => ["<img>"],
+      evaluate: async () => found,
     });
-    expect(await findUnseen(tab(1), `${ORIGIN}/en/`, 360)).toEqual([]);
-    expect(await findUnseen(tab(0), `${ORIGIN}/.catalogue/pl`, 1440)).toEqual(["<img>"]);
-    expect(await findUnseen(tab(1), `${ORIGIN}/.catalogue/pl`, 360)).toEqual(["<img>"]);
+    const found = { unseen: ["<img>"], cutOff: ["<input>"] };
+    expect(await findUnseen(tab(1), `${ORIGIN}/en/`, 360)).toEqual({ unseen: [], cutOff: [] });
+    expect(await findUnseen(tab(0), `${ORIGIN}/.catalogue/pl`, 1440)).toEqual(found);
+    expect(await findUnseen(tab(1), `${ORIGIN}/.catalogue/pl`, 360)).toEqual(found);
     expect(taken).toEqual([".harness/catalogue/pl-360-open.png"]);
   });
 });

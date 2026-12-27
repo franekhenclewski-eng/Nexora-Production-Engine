@@ -86,23 +86,26 @@ export async function photograph(tab: Page, url: string, width: number, state = 
   if (pathname.startsWith(ADDRESS)) await tab.screenshot({ path: `${FOLDER}/${pathname.slice(ADDRESS.length)}-${width}${state}.png`, fullPage: true });
 }
 
+/** What is not seen of the catalogue as it should be. */
+export interface Unseen {
+  /** The texts, pictures and fields that nobody can see, after everything was opened. */
+  unseen: string[];
+  /** The texts and fields that a box with an overflow cuts off, with everything closed or open. Each with that box. */
+  cutOff: string[];
+}
+
 /**
- * The texts, pictures and fields of the catalogue that nobody can see, after everything was opened; none for another page.
- * Keeps a second picture when something is open.
+ * What is not seen of the catalogue; nothing for another page. A site can hide a slide until a script brings it in, or show only
+ * the start of a text on purpose, and no rule tells that from a mistake. Keeps a second picture when something is open.
  */
-export async function findUnseen(tab: Page, url: string, width: number): Promise<string[]> {
-  if (!new URL(url).pathname.startsWith(ADDRESS)) return [];
+export async function findUnseen(tab: Page, url: string, width: number): Promise<Unseen> {
+  if (!new URL(url).pathname.startsWith(ADDRESS)) return { unseen: [], cutOff: [] };
   if ((await tab.locator("details[open]").count()) > 0) await photograph(tab, url, width, "-open");
   return tab.evaluate(listUnseen);
 }
 
 /** Runs in the page. */
-async function listUnseen(): Promise<string[]> {
-  // Of those with the same name the browser keeps only one open. One whose button nobody can see stays closed.
-  for (const details of document.querySelectorAll("details")) {
-    details.removeAttribute("name");
-    if ((details.querySelector(":scope > summary") ?? details).checkVisibility()) details.open = true;
-  }
+async function listUnseen(): Promise<Unseen> {
   /** Shows what moves or fades as it stays. One without an end has no such state. */
   const finishAnimations = (): void => {
     for (const animation of document.getAnimations()) if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
@@ -118,8 +121,50 @@ async function listUnseen(): Promise<string[]> {
     const [line] = link.getClientRects();
     return line !== undefined && link.contains(document.elementFromPoint(line.x + line.width / 2, line.y + line.height / 2));
   };
-  finishAnimations();
-  const unseen: string[] = [];
+  const AXES = [
+    ["left", "right", "clientLeft", "clientWidth", "offsetWidth", "overflowX"],
+    ["top", "bottom", "clientTop", "clientHeight", "offsetHeight", "overflowY"],
+  ] as const;
+  /** The next box around it that can cut it off. An absolutely placed element leaves those that have no position. */
+  const boxAround = (element: Element): Element | null => {
+    const { position } = getComputedStyle(element);
+    if (position === "fixed") return null;
+    if (position === "absolute") return (element as HTMLElement).offsetParent;
+    // A legend stands on the border of its fieldset, which cuts off only the rest.
+    return (element.matches("fieldset > legend") ? element.parentElement : element)?.parentElement ?? null;
+  };
+  /** The box that cuts off a text or field, by more than what comes from rounding. */
+  const findCutter = (node: Node, element: Element, isOpen: boolean): Element | undefined => {
+    const range = document.createRange();
+    range.selectNode(node);
+    const { lineHeight, fontSize } = getComputedStyle(element);
+    // The box of the letters is higher than they are. A line as high as their size takes next to nothing off them, a lower one does.
+    const enough = node === element ? Infinity : Math.max(Number.parseFloat(lineHeight), Number.parseFloat(fontSize));
+    const lines = [...range.getClientRects()].map(({ left, right, top, bottom, height }) => {
+      const spare = Math.max(0, (height - enough) / 2 || 0);
+      return { left, right, top: top + spare, bottom: bottom - spare };
+    });
+    for (const [start, end, border, size, full, overflow] of AXES) {
+      for (let box = node === element ? boxAround(element) : element; box && box !== document.body; box = boxAround(box)) {
+        const style = getComputedStyle(box);
+        // It can be scrolled there.
+        if (/auto|scroll/.test(style[overflow])) break;
+        // An overflow has no effect on what is no block.
+        if (style[overflow] === "visible" || /^(?:inline|contents)$/.test(style.display)) continue;
+        // Both sides as they are drawn. In a box that is scaled, clientWidth is the size before that.
+        const place = box.getBoundingClientRect();
+        const from = place[start] + box[border];
+        const to = place[end] - ((box as HTMLElement)[full] - box[border] - box[size]);
+        if (!lines.some((line) => from - line[start] >= 2 || line[end] - to >= 2)) continue;
+        // A box of one pixel holds a text for a screen reader. What shows nothing at all while a list is closed waits for that list.
+        const isMeant = (box.clientWidth <= 1 && box.clientHeight <= 1) || (!isOpen && lines.every((line) => line[end] <= from || line[start] >= to));
+        return isMeant ? undefined : box;
+      }
+    }
+    return undefined;
+  };
+  /** Each text, picture and field that a browser draws, with its name. */
+  const contents: { node: Node; element: Element; name: string }[] = [];
   const nodes = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
   while (nodes.nextNode()) {
     const node = nodes.currentNode;
@@ -128,8 +173,31 @@ async function listUnseen(): Promise<string[]> {
     if (!element || name === "" || name === '""') continue;
     // No browser draws these.
     if (element.closest("input[type=hidden], script, style, noscript, datalist, svg title, svg desc")) continue;
-    // The texts of a list or a field belong to that field. A button that opens something may go when that is open without it.
-    if (node !== element && element.closest("select, textarea, summary")) continue;
+    // The texts of a list or a field belong to that field.
+    if (node !== element && element.closest("select, textarea")) continue;
+    contents.push({ node, element, name });
+  }
+  const cutOff = new Map<Node, string>();
+  for (const isOpen of [false, true]) {
+    for (const details of document.querySelectorAll("details")) {
+      // Of those with the same name the browser keeps only one open.
+      details.removeAttribute("name");
+      const wasOpen = details.open;
+      // Its button can go while it is open. Where nobody can see a button even now, it stays as it was.
+      details.open = false;
+      details.open = (details.querySelector(":scope > summary") ?? details).checkVisibility() ? isOpen : wasOpen;
+    }
+    finishAnimations();
+    for (const { node, element, name } of contents) {
+      // A picture can be cut to its form.
+      const box = element.closest("img, svg") || !isShown(element) ? undefined : findCutter(node, element, isOpen);
+      if (box) cutOff.set(node, `${name} by <${box.localName} class="${box.getAttribute("class") ?? ""}">`);
+    }
+  }
+  const unseen: string[] = [];
+  for (const { node, element, name } of contents) {
+    // A button that opens something may go when that is open without it.
+    if (node !== element && element.closest("summary")) continue;
     // A text only for a screen reader is no link, and may stay unseen. A disabled button does not have to answer.
     const link = element.closest<HTMLElement>("a, button:enabled");
     if ((link && !canBeHit(link)) || !isShown(element)) unseen.push(name);
@@ -138,5 +206,5 @@ async function listUnseen(): Promise<string[]> {
   // its decode() ends, and of the rest before the page has its own address again. A policy of the site can refuse that request.
   for (const lazy of document.querySelectorAll('[loading="lazy" i]')) lazy.setAttribute("loading", "eager");
   await Promise.allSettled([fetch(location.href), ...[...document.images].map((image) => image.decode())]);
-  return unseen;
+  return { unseen, cutOff: [...cutOff.values()] };
 }

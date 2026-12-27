@@ -43,12 +43,13 @@ the built site:
   it, and every page needs a viewport declaration, a title and a language. Each page is measured as it loads, and again
   with each part that opens by a click (`<details>`), such as the menu of a phone. The catalogue of the components is
   measured in the same way, and each of its texts, pictures and fields has to be visible, at least with the menu open; a
-  link that shows itself only with the focus, such as the one past the menu, gets it.
-- It reads the styles of every page. A colour, size, font or duration that `src/design/` does not declare is an error, and
-  so are a class without a rule, a style that names left or right instead of start or end, and a text with too little
-  contrast on its ground. The message names the page, the class or element and the value. `harness/design.ts` begins with
-  what this check allows and what it does not see, such as pictures, and what appears only after a click or some time after
-  loading.
+  link that shows itself only with the focus, such as the one past the menu, gets it. No box with `overflow: hidden` or
+  `clip` may cut off a text or field there, not even with an ellipsis. On the pages of the site nothing looks for that.
+- It reads the styles of every page and of the catalogue of the components, so also of a component that no page uses. A
+  colour, size, font or duration that `src/design/` does not declare is an error, and so are a class without a rule, a
+  style that names left or right instead of start or end, a text with too little contrast on its ground, and a checkbox or
+  radio button that the site draws itself and nobody can see. The message names the page, the class or element and the value. `harness/design.ts` begins with what this check allows and what it
+  does not see, such as pictures, and what appears only after a click or some time after loading.
 
 The last two checks use the program file named in `HARNESS_BROWSER`, else the browser of `harness:browser`, else an
 installed Chrome or Edge. Without any browser they fail. A page that a server makes for each request is checked only when
@@ -121,6 +122,7 @@ To add a component:
 
 1. Write `src/components/<name>.tsx`, its properties in `src/design/props.ts` and its look in `src/design/classes.ts`,
    only with values of `src/design/`, and with `start` and `end` instead of left and right.
+   Give it no styles in its own file: the catalogue has only those of the start page.
 2. Add the HTML it has to write to `contract` in `tests/components.test.ts`, with the name of each look in place of its class.
 3. Show it in each of its looks in `tests/catalogue.ts`.
 

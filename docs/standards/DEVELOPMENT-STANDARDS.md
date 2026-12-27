@@ -35,7 +35,8 @@ Engineering standards for NEXORA and for websites produced by NEXORA. Operating 
   (`tests/harness-run.test.ts`), the pre-push hook, and the templates' own tests of `src/env.ts`, `harness/project.ts`
   and the link check (`tests/harness-parts.test.ts`; for the last one `parse5` is a development dependency) and of the
   colours (`tests/project-design.test.ts`, with a `brand.css` that the engine makes). The two checks that use a browser
-  are tested here with a stand-in for it (`tests/harness-widths.test.ts`, `tests/harness-design.test.ts`);
+  are tested here with a stand-in for it (`tests/harness-widths.test.ts`, `tests/harness-design.test.ts`), and so is the
+  catalogue of the components that both open (`tests/harness-catalogue.test.ts`);
   `npm run check:projects` tries them in a real one. Whoever changes what `harness/design.ts` reports adds an example to
   `tests/planted/`: a mistake it must report, or correct code it must not. The root ESLint does read the templates'
   JavaScript and TypeScript files, and it knows no Node.js global (`console`, `process`, `URL`, `fetch`) in a template's
