@@ -1,0 +1,42 @@
+---
+import { choices, field, text } from "../design/classes.ts";
+import { choiceParts } from "../design/field.ts";
+import type { ChoicesProps } from "../design/props.ts";
+import Input from "./Input.astro";
+import type { Native } from "./native.ts";
+
+type Props = Native<"fieldset", ChoicesProps>;
+const { name, id, label, hint, error, look = "list", options, free, value, multiple, required, ...rest } = Astro.props;
+const parts = choiceParts({ name, id, hint, error, options, free, value, multiple, required }, rest);
+const box = multiple ? field.checkbox : choices.radio;
+---
+
+<fieldset {...parts.group} class={choices.root}>
+  <legend class={field.label}>{label}</legend>
+  {hint && <p id={parts.hint} class={text.note}>{hint}</p>}
+  <div class={choices[look]}>
+    {
+      parts.options.map((option) => (
+        <div class={field.choice}>
+          <input {...option.control} checked={option.isChosen} class={box} />
+          <div class={field.root}>
+            <label for={option.control.id} class={field.choiceLabel}>{option.label}</label>
+            {option.hint && <p id={option.hintId} class={text.note}>{option.hint}</p>}
+          </div>
+        </div>
+      ))
+    }
+    {
+      free && parts.free && (
+        <div class={choices.free}>
+          <input {...parts.free.control} checked={parts.free.isChosen} class={box} />
+          <div class={choices.field}>
+            <label for={parts.free.control.id} class={field.choiceLabel}>{free.label}</label>
+            <Input {...free.field} />
+          </div>
+        </div>
+      )
+    }
+  </div>
+  {error && <p id={parts.error} class={field.error}>{error}</p>}
+</fieldset>

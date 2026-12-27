@@ -20,7 +20,7 @@ const LOOKS = [
   ["`${notice} border-success`", "`${notice} border-success bg-green-100`"],
   ['"text-sm font-bold text-danger"', '"text-sm font-bold text-line"'],
   ["tick size-6 shrink-0 border border-field ", "tick size-6 shrink-0 border border-line "],
-  [" checked:text-on-primary ", " checked:text-primary "],
+  [" checked:text-on-primary aria-invalid:", " checked:text-primary aria-invalid:"],
 ] as const;
 /** What the check has to read, and with them the catalogue of the components. */
 export const PLANTED_PAGES = ["/planted/", ...FILES.map((name) => `/${name}`)];

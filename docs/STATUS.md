@@ -152,7 +152,8 @@ drafts of new example briefs stand in `tests/draft-briefs.ts`. Since engine 0.3.
 blocks and forms, the report shows them, and a plan whose pages do not agree with its features is refused. The generator does not build them yet.
 The components for the first pages are built (P4): pictures with a
 required text or the statement that they are decoration, a box for a missing picture, a compact grid and one with a side column,
-rows for prices and hours, badges, questions with their answers and large numbers; the components are now 20. No page uses
+rows for prices and hours, badges, questions with their answers and large numbers. The second set is built, too (P15): tables, groups of
+choices, a field for files, breadcrumbs and pagination; the components are now 25. No page uses
 them yet. The
 [document](roadmap/stage-2/PART-III.md) of the Part has the decisions, the sequence of pull requests, the completion criteria and the
 28 defects that the assessment found (NX-AUD-167 to NX-AUD-194): three are fixed (170, 188 and 193), and each of the other 25, like the two that the review of P3 added (195 and 196), has its pull request in

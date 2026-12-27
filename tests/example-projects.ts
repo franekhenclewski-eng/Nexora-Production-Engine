@@ -204,7 +204,11 @@ const COMPONENTS: Record<string, { button: string; header: string; wide: string;
  * character its large numbers have room up to seven digits, and are torn at no length, and a word of a title or a badge breaks only
  * where its language allows it. Of the fonts only those of this machine are measured. The box of a missing picture has at least the
  * form of its class. An accordion opens and closes with the keyboard, in a page that may run no script, and a closed one has its
- * answer on paper.
+ * answer on paper. A table scrolls in its own box where it is too wide, with the keyboard too, and its caption stays in view, and there
+ * a name in Japanese stays whole; on paper all of it stands in the page, and only one that is wider than a sheet tears a number. The choices
+ * of a group are drawn as the checkboxes are, and round, and one that is closed looks so at its words. The pages of a long list stand in
+ * one line on a phone, each large enough for a finger. The numbers of a table end on the right and the arrows between breadcrumbs point
+ * on, also in a part of the page with another direction, and those arrows and the current page of a list are dark on paper.
  */
 const MEASURE_CATALOGUE = `
 import { serveCatalogue } from "./harness/catalogue.ts";
@@ -295,6 +299,91 @@ for (const address of await serveCatalogue(context, origin, [])) {
     await tab.emulateMedia({ media: "print" });
     const unprinted = await tab.evaluate(() => [...document.querySelectorAll("main details:not([open])")].filter((box) => box.offsetHeight < box.firstElementChild.offsetHeight + 16).length);
     if (unprinted > 0) problems.push(address + " has " + unprinted + " closed accordions whose answer is not on paper");
+    // As wide as a sheet of A4 without its margins, about.
+    await tab.setViewportSize({ width: 720, height: 900 });
+    const unread = await tab.evaluate(() => {
+      const all = (selector) => [...document.querySelectorAll(selector)];
+      const isTorn = (cell) => {
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        const tops = [...range.getClientRects()].map(({ top }) => top);
+        return Math.max(...tops) - Math.min(...tops) > 3;
+      };
+      const tables = all("[role=region] > table");
+      // Only the one with a year of large amounts does not fit the sheet otherwise.
+      const numbers = tables.filter((table) => table.rows[0].cells.length < 13).flatMap((table) => [...table.querySelectorAll(".tabular-nums:not(:has(span))")]);
+      const { backgroundColor: surface, color: ink } = getComputedStyle(document.documentElement);
+      const [pages, arrows] = [all("nav > ul:has(+ div) a[aria-current]").map((page) => getComputedStyle(page)), all("nav > ol > li + li").map((item) => getComputedStyle(item, "::before"))];
+      return Object.entries({
+        "whole tables": tables.length > 0 && tables.every((table) => table.offsetWidth <= table.parentElement.clientWidth),
+        "whole numbers": numbers.length > 9 && !numbers.some(isTorn),
+        "a dark current page": pages.length > 0 && pages.every(({ backgroundColor, color }) => backgroundColor === surface && color === ink),
+        "dark arrows": arrows.length > 0 && arrows.every(({ borderTopColor }) => borderTopColor === ink),
+      }).filter(([, isRight]) => !isRight).map(([name]) => name).join(" and ");
+    });
+    if (unread !== "") problems.push(address + " does not have on paper: " + unread);
+    await tab.emulateMedia({ media: "screen" });
+    await tab.setViewportSize({ width: 320, height: 900 });
+    await tab.evaluate(() => [...document.querySelectorAll("[role=region]")].find((box) => box.scrollWidth > box.clientWidth + 100)?.focus());
+    const onwards = (await tab.evaluate(() => document.dir)) === "rtl" ? "ArrowLeft" : "ArrowRight";
+    for (let times = 0; times < 5; times += 1) await tab.keyboard.press(onwards);
+    const isScrolled = await tab.waitForFunction(() => Math.abs(document.activeElement.scrollLeft) > 100, null, { timeout: 5000 }).then(() => true, () => false);
+    if (!isScrolled) problems.push(address + " has a wide table that the keyboard does not scroll");
+    const unseen = await tab.evaluate(() => {
+      const box = document.activeElement;
+      const [frame, caption] = [box, box.querySelector("caption > span") ?? box].map((element) => element.getBoundingClientRect());
+      const boxes = [...document.querySelectorAll("[role=region]")];
+      const textOf = (cell) => {
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        return range;
+      };
+      // Each time in the other direction: a part of the page, and a part of that one.
+      const parts = [document.querySelector("main")];
+      for (const dir of [document.dir === "rtl" ? "ltr" : "rtl", document.dir]) {
+        const part = document.createElement("div");
+        part.dir = dir;
+        part.append(...["nav:has(> ol)", "[role=region]:has(th.tabular-nums + td.tabular-nums)"].map((name) => document.querySelector(name).cloneNode(true)));
+        parts.push(parts.at(-1).appendChild(part));
+      }
+      const directed = parts.map((part) => ({
+        turn: getComputedStyle(part).direction === "rtl" ? "-45deg" : "45deg",
+        items: [...part.querySelectorAll("nav > ol > li + li")].filter((item) => item.closest("[dir], main") === part),
+        numbers: [...part.querySelectorAll("td.tabular-nums:not(:has(span))")].filter((cell) => cell.closest("[dir], main") === part),
+      }));
+      const [arrowsPointOn, numbersEndRight] = [
+        directed.every(({ turn, items }) => items.length > 0 && items.every((item) => getComputedStyle(item, "::before").rotate === turn)),
+        directed.every(({ numbers }) => numbers.length > 0 && numbers.every((cell) => cell.getBoundingClientRect().right - textOf(cell).getBoundingClientRect().right < 14)),
+      ];
+      parts[1].remove();
+      // A table of names, with names in a language that may break between any two letters.
+      const course = document.querySelector("[role=region]:has(td + th[scope=row])").cloneNode(true);
+      const words = [["曜日", "講座名", "講師", "教室", "対象", "持ち物"], ["月曜日", "和菓子", "山田花子", "調理室", "大人", "エプロンとタオル"]];
+      [...course.querySelectorAll("tr")].slice(0, 2).forEach((row, index) => row.replaceChildren(...words[index].map((word, place) => {
+        const cell = row.cells[place === 0 ? 1 : 0].cloneNode();
+        cell.textContent = word;
+        return cell;
+      })));
+      course.querySelector("tr:nth-child(2)").remove();
+      box.parentElement.append(course);
+      const isJapaneseWhole = course.scrollWidth > course.clientWidth && [...course.querySelectorAll("tr > *")].every((cell) => textOf(cell).getBoundingClientRect().height < 30);
+      course.remove();
+      const choices = [...document.querySelectorAll("[type=radio], [type=checkbox]")];
+      return Object.entries({
+        "the caption of a table that is scrolled": Math.abs(frame.left - caption.left) < 3 && Math.abs(frame.right - caption.right) < 3,
+        "a table that fits": boxes.some((one) => one.scrollWidth <= one.clientWidth),
+        "seven pages in a line": [...document.querySelectorAll("nav > ul:has(> [aria-hidden])")].every((list) => list.children.length === 7 && list.offsetHeight < 60),
+        "pages for a finger": [...document.querySelectorAll("nav > ul:has(+ div) a")].every((page) => page.offsetHeight >= 44 && page.offsetWidth >= 32),
+        "arrows that point on": arrowsPointOn,
+        "numbers that end on the right": numbersEndRight,
+        "whole names in Japanese": isJapaneseWhole,
+        "words that show a closed choice": choices.some((choice) => choice.matches(":disabled:not(:checked)")) && choices.every((choice) => {
+          const [label, around] = [choice.labels[0], choice.labels[0].parentElement].map((element) => getComputedStyle(element));
+          return (label.color !== around.color) === choice.matches(":disabled") && (label.textDecorationLine === "line-through") === choice.matches(":disabled:not(:checked)");
+        }),
+      }).filter(([, isRight]) => !isRight).map(([name]) => name).join(" and ");
+    });
+    if (unseen !== "") problems.push(address + " does not have on a phone: " + unseen);
   }
   for (const [width, media] of [[360, "screen"], [768, "screen"], [820, "screen"], [1024, "screen"], [1440, "screen"], [720, "print"], [1046, "print"]]) {
     await tab.setViewportSize({ width, height: 900 });
@@ -471,6 +560,13 @@ for (const address of await serveCatalogue(context, origin, [])) {
       const isRight = isDrawn === ((box.checked || isMixed) && !isForced) && (!isDrawn || isDash === isMixed);
       return isRight && printColorAdjust === "exact" && (appearance === "auto") === isForced && parseFloat(borderRadius) <= 4;
     })).filter((isRight) => !isRight).length, forcedColors === "active");
+    const unround = await tab.evaluate((isForced) => [...document.querySelectorAll("[type=radio]")].filter((box) => {
+      const { appearance, borderRadius, color, printColorAdjust } = getComputedStyle(box);
+      const { backgroundColor, content, display } = getComputedStyle(box, "::before");
+      const isDrawn = content !== "none" && display !== "none" && backgroundColor === color;
+      return isDrawn !== (box.checked && !isForced) || printColorAdjust !== "exact" || (appearance === "auto") !== isForced || !(parseFloat(borderRadius) >= 12);
+    }).length, forcedColors === "active");
+    if (unround > 0) problems.push(address + " has radio buttons that are drawn wrongly with forced colours " + forcedColors + ": " + unround);
     if (misdrawn > 0) problems.push(address + " has checkboxes that are drawn wrongly with forced colours " + forcedColors + ": " + misdrawn);
     // Either the arrow of the design system, or that of the browser: a sign before the title, or the list as the browser draws it.
     const unmarked = await tab.evaluate((isForced) => [...document.querySelectorAll(".chevron")].filter((opener) => {
@@ -604,8 +700,9 @@ function checkCatalogue(project: string, framework: string): string[] {
     // A test of the contract has the component and its properties as its name.
     const names = failed.map(({ title }) => /^\["(\w+)"/.exec(title)?.[1] ?? title).sort();
     const expected = [
-      "Button", "Checkbox", "Header", "Header", "Input", "Select",
-      ...["Checkbox", "Input", "Select", "Textarea"].map((name) => `${name}: what a page says about the control is added to the hint, and an error counts more`),
+      "Button", "Checkbox", "Choices", "Choices", "FileField", "Header", "Header", "Input", "Select",
+      "Choices: what a page says about the group is added to the hint, and an error counts more",
+      ...["Checkbox", "FileField", "Input", "Select", "Textarea"].map((name) => `${name}: what a page says about the control is added to the hint, and an error counts more`),
       "every component has its markup in the contract", "every look has its markup in the contract", "every component stands in the catalogue",
       ...locales.map((locale) => `the catalogue shows every look of src/design/classes.ts, and no other: ${locale}`),
     ];
@@ -643,8 +740,8 @@ function checkCatalogue(project: string, framework: string): string[] {
 const ITEMS = '[{ href: "/trial/a/#form", label: "A" }, { href: "/trial/b/", label: "B" }, { href: "/trial/b/", label: "C" }]';
 const OPTIONS = '[{ value: "a", label: "A" }, { value: "b", label: "B" }, { value: "b", label: "B" }, { value: "c", label: "C" }]';
 /**
- * Pages to try in a browser, which the tests of a project do not: two pages below one header, on the first a form with the four
- * kinds of fields, and in Next.js a picture that fills its box. The first page marks itself once its code in the browser has
+ * Pages to try in a browser, which the tests of a project do not: two pages below one header, on the first a form with the five
+ * kinds of fields that have a first value, and in Next.js a picture that fills its box. The first page marks itself once its code in the browser has
  * taken over. The header is not told which page it stands on. The card on the second page gets the
  * title that the README gives as its example of a soft hyphen.
  */
@@ -669,6 +766,7 @@ import "../design/design.css";
 `,
     "src/pages/trial/a.astro": `---
 import Checkbox from "../../components/Checkbox.astro";
+import Choices from "../../components/Choices.astro";
 import Input from "../../components/Input.astro";
 import Select from "../../components/Select.astro";
 import Textarea from "../../components/Textarea.astro";
@@ -681,6 +779,7 @@ import Trial from "../../layouts/Trial.astro";
     <Textarea name="textarea" label="L" />
     <Select name="select" label="L" options={${OPTIONS}} />
     <Checkbox name="checkbox">L</Checkbox>
+    <Choices name="one" label="L" options={${OPTIONS}} />
   </form>
 </Trial>
 <script>
@@ -709,6 +808,7 @@ import Trial from "../../layouts/Trial.astro";
     "src/routes/trial/a/+page.svelte": `<script lang="ts">
   import { onMount } from "svelte";
   import Checkbox from "#lib/components/Checkbox.svelte";
+  import Choices from "#lib/components/Choices.svelte";
   import Input from "#lib/components/Input.svelte";
   import Select from "#lib/components/Select.svelte";
   import Textarea from "#lib/components/Textarea.svelte";
@@ -722,6 +822,7 @@ import Trial from "../../layouts/Trial.astro";
   <Textarea name="textarea" label="L" value={given.text} />
   <Select name="select" label="L" value={given.choice} {options} />
   <Checkbox name="checkbox" value="yes" checked={given.checked}>L</Checkbox>
+  <Choices name="one" label="L" value={given.choice} {options} />
   <button type="button" id="other" onclick={() => (given = { text: "three", choice: "c" })}>other</button>
   <button type="button" id="none" onclick={() => (given = {})}>none</button>
   <button type="button" id="more" onclick={() => (options = [{ value: "new", label: "New" }, ...options.toReversed()])}>more</button>
@@ -754,6 +855,7 @@ export default function Layout({ children }: { children: ReactNode }) {
 import Image from "next/image";
 import { useActionState, useEffect, useState } from "react";
 import { Checkbox } from "../../../components/checkbox.tsx";
+import { Choices } from "../../../components/choices.tsx";
 import { Figure } from "../../../components/figure.tsx";
 import { Input } from "../../../components/input.tsx";
 import { Link } from "../../../components/link.tsx";
@@ -761,14 +863,14 @@ import { Select } from "../../../components/select.tsx";
 import { Textarea } from "../../../components/textarea.tsx";
 
 const options = ${OPTIONS};
-interface Sent { times: number; text?: string; choice?: string; checked?: boolean }
+interface Sent { times: number; text?: string; choice?: string; checked?: boolean; one?: string }
 /** Gives back what was sent, as after an error, unless the text is good. */
 const answer = ({ times }: Sent, data: FormData): Sent =>
-  data.get("text") === "good" ? { times: times + 1 } : { times: times + 1, text: String(data.get("text")), choice: String(data.get("select")), checked: data.has("checkbox") };
+  data.get("text") === "good" ? { times: times + 1 } : { times: times + 1, text: String(data.get("text")), choice: String(data.get("select")), checked: data.has("checkbox"), one: String(data.get("one")) };
 export default function Page() {
   const [shown, show] = useState(options);
   const [kept, keep] = useState("a");
-  const [sent, send] = useActionState(answer, { times: 0, choice: "b", checked: true });
+  const [sent, send] = useActionState(answer, { times: 0, choice: "b", checked: true, one: "b" });
   useEffect(() => void (document.body.dataset.ready = "true"), []);
   return (
     <>
@@ -778,6 +880,7 @@ export default function Page() {
         <Textarea name="area" label="L" value={sent.text} />
         <Select name="select" label="L" options={shown} value={sent.choice} />
         <Checkbox name="checkbox" value="yes" checked={sent.checked}>L</Checkbox>
+        <Choices name="one" label="L" options={shown} value={sent.one} />
         <button id="send">send</button>
         <button type="button" id="more" onClick={() => show([{ value: "new", label: "New" }, ...shown.toReversed()])}>more</button>
         <button type="button" id="fewer" onClick={() => show(options.slice(-1))}>fewer</button>
@@ -793,6 +896,7 @@ export default function Page() {
     "src/app/trial/first/page.tsx": `"use client";
 import { useEffect, useState } from "react";
 import { Checkbox } from "../../../components/checkbox.tsx";
+import { Choices } from "../../../components/choices.tsx";
 import { Input } from "../../../components/input.tsx";
 import { Select } from "../../../components/select.tsx";
 import { Textarea } from "../../../components/textarea.tsx";
@@ -812,6 +916,7 @@ export default function Page() {
       <Textarea ref={note} name="textarea" label="L" value={"\\ntext\\r\\n" + count} />
       <Select ref={note} name="select" label="L" options={[{ value: "a", label: "A" }]} />
       <Checkbox ref={note} name="checkbox" value="yes" checked={count % 2 === 1}>L</Checkbox>
+      <Choices ref={note} name="several" label="L" multiple options={["a", "b", "c"].map((value) => ({ value, label: value }))} value={["c", count % 2 === 1 ? "a" : "b"]} />
       <button type="button" className="next" onClick={() => setCount(count + 1)}>next</button>
       <button type="button" className="more" onClick={() => setMore(true)}>more</button>
     </form>
@@ -822,6 +927,7 @@ export default function Page() {
     // for something new.
     "src/app/trial/again/page.tsx": `"use client";
 import { Suspense, use, useEffect, useState } from "react";
+import { Choices } from "../../../components/choices.tsx";
 import { Textarea } from "../../../components/textarea.tsx";
 
 const wait = () => new Promise<void>((done) => setTimeout(done, 300));
@@ -839,6 +945,7 @@ export default function Page() {
       <form>
         <Textarea name="textarea" label="L" value="text" />
         <Textarea name="empty" label="L" />
+        <Choices name="one" label="L" options={[{ value: "a", label: "A" }, { value: "b", label: "B" }]} value="a" />
         <button type="button" onClick={() => setNext(wait())}>again</button>
       </form>
       <Late next={next} />
@@ -860,8 +967,8 @@ export default function Page() {
   },
 };
 /** What the form holds as it is loaded, and what a visitor makes of it. */
-const FIRST = "input,two words;textarea,\\ntwo words;select,b;checkbox,yes";
-const TYPED = "input,a;textarea,a;select,a";
+const FIRST = "input,two words;textarea,\\ntwo words;select,b;checkbox,yes;one,b";
+const TYPED = "input,a;textarea,a;select,a;one,a";
 const EMPTY = "input,;textarea,;select,a";
 /** The part of the trial with scripts that only one framework has, and what it reports; and whether a link to another page loads a new document. */
 const TRIALS: Record<string, { steps: string; report: string[]; link: "same document" | "loaded anew" }> = {
@@ -870,7 +977,10 @@ const TRIALS: Record<string, { steps: string; report: string[]; link: "same docu
     steps: `
 const reset = () => tab.evaluate(() => document.forms[0].reset());
 const type = () => tab.evaluate(() => {
-  for (const field of document.forms[0].elements) field.type === "checkbox" ? field.checked && field.click() : (field.value = "a");
+  for (const field of document.forms[0].elements) {
+    if (field.type === "checkbox" ? field.checked : field.type === "radio" && field.value === "a") field.click();
+    if (field.type !== "checkbox" && field.type !== "radio") field.value = "a";
+  }
 });
 say(await held());
 await type();
@@ -890,9 +1000,10 @@ await reset();
 await tab.click("#none");
 say(await held());
 await tab.selectOption("select", "c");
+await tab.check("[type=radio][value=c]");
 await tab.click("#more");
 say(await held());`,
-    report: [FIRST, FIRST, "0", TYPED, TYPED, "input,three;textarea,three;select,c", TYPED, EMPTY, EMPTY, "input,;textarea,;select,c"],
+    report: [FIRST, FIRST, "0", TYPED, TYPED, "input,three;textarea,three;select,c;one,c", TYPED, EMPTY, EMPTY, "input,;textarea,;select,c;one,c"],
     link: "same document",
   },
   "next-js": {
@@ -904,6 +1015,7 @@ say(await tab.evaluate(() => {
 await early(async () => {
   await tab.selectOption("[name=select]", "a");
   await tab.uncheck("[name=checkbox]");
+  await tab.check("[name=one][value=a]");
 });
 let times = 0;
 const send = async (text) => {
@@ -915,10 +1027,12 @@ const send = async (text) => {
 await send("bad");
 await tab.selectOption("[name=select]", "c");
 await tab.check("[name=checkbox]");
+await tab.check("[name=one][value=c]");
 await send("bad");
 await send("worse");
 await send("good");
 await tab.selectOption("[name=select]", "c");
+await tab.check("[name=one][value=c]");
 await tab.click("#more");
 say(await held());
 await tab.click("#fewer");
@@ -942,21 +1056,23 @@ say(await both());
 await tab.click(".next >> nth=0");
 say(await both());
 for (const name of ["input", "textarea"]) for (const place of [0, 1]) await tab.fill("[name=" + name + "] >> nth=" + place, "own");
+await tab.uncheck("[name=several][value=c] >> nth=1");
 await tab.click(".next >> nth=0");
 say(await both());
 say(await tab.evaluate(() => document.body.dataset.refs));
 await early(async () => {
   for (const name of ["textarea", "empty"]) await tab.fill("[name=" + name + "]", "own");
+  await tab.check("[name=one][value=b]");
 }, "/trial/again/");
 await tab.fill("[name=textarea]", "own and more");
 await tab.click("form button");
 await tab.waitForSelector('[data-ready="again"]');
 say(await held());`,
     report: [
-      ...["filled", "0", "text,;area,;select,a", "text,bad;area,bad;select,a", "text,bad;area,bad;select,c;checkbox,yes", "text,worse;area,worse;select,c;checkbox,yes"],
-      ...["text,;area,;select,a", "text,;area,;select,c", "C", "kept c", "loaded anew"],
-      "0", "input,text 1;textarea,own;select,a;checkbox,yes",
-      "text 1,/text/1,a,yes;text 1,/text/1,a,yes", "text 2,/text/2,a;text 2,/text/2,a", "own,own,a,yes;own,own,a,yes", "++++++++", "0", "textarea,own;empty,", "textarea,own and more;empty,",
+      ...["filled", "0", "text,;area,;select,a;one,a", "text,bad;area,bad;select,a;one,a", "text,bad;area,bad;select,c;checkbox,yes;one,c", "text,worse;area,worse;select,c;checkbox,yes;one,c"],
+      ...["text,;area,;select,a", "text,;area,;select,c;one,c", "C", "kept c", "loaded anew"],
+      "0", "input,text 1;textarea,own;select,a;checkbox,yes;several,a;several,c",
+      "text 1,/text/1,a,yes,a,c;text 1,/text/1,a,yes,a,c", "text 2,/text/2,a,b,c;text 2,/text/2,a,b,c", "own,own,a,yes,a,c;own,own,a,yes,b", "++++++++++", "0", "textarea,own;empty,;one,b", "textarea,own and more;empty,;one,b",
     ],
     link: "same document",
   },
@@ -1025,7 +1141,7 @@ try {
 console.log(JSON.stringify(report));
 process.exit();`;
 /** The start page, then the name of the site, the button of the menu and its entries, and the fields; the link past the menu is there for a screen reader. */
-const WITHOUT_SCRIPTS = ["start page", "S,N,M,L,L,L,L", "S,N,M,A,B,C,L,L,L,L", "S,N,M,b", "soft hyphen"];
+const WITHOUT_SCRIPTS = ["start page", "S,N,M,L,L,L,L,A,B,B,C", "S,N,M,A,B,C,L,L,L,L,A,B,B,C", "S,N,M,b", "soft hyphen"];
 
 /** What a browser makes of the components, without scripts and with the code of the framework. */
 function checkInBrowser(project: string, framework: string): string[] {
@@ -1050,7 +1166,8 @@ function checkInBrowser(project: string, framework: string): string[] {
 
 /**
  * What no component takes: a class, a style, the names of the browser for a first value, which the components have under names of
- * their own, and a picture that neither has a text nor says that it is decoration. A file for each framework, with one mistake for
+ * their own, a picture that neither has a text nor says that it is decoration, a group of checkboxes that has to be answered, and a file
+ * that the page chooses. A file for each framework, with one mistake for
  * the types in a line.
  */
 const MISUSES: Record<string, { file: string; start: string; lines: Record<string, string>; end: string }> = {
@@ -1059,7 +1176,9 @@ const MISUSES: Record<string, { file: string; start: string; lines: Record<strin
     start: `---
 import Button from "./components/Button.astro";
 import Checkbox from "./components/Checkbox.astro";
+import Choices from "./components/Choices.astro";
 import Figure from "./components/Figure.astro";
+import FileField from "./components/FileField.astro";
 import Input from "./components/Input.astro";
 ---
 `,
@@ -1070,6 +1189,8 @@ import Input from "./components/Input.astro";
       defaultValue: '<Input name="input" label="L" defaultValue="x" />',
       defaultChecked: '<Checkbox name="checkbox" defaultChecked>L</Checkbox>',
       image: '<Figure image={{ src: "/a.jpg", width: 4, height: 3 }} />',
+      Choices: '<Choices name="choices" label="L" options={[]} multiple required />',
+      value: '<FileField name="file" label="L" limits="M" value="x" />',
     },
     end: "",
   },
@@ -1077,7 +1198,9 @@ import Input from "./components/Input.astro";
     file: "src/wrong.tsx",
     start: `import { Button } from "./components/button.tsx";
 import { Checkbox } from "./components/checkbox.tsx";
+import { Choices } from "./components/choices.tsx";
 import { Figure } from "./components/figure.tsx";
+import { FileField } from "./components/file-field.tsx";
 import { Input } from "./components/input.tsx";
 export const wrong = [
 `,
@@ -1087,6 +1210,8 @@ export const wrong = [
       defaultValue: '<Input key="3" name="input" label="L" defaultValue="x" />,',
       defaultChecked: '<Checkbox key="4" name="checkbox" defaultChecked>L</Checkbox>,',
       image: '<Figure key="5" image={{ src: "/a.jpg", width: 4, height: 3 }} />,',
+      Choices: '<Choices key="6" name="choices" label="L" options={[]} multiple required />,',
+      value: '<FileField key="7" name="file" label="L" limits="M" value="x" />,',
     },
     end: "];\n",
   },
@@ -1095,7 +1220,9 @@ export const wrong = [
     start: `<script lang="ts">
   import Button from "#lib/components/Button.svelte";
   import Checkbox from "#lib/components/Checkbox.svelte";
+  import Choices from "#lib/components/Choices.svelte";
   import Figure from "#lib/components/Figure.svelte";
+  import FileField from "#lib/components/FileField.svelte";
   import Input from "#lib/components/Input.svelte";
 </script>
 `,
@@ -1105,6 +1232,8 @@ export const wrong = [
       defaultValue: '<Input name="input" label="L" defaultValue="x" />',
       defaultChecked: '<Checkbox name="checkbox" defaultChecked>L</Checkbox>',
       image: '<Figure image={{ src: "/a.jpg", width: 4, height: 3 }} />',
+      required: '<Choices name="choices" label="L" options={[]} multiple required />',
+      value: '<FileField name="file" label="L" limits="M" value="x" />',
     },
     end: "",
   },

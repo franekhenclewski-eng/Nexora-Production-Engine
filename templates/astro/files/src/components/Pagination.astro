@@ -1,0 +1,34 @@
+---
+import { pagination } from "../design/classes.ts";
+import { shownPages } from "../design/pagination.ts";
+import type { PaginationProps } from "../design/props.ts";
+import Link from "./Link.astro";
+import type { Native } from "./native.ts";
+
+type Props = Native<"nav", PaginationProps>;
+const { label, pages, current, previous, next, ...rest } = Astro.props;
+const shown = shownPages({ pages, current, label });
+const [before, behind] = [pages[current - 2], pages[current]];
+---
+
+{
+  shown.length > 1 && (
+    <nav {...rest} aria-label={label} class={pagination.root}>
+      <ul role="list" class={pagination.pages}>
+        {
+          shown.map((page) =>
+            page ? (
+              <li><a href={page.href} aria-current={page.isCurrent ? "page" : undefined} class={pagination.page}>{page.label}</a></li>
+            ) : (
+              <li aria-hidden="true" class={pagination.gap}>…</li>
+            ),
+          )
+        }
+      </ul>
+      <div class={pagination.steps}>
+        {before && <Link href={before.href} rel="prev" look="secondary">{previous}</Link>}
+        {behind && <Link href={behind.href} rel="next" look="secondary">{next}</Link>}
+      </div>
+    </nav>
+  )
+}
