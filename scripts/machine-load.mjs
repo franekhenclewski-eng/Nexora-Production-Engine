@@ -82,9 +82,10 @@ export function cachedBytes(stat) {
 
 /**
  * The busiest programs in the output of `ps -Ao pid=,pcpu=,rss=,comm=`, without their folder. `cores` holds what each process
- * used, where the system says so better than ps. Memory that processes share is counted for each of them.
+ * used in the same moments, where the system says so; a process that is not in it began later. Without it the numbers of ps
+ * count. Memory that processes share is counted for each of them.
  */
-export function busiest(output, { cores = new Map(), count = 5 } = {}) {
+export function busiest(output, { cores, count = 5 } = {}) {
   const programs = new Map();
   for (const line of output.split("\n")) {
     const [, pid, cpu, kib, path] = /^\s*(\d+)\s+(\d+(?:[.,]\d+)?)\s+(\d+)\s+(.+?)\s*$/.exec(line) ?? [];
@@ -96,7 +97,7 @@ export function busiest(output, { cores = new Map(), count = 5 } = {}) {
     const name = file.replace(/^(?:node-)?MainThread$/, "node").replace(/^(npm|npx|pnpm|yarn)\s.*$/, "$1");
     const known = programs.get(name) ?? { name, processes: 0, cores: 0, memoryBytes: 0 };
     known.processes += 1;
-    known.cores += cores.get(pid) ?? Number(cpu.replace(",", ".")) / 100;
+    known.cores += cores === undefined ? Number(cpu.replace(",", ".")) / 100 : (cores.get(pid) ?? 0);
     known.memoryBytes += Number(kib) * 1024;
     programs.set(name, known);
   }
@@ -181,13 +182,17 @@ function secondsUsed() {
   return used;
 }
 
+/** The cores that each process used between two secondsUsed(). One that has used less than before is a new one with the same number. */
+export const coresUsed = (before, after, seconds) =>
+  new Map([...after].map(([pid, total]) => [pid, (total - (before.get(pid) <= total ? before.get(pid) : 0)) / seconds]));
+
 /** One measurement, which takes a little more than `sampleMs`. */
 export async function measure({ sampleMs = SAMPLE_MS, folder = "." } = {}) {
   const windows = process.platform === "win32";
   const [started, usedBefore, before] = [Date.now(), secondsUsed(), coreTimes(textOf("/proc/stat"))];
   await delay(sampleMs);
   const [after, usedAfter, seconds] = [coreTimes(textOf("/proc/stat")), secondsUsed(), (Date.now() - started) / 1000];
-  const used = new Map([...usedAfter].map(([pid, total]) => [pid, (total - (usedBefore.get(pid) ?? 0)) / seconds]));
+  const used = coresUsed(usedBefore, usedAfter, seconds);
   // The cores of the machine, which the load is about, and those that this session may use of them.
   const [cores, coresAllowed] = [os.cpus().length || os.availableParallelism(), os.availableParallelism()];
   const now = {
@@ -200,7 +205,7 @@ export async function measure({ sampleMs = SAMPLE_MS, folder = "." } = {}) {
     memory: await memoryNow(),
     disk: diskNow(folder),
   };
-  return { ...now, ...judge(now), programs: windows ? [] : busiest(await outputOf("ps", ["-Ao", "pid=,pcpu=,rss=,comm="]), { cores: used }) };
+  return { ...now, ...judge(now), programs: windows ? [] : busiest(await outputOf("ps", ["-Ao", "pid=,pcpu=,rss=,comm="]), { cores: used.size > 0 ? used : undefined }) };
 }
 
 const percent = (share) => (share === null ? "unknown" : `${Math.round(share * 100)}%`);

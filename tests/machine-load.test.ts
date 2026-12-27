@@ -41,13 +41,14 @@ interface Module {
   macFreeShare(output: string): number | undefined;
   macPressure(output: string): Level | undefined;
   cachedBytes(stat: string): number;
+  coresUsed(before: Map<string, number>, after: Map<string, number>, seconds: number): Map<string, number>;
   busiest(output: string, options?: { cores?: Map<string, number>; count?: number }): Program[];
   judge(state: State): { level: Level; reasons: string[] };
   report(now: Measurement): string;
   reportLine(now: Measurement): string;
   parseArguments(args: string[]): { watch: number | undefined; json: boolean } | undefined;
 }
-const { coreTimes, cpuShare, allowedShare, macFreeShare, macPressure, cachedBytes, busiest, judge, report, reportLine, parseArguments } = (await import(pathToFileURL(SCRIPT).href)) as Module;
+const { coreTimes, cpuShare, allowedShare, macFreeShare, macPressure, cachedBytes, coresUsed, busiest, judge, report, reportLine, parseArguments } = (await import(pathToFileURL(SCRIPT).href)) as Module;
 
 const GIB = 1024 ** 3;
 const calm: State = { cores: 4, coresAllowed: 4, cpu: 0.2, load: 1, memory: { totalBytes: 16 * GIB, freeBytes: 10 * GIB }, disk: { totalBytes: 200 * GIB, freeBytes: 50 * GIB } };
@@ -81,6 +82,11 @@ describe("the measurement", () => {
     expect(allowedShare(null, { cores: 4, coresAllowed: 2, used: 1 })).toBeNull();
   });
 
+  it("knows what each process used in between, also one that got the number of another", () => {
+    const [before, after] = [new Map([["1", 100], ["2", 50], ["3", 7]]), new Map([["1", 103], ["2", 1], ["4", 2]])];
+    expect([...coresUsed(before, after, 2)]).toEqual([["1", 1.5], ["2", 0.5], ["4", 1]]);
+  });
+
   it("reads the free memory of macOS, and says when it cannot", () => {
     expect(macFreeShare("The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 62%\n")).toBe(0.62);
     expect(macFreeShare("")).toBeUndefined();
@@ -108,8 +114,11 @@ describe("the measurement", () => {
       { name: "Google Chrome", processes: 1, cores: 0.03, memoryBytes: 512 * 1024 },
       { name: "npm", processes: 1, cores: 0.02, memoryBytes: 256 * 1024 },
     ]);
-    // What a process uses now is worth more than its average since it began.
-    expect(busiest(output, { cores: new Map([["11", 0], ["12345", 0], ["13", 2]]), count: 1 })).toEqual([{ name: "Google Chrome", processes: 1, cores: 2, memoryBytes: 512 * 1024 }]);
+    // What a process uses now is worth more than its average since it began, and one that began later has used nothing yet.
+    expect(busiest(output, { cores: new Map([["11", 0], ["13", 2]]), count: 2 })).toEqual([
+      { name: "Google Chrome", processes: 1, cores: 2, memoryBytes: 512 * 1024 },
+      { name: "node", processes: 2, cores: 0, memoryBytes: 3 * 1024 ** 2 },
+    ]);
     expect(busiest("   15   1.0     0 ksoftirqd/0").map(({ name }) => name)).toEqual(["ksoftirqd/0"]);
     expect(busiest("")).toEqual([]);
   });
@@ -128,7 +137,7 @@ describe("the judgement", () => {
     ["a system that says nothing about its processor", { cpu: null, load: 5 }, "busy", ["tasks waiting for a core"]],
     ["little memory", { memory: { totalBytes: 32 * GIB, freeBytes: 6 * GIB } }, "busy", ["memory"]],
     ["hardly any memory", { memory: { totalBytes: 32 * GIB, freeBytes: 3.1 * GIB } }, "full", ["memory"]],
-    ["a small computer with a good share free", { memory: { totalBytes: 8 * GIB, freeBytes: 2 * GIB } }, "busy", ["memory"]],
+    ["a small computer with a good share free, which is too little for a full test run", { memory: { totalBytes: 8 * GIB, freeBytes: 2 * GIB } }, "busy", ["memory"]],
     ["a Mac that is short of memory, whatever it calls free", { memory: { totalBytes: 16 * GIB, freeBytes: 6 * GIB, pressure: "full" } }, "full", ["memory"]],
     ["a Mac that is content", { memory: { totalBytes: 16 * GIB, freeBytes: 2 * GIB, pressure: "free" } }, "free", []],
     ["hardly any disk on a calm machine", { disk: { totalBytes: 200 * GIB, freeBytes: 2 * GIB } }, "full", ["disk"]],
