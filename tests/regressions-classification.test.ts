@@ -2087,6 +2087,9 @@ describe("review round 5, iteration 3 (i3#6): an ordered quote keeps its quote f
     ["Zamów wycenę i zapłać online", "contact-form+payments"],
     ["Order a quote and pay online", "contact-form+payments"],
     ["Kup online lub zamów wycenę", "contact-form+e-commerce+payments"],
+    ["Zamów wycenę, kup części online", "contact-form+e-commerce+payments"],
+    ["Kup części online. Zamów wycenę montażu", "contact-form+e-commerce+payments"],
+    ["Buy parts online. Order a quote", "contact-form+e-commerce+payments"],
   ])("%s -> %s", (source, expected) => {
     expect(outcome(source)).toBe(expected);
   });

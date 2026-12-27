@@ -6538,14 +6538,14 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "reliability",
-      "severityLevel": "low",
       "resolution": "A page with content=\"0\" loads itself again without an end, so there is no later page to wait for. In a trial in Chromium openPage already took its whole ten seconds for it, and then the page was measured, because a question that the page leaves unanswered is asked again (tryToAsk), or it was named as one that could not be measured. The proposed change would alter nothing of this. Graphify's gate for this review (review_status for PR #43 at de25696): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-widths.test.ts › measures the page behind one that sends its visitor on at once, and not that one",
         "test:tests/harness-widths.test.ts › measures again a page that was left during the measurement, but asks no closed tab and no page that is an error",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/43#discussion_r5068045138"
-      ]
+      ],
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0223",
@@ -6568,13 +6568,13 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "performance",
-      "severityLevel": "low",
       "resolution": "Measured in Chromium: a page that sends its visitor to another server is left within half a second, because the browser shows its own error page there. Ten seconds at each width were lost for a page that sends its visitor to a place in itself or to an address such as mailto:. isToStay now reads the address and waits only for a page that the browser leaves for another one. A page that loads itself again without an end still takes them, and one that sends its visitor to a file to download can.",
       "evidence": [
         "test:tests/harness-widths.test.ts › GF-0223 waits only for a page that the browser leaves for another one",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/43#discussion_r5068045151"
-      ]
+      ],
+      "rootCauseCategory": "performance",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0224",
@@ -6597,13 +6597,13 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "test-infrastructure",
-      "severityLevel": "low",
       "resolution": "The file has one backslash there, not two: its bytes are the ballot box, one backslash and uFE0F, which is the variation selector. The second backslash is only in the text of the finding. Graphify's gate for this review (review_status for PR #43 at de25696): advisory, blocking_count 0.",
       "evidence": [
         "doc:tests/unplanned-requirements.test.ts › \"☑\\uFE0F\"",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/43#discussion_r5068045160"
-      ]
+      ],
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0225",
@@ -6626,12 +6626,103 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "low",
       "resolution": "Only the catalogue of the components is rendered this way, no page of a site. Astro names the script there by its source file, which no built page has, and the catalogue is served with a policy that lets no script run. The pages of a site get their scripts from the build of Astro. The comment now says this. Graphify's gate for this review (review_status for PR #43 at de25696): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-catalogue.test.ts › is shown in the frame of the start page, without its content, and lets no script run",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/43#discussion_r5068045163"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0226",
+      "title": "A quote request later in the text counts as the first ordered item, even when the first item orders something else",
+      "aliases": [],
+      "graphifyKeys": [
+        "aaa2b6e12cc926ae110e8040858384d2a7239cd8c7459a88cd8bc0742c6827f6"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/44#discussion_r5068449776"
+      ],
+      "file": "src/analysis/features/selling.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "22943cf67876383e974755ba9ecfff25efaeadcf7520ef0514bcdb95e0fe4f8d"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "The result is wanted: a quote that is ordered in any clause keeps its form, also after a purchase (\"Kup części online. Zamów wycenę montażu\" needs the shop and the form). The function has one caller, which adds the contact form to a shop that was already found and takes nothing away, and it asks ordersQuote beside it. Only the comment promised the first item of the whole text; it now says what is read. Graphify's gate for this review (review_status for PR #44 at 22943cf): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/regressions-classification.test.ts › Kup części online. Zamów wycenę montażu -> contact-form+e-commerce+payments",
+        "test:tests/regressions-classification.test.ts › Buy parts online. Order a quote -> contact-form+e-commerce+payments",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/44#discussion_r5068449776"
+      ]
+    },
+    {
+      "id": "GF-0227",
+      "title": "Basketball sites are classed as e-commerce because the Polish stem \"koszyk\\*\" also matches \"koszykowka\" and \"koszykarz\"",
+      "aliases": [],
+      "graphifyKeys": [
+        "81363c4a57f0c971e8e95f25076f356d200ce29289e2c0b35cd495cea2d085c3"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/44#discussion_r5068449786"
+      ],
+      "file": "src/analysis/features/keywords.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "22943cf67876383e974755ba9ecfff25efaeadcf7520ef0514bcdb95e0fe4f8d"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "Correct, and not only for this word: a comparison of all stems with a Polish and an English dictionary, and trials with the wording of many trades, found more of them (\"Błogi relaks\" was a blog, \"Checkout time\" a shop, \"Zbiórka harcerska\" payments). ORDINARY_USES, the table that already kept the ordinary words apart from the names of products, now also names the other words and phrases of a stem, so every rule that uses the keyword reads them the same way.",
+      "evidence": [
+        "test:tests/every-industry-features.test.ts › Drużyna koszykówki is no e-commerce",
+        "test:tests/every-industry-features.test.ts › Treningi koszykarskie dla dzieci is no e-commerce",
+        "test:tests/every-industry-features.test.ts › Dodawanie do koszyka stays e-commerce",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/44#discussion_r5068449786"
+      ]
+    },
+    {
+      "id": "GF-0228",
+      "title": "termWordIndexes returns word positions grouped by keyword, not in text order, and may repeat a position",
+      "aliases": [],
+      "graphifyKeys": [
+        "17f3ea2bcebfd6f6a7fac9a21fcae1c58096330c9facb9c74ab91e2526bdda09"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/44#discussion_r5068449791"
+      ],
+      "file": "src/analysis/features/words.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p3",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "22943cf67876383e974755ba9ecfff25efaeadcf7520ef0514bcdb95e0fe4f8d"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "low",
+      "resolution": "No caller reads the order or counts the indexes: selling.ts takes the smallest one, the distance between any two, or whether there is one, and booking.ts asks whether any one or the index 0 is among them. A sort would change no result. The comment of the function now says that the indexes are not in the order of the text and may repeat. Graphify's gate for this review (review_status for PR #44 at 22943cf): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/regressions-classification.test.ts › Kup online lub zamów wycenę -> contact-form+e-commerce+payments",
+        "doc:src/analysis/features/words.ts › so not in the order of the text, and an index may stand twice",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/44#discussion_r5068449791"
       ]
     }
   ]

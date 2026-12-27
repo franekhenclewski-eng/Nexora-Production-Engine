@@ -44,7 +44,7 @@ the user". Under NEXORA-OP-1 §4–§5, rephrasing a denied command to slip past
 | --- | --- | --- |
 | 1. Permission deny rules | `.claude/settings.json`, `permissions.deny` | Glob rules such as `Bash(git push --force*)`, `Bash(gh pr merge*)`, `mcp__github__merge_pull_request`. They are fast and literal, and a re-quoted or wrapped command gets past them. |
 | 2. PreToolUse hook | [`scripts/hooks/guard-git.mjs`](../../scripts/hooks/guard-git.mjs), registered for `Bash` in `.claude/settings.json` | Parses every Bash command the way the shell does and checks each git/gh command that would actually run (details below). It only denies and never allows anything layer 1 would block. |
-| 3. GitHub ruleset **Protect-main** | Repository settings → Rules, target: the default branch (`main`), enforcement active | Rules: `deletion`, `non_fast_forward` (no force-push), `pull_request` (0 required approvals), `code_quality`, `required_status_checks` with `Verify (lint, types, tests, policy, build)` (strict), and an empty `required_deployments`. **Bypass:** the admin role, for pull requests only (narrowed by the owner on 2026-12-20). Direct pushes, force-pushes and deletion of `main` are rejected for every account, this session's GitHub credentials included; an admin can still merge a PR without meeting the rules. |
+| 3. GitHub ruleset **Protect-main** | Repository settings → Rules, target: the default branch (`main`), enforcement active | Rules: `deletion`, `non_fast_forward` (no force-push), `pull_request` (0 required approvals), `code_quality`, `required_status_checks` with `Verify (lint, types, tests, policy, build)` and, since the owner added it on 2026-12-27, `Graphify ledger evidence` (strict), and an empty `required_deployments`. **Bypass:** the admin role, for pull requests only (narrowed by the owner on 2026-12-20). Direct pushes, force-pushes and deletion of `main` are rejected for every account, this session's GitHub credentials included; an admin can still merge a PR without meeting the rules. |
 
 `npm run check:policy` (part of `npm run verify` and CI) fails if a layer-1 deny rule is removed, if the hook is
 unregistered, or if `bypassPermissions` is set. [tests/guard-rails.test.ts](../../tests/guard-rails.test.ts)
@@ -558,7 +558,7 @@ removed).
 
 Changed since, under the second exception: writes to a pull request's auto-merge route are denied (NX-AUD-087,
 2026-12-22; see "GitHub API writes" above). It is a raw merge the ruleset does not stop: the repository allows
-auto-merge, and the ruleset asks only for Verify and no approval. Layer 1 has a rule for it too
+auto-merge, and the ruleset asks only for its two required checks and no approval. Layer 1 has a rule for it too
 (`Bash(gh api *pulls/*/auto_merge*)`), which `check:policy` requires. Being a text pattern, that rule also denies a
 read of the route, and a pull-request comment whose inline text names it (pass such a text with `-F body=@file`). That
 the route works was not tried; it is known only from the proxy's own message. The same change makes every REST rule
@@ -736,9 +736,10 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   It runs the tests the ledger cites, most of the test files, at the same time as the verify job. As parsed, it must
   also be named "Graphify ledger evidence", set `fetch-depth: 0` on its checkout (in a shallow clone `check:ledger`
   only notes that it did not check the cited commits) and have exactly one step more, the last one:
-  `run: npm run check:ledger`, with only a name. It is not a required check: the gated merge refuses a head on which
-  it failed, was cancelled or has not ended, and `check:policy`, in the required check, a `ci.yml` without it or with
-  a key that could skip it (`if`, `needs`), because the gate does not refuse a skipped or a missing run by itself.
+  `run: npm run check:ledger`, with only a name. It is a required check since 2026-12-27, so GitHub blocks a head on
+  which it failed or never ran, and the gated merge refuses one on which it failed, was cancelled or has not ended.
+  `check:policy`, in the verify job, refuses a `ci.yml` without it or with a key that could skip it (`if`, `needs`),
+  because GitHub counts a skipped job as passed and the gate does not refuse a skipped run by itself.
   As parsed, a job other than verify that sets only `name`, `runs-on`, `timeout-minutes`, `permissions`
   (at most `contents: read`) and `steps` (no `if`, `continue-on-error` or `env`) must also run `npm audit --include=dev --audit-level=high` as
   its last step, with only a name, after nothing but actions/checkout and actions/setup-node steps held to the same

@@ -5,7 +5,7 @@
 | Document | `NEXORA-RM-1` Stage II Part III (Part document under the roadmap's §4 Parts rule) |
 | Stage | [Stage II — Website Production Engine](../MASTER-ROADMAP.md#stage-ii--website-production-engine) |
 | Assigned | 2026-12-27, on the user's explicit instruction, to start after Part II has been closed and reported. "§18" and other numbers after "assignment" are those of that text |
-| Baseline | `main` after the closing pull request of Part II. Its commit is still open here and is written down before P1 and P2 are merged. The assessment read cdd7fc6 |
+| Baseline | `main` at d7013cc, the merge of the last corrections of Part II (#43). The assessment read cdd7fc6 |
 | Status | In progress: assessed, the feature rules are split (P1 and P2, one pull request), and the plan lists the pages (P3). No project has them yet |
 | Governed by | [`NEXORA-OP-1`](../../policy/OPERATING-POLICY.md); where this document and the policy conflict, the policy wins |
 
@@ -84,8 +84,36 @@ The phases are those of the assignment.
 ## Pull request sequence
 
 Three lanes: **planning** (P2, P3, P5, P8, P9, P12, P16, P17, P25), **generator** (P6a, P6b, P7, P11, P13, P14, P18 to P23b) and **components** (P4,
-P10, P15, P24). A letter marks the parts of a topic that is too large for one review. Numbers in brackets are findings (§2 here, and those of Part
-II). "Criteria" are those below that the change serves; criteria 8, 9 and 10 hold for each.
+P10, P15, P24). A letter marks the parts of a large topic: each has its own commits and is reviewed by itself before the push, also when one bundle
+carries several. Numbers in brackets are findings (§2 here, and those of Part II). "Criteria" are those below that the change serves; criteria 8, 9
+and 10 hold for each.
+
+**Pull requests.** The steps P1 to P25 were planned as 29 pull requests and a closing one. On 2026-12-27 the user asked for a structure that takes
+less time, so 15 bundles and the closing one carry them. Each pull request costs a review of its head and a gated merge, whatever its size. A bundle
+joins steps that do not depend on each other, or steps of one topic (`NEXORA-OP-1` §2.3). The steps keep their content, their commits and their
+tests, and the review before the push covers each step by itself. Online payments, sign-in, the password for guests, the form contract and the
+reading of the client's content folder share no pull request with another topic. Later steps that use the form contract or that reader, or check a
+file of the client by its first bytes (P20, P21, P22a, P24), may be bundled.
+
+| Bundle | Steps | Why together, or why alone | After | May be open beside |
+| --- | --- | --- | --- | --- |
+| A | P1, P2 | Graphify reviews no change that only touches documents, and the merge gate needs its review | — | — |
+| B | P3, P4 | Independent: the plan contract, and components in the templates | A | — |
+| C | P5, P6a, P6b | P6 is one topic, the pages in a project; P5 does not depend on it | B | — |
+| D | P7, P8, P10 | Independent of each other: the check `pages`, restricted sites in the plan, and the `Header` | C | — |
+| E | P9, P11, P15 | Independent of each other: planning rules, the content model, components | D | — |
+| F | P12, P16 | One topic: the kinds of pages and formats that a plan can have | E | G |
+| G | P13, P14 | One topic, alone: the client's content folder, how it is read and how it stays out of this repository. Untrusted input | E | F |
+| H | P18 | Alone: forms receive personal data | F | I |
+| I | P17, P20 | Independent: the way to the main outcome, and content from another system | F, G | H |
+| J | P23a | Alone: it protects private pages | H, I | — |
+| K | P19a, P19b, P21 | P19 is one topic, the functions of a site; P21 does not depend on it | H, I | — |
+| L | P22a, P24 | Independent: selling without an online payment, and the client's brand material | J, K | — |
+| M | P22b, P22c | One topic, alone: online payments | L | N |
+| N | P25 | What is left of the planning rules | L | M |
+| O | P23b | Alone: sign-in | M | — |
+
+The next bundle is built while the one before it is reviewed, on a branch of its own that takes `main` in after the merge.
 
 | PR | Content | Files it mainly touches | Tests and evidence | Criteria |
 | --- | --- | --- | --- | --- |
@@ -102,7 +130,7 @@ II). "Criteria" are those below that the change serves; criteria 8, 9 and 10 hol
 | P10 | `Header` with logo, action and languages, one level with at most seven entries, and a mark on the entry above the current page | `Header` in three frameworks, `props.ts`, layouts | Contract, catalogue, trial at 360 px and from right to left, menu in the browser with keyboard and on a phone | 2, 3, 12 |
 | P11 | Content model: `src/content/`, one reader, origin or `missing` for each text, description of a page, `noindex` while a required fact is open, list of open points; the page for a request that fails (191); full addresses, `hreflang` and a sitemap of a public site whose domain is known. A trial of the JSON import in the three builds and in plain Node.js comes first | `templates/common/src/`, new module in `src/generator/`, layouts, renderers | A draft of a fact, an empty text and "lorem ipsum" are refused; no sitemap for a restricted site or without a domain | 4 |
 | P12 | An ordinary page by default, several pages in one feature, legal pages as drafts for approval without a text of the engine (decision 6), a public school as a public body, the marks of a refused page and of a wish about the whole site (151, 175, 176, 194, 195, 196) | `src/analysis/features/pages.ts`, `unplanned.ts`, `src/knowledge/industries.ts`, golden plans; brief `pl-parafia` | Each test that changes its result is read by itself; wordings that the drafts do not use | 1, 7, 12 |
-| P13 | `check:policy` knows a client's content folder and refuses it in this repository. Own: it changes a required check | `scripts/check-policy.mjs` | Good and bad folders | 8 |
+| P13 | `check:policy` knows a client's content folder and refuses it in this repository. It changes a required check, so it is reviewed by itself | `scripts/check-policy.mjs` | Good and bad folders | 8 |
 | P14 | `--content <folder>`: reading rules, manifest with origin and basis of use, pictures, logo, documents; alternative texts in the check `links` (177, 178, 190, 192); three made-up sample folders; the Skill `nexora-intake` knows the folder. Security review of its own | `src/cli.ts`, new module in `src/generator/`, `templates/common/harness/links.ts`, `examples/`, `.claude/skills/nexora-intake/` | Path out of the folder, link, pipe, wrong type, SVG with code, too large, missing picture, missing alternative text, no origin; texts that look like a secret to the check `project`; the folder is unchanged after a run | 4, 8 |
 | P15 | `Table`, `Choices`, `FileField`, `Breadcrumbs`, `Pagination` (154) | As P4 | As P4 | 3, 12 |
 | P16 | `format` with its reason and the structured data that belongs to it (organization, local business, event, article, product), made only from confirmed facts; collections with list and entry page (150, 152, 179). The plan asks how many entries there are, how often they change, who edits them, and which system supplies them, and chooses a CMS or an import from a file; it names one editor for a Git-based CMS and not two. Blocks for documentation (code, contents, links to other versions), a way to another system. A sample of equal entries: the first, the last and the longest at all widths, status and links for all | `src/analysis/`, `src/knowledge/`, `src/stack/select.ts`, renderers, `templates/common/harness/`, golden plans; briefs `pl-gmina-urzad`, `en-conference-tickets`, `en-software-docs` | A plan names each format and its reason; no structured data from a missing fact; a made-up collection of 300 entries in two languages stays inside the time limit, and the report says how many were measured | 1, 4, 7, 12 |
@@ -129,7 +157,7 @@ II). "Criteria" are those below that the change serves; criteria 8, 9 and 10 hol
 - Every change below `templates/` raises the version of the scaffolds in `src/generator/scaffold.ts` and the digests in
   `tests/scaffold-versions.json`. Of two such pull requests the second takes `main` first and then raises them again. This holds in every lane, also
   for a planning change such as P8 or P16.
-- Never open together: two pull requests that change the three renderers (P6b, P11, P16, P18, P19a, P19b, P22a, P22b, P23a, P23b), or two that change
+- Never open together, unless one bundle carries both: two steps that change the three renderers (P6b, P11, P16, P18, P19a, P19b, P22a, P22b, P23a, P23b), or two that change
   the three layouts (P6b, P8, P10, P11, P17).
 - `tests/roadmap.test.ts`, `tests/plan.test.ts`, `tests/generator-parts.test.ts` and `tests/scaffolds.test.ts` hold fixed lists of briefs. A pull
   request with a brief extends them. The test of the matrix needs a list of plans for each Part.
@@ -141,41 +169,41 @@ II). "Criteria" are those below that the change serves; criteria 8, 9 and 10 hol
 
 ## Progress
 
-Each row is one pull request, except P1 and P2, which share one. A row says "In progress" until the next change records its merge. "Own" says why a
-change is not bundled (`NEXORA-OP-1` §2.3). "Beside" names what may be open at the same time.
+Each row is one step, and "Bundle" is the pull request that carries it (table above). A row says "In progress" until the next change records its
+merge.
 
-| PR | Topic | Depends on | Beside | State |
+| PR | Topic | Depends on | Bundle | State |
 | --- | --- | --- | --- | --- |
-| P1 | Assessment, this document, ADR-0009. In one pull request with P2: Graphify reviews no change that only touches documents, and the merge gate needs its review | The report of Part II | — | In progress |
-| P2 | Comparison with the assessment, split of the feature rules, drafts of the briefs | P1 | P4 | In progress |
-| P3 | List of pages in the plan. Own: it changes the plan contract | P2 | P4 | In progress |
-| P4 | Components for the first pages | P1 | P2, P3, P5, P6a | Planned |
-| P5 | Languages of the site | P3 | P4, P6a, P6b | Planned |
-| P6a | Shared page functions and dictionaries | P3 | P4, P5 | Planned |
-| P6b | Pages, routes and navigation in a project. Own: it changes every template | P4, P6a | P5 | Planned |
-| P7 | Check `pages`, status and result, six jobs in CI. Own: it is a gate of every project | P6b | P8, P9 | Planned |
-| P8 | Restricted sites in the plan | P5, P6b | P7 | Planned |
-| P9 | Selling, booking and media recognized | P8 | P7, P10, P11 | Planned |
-| P10 | `Header` with logo, action and languages. Own: the most delicate component | P4, P6b | P9 | Planned |
-| P11 | Content model | P7 | P9, P12 | Planned |
-| P12 | Ordinary pages and legal pages | P9 | P11, P13, P14, P15 | Planned |
-| P13 | Policy check for content folders. Own: it changes a required check | P11 | P12, P15 | Planned |
-| P14 | Client content and files. Own: untrusted input | P10, P13 | P12, P15, P16 | Planned |
-| P15 | Second set of components | P4 | P12, P13, P14 | Planned |
-| P16 | Formats and collections | P11, P12, P15 | P14 | Planned |
-| P17 | Way to the main outcome and contact data | P10, P14, P16 | P18, P20 | Planned |
-| P18 | Forms. Own: they receive personal data | P16 | P17, P20 | Planned |
-| P23a | Password for guests. Own: it protects private pages | P8, P17, P18 | P20 | Planned |
-| P19a | Search, filter, gallery, downloads | P16, P17, P18 | P20 | Planned |
-| P19b | `Embed`, media, analytics. Own: consent | P9, P19a | P20 | Planned |
-| P20 | Content from another system | P14, P16 | P17, P18, P19a, P19b, P21, P22a, P22b, P22c, P23a, P23b, P24 | Planned |
-| P21 | Modernization | P14, P17, P18 | P20 | Planned |
-| P22a | Selling without an online payment | P9, P14, P16, P18 | P20 | Planned |
-| P22b | Hosted checkout with Stripe. Own: payments | P22a | P20, P25 | Planned |
-| P22c | PayU and Przelewy24. Own: payments | P22b | P20, P25 | Planned |
-| P23b | Accounts. Own: sign-in | P19b, P22c, P23a | P20 | Planned |
-| P24 | Client's brand material | P14, P19a, P23a | P20 | Planned |
-| P25 | Remaining planning rules and the texts of the workflows | P17, P19b, P20, P22a | P22b, P22c | Planned |
+| P1 | Assessment, this document, ADR-0009 | The report of Part II | A | In progress |
+| P2 | Comparison with the assessment, split of the feature rules, drafts of the briefs | P1 | A | In progress |
+| P3 | List of pages in the plan | P2 | B | In progress |
+| P4 | Components for the first pages | P1 | B | Planned |
+| P5 | Languages of the site | P3 | C | Planned |
+| P6a | Shared page functions and dictionaries | P3 | C | Planned |
+| P6b | Pages, routes and navigation in a project | P4, P6a | C | Planned |
+| P7 | Check `pages`, status and result, six jobs in CI | P6b | D | Planned |
+| P8 | Restricted sites in the plan | P5, P6b | D | Planned |
+| P9 | Selling, booking and media recognized | P8 | E | Planned |
+| P10 | `Header` with logo, action and languages | P4, P6b | D | Planned |
+| P11 | Content model | P7 | E | Planned |
+| P12 | Ordinary pages and legal pages | P9 | F | Planned |
+| P13 | Policy check for content folders | P11 | G | Planned |
+| P14 | Client content and files | P10, P13 | G | Planned |
+| P15 | Second set of components | P4 | E | Planned |
+| P16 | Formats and collections | P11, P12, P15 | F | Planned |
+| P17 | Way to the main outcome and contact data | P10, P14, P16 | I | Planned |
+| P18 | Forms | P16 | H | Planned |
+| P23a | Password for guests | P8, P17, P18 | J | Planned |
+| P19a | Search, filter, gallery, downloads | P16, P17, P18 | K | Planned |
+| P19b | `Embed`, media, analytics | P9, P19a | K | Planned |
+| P20 | Content from another system | P14, P16 | I | Planned |
+| P21 | Modernization | P14, P17, P18 | K | Planned |
+| P22a | Selling without an online payment | P9, P14, P16, P18 | L | Planned |
+| P22b | Hosted checkout with Stripe | P22a | M | Planned |
+| P22c | PayU and Przelewy24 | P22b | M | Planned |
+| P23b | Accounts | P19b, P22c, P23a | O | Planned |
+| P24 | Client's brand material | P14, P19a, P23a | L | Planned |
+| P25 | Remaining planning rules and the texts of the workflows | P17, P19b, P20, P22a | N | Planned |
 
 The closing change (the recorded matrix, the final report in the 22 points of the assignment, and the verdict) follows them and is not listed, as a
 change cannot record its own merge.
@@ -220,13 +248,13 @@ contract, a dark palette and a table. No project was installed or built for it, 
 176, 179 and 184 were planned once more at 31b1fc2, with the results that §2 gives.
 
 **Gate of the assignment (§0):** Part II is complete with the verdict READY WITH DOCUMENTED LIMITATIONS ([PART-II §3.9](PART-II.md#39-verdict)).
-P1 and P2 are merged only after its final report has reached the user. The assignment puts the assessment and the implementation after that report,
+P1 and P2 are merged only after its final report, which the user got on 2026-12-27. The assignment puts the assessment and the implementation after that report,
 too. Later on the same day the user allowed steps of this Part to begin earlier, but only those that do not collide with the closing of Part II. So
 the assessment, which only read the repository, was done before the report. The split of the feature rules and the drafts of P2 were prepared before it
 too, outside `main`.
 
 **Comparison after the closing** (assignment §0.1), the first step of P2, done on 2026-12-27: the branch of P1 and P2, which holds the closing
-corrections of Part II, against cdd7fc6. Those corrections were not on `main` yet. The tables of §1.1 and §1.2 keep what the assessment read.
+corrections of Part II, against cdd7fc6. Those corrections are on `main` since d7013cc (#43). The tables of §1.1 and §1.2 keep what the assessment read.
 
 - **Changed since then:** the closing corrections of Part II, P2 itself (the split, the test of its order, the drafts) and the documents. The
   corrections are four: the question about what a feature names beside a capability now also reads what is wanted after a refusal and what stands before
@@ -519,6 +547,6 @@ fixed.
 | 191 | The Next.js and Astro templates have a page for a missing address, but none for a request that fails (`error.tsx`, `500`); SvelteKit has one | Low, functional | Planned: P11 |
 | 192 | "Already generated from this plan" compares only the plan, so new content for the same plan would be taken for the same project | Low, functional | Planned: P14 |
 | 193 | A brief may have 200 features and 200 languages. The site of such a plan has more addresses than the check `links` follows (5,000), and its result can be larger than the engine reads (256 KiB). Nothing refuses it | Low, reliability | Fixed in P3: above 500 page versions the plan is `blocked` with the gap `site-size`. P7 measures whether 500 is the right number |
-| 194 | A public school is asked about children, but not about the duties of a public body, such as the accessibility statement: the trade table gives a school only the topic of children | Medium, functional | Planned: P12 |
+| 194 | A public school is asked either about children or about the duties of a public body, such as the accessibility statement, never about both: in the trade table "szkoła podstawowa" and "primary school" have only the topic of children, "public school" and "state school" only that of a public body | Medium, functional | Planned: P12 |
 | 195 | The rules mark a refused page as a wanted one: "No FAQ" and "Bez cennika" have `standardPage` and not `excluded`. Found by the review of P3 | Medium, functional | Planned: P12. Done in P3: the list, the report, the workflows and the questions leave such a page out (`isRefused`). The mark of the feature is still wrong |
 | 196 | A wish about the whole site is marked as a page or a bespoke function: "Responsive design", "Fast loading", "Cookie banner", "Only guests with the password can see the site". Found by the review of P3 | Medium, functional | Planned: P12 for the mark, so that what every project has already is not called unsupported; P8 for the password; P16 for the wishes of a documentation, such as "Version switcher", which are still pages. Done in P3: the known wordings in Polish and English stand under "On every page" and are no pages |

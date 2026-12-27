@@ -942,9 +942,10 @@ function policyStartProblems(job, id) {
  * more, LEDGER_RUN with only a name, so nothing can skip or excuse the command, or change what it runs, once the
  * policy check has passed. A shallow checkout has to be refused here: check:ledger only notes there that it did not
  * check the cited commits, and passes. It holds for every checkout step of the job, because a later one can make the
- * history shallow again. The job is not a required check: the gated merge refuses a head on which it failed, was
- * cancelled or has not ended, and this rule, in the required check, a ci.yml without it. The gate does not refuse a
- * skipped or a missing run by itself, so the keys that could skip the job (if, needs) have to be refused here.
+ * history shallow again. The job is a required check since 2026-12-27: GitHub refuses a head on which it failed or is
+ * missing, and the gated merge one on which it failed, was cancelled or has not ended. This rule refuses a ci.yml
+ * without it. A skipped job counts as passed on GitHub, and the gate does not refuse a skipped or a missing run by
+ * itself, so the keys that could skip the job (if, needs) have to be refused here.
  */
 function ciLedgerJobProblems(workflow) {
   const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);

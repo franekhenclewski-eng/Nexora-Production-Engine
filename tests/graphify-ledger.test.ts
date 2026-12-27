@@ -1699,7 +1699,8 @@ describe("check:policy keeps NEXORA-OP-1 §11 in place", { timeout: 30_000 }, ()
     expect(runPolicyAfter((root) => plant(root, false)).status).toBe(0);
   });
 
-  it("scans every tracked file, also under out/, dist/, coverage/, node_modules/, .claude/worktrees/ or a ':'-named directory", () => {
+  // A test of its own for each directory: 14 runs of check:policy in one test came near its limit on a busy machine.
+  describe("secrets in directories that usually hold no source", () => {
     const fake = `api_${"key"} = "${"A".repeat(24)}"\n`;
     const plant = (root: string, at: string, mode: "tracked" | "untracked", withGit = false): void => {
       mkdirSync(join(root, at), { recursive: true });
@@ -1711,27 +1712,33 @@ describe("check:policy keeps NEXORA-OP-1 §11 in place", { timeout: 30_000 }, ()
       }
       if (withGit) writeFileSync(join(root, at, ".git"), "gitdir: /elsewhere/.git/worktrees/wf_x\n");
     };
-    for (const at of ["src/out", "docs/dist", "lib/coverage", "pkg/node_modules/x", "out", ".claude/worktrees/x"]) {
+
+    it.each(["src/out", "docs/dist", "lib/coverage", "pkg/node_modules/x", "out", ".claude/worktrees/x"])("scans every tracked file, also under out/, dist/, coverage/, node_modules/, .claude/worktrees/ or a ':'-named directory: %s", (at) => {
       const result = runPolicyAfter((root) => plant(root, at, "tracked"));
-      expect(result.status, at).toBe(1);
+      expect(result.status).toBe(1);
       expect(result.output).toContain(`${at}/creds.txt: possible secret`);
       // Untracked build output stays out of the scan; a nested out/ is none, because git ignores only the root's.
-      expect(runPolicyAfter((root) => plant(root, at, "untracked")).status, at).toBe(at === "src/out" ? 1 : 0);
-    }
+      expect(runPolicyAfter((root) => plant(root, at, "untracked")).status).toBe(at === "src/out" ? 1 : 0);
+    });
+
     // R-other-3: a directory whose name starts with ':' is not read as pathspec magic, so a .git entry in it
     // cannot hide its tracked files (GF-0043).
-    const colon = runPolicyAfter((root) => plant(root, ":foo", "tracked", true));
-    expect(colon.status).toBe(1);
-    expect(colon.output).toContain(":foo/creds.txt: possible secret");
-    // In a skipped directory that holds tracked files, only the tracked ones are read, not the untracked rest.
-    const mixed = runPolicyAfter((root) => {
-      plant(root, "pkg/node_modules/x", "tracked");
-      mkdirSync(join(root, "pkg/node_modules/y"), { recursive: true });
-      writeFileSync(join(root, "pkg/node_modules/y/creds.txt"), fake);
+    it("scans every tracked file, also under out/, dist/, coverage/, node_modules/, .claude/worktrees/ or a ':'-named directory: :foo with a .git entry", () => {
+      const colon = runPolicyAfter((root) => plant(root, ":foo", "tracked", true));
+      expect(colon.status).toBe(1);
+      expect(colon.output).toContain(":foo/creds.txt: possible secret");
     });
-    expect(mixed.status).toBe(1);
-    expect(mixed.output).toContain("pkg/node_modules/x/creds.txt: possible secret");
-    expect(mixed.output).not.toContain("pkg/node_modules/y/creds.txt");
+
+    it("scans every tracked file, also under out/, dist/, coverage/, node_modules/, .claude/worktrees/ or a ':'-named directory: only the tracked files of a skipped directory", () => {
+      const mixed = runPolicyAfter((root) => {
+        plant(root, "pkg/node_modules/x", "tracked");
+        mkdirSync(join(root, "pkg/node_modules/y"), { recursive: true });
+        writeFileSync(join(root, "pkg/node_modules/y/creds.txt"), fake);
+      });
+      expect(mixed.status).toBe(1);
+      expect(mixed.output).toContain("pkg/node_modules/x/creds.txt: possible secret");
+      expect(mixed.output).not.toContain("pkg/node_modules/y/creds.txt");
+    });
   });
 
   it("fails closed when git cannot list the tracked files of a checkout (git refused, missing or broken)", () => {

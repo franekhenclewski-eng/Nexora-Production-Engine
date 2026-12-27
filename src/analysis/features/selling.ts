@@ -437,8 +437,9 @@ function ordersRide(ordered: string, text: string): boolean {
 }
 
 /**
- * True when the first ordered item is a quote request ("Zamów wycenę lub zamów produkt online",
- * "Order a quote or buy parts online").
+ * True when a clause names a quote beside its ordering verb, before anything joined to it ("Zamów wycenę lub zamów produkt
+ * online", "Order a quote or buy parts online"). Any clause counts, so a quote in a clause after the purchase is found; one
+ * joined to the purchase in the same clause is left to ordersQuote.
  */
 export function ordersQuoteFirst(feature: string): boolean {
   return orderedObjectScope(normalizeText(feature))
