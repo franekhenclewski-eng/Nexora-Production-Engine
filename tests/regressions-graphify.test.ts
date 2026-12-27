@@ -535,9 +535,9 @@ describe("GF-0208 only a whole word after an application or a forum tells a firm
   });
 });
 
-describe("GF-0209 personal data that a feature rules out is not collected", () => {
-  const collects = (source: string): boolean => mayCollectPersonalData({ source, custom: true });
+const collects = (source: string): boolean => mayCollectPersonalData({ source, custom: true });
 
+describe("GF-0209 personal data that a feature rules out is not collected", () => {
   it.each([
     "Statistics without personal data",
     "Statistics without personal data - only numbers",
@@ -593,4 +593,22 @@ describe("GF-0210 an age check may name the ages of many", () => {
   it("GF-0210 must not regress: ages alone are no check", () => {
     expect(gap(buildPlan(brief(["Booking for all ages"])), "feature-parts-unplanned")).toBeUndefined();
   });
+});
+
+describe("GF-0211 a full stop, a comma or a semicolon after \"to order\" ends the clause", () => {
+  it.each(["Kitchens to order.", "Kitchens to order, wardrobes", "Kitchens to order. Delivery in 3 weeks", "Kitchens to order; oak and pine", "Furniture to order. Free measuring"])(
+    "GF-0211 %s asks visitors for nothing",
+    (source) => expect(collects(source)).toBe(false),
+  );
+
+  it.each(["Call us to order. Free measuring", "Pick furniture you like and click to order"])("GF-0211 must not regress: %s may collect data", (source) => {
+    expect(collects(source)).toBe(true);
+  });
+});
+
+describe("GF-0212 a refusal to sell or share personal data says that there is some", () => {
+  it.each(["We never sell personal data", "Never sell personal data", "We never share personal data with others", "Nigdy nie sprzedajemy danych osobowych"])(
+    "GF-0212 %s may collect it",
+    (source) => expect(collects(source)).toBe(true),
+  );
 });

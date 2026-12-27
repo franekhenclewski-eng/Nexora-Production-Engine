@@ -925,7 +925,9 @@ const OFFERED = [
  */
 const READ_FROM = / (?:is|are) planned for ".*$/s;
 /** Gaps that only repeat features and ask what they mean: they settle nothing either. */
-const ONLY_ASK = new Set(["server-need", "payment-unplanned", "accounts-unplanned", "refused-features", "content-pages"]);
+const ONLY_ASK = new Set([
+  ...["server-need", "payment-unplanned", "accounts-unplanned", "refused-features", "feature-parts-unplanned", "capability-conflict"],
+]);
 
 /** A text of the plan without what it only offers; what it quotes is the client's and stays. */
 const withoutOffers = (text: string): string =>

@@ -6016,13 +6016,13 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "A page excuses a minimum order only when it is named in the same clause, or is the whole of another one; the delivery beside it no longer does.",
       "evidence": [
         "test:tests/regressions-graphify.test.ts › GF-0204 Minimum order value check. Free shipping over 50 zl is asked about",
         "test:tests/regressions-graphify.test.ts › GF-0204 must not regress: Price list, minimum order of 20 pieces is a page"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0205",
@@ -6045,12 +6045,12 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "The pattern takes \"catalog\" and \"catalogue\".",
       "evidence": [
         "test:tests/regressions-graphify.test.ts › GF-0205 Catalog generation"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0206",
@@ -6073,13 +6073,13 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "Only a whole word before the filter names goods (\"air filter\"), not the end of one (\"repair filter\").",
       "evidence": [
         "test:tests/regressions-graphify.test.ts › GF-0206 Repair filter products keeps the filter",
         "test:tests/regressions-graphify.test.ts › GF-0206 must not regress: Air filter products are goods"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0207",
@@ -6102,14 +6102,14 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "The reading of the pattern is wrong: a term without a star is a whole word, with at most a plural ending, and only a term with a star takes what follows. \"Taxi company\" is read as the practical taxi trade and \"Petrol station\" as no pet shop, before and after the review; a test holds it now. Graphify's gate for this review (review_status for PR #38 at c7b9251): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/regressions-graphify.test.ts › GF-0207 Taxi company is a practical trade",
         "test:tests/regressions-graphify.test.ts › GF-0207 Petrol station is a practical trade",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/38#discussion_r5066009307"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0208",
@@ -6132,13 +6132,13 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "Only a whole word after an application or a forum tells a firm or a page: \"Web app sitemap generator\" is an application.",
       "evidence": [
         "test:tests/regressions-graphify.test.ts › GF-0208 Web app sitemap generator is an application",
         "test:tests/regressions-graphify.test.ts › GF-0208 must not regress: Web app design agency is a site"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0209",
@@ -6161,13 +6161,13 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "A feature that rules out personal data collects none, unless it hands something else in or refuses only a use of the data.",
       "evidence": [
         "test:tests/regressions-graphify.test.ts › GF-0209 Statistics without personal data",
         "test:tests/regressions-graphify.test.ts › GF-0209 must not regress: We do not sell personal data may collect it"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0210",
@@ -6190,12 +6190,99 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "The age check takes \"age\" and \"ages\", also of buyers and customers in the plural.",
       "evidence": [
         "test:tests/regressions-graphify.test.ts › GF-0210 Check customers ages at checkout",
         "test:tests/regressions-graphify.test.ts › GF-0210 must not regress: ages alone are no check"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0211",
+      "title": "\"to order\" followed by a period or comma is not converted, so a product listing is flagged as asking visitors for an order",
+      "aliases": [],
+      "graphifyKeys": [
+        "d9915a6e71113f397a9330b58bb1c0a0fca20df46245ee44331fed04e7b8cf1a"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/38#discussion_r5066606654"
+      ],
+      "file": "src/knowledge/capabilities.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "544ffe8e56a241766b61926f85c991b841757eae53e8f1656855218422f98c2d"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "The pattern never sees the punctuation: withoutRefusals splits the text at each full stop, comma, semicolon, colon, dash and bracket and joins the clauses with \" | \", which the lookahead knows. \"Kitchens to order. Delivery in 3 weeks\" asks visitors for nothing, before and after the review. Beside it a word for many goods (\"Furniture to order\") was not known; it is now. Graphify's gate for this review (review_status for PR #38 at 544ffe8): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0211 Kitchens to order. Delivery in 3 weeks asks visitors for nothing",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/38#discussion_r5066606654"
+      ]
+    },
+    {
+      "id": "GF-0212",
+      "title": "\"Never sell personal data\" and similar refusals are not recognized, so a privacy-friendly feature is flagged as collecting personal data",
+      "aliases": [],
+      "graphifyKeys": [
+        "c903de8191d2a5d18dc17db60e6cea149762b229fd0349e2ebbf8681f74a182d"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/38#discussion_r5066606661"
+      ],
+      "file": "src/knowledge/capabilities.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "544ffe8e56a241766b61926f85c991b841757eae53e8f1656855218422f98c2d"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "Intended: who says that personal data is not sold or shared has some, so the plan keeps its question about privacy. Only a refusal to collect it means that there is none, and the comment of the pattern says so. Leaving the question out would be the worse mistake. Graphify's gate for this review (review_status for PR #38 at 544ffe8): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0212 We never sell personal data may collect it",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/38#discussion_r5066606661"
+      ]
+    },
+    {
+      "id": "GF-0213",
+      "title": "Films placed directly inside `.prose` lose any percentage height, despite the comment saying percentage heights should hold",
+      "aliases": [],
+      "graphifyKeys": [
+        "50c1be6f51594f5d9ec75af80ed7396b876ebca4df385d29327c41e04a96ad6f"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/38#discussion_r5066606666"
+      ],
+      "file": "templates/common/src/design/design.css",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "544ffe8e56a241766b61926f85c991b841757eae53e8f1656855218422f98c2d"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "Intended: a height in percent holds where the box around the film has a form of its own, and the text is no such box. In a grid it has the height of its row, so the proposed change makes a film of 400 x 225 beside a tall column 400 x 900 (measured in Chromium). In a text outside a grid nothing changes either way, and in a box of 180 x 320 the film fills the box, as the comment says. Graphify's gate for this review (review_status for PR #38 at 544ffe8): advisory, blocking_count 0.",
+      "evidence": [
+        "doc:templates/common/src/design/design.css › In a grid the text itself can have a height, that of its row, which is no height for a film.",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/38#discussion_r5066606666"
       ]
     }
   ]

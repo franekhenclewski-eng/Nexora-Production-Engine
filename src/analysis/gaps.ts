@@ -1460,14 +1460,11 @@ export function analyzeGaps(
       field: "features",
       severity: "important",
       question:
-        "Where the features do not say it: who gets an account on the website, and do people register themselves or does the client add or approve them?" +
+        "Where the brief does not say it: who gets an account on the website, and do people register themselves or does the client add or approve them?" +
         plannedFor(features, "user-accounts", "User accounts are", "nobody logs in on the website itself"),
-      // The closed door is the safe one: a price list for the trade or an administration must not be open to whoever registers.
+      // The closed door is the safe one, also in a shop: trade prices or an administration must not be open to whoever registers.
       assumption:
-        "Accounts are opened the way the features say. Where they say nothing, " +
-        (has("e-commerce")
-          ? "customers register themselves with an e-mail address, and the client adds or approves every other account."
-          : "the client adds or approves each account."),
+        "Accounts are opened the way the brief says. Where it does not say who may open one, nobody can register alone until the client confirms it: until then the client adds or approves each account.",
     });
   }
 

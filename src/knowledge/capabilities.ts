@@ -45,8 +45,12 @@ const NOT_COLLECTING_TERMS = [
   ...["holy orders", "order pick up", "order pickup", "how to apply", "submission guideline*", "request for proposal*", "requests for proposal*", "requesting a permit", "requesting a visa"],
   ...["book signing*", "applying for a grant", "upload speed*", "land survey*", "building survey*", "topographic survey*", "drone survey*", "survey result*", "wyniki ankiet*"],
 ];
-/** Goods in the plural right before it, at the end of a clause ("Kitchens to order"); anything else asks for an order ("Call us to order"). */
-const TO_ORDER = /(?<=[a-z]{2}[a-rtv-z]s) to order(?= \||$)/g;
+/**
+ * Goods right before it, in the plural or by a word for many of them, at the end of a clause ("Kitchens to order", "Furniture
+ * to order"); anything else asks for an order ("Call us to order"). withoutRefusals has made " | " of the end of each clause.
+ */
+const TO_ORDER =
+  /(?<=[a-z]{2}[a-rtv-z]s|(?<![a-z])(?:furniture|joinery|upholstery|jewell?ery|clothing|footwear|lighting|glassware|pottery|embroidery)) to order(?= \||$)/g;
 /** "Umów" at the start is "arrange", unless a kind of contract follows ("Umów o pracę wzory"); elsewhere it is the genitive of "contracts". */
 const ARRANGE = /^\s*umów\s(?!(?:o|najmu|zlecenia|sprzedaży|kupna|dzierżawy)\s)/iu;
 
