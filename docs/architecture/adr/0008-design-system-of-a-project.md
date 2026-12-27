@@ -17,7 +17,7 @@ design. Part II of Stage II ends only when a check shows that all visual values 
   what makes this site itself (colours, fonts, sizes, corners). `design.css` imports Tailwind and both, and holds the few rules
   for bare elements.
 - **Palette:** twelve roles computed from one colour, in OKLCH, with the contrast measured on the rounded values. The client's
-  colour is never changed where it fills an area. Where a button's border needs more contrast against the page, it gets a darker
+  colour is never changed where it fills an area of a page. Where a button's border needs more contrast against the page, it gets a darker
   shade. Links have the colour of the text and a line below; the focus mark is a dark ring with a light one, so that it shows on
   every ground. The favicon, which the generator writes too, has the shade of the main colour that is seen on light and dark
   browser tabs alike.

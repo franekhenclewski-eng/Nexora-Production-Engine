@@ -57,7 +57,7 @@ Each row is one pull request, in the order of its dependencies. "Own" says why a
 | P1 | Assessment, this document, ADR-0008, and the design in the brief and the plan (128, first half). In one pull request: Graphify reviews no change that only touches documents, and the merge gate needs its review | — | Merged on 2026-12-24 as PR #33 (f22fb16) |
 | P2 | The design system in every project: values, characters, palette, `brand.css`, readable colours as a test (128, 129). Own: it changes every template | P1 | Merged on 2026-12-24 as PR #35 (d20bff8) |
 | P4 | The components in Astro, Next.js and SvelteKit, the contract test and the catalogue; the frames, start pages and 404 pages built from them (131). Own: it depends on P2 and changes every template | P2 | Merged on 2026-12-27 as PR #36 (c01201e) |
-| P3 | The harness check `design`, also for the catalogue (130), and with it what the review of the whole Part left open: a checkbox that the component draws, a name for the form of a picture and the width of a line, a favicon in the main colour, and texts that a box of the catalogue cuts off. Own: it is a gate of every project | P2, P4 | In progress |
+| P3 | The harness check `design`, also for the catalogue (130), and with it what the review of the whole Part left open: a checkbox that the component draws, a name for the form of a picture and the width of a line, a favicon in the main colour, texts that a box of the catalogue cuts off, and files of other servers in the catalogue and in styles. Own: it is a gate of every project | P2, P4 | In progress |
 
 The closing change (P5: the recorded matrix, the final report and the verdict) follows them and is not listed, as a change cannot
 record its own merge.

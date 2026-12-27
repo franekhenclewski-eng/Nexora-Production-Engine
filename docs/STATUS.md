@@ -1,6 +1,6 @@
 # NEXORA — Project Status
 
-_Last updated: 2026-12-24_
+_Last updated: 2026-12-27_
 
 ## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part II in progress (v0.2.0)
 
@@ -133,7 +133,8 @@ example plans, the limitations and the verdict are in the
 **Part II** (design system and components) started on 2026-12-24 with an assessment that built the design system, the
 components and their check as a trial in all three frameworks. The decisions, the steps and the state of each are in its
 [document](roadmap/stage-2/PART-II.md) and in [ADR-0008](architecture/adr/0008-design-system-of-a-project.md). The plan
-holds the design of the site, and every generated project takes its colours, fonts, sizes and corners from two files made for it.
+holds the design of the site, and every generated project takes its colours, fonts, larger text sizes and corners from a file made for
+it, and the rest of its values from one that all projects share.
 It has 17 components, the same in each framework, held by one contract test and shown in a catalogue; its frame, start pages and
 404 pages are built from them. The check `design` holds the pages and the components to the design system in every
 project.

@@ -1,8 +1,9 @@
 /**
  * The palette of a project: from the main colour of a brand to a colour for each role, as "#rrggbb". Pure, and right
  * for every colour: each pair of ALWAYS_READABLE has the contrast WCAG 2.2 AA asks for (tests/project-design.test.ts tries
- * a grid over all colours). A given colour is never changed where it fills an area: white, the dark ink or black is always
+ * a grid over all colours). On a page a given colour is never changed where it fills an area: white, the dark ink or black is always
  * readable on it. Only as the edge of a control is it darkened, in its own hue and only as far as needed.
+ * The favicon has a shade of its own (shadeForTabs).
  *
  * Shades are made in OKLCH (https://bottosson.github.io/posts/oklab/), where equal steps of lightness look equal; contrast
  * is measured on the rounded colours that the CSS holds.

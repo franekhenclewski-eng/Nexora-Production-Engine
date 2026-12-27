@@ -10,6 +10,8 @@ interface Measurement {
   excess: number;
   elements: string[];
   hidden: boolean;
+  /** The servers that the page names as its own, in <link rel="canonical">. */
+  own: string[];
 }
 
 /**
@@ -26,6 +28,7 @@ export async function checkPages(origin: string, pages: readonly string[], withC
     // A set, because what a page lacks is the same at every width.
     const problems = new Set<string>();
     const foreign = new Map<string, string>();
+    const own = new Set<string>();
     // Without the catalogue, the pages of the site are measured all the same.
     const missCatalogue = (error: unknown): string[] => {
       problems.add(`the catalogue of the components could not be shown (${String(error).split("\n")[0]})`);
@@ -35,7 +38,8 @@ export async function checkPages(origin: string, pages: readonly string[], withC
     for (const page of [...pages, ...catalogue]) {
       try {
         for (const width of WIDTHS) {
-          const { missing, excess, elements, hidden, unseen, cutOff } = await measureAt(context, origin + page, width, foreign);
+          const { missing, excess, elements, hidden, own: named, unseen, cutOff } = await measureAt(context, origin + page, width, foreign);
+          for (const server of named) own.add(server);
           for (const what of missing) problems.add(`${page}: ${what}`);
           const which = elements.join(", ") || "the body";
           if (excess > 0) problems.add(`${page} at ${width} px: ${excess} px too wide (${which})${hidden ? HIDDEN : ""}`);
@@ -46,7 +50,8 @@ export async function checkPages(origin: string, pages: readonly string[], withC
         problems.add(`${page}: could not be measured (${String(error).split("\n")[0]})`);
       }
     }
-    return [...problems, ...[...foreign].map(([address, page]) => `${page}: asks another server for ${address}${FOREIGN}`)];
+    const asked = [...foreign].filter(([address]) => !own.has(new URL(address).origin));
+    return [...problems, ...asked.map(([address, page]) => `${page}: asks another server for ${address}${FOREIGN}`)];
   } finally {
     await browser.close();
   }
@@ -187,5 +192,7 @@ async function measure(): Promise<Measurement> {
     if (excess > widest.excess) widest = { excess, elements: findCulprits() };
   }
   const hidden = [root, document.body].some((element) => /hidden|clip/.test(overflow(element)));
-  return { missing, ...widest, hidden };
+  const addresses = [...document.querySelectorAll<HTMLLinkElement>("link[rel=canonical]")].flatMap(({ href }) => URL.parse(href) ?? []);
+  const own = addresses.filter(({ pathname }) => pathname === location.pathname).map(({ origin }) => origin);
+  return { missing, ...widest, hidden, own };
 }

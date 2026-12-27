@@ -10,11 +10,13 @@ let folder = "";
 /**
  * "/left" is left four times during the measurement, "/gone" loses its tab. "/broken" is answered with an error, and "/unknown"
  * is the page for unknown addresses. Every page asks for the addresses of ASKED. The first question for what nobody can see
- * fails: it has to be asked like the others, with their limit of time. In "/.catalogue/cut" four things are cut off.
+ * fails: it has to be asked like the others, with their limit of time. In "/.catalogue/cut" four things are cut off. The pages of
+ * the site give themselves an address on own.example.
  */
 const ASKED = [
   ["image", "https://other.example/a.png"],
   ["font", "https://other.example/a.woff2"],
+  ["image", "https://own.example/a.png"],
   ["document", "http://127.0.0.1:8080/frame.html"],
   // Refused before it is asked for.
   ["script", "https://other.example/a.js"],
@@ -47,7 +49,7 @@ const PLAYWRIGHT = `
         asked[page] = (asked[page] ?? 0) + 1;
         if (page === "/gone") closed = true;
         if (page === "/gone" || (page === "/left" && asked[page] % 5 > 0)) throw new Error("left");
-        return { missing: [], excess: 0, elements: [], hidden: false };
+        return { missing: [], excess: 0, elements: [], hidden: false, own: page.startsWith("/.catalogue/") ? [] : ["https://own.example"] };
       },
     };
   };
@@ -95,7 +97,7 @@ it("measures again a page that was left during the measurement, but asks no clos
   });
 });
 
-it("names each address of another server once that the catalogue asks for, and none that only a page of the site does", { timeout: 60_000 }, () => {
+it("names each address of another server once that the catalogue asks for, and none that only a page of the site does or that is the site's own", { timeout: 60_000 }, () => {
   mkdirSync(join(folder, ".harness/catalogue"), { recursive: true });
   for (const locale of ["pl", "ar"]) writeFileSync(join(folder, `.harness/catalogue/${locale}.html`), `<html lang="${locale}"><body></body></html>`);
   writeFileSync(join(folder, "try.js"), TRY_CATALOGUE);

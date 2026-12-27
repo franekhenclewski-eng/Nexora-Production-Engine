@@ -191,12 +191,15 @@ for (const address of await serveCatalogue(context, origin, [])) {
   if (covered > 0) problems.push(address + " has lists whose arrow lies on the text: " + covered);
   for (const forcedColors of ["none", "active"]) {
     await tab.emulateMedia({ forcedColors });
-    const misdrawn = await tab.evaluate((isForced) => [...document.querySelectorAll("[type=checkbox]")].filter((box) => {
-      const { appearance, borderRadius, color } = getComputedStyle(box);
-      const { backgroundColor, content, display } = getComputedStyle(box, "::before");
-      const isTicked = content !== "none" && display !== "none" && backgroundColor === color;
-      return (appearance === "auto") !== isForced || parseFloat(borderRadius) > 4 || isTicked !== (box.checked && !isForced);
-    }).length, forcedColors === "active");
+    const misdrawn = await tab.evaluate((isForced) => [...document.querySelectorAll("[type=checkbox]")].flatMap((box) => [false, true].map((isMixed) => {
+      box.indeterminate = isMixed;
+      const { appearance, borderRadius, color, printColorAdjust } = getComputedStyle(box);
+      const { backgroundColor, clipPath, content, display } = getComputedStyle(box, "::before");
+      const isDrawn = content !== "none" && display !== "none" && backgroundColor === color;
+      const isDash = clipPath.split(",").length === 4;
+      const isRight = isDrawn === ((box.checked || isMixed) && !isForced) && (!isDrawn || isDash === isMixed);
+      return isRight && printColorAdjust === "exact" && (appearance === "auto") === isForced && parseFloat(borderRadius) <= 4;
+    })).filter((isRight) => !isRight).length, forcedColors === "active");
     if (misdrawn > 0) problems.push(address + " has checkboxes that are drawn wrongly with forced colours " + forcedColors + ": " + misdrawn);
   }
   const fixed = await tab.evaluate(() => {
