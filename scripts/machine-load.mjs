@@ -4,14 +4,14 @@
  *
  *   npm run machine                     one measurement
  *   npm run machine -- --watch [<s>]    a line every <s> seconds (5) until Ctrl+C
- *   npm run machine -- --json           for a program; with --watch one object per line
+ *   npm run -s machine -- --json        for a program (-s: without the lines of npm); with --watch one object per line
  *
  * It measures the machine it runs on: the container of a cloud session, or the user's computer in a local one. It needs
  * Node.js and nothing else, so it also runs before `npm ci`. It reads and prints only, and sends nothing anywhere.
- * Linux and macOS also give the load average and the busiest programs; Windows has neither.
+ * Linux and macOS also give the load average and the busiest programs; Windows has neither. A disk that is slow is not noticed.
  */
 import { execFile } from "node:child_process";
-import { realpathSync, statfsSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync, statfsSync } from "node:fs";
 import os from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -22,9 +22,12 @@ const SAMPLE_MS = 1000;
 /** Where a machine counts as busy or full. Below "free" nothing is left for a heavy task without slowing the others. */
 export const LIMITS = {
   cpu: { busy: 0.7, full: 0.9 },
-  // Programs that run or wait for a core, for each core. It also counts a short past, so its limits are wider.
+  // Tasks that run or wait, for each core, over the last minute. They count only while the processor is busy too, because the
+  // number stays high for a minute after a heavy task has ended.
   load: { busy: 1, full: 1.75 },
+  // Of the memory, and at least so much of it: a full test run and a browser want their share on a small computer as well.
   memoryFree: { busy: 0.2, full: 0.1 },
+  memoryFreeBytes: { busy: 3 * GIB, full: GIB },
   diskFreeBytes: { busy: 10 * GIB, full: 3 * GIB },
 };
 const LEVELS = ["free", "busy", "full"];
@@ -34,7 +37,7 @@ const ADVICE = {
   full: "start nothing heavy now",
 };
 
-/** The share of the time between two os.cpus() in which the cores worked, 0 to 1. */
+/** The share of the time between two os.cpus() in which the cores worked, 0 to 1; null on a system that does not say. */
 export function cpuShare(before, after) {
   let idle = 0;
   let all = 0;
@@ -44,27 +47,41 @@ export function cpuShare(before, after) {
     for (const kind of Object.keys(times)) all += times[kind] - earlier[kind];
     idle += times.idle - earlier.idle;
   }
-  return all > 0 ? Math.min(1, Math.max(0, 1 - idle / all)) : 0;
+  return all > 0 ? Math.min(1, Math.max(0, 1 - idle / all)) : null;
 }
 
-/** The free share of the memory that `memory_pressure -Q` of macOS reports: there os.freemem() counts files kept for later as used. */
+/** The share of the memory that `memory_pressure -Q` of macOS calls free: also what programs use and macOS could still move away. */
 export function macFreeShare(output) {
   const percent = /free percentage:\s*(\d{1,3})%/.exec(output)?.[1];
   return percent === undefined ? undefined : Math.min(100, Number(percent)) / 100;
 }
 
-/** The busiest programs in the output of `ps -Ao pcpu=,rss=,comm=`: a name without its folder and arguments, which may be private. */
-export function busiest(output, count = 5) {
+/** How macOS itself judges its memory: kern.memorystatus_vm_pressure_level is 1 (normal), 2 (warning) or 4 (critical). */
+export const macPressure = (output) => ({ 1: "free", 2: "busy", 4: "full" })[output.trim()];
+
+/** The files kept for later in the memory.stat of a cgroup: its use counts them, but they make room when it is needed. */
+export function cachedBytes(stat) {
+  const value = (name) => new RegExp(`^${name} (\\d+)$`, "m").exec(stat)?.[1];
+  // Version 1 has the numbers of the group alone and, with total_, those with the groups in it, as its use counts them.
+  return ["inactive_file", "active_file"].reduce((sum, name) => sum + Number(value(`total_${name}`) ?? value(name) ?? 0), 0);
+}
+
+/**
+ * The busiest programs in the output of `ps -Ao pid=,pcpu=,rss=,comm=`, without their folder. `cores` holds what each process
+ * used, where the system says so better than ps. Memory that processes share is counted for each of them.
+ */
+export function busiest(output, { cores = new Map(), count = 5 } = {}) {
   const programs = new Map();
   for (const line of output.split("\n")) {
-    const [, cpu, kib, path] = /^\s*(\d+(?:[.,]\d+)?)\s+(\d+)\s+(.+?)\s*$/.exec(line) ?? [];
+    const [, pid, cpu, kib, path] = /^\s*(\d+)\s+(\d+(?:[.,]\d+)?)\s+(\d+)\s+(.+?)\s*$/.exec(line) ?? [];
     if (path === undefined) continue;
     const file = path.slice(path.lastIndexOf("/") + 1) || path;
-    // Linux shows the name of a program's first thread, and this is what newer versions of Node.js call theirs.
-    const name = /^(?:node-)?MainThread$/.test(file) ? "node" : file;
+    // Linux shows the name of a program's first thread, and "MainThread" is what newer versions of Node.js call theirs. A program
+    // may also put a title of its own there; npm and its like put their arguments, which are nobody's business.
+    const name = file.replace(/^(?:node-)?MainThread$/, "node").replace(/^(npm|npx|pnpm|yarn)\s.*$/, "$1");
     const known = programs.get(name) ?? { name, processes: 0, cores: 0, memoryBytes: 0 };
     known.processes += 1;
-    known.cores += Number(cpu.replace(",", ".")) / 100;
+    known.cores += cores.get(pid) ?? Number(cpu.replace(",", ".")) / 100;
     known.memoryBytes += Number(kib) * 1024;
     programs.set(name, known);
   }
@@ -75,78 +92,115 @@ export function busiest(output, count = 5) {
 export function judge({ cores, cpu, load, memory, disk }) {
   let level = 0;
   const reasons = [];
-  const look = (what, value, limit, worse) => {
-    const found = worse(value, limit.full) ? 2 : worse(value, limit.busy) ? 1 : 0;
+  const look = (what, found) => {
     if (found > 0) reasons.push(what);
     level = Math.max(level, found);
   };
-  const above = (value, limit) => value >= limit;
-  const below = (value, limit) => value <= limit;
-  look("processor", cpu, LIMITS.cpu, above);
-  if (load !== null) look("programs waiting for a core", load / cores, LIMITS.load, above);
-  look("memory", memory.freeBytes / memory.totalBytes, LIMITS.memoryFree, below);
-  if (disk !== null) look("disk", disk.freeBytes, LIMITS.diskFreeBytes, below);
+  const above = (value, limit) => (value >= limit.full ? 2 : value >= limit.busy ? 1 : 0);
+  const below = (value, limit) => (value <= limit.full ? 2 : value <= limit.busy ? 1 : 0);
+  if (cpu !== null) look("processor", above(cpu, LIMITS.cpu));
+  if (load !== null && (cpu === null || cpu >= LIMITS.cpu.busy)) look("tasks waiting for a core", above(load / cores, LIMITS.load));
+  if (memory.pressure !== undefined) look("memory", LEVELS.indexOf(memory.pressure));
+  else look("memory", Math.max(below(memory.freeBytes / memory.totalBytes, LIMITS.memoryFree), below(memory.freeBytes, LIMITS.memoryFreeBytes)));
+  if (disk !== null) look("disk", below(disk.freeBytes, LIMITS.diskFreeBytes));
   return { level: LEVELS[level], reasons };
 }
 
 /** The output of a program of the system, or an empty text when there is none. */
 async function outputOf(file, args) {
   try {
-    return (await promisify(execFile)(file, args, { encoding: "utf8", timeout: 5000, maxBuffer: 16 * 1024 * 1024 })).stdout;
+    // With COLUMNS ps would cut the names.
+    const env = { ...process.env, COLUMNS: undefined };
+    return (await promisify(execFile)(file, args, { encoding: "utf8", env, timeout: 5000, maxBuffer: 16 * 1024 * 1024 })).stdout;
   } catch {
     return "";
   }
 }
 
+function textOf(path) {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+/** The memory.stat of the cgroup this process is in: version 1 or 2, or the group a container sees as the first one. */
+function memoryStat() {
+  const [, first] = /^\d+:memory:(.*)$/m.exec(textOf("/proc/self/cgroup")) ?? [];
+  const [, second] = /^0::(.*)$/m.exec(textOf("/proc/self/cgroup")) ?? [];
+  const root = "/sys/fs/cgroup";
+  const paths = first === undefined ? [`${root}${second ?? ""}/memory.stat`, `${root}/memory.stat`] : [`${root}/memory${first}/memory.stat`, `${root}/memory/memory.stat`];
+  return paths.map(textOf).find((text) => text !== "") ?? "";
+}
+
 async function memoryNow() {
-  const machine = os.totalmem();
+  const totalBytes = os.totalmem();
+  if (process.platform === "darwin") {
+    const [share, pressure] = [macFreeShare(await outputOf("/usr/bin/memory_pressure", ["-Q"])), macPressure(await outputOf("/usr/sbin/sysctl", ["-n", "kern.memorystatus_vm_pressure_level"]))];
+    return { totalBytes, freeBytes: share === undefined ? os.freemem() : Math.round(totalBytes * share), pressure };
+  }
   const limit = process.constrainedMemory();
-  // A container that may use much less than the machine has. Its free memory counts files kept for later as used.
-  if (limit > 0 && limit < machine * 0.75) return { totalBytes: limit, freeBytes: Math.min(limit, process.availableMemory()) };
-  const share = process.platform === "darwin" ? macFreeShare(await outputOf("/usr/bin/memory_pressure", ["-Q"])) : undefined;
-  return { totalBytes: machine, freeBytes: share === undefined ? os.freemem() : Math.round(machine * share) };
+  if (process.platform !== "linux" || limit <= 0 || limit >= totalBytes) return { totalBytes, freeBytes: os.freemem() };
+  // A container that may use less than the machine has. Node.js counts the files it keeps for later as used.
+  return { totalBytes: limit, freeBytes: Math.min(limit, os.freemem(), process.availableMemory() + cachedBytes(memoryStat())) };
 }
 
 function diskNow(folder) {
   try {
-    const { bavail, blocks, bsize } = statfsSync(folder);
-    return { totalBytes: blocks * bsize, freeBytes: bavail * bsize };
+    const { bavail, blocks, bsize, frsize = bsize } = statfsSync(folder);
+    return { totalBytes: blocks * frsize, freeBytes: bavail * frsize };
   } catch {
     return null;
   }
 }
 
-/** One measurement, which takes `sampleMs`. */
-export async function measure({ sampleMs = SAMPLE_MS, folder = process.cwd() } = {}) {
+/** Seconds of processor time that each process of Linux has used. There ps gives only the average since a process began. */
+function secondsUsed() {
+  const used = new Map();
+  for (const pid of process.platform === "linux" ? readdirSync("/proc").filter((name) => /^\d+$/.test(name)) : []) {
+    // The name, in brackets, may hold anything. After it, utime and stime are fields 14 and 15 of the line, in hundredths.
+    const fields = textOf(`/proc/${pid}/stat`).split(") ").at(-1).split(" ");
+    if (fields.length > 12) used.set(pid, (Number(fields[11]) + Number(fields[12])) / 100);
+  }
+  return used;
+}
+
+/** One measurement, which takes a little more than `sampleMs`. */
+export async function measure({ sampleMs = SAMPLE_MS, folder = "." } = {}) {
   const windows = process.platform === "win32";
-  const before = os.cpus();
+  const [started, usedBefore, before] = [Date.now(), secondsUsed(), os.cpus()];
   await delay(sampleMs);
+  const [after, usedAfter, seconds] = [os.cpus(), secondsUsed(), (Date.now() - started) / 1000];
   const now = {
     at: new Date().toISOString(),
     platform: process.platform,
-    cores: os.availableParallelism(),
-    cpu: cpuShare(before, os.cpus()),
+    // The cores of the machine, which the two next numbers are about, and those that this session may use of them.
+    cores: after.length || os.availableParallelism(),
+    coresAllowed: os.availableParallelism(),
+    cpu: cpuShare(before, after),
     load: windows ? null : os.loadavg()[0],
     memory: await memoryNow(),
     disk: diskNow(folder),
   };
-  return { ...now, ...judge(now), programs: windows ? [] : busiest(await outputOf("ps", ["-Ao", "pcpu=,rss=,comm="])) };
+  const cores = new Map([...usedAfter].map(([pid, used]) => [pid, (used - (usedBefore.get(pid) ?? 0)) / seconds]));
+  return { ...now, ...judge(now), programs: windows ? [] : busiest(await outputOf("ps", ["-Ao", "pid=,pcpu=,rss=,comm="]), { cores }) };
 }
 
-const percent = (share) => `${Math.round(share * 100)}%`;
-const gib = (bytes) => `${(bytes / GIB).toFixed(1)} GB`;
+const percent = (share) => (share === null ? "unknown" : `${Math.round(share * 100)}%`);
+const gib = (bytes) => `${(bytes / GIB).toFixed(1)} GiB`;
 
 const verdictOf = ({ level, reasons }) => `${level.toUpperCase()}: ${ADVICE[level]}${reasons.length > 0 ? ` (${reasons.join(", ")})` : ""}`;
 
 export function report(now) {
-  const { cores, cpu, load, memory, disk, programs } = now;
+  const { cores, coresAllowed, cpu, load, memory, disk, programs } = now;
   return [
     verdictOf(now),
-    `Processor  ${percent(cpu)} of ${cores} cores${load === null ? "" : `; ${load.toFixed(1)} programs running or waiting in the last minute`}`,
+    `Processor  ${percent(cpu)} of ${cores} ${cores === 1 ? "core" : "cores"}${coresAllowed < cores ? `, of which this session may use ${coresAllowed}` : ""}${load === null ? "" : `; ${load.toFixed(1)} tasks running or waiting in the last minute`}`,
     `Memory     ${gib(memory.freeBytes)} of ${gib(memory.totalBytes)} free`,
     `Disk       ${disk === null ? "unknown" : `${gib(disk.freeBytes)} of ${gib(disk.totalBytes)} free`}`,
-    ...(programs.length > 0 ? ["Busiest programs (cores on average, on Linux since each began; memory):"] : []),
-    ...programs.map(({ name, processes, cores: used, memoryBytes }) => `  ${used.toFixed(1).padStart(4)}  ${gib(memoryBytes).padStart(8)}  ${name}${processes > 1 ? ` (${processes})` : ""}`),
+    ...(programs.length > 0 ? ["Busiest programs (cores; memory):"] : []),
+    ...programs.map(({ name, processes, cores: used, memoryBytes }) => `  ${used.toFixed(1).padStart(4)}  ${gib(memoryBytes).padStart(9)}  ${name}${processes > 1 ? ` (${processes})` : ""}`),
   ].join("\n");
 }
 
@@ -184,6 +238,11 @@ export function parseArguments(args) {
 }
 
 async function main(args) {
+  // `| head` has read enough.
+  process.stdout.on("error", (error) => {
+    if (error.code !== "EPIPE") throw error;
+    process.exit(0);
+  });
   if (args.length === 1 && ["--help", "-h"].includes(args[0])) return console.log(USAGE);
   const options = parseArguments(args);
   if (options === undefined) {

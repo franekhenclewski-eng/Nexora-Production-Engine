@@ -31,7 +31,7 @@ Repository tooling (not part of the planning engine):
 | `npm run graphify:triage -- <review.json> [--update]` | Triages a Graphify review against the findings ledger (`NEXORA-OP-1` §11) |
 | `npm run ledger:lookup -- [<words>] [--title <t>] [--file <path>]` | Finds earlier findings like a defect, in any file or wording, before you investigate it |
 | `npm run ledger:metrics` | Counts the ledger's findings by status, severity, root cause, recurrence and time to resolution |
-| `npm run machine -- [--watch [<seconds>]] [--json]` | How busy the machine is that it runs on (a cloud session or your computer), what keeps it busy, and whether another heavy task fits |
+| `npm run machine -- [--watch [<seconds>]] [--json]` | How busy the machine is that it runs on (a cloud session or your computer), which programs use most of it, and whether another heavy task fits. For a program: `npm run -s machine -- --json` |
 | `npm run merge-pr -- <n> [--head <sha>] [--dry-run]` | Gated merge of PR `<n>` into `main` (`NEXORA-OP-1` §2.5) |
 
 Minimal brief (five required fields):

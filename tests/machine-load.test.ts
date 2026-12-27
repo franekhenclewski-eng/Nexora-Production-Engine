@@ -1,7 +1,6 @@
 // `npm run machine` (scripts/machine-load.mjs): how busy the machine is, on the container of a cloud session and on a
 // user's computer alike. The parts that differ by system are tried with the output of each system.
 import { spawn, spawnSync } from "node:child_process";
-import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -14,9 +13,10 @@ interface Space {
 }
 interface State {
   cores: number;
-  cpu: number;
+  coresAllowed: number;
+  cpu: number | null;
   load: number | null;
-  memory: Space;
+  memory: Space & { pressure?: Level };
   disk: Space | null;
 }
 interface Program {
@@ -34,25 +34,29 @@ interface Measurement extends State {
 }
 type Cpus = { times: Record<"user" | "nice" | "sys" | "idle" | "irq", number> }[];
 interface Module {
-  cpuShare(before: Cpus, after: Cpus): number;
+  cpuShare(before: Cpus, after: Cpus): number | null;
   macFreeShare(output: string): number | undefined;
-  busiest(output: string, count?: number): Program[];
+  macPressure(output: string): Level | undefined;
+  cachedBytes(stat: string): number;
+  busiest(output: string, options?: { cores?: Map<string, number>; count?: number }): Program[];
   judge(state: State): { level: Level; reasons: string[] };
   report(now: Measurement): string;
   reportLine(now: Measurement): string;
   parseArguments(args: string[]): { watch: number | undefined; json: boolean } | undefined;
 }
-const { cpuShare, macFreeShare, busiest, judge, report, reportLine, parseArguments } = (await import(pathToFileURL(SCRIPT).href)) as Module;
+const { cpuShare, macFreeShare, macPressure, cachedBytes, busiest, judge, report, reportLine, parseArguments } = (await import(pathToFileURL(SCRIPT).href)) as Module;
 
 const GIB = 1024 ** 3;
-const calm: State = { cores: 4, cpu: 0.2, load: 1, memory: { totalBytes: 16 * GIB, freeBytes: 10 * GIB }, disk: { totalBytes: 200 * GIB, freeBytes: 50 * GIB } };
+const calm: State = { cores: 4, coresAllowed: 4, cpu: 0.2, load: 1, memory: { totalBytes: 16 * GIB, freeBytes: 10 * GIB }, disk: { totalBytes: 200 * GIB, freeBytes: 50 * GIB } };
 const measured: Measurement = { ...calm, at: "2026-12-27T11:40:05.000Z", platform: "linux", level: "free", reasons: [], programs: [{ name: "node", processes: 3, cores: 1.25, memoryBytes: GIB }] };
 const core = (user: number, idle: number): Cpus[number] => ({ times: { user, nice: 0, sys: 0, idle, irq: 0 } });
 
 describe("the measurement", () => {
   it("takes the work of all cores between two moments, whatever they did before", () => {
     expect(cpuShare([core(1000, 9000), core(0, 0)], [core(1100, 9000), core(50, 50)])).toBeCloseTo(0.75);
-    expect(cpuShare([core(5, 5)], [core(5, 5)])).toBe(0);
+    // No time has passed, or the system says nothing about its cores: that is no idle machine.
+    expect(cpuShare([core(5, 5)], [core(5, 5)])).toBeNull();
+    expect(cpuShare([], [])).toBeNull();
     // A core that was switched on in between has nothing to compare with.
     expect(cpuShare([core(0, 0)], [core(0, 100), core(900, 0)])).toBe(0);
   });
@@ -60,21 +64,32 @@ describe("the measurement", () => {
   it("reads the free memory of macOS, and says when it cannot", () => {
     expect(macFreeShare("The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 62%\n")).toBe(0.62);
     expect(macFreeShare("")).toBeUndefined();
+    expect(["1\n", "2\n", "4\n", ""].map(macPressure)).toEqual(["free", "busy", "full", undefined]);
+  });
+
+  it("knows the files that a container keeps for later", () => {
+    expect(cachedBytes("anon 5\ninactive_file 20\nactive_file 3\n")).toBe(23);
+    expect(cachedBytes("inactive_file 1\nactive_file 1\ntotal_inactive_file 200\ntotal_active_file 30\n")).toBe(230);
+    expect(cachedBytes("")).toBe(0);
   });
 
   it("adds up the processes of a program and leaves out its folder", () => {
     const output = [
-      " 12,5  1024 /Users/someone/bin/node",
-      " 87.5  2048 MainThread",
-      "  3.0   512 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-      "  0.0     0 kworker/0:1",
-      "%CPU RSS COMM",
+      "   11  12,5  1024 /Users/someone/bin/node",
+      "12345  87.5  2048 MainThread",
+      "   13   3.0   512 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      "   14   2.0   256 npm run report -- secret",
+      "    2   0.0     0 kworker/0:1",
+      "PID %CPU RSS COMM",
       "",
     ].join("\n");
-    expect(busiest(output, 2)).toEqual([
+    expect(busiest(output, { count: 3 })).toEqual([
       { name: "node", processes: 2, cores: 1, memoryBytes: 3 * 1024 ** 2 },
       { name: "Google Chrome", processes: 1, cores: 0.03, memoryBytes: 512 * 1024 },
+      { name: "npm", processes: 1, cores: 0.02, memoryBytes: 256 * 1024 },
     ]);
+    // What a process uses now is worth more than its average since it began.
+    expect(busiest(output, { cores: new Map([["11", 0], ["12345", 0], ["13", 2]]), count: 1 })).toEqual([{ name: "Google Chrome", processes: 1, cores: 2, memoryBytes: 512 * 1024 }]);
     expect(busiest("")).toEqual([]);
   });
 });
@@ -86,11 +101,15 @@ describe("the judgement", () => {
     ["a disk that cannot be read", { disk: null }, "free", []],
     ["a busy processor", { cpu: 0.75 }, "busy", ["processor"]],
     ["a full processor", { cpu: 0.97 }, "full", ["processor"]],
-    ["programs that wait", { load: 5 }, "busy", ["programs waiting for a core"]],
-    ["the same number on more cores", { load: 5, cores: 16 }, "free", []],
-    ["a processor and a queue that are full", { cpu: 1, load: 12 }, "full", ["processor", "programs waiting for a core"]],
-    ["little memory", { memory: { totalBytes: 16 * GIB, freeBytes: 3 * GIB } }, "busy", ["memory"]],
-    ["hardly any memory", { memory: { totalBytes: 16 * GIB, freeBytes: GIB } }, "full", ["memory"]],
+    ["a busy processor and tasks that wait", { cpu: 0.75, load: 8 }, "full", ["processor", "tasks waiting for a core"]],
+    ["the same number on more cores", { cpu: 0.75, load: 8, cores: 16 }, "busy", ["processor"]],
+    ["the minute after a heavy task", { load: 12 }, "free", []],
+    ["a system that says nothing about its processor", { cpu: null, load: 5 }, "busy", ["tasks waiting for a core"]],
+    ["little memory", { memory: { totalBytes: 32 * GIB, freeBytes: 6 * GIB } }, "busy", ["memory"]],
+    ["hardly any memory", { memory: { totalBytes: 32 * GIB, freeBytes: 3.1 * GIB } }, "full", ["memory"]],
+    ["a small computer with a good share free", { memory: { totalBytes: 8 * GIB, freeBytes: 2 * GIB } }, "busy", ["memory"]],
+    ["a Mac that is short of memory, whatever it calls free", { memory: { totalBytes: 16 * GIB, freeBytes: 6 * GIB, pressure: "full" } }, "full", ["memory"]],
+    ["a Mac that is content", { memory: { totalBytes: 16 * GIB, freeBytes: 2 * GIB, pressure: "free" } }, "free", []],
     ["hardly any disk on a calm machine", { disk: { totalBytes: 200 * GIB, freeBytes: 2 * GIB } }, "full", ["disk"]],
   ])("%s", (_, change, level, reasons) => {
     expect(judge({ ...calm, ...change })).toEqual({ level, reasons });
@@ -100,15 +119,17 @@ describe("the judgement", () => {
     expect(report(measured)).toBe(
       [
         "FREE: another heavy task fits",
-        "Processor  20% of 4 cores; 1.0 programs running or waiting in the last minute",
-        "Memory     10.0 GB of 16.0 GB free",
-        "Disk       50.0 GB of 200.0 GB free",
-        "Busiest programs (cores on average, on Linux since each began; memory):",
-        "   1.3    1.0 GB  node (3)",
+        "Processor  20% of 4 cores; 1.0 tasks running or waiting in the last minute",
+        "Memory     10.0 GiB of 16.0 GiB free",
+        "Disk       50.0 GiB of 200.0 GiB free",
+        "Busiest programs (cores; memory):",
+        "   1.3    1.0 GiB  node (3)",
       ].join("\n"),
     );
     expect(report({ ...measured, load: null, disk: null, programs: [] })).toMatch(/^Processor {2}20% of 4 cores\n.*\nDisk {7}unknown$/m);
-    expect(reportLine({ ...measured, level: "full", reasons: ["processor"] })).toBe("11:40:05  processor  20%  waiting   1.0  memory free 10.0 GB  disk free 50.0 GB  FULL: start nothing heavy now (processor)");
+    expect(report({ ...measured, coresAllowed: 2, cpu: null })).toContain("Processor  unknown of 4 cores, of which this session may use 2; ");
+    expect(report({ ...measured, cores: 1, coresAllowed: 1 })).toContain("20% of 1 core;");
+    expect(reportLine({ ...measured, level: "full", reasons: ["processor"] })).toBe("11:40:05  processor  20%  waiting   1.0  memory free 10.0 GiB  disk free 50.0 GiB  FULL: start nothing heavy now (processor)");
   });
 });
 
@@ -132,11 +153,11 @@ describe("the command", () => {
     expect(now.cores).toBeGreaterThan(0);
     expect(now.cpu).toBeGreaterThanOrEqual(0);
     expect(now.cpu).toBeLessThanOrEqual(1);
-    expect(now.memory.freeBytes).toBeGreaterThan(0);
+    expect(now.memory.freeBytes).toBeGreaterThanOrEqual(0);
     expect(now.memory.freeBytes).toBeLessThanOrEqual(now.memory.totalBytes);
     expect(["free", "busy", "full"]).toContain(now.level);
     if (process.platform === "linux") expect(now.programs.length).toBeGreaterThan(0);
-  });
+  }, 60_000);
 
   it("prints a line per moment until it is ended", async () => {
     const child = spawn(process.execPath, [SCRIPT, "--watch", "1"], { stdio: ["ignore", "pipe", "inherit"] });
@@ -147,10 +168,19 @@ describe("the command", () => {
     }
     child.kill();
     expect(text.trim().split("\n").slice(0, 2)).toEqual([expect.stringMatching(/^\d\d:\d\d:\d\d {2}processor /), expect.stringMatching(/(?:FREE|BUSY|FULL): /)]);
-  });
+  }, 60_000);
+
+  it("ends quietly when nobody reads on", async () => {
+    const child = spawn(process.execPath, [SCRIPT, "--watch", "1"], { stdio: ["ignore", "pipe", "pipe"] });
+    let errors = "";
+    child.stderr.setEncoding("utf8").on("data", (chunk: string) => (errors += chunk));
+    child.stdout.once("data", () => child.stdout.destroy());
+    const code = await new Promise((resolve) => child.on("close", resolve));
+    expect({ code, errors }).toEqual({ code: 0, errors: "" });
+  }, 60_000);
 
   it("explains itself when it is not understood", () => {
-    const { status, stderr } = spawnSync(process.execPath, [join(SCRIPT), "--loud"], { encoding: "utf8" });
+    const { status, stderr } = spawnSync(process.execPath, [SCRIPT, "--loud"], { encoding: "utf8" });
     expect({ status, stderr: stderr.trim() }).toEqual({ status: 2, stderr: "Usage: npm run machine -- [--watch [<seconds>]] [--json]" });
-  });
+  }, 60_000);
 });
