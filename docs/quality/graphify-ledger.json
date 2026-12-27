@@ -5796,6 +5796,90 @@
       ],
       "rootCauseCategory": "functional",
       "severityLevel": "low"
+    },
+    {
+      "id": "GF-0197",
+      "title": "A reused process ID can make a program's CPU share negative in the busiest-programs list",
+      "aliases": [],
+      "graphifyKeys": [
+        "6e36fb7de53fdbd40c36311561b8b89067373949fc0a6c11427bb9451a0a7d76"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/39#discussion_r5066194273"
+      ],
+      "file": "scripts/machine-load.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "654a67c9a41dbd5fe64772e199c649144ed2911d8968486a2c05d7e24780b73a"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "coresUsed takes a process that has used less time than the one with the same number before for a new one, and counts its own time.",
+      "evidence": [
+        "test:tests/machine-load.test.ts › knows what each process used in between, also one that got the number of another"
+      ]
+    },
+    {
+      "id": "GF-0198",
+      "title": "Busiest-programs CPU mixes a live sampled share with a lifetime average for processes missing from the snapshot",
+      "aliases": [],
+      "graphifyKeys": [
+        "9e4d737347601c59e2c4fe5d596b62a4a273cfc28bd5ee97e003be505eef6df6"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/39#discussion_r5066194290"
+      ],
+      "file": "scripts/machine-load.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "654a67c9a41dbd5fe64772e199c649144ed2911d8968486a2c05d7e24780b73a"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "Where the use of the same second is known, a process that is not in it began later and counts as 0; the averages of ps are used only where no such measurement exists.",
+      "evidence": [
+        "test:tests/machine-load.test.ts › adds up the processes of a program and leaves out its folder"
+      ]
+    },
+    {
+      "id": "GF-0199",
+      "title": "A slow install or check that hits its time limit is reported as an npm hang, which may be false",
+      "aliases": [],
+      "graphifyKeys": [
+        "c6e0ed02b23ac83fac116c23fca4e42c77314fb601cf913e53b46e4eb4a379c1"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/39#discussion_r5066194298"
+      ],
+      "file": "src/generator/generate.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p3",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "654a67c9a41dbd5fe64772e199c649144ed2911d8968486a2c05d7e24780b73a"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "low",
+      "resolution": "The message names both causes, which look the same from outside: the program was too slow, or npm hung after its work.",
+      "evidence": [
+        "test:tests/generator.test.ts › checks that take too long"
+      ]
     }
   ]
 }
