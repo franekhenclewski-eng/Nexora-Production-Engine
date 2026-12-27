@@ -88,7 +88,7 @@ describe("loadPlanFile", () => {
     expect(problems(large)).toMatch(/^load: .*too large/);
   });
 
-  it("the largest plans of briefs at the size limit fit", () => {
+  it("the plan of a brief with the longest text fits", () => {
     // 1 MiB of brief text whose characters JSON must escape, in the fields the plan repeats most.
     const feature = (i: number): string => `Bespoke widget ${i} ${'"ż" '.repeat(490)}`.slice(0, 2000).trim();
     const brief = JSON.stringify({
@@ -102,6 +102,28 @@ describe("loadPlanFile", () => {
     if (!parsed.ok) throw new Error(parsed.pretty);
     const size = Buffer.byteLength(JSON.stringify(buildPlan(parsed.brief), null, 2));
     expect(size).toBeLessThan(MAX_PLAN_FILE_BYTES);
+  }, 60_000);
+
+  it("the plan of the most pages in the most languages is blocked, and too large only when each feature adds a form and a map", () => {
+    const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    const locales = Array.from({ length: 200 }, (_, i) => `en-${LETTERS[Math.floor(i / 26)] ?? ""}${LETTERS[i % 26] ?? ""}`);
+    const written = (feature: string): { readiness: string; path: string } => {
+      const large = buildPlan({
+        project: { name: "Large", purpose: "Company website", type: "marketing-site", locales },
+        goals: { primaryOutcome: "Leads" },
+        audience: { primary: "Everyone" },
+        features: Array.from({ length: 200 }, (_, i) => `${feature} ${i}`),
+      });
+      return { readiness: large.readiness, path: file(JSON.stringify(large, null, 2)) };
+    };
+    for (const feature of ["Bespoke widget for the visitors of our big old site, number", "Enquiry form for the visitors of our big old house no"]) {
+      const fits = written(feature);
+      expect([feature, fits.readiness, loadPlanFile(fits.path).ok]).toEqual([feature, "blocked", true]);
+    }
+    // A known limit, with ordinary languages: the plan is blocked already, and here it is refused as too large.
+    const both = written("Enquiry form and map of the trails for the visitors no");
+    expect(both.readiness).toBe("blocked");
+    expect(problems(both.path)).toMatch(/^load: .*too large/);
   }, 60_000);
 });
 

@@ -13,10 +13,10 @@
  */
 
 import type { ProjectBrief } from "./brief/schema.js";
-import type { BudgetTier, Capability, ContentReadiness, DesignCharacter, ProjectType, SiteRuntime, WorkflowPhase } from "./knowledge/vocabulary.js";
+import type { BlockKind, BudgetTier, Capability, ContentReadiness, DesignCharacter, FieldType, FormPurpose, NavigationPlace, PageAccess, PageType, ProjectType, SiteRuntime, WorkflowPhase } from "./knowledge/vocabulary.js";
 
-export { BUDGET_TIERS, CAPABILITIES, CONTENT_READINESS, DESIGN_CHARACTERS, PROJECT_TYPES, SITE_RUNTIMES, WORKFLOW_PHASES } from "./knowledge/vocabulary.js";
-export type { BudgetTier, Capability, ContentReadiness, DesignCharacter, ProjectType, SiteRuntime, WorkflowPhase } from "./knowledge/vocabulary.js";
+export { BLOCK_KINDS, BUDGET_TIERS, CAPABILITIES, CONTENT_READINESS, DESIGN_CHARACTERS, FIELD_TYPES, FORM_PURPOSES, NAVIGATION_PLACES, PAGE_ACCESS, PAGE_TYPES, PROJECT_TYPES, SITE_RUNTIMES, WORKFLOW_PHASES } from "./knowledge/vocabulary.js";
+export type { BlockKind, BudgetTier, Capability, ContentReadiness, DesignCharacter, FieldType, FormPurpose, NavigationPlace, PageAccess, PageType, ProjectType, SiteRuntime, WorkflowPhase } from "./knowledge/vocabulary.js";
 
 /** A feature from the brief after normalization. */
 export interface NormalizedFeature {
@@ -140,6 +140,66 @@ export interface StackRecommendation {
 export interface DesignDirection {
   character: DesignCharacter;
   primaryColor: string | null;
+}
+
+/** Why something is in the site: the site itself, a position in plan.features, a capability of the profile without a feature, or a dependency of a legal need. */
+export type SiteSource =
+  | { from: "site" }
+  | { from: "feature"; feature: number }
+  | { from: "capability"; capability: Capability }
+  | { from: "legal"; dependency: string };
+
+/** A title for visitors in one language; null when the engine does not know it, so the page shows a marked gap. */
+export interface PlannedTitle {
+  locale: string;
+  title: string | null;
+}
+
+export interface PlannedBlock {
+  /** Unique on its page and against `everywhere`: the mark in the page, the anchor of a one-page site. */
+  id: string;
+  kind: BlockKind;
+  /** An open id of the subject ("prices"); null when the engine does not know it. */
+  topic: string | null;
+  /** In the languages of its page; empty for a kind without a heading of its own (UNTITLED_BLOCKS). */
+  titles: PlannedTitle[];
+  /** The capability it delivers; null for text, bespoke functions and what belongs to the site itself. */
+  capability: Capability | null;
+  sources: SiteSource[];
+  /** The id of its form in `site.forms`; for the kinds "form" and "checkout" only. */
+  form: string | null;
+  /** Ids of plan.dependencies without which it does not work. */
+  needs: string[];
+}
+
+export interface PlannedPage {
+  id: string;
+  type: PageType;
+  topic: string | null;
+  /** The page above it: the collection of an entry, the start of a group. */
+  parent: string | null;
+  navigation: NavigationPlace;
+  access: PageAccess;
+  sources: SiteSource[];
+  blocks: PlannedBlock[];
+  /**
+   * One for each language of the page, in the order of the profile. `path` stands below the start page of the language, without
+   * slashes at its ends ("" is the start page); ":entry" stands for one entry. The title of an entry page is that of the entry: null.
+   */
+  versions: { locale: string; path: string; title: string | null }[];
+}
+
+export interface PlannedForm {
+  id: string;
+  purpose: FormPurpose;
+  fields: { id: string; type: FieldType; required: boolean }[];
+}
+
+/** The pages of the site, in the order of its navigation, what stands on each of them, and its forms (ADR-0009). */
+export interface PlannedSite {
+  pages: PlannedPage[];
+  everywhere: PlannedBlock[];
+  forms: PlannedForm[];
 }
 
 export type DependencyKind = "account" | "access" | "credential" | "decision" | "content";
@@ -335,6 +395,7 @@ export interface ProjectPlan {
   assumptions: string[];
   stack: StackRecommendation;
   design: DesignDirection;
+  site: PlannedSite;
   dependencies: ExternalDependency[];
   workflows: PlannedWorkflow[];
   validationPlan: string[];

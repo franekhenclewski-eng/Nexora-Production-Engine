@@ -83,6 +83,65 @@ export function detectPolish(brief: ProjectBrief): boolean {
   return hits >= POLISH_WORD_THRESHOLD;
 }
 
+/** Letters and words that only one of the two languages has. */
+const ONLY_POLISH = /[ąęłśźż]/;
+const ENGLISH_WORDS = new Set(["the", "and", "with", "our", "your", "from"]);
+const SURE_POLISH = new Set(["oraz", "dla", "jest", "lub", "sie", "przez", "ktory", "ktora", "ktore", "nasz", "nasza", "nasze", "naszych", "strona", "strony", "strone", "uslugi", "uslug", "sklep", "sprzedaz", "mozliwosc"]);
+/** English words that other languages have too: they count only where the site has none of these. */
+const SHARED_ENGLISH: ReadonlyMap<string, readonly string[]> = new Map([
+  ["of", ["nl", "af"]],
+  ["for", ["da", "nb", "nn", "no"]],
+  ["is", ["nl", "af", "ga"]],
+  ["are", ["it", "ro"]],
+  ["to", ["pl", "cs", "sk", "da", "nb", "nn", "no"]],
+  ["by", ["da", "nb", "nn", "no", "sv", "cs", "sk"]],
+]);
+/** Polish words that Czech, Slovak and others have too: they count only where the site has no third language. */
+const SHARED_POLISH = new Set([...POLISH_WORDS, "z", "ze", "w", "na", "do", "o", "po", "od", "przy"]);
+/** Letters of neither language, and frequent words of others. */
+const OTHER_LETTER = /[^\P{L}a-ząćęłńóśźżé]/u;
+const OTHER_WORDS = new Set("und der das mit von zur y el los las para por les et pour avec une och een voor della degli".split(" "));
+
+export type WordingLanguage = "pl" | "en" | undefined;
+const hasThird = (languages: ReadonlySet<string>): boolean => [...languages].some((language) => language !== "pl" && language !== "en");
+/** What the words of a text show: one entry for each different word that tells a language. */
+function languageSigns(text: string, languages: ReadonlySet<string>): { pl: Set<string>; en: Set<string>; other: Set<string> } {
+  const third = hasThird(languages);
+  const signs = { pl: new Set<string>(), en: new Set<string>(), other: new Set<string>() };
+  for (const word of text.normalize("NFC").toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u)) {
+    const plain = normalizeText(word);
+    if (OTHER_LETTER.test(word) || OTHER_WORDS.has(word)) signs.other.add(word);
+    else if (ONLY_POLISH.test(word) || SURE_POLISH.has(plain) || (!third && (POLISH_DIACRITICS.test(word) || SHARED_POLISH.has(plain)))) signs.pl.add(word);
+    else if (ENGLISH_WORDS.has(word) || SHARED_ENGLISH.get(word)?.some((language) => languages.has(language)) === false) signs.en.add(word);
+  }
+  return signs;
+}
+
+/**
+ * The language that each of the wishes is written in, as the titles made from them are in it. A wish is read by its own words
+ * first. One that shows nothing ("Calculator") has the language of the others; on a site in Polish or English alone, that of the
+ * site. Undefined when that is not sure either: an open title is shown as open, and a wrong one is not. The purpose is not
+ * read, because it is often in another language than the wishes. Other languages come with P5.
+ */
+export function wordingLanguages(features: readonly string[], locales: readonly string[]): WordingLanguage[] {
+  const languages = new Set(locales.map((locale) => locale.split("-")[0] ?? locale));
+  const third = hasThird(languages);
+  const all = languageSigns(features.join(" "), languages);
+  /** With a third language one word is no proof for the whole list. */
+  const least = third ? 2 : 1;
+  const first = !third && languages.size === 1 ? [...languages][0] : undefined;
+  const site = first === "pl" || first === "en" ? first : undefined;
+  const none = all.pl.size + all.en.size + all.other.size === 0;
+  const others: WordingLanguage =
+    all.pl.size >= least && all.pl.size > all.en.size + all.other.size ? "pl" : all.en.size >= least && all.en.size > all.pl.size + all.other.size ? "en" : none ? site : undefined;
+  return features.map((feature) => {
+    const { pl, en, other } = languageSigns(feature, languages);
+    if (other.size > 0) return undefined;
+    if (pl.size !== en.size) return pl.size > en.size ? "pl" : "en";
+    return pl.size > 0 ? undefined : others;
+  });
+}
+
 /** Canonical BCP 47 form of a tag ("EN" -> "en", "en-gb" -> "en-GB"); lower case when invalid. */
 export function canonicalLocale(tag: string): string {
   try {

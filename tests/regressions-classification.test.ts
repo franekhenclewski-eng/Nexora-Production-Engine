@@ -677,9 +677,11 @@ describe("review round 2 (r2#2): excluded features are marked and reported as ex
     );
     expect(md).not.toMatch(/\| No user accounts \|[^\n]*catalog workflows/);
     expect(md).toContain("| Galeria | gallery | catalog workflows |");
+    // No page is built from a refusal, so the report does not promise one; what stands beside it is asked about (Stage II Part III, ADR-0009).
     expect(md).toContain(
-      "| Bez płatności online - płatność na miejscu | — | standard page (core-development) |",
+      "| Bez płatności online - płatność na miejscu | — | excluded (negated in the brief) |",
     );
+    expect(md).toMatch(/\| refused-features \|[^\n]*"Bez płatności online - płatność na miejscu"/);
   });
 });
 
@@ -2450,7 +2452,8 @@ describe("Part I 002 (P10) a refusal is read only when it is plain", () => {
     ["Nie chcemy kont dla klientów, tylko dla pracowników", "custom"],
     ["Bez kont dla klientów, tylko dla pracowników", "custom"],
     ["Bez tłumaczeń maszynowych", "custom"],
-    ["We don't want an online shop, just a catalogue", ["e-commerce", "payments"]],
+    // As "Brak sklepu, tylko katalog produktów": the shop is refused, and a catalogue is wanted in its place (Stage II Part III, ADR-0009).
+    ["We don't want an online shop, just a catalogue", "page"],
     ["We don't want a complicated price calculator", "custom"],
     ["No external forum", "custom"],
     ["No calculator that rounds up", "custom"],

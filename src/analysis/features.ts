@@ -36,10 +36,13 @@ import { canonicalOrder, COLLECT_TERMS } from "./features/words.js";
 import { LANGUAGE_SHOP, languageCodes, LISTED_LANGUAGE, ONE_LANGUAGE, REFUSED_VERSION, siteLanguage } from "./languages.js";
 import type { SiteLanguage } from "./languages.js";
 
+/** Whether a wording asks for a bespoke function ("Loan calculator", "Members can post offers"). */
+export const asksForFunction = (wording: string): boolean => namesFunction(normalizeText(wording));
+
 export { CAPABILITY_KEYWORDS } from "./features/keywords.js";
 export { namesPageFunction, STANDARD_PAGE_TERMS } from "./features/pages.js";
 export { MARKETPLACE_TERMS, SOCIAL_NETWORKS } from "./features/capabilities.js";
-export { refusedGenitive } from "./features/refusals.js";
+export { refusedGenitive, restated } from "./features/refusals.js";
 
 /** The language a prepared feature text plainly states for the whole site (see siteLanguage in languages.ts). */
 const statedLanguage = (prepared: PreparedFeature): SiteLanguage | undefined =>
@@ -65,14 +68,14 @@ export function siteLanguages(features: readonly Pick<NormalizedFeature, "source
 
 /**
  * Deduplication key of a feature: its normalized text with every run of characters other than
- * Unicode letters and digits collapsed to one space, so "Online shop", "Online shop." and
+ * Unicode letters, their marks and digits collapsed to one space, so "Online shop", "Online shop." and
  * "online-shop!" are one feature while "Blog" and "Blog 2" stay two. A "+" or "#" that ends a word is
  * part of its name ("C++", "C#", "Hall A+"), and currency signs, "<" and ">" stay ("Price list (€)" and
  * "Price list (£)" are two features).
  */
 function dedupeKey(feature: string): string {
   return normalizeText(feature)
-    .replace(/[^\p{L}\p{N}\p{Sc}<>+#]+|(?<![\p{L}\p{N}+#])[+#]+/gu, " ")
+    .replace(/[^\p{L}\p{M}\p{N}\p{Sc}<>+#]+|(?<![\p{L}\p{M}\p{N}+#])[+#]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -145,19 +148,22 @@ function readFeatures(features: readonly string[], namesNoFunction: (source: str
     seen.add(key);
     const prepared = prepareFeature(source);
     const language = statedLanguage(prepared);
-    const capabilities: Capability[] =
+    const matched: Capability[] =
       languageCodes(source) !== undefined
         ? ["multilingual"]
         : namesNoFunction(source)
           ? []
           : matchCapabilities(prepared.text, PRICES_BESIDE.test(source)).filter((capability) => !language || capability !== "multilingual");
+    const formless = matched.includes("contact-form") && refusesForm(prepared.said);
+    const capabilities = formless ? matched.filter((capability) => capability !== "contact-form") : matched;
     const refusedOnly = !prepared.onSitePayment && (prepared.negatedOnly || REFUSED_LOYALTY.test(prepared.text));
     const besidePayment = capabilities.length === 0 && prepared.onSitePayment && namesBesidePayment(prepared.besidePayment);
     const standardPage =
       capabilities.length === 0 &&
       !refusedOnly &&
       !besidePayment &&
-      ((prepared.onSitePayment && !namesFunction(prepared.text)) ||
+      ((formless && !namesFunction(prepared.text)) ||
+        (prepared.onSitePayment && !namesFunction(prepared.text)) ||
         isStandardPage(prepared.text) ||
         (!prepared.negated &&
           (language !== undefined || HOME_PAGE_NAMES.has(prepared.text))));
@@ -180,6 +186,35 @@ function readFeatures(features: readonly string[], namesNoFunction: (source: str
     );
   }
   return result;
+}
+
+const FORM = "(?:(?:contact|online|enquiry|inquiry) )*(?:forms?|formularz[a-z]*(?: (?:kontaktow[a-z]*|online))?)";
+/** The refused form itself, and not one of its kind: "No booking form" and "No long forms" leave the contact form. */
+const ONLY_FORM = new RegExp(`^(?:(?:an?|the|any|zadn[a-z]*) )*${FORM}(?: (?:please|prosze|thanks|yet|for now|na razie|needed|required|necessary|here|at all|w ogole|on the contact page|na stronie (?:kontaktu|kontaktowej|kontakt)))*$`);
+/** Behind "and" it is refused only without a word that says otherwise: "No newsletter and contact form" wants the form. */
+const FORM_LISTED = /^(?:forms?|formularz(?:a|y|ow)(?: kontaktow[a-z]*)?)$/;
+const REFUSES = /^(|.*? )(?:(?:do not|don['’]?t|nie) (?:want|need|have|include|chce|chcemy|potrzebuj[a-z]*|ma|bedzie)|no need (?:for|of)|no|not|without|bez|brak) (.+)$/;
+const FORM_UNNEEDED = new RegExp(`^(?:the )?${FORM} (?:(?:is|are|jest|sa) )?(?:not (?:needed|wanted|required|necessary)|unnecessary|niepotrzebn[a-z]*|zbedn[a-z]*|nie (?:jest )?potrzebn[a-z]*)$`);
+/** Words that ask for a form themselves; "contact" does so only where no form is refused. */
+const ASKS_FORM = /(?<![a-z])(?:forms?|formularz[a-z]*|quotes?|zapytani[a-z]* ofertow[a-z]*)(?![a-z])/;
+/**
+ * True when a feature refuses the contact form and asks for no other one ("Contact but no form", "Kontakt bez mapy i formularza"):
+ * the word "contact" alone brings a form, but here it names a page with the contact data. `said`: the restated feature.
+ */
+function refusesForm(said: string): boolean {
+  let refused = false;
+  const wanted = said.split(CLAUSE_BREAK).map((raw) => {
+    const clause = normalizeText(raw);
+    if (FORM_UNNEEDED.test(clause)) {
+      refused = true;
+      return "";
+    }
+    const [, before = "", things = ""] = REFUSES.exec(clause) ?? [undefined, clause];
+    const [first = "", ...others] = things.split(/ (or|nor|and|lub|ani|i|oraz) (?:(?:no|bez) )?/);
+    refused ||= ONLY_FORM.test(first) || others.some((thing, at) => at % 2 === 1 && (/^(?:and|i|oraz)$/.test(others[at - 1] ?? "") ? FORM_LISTED : ONLY_FORM).test(thing));
+    return before;
+  });
+  return refused && !wanted.some((clause) => ASKS_FORM.test(clause));
 }
 
 /** All capabilities across features, deduplicated, in CAPABILITIES order. */
@@ -252,9 +287,10 @@ export function excludedCapabilities(
     features.flatMap((feature) => {
       const kept = new Set(feature.capabilities);
       const transaction = kept.has("booking") || kept.has("e-commerce");
-      const { negatedSpans } = prepareFeature(feature.source);
+      const { negatedSpans, said } = prepareFeature(feature.source);
+      const form: Capability[] = kept.has("contact-form") || !refusesForm(said) ? [] : ["contact-form"];
       const wholeSite = negatedSpans.some(({ manner }) => manner) && describesWholeSite(feature);
-      return negatedSpans.filter((span) => negatesWholeCapability(span, coveredWords))
+      const refused = negatedSpans.filter((span) => negatesWholeCapability(span, coveredWords))
         .flatMap(({ words, manner }) => {
           const span = words.join(" ");
           const named = new Set(capabilitiesOf(span));
@@ -278,6 +314,7 @@ export function excludedCapabilities(
             !kept.has(capability) &&
             !(transaction && MANNER_CAPABILITIES.has(capability)),
         );
+      return [...form, ...refused];
     }),
   );
 }

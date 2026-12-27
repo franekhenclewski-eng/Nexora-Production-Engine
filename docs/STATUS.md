@@ -2,7 +2,7 @@
 
 _Last updated: 2026-12-27_
 
-## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part III in progress (v0.2.0)
+## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part III in progress (v0.3.0)
 
 The product roadmap is [`docs/roadmap/MASTER-ROADMAP.md`](roadmap/MASTER-ROADMAP.md) (`NEXORA-RM-1`, adopted
 2026-12-20, version 1.8 since 2026-12-27). Under its execution rules (§4), every stage starts with an assessment of
@@ -14,8 +14,8 @@ merged in 9a6357e); the user renumbered it on 2026-12-21. **Stage I — Foundati
 below. **Stage II — Website Production Engine is in progress:** its Part I
 ([`docs/roadmap/stage-2/PART-I.md`](roadmap/stage-2/PART-I.md)) is complete, with the verdict READY WITH DOCUMENTED LIMITATIONS; its Part II
 ([`docs/roadmap/stage-2/PART-II.md`](roadmap/stage-2/PART-II.md)) is complete, with the verdict READY WITH DOCUMENTED LIMITATIONS; its Part III
-([`docs/roadmap/stage-2/PART-III.md`](roadmap/stage-2/PART-III.md)) is in progress: it is assessed, and the feature
-rules are split for it. No project has the pages of its plan yet; the list of pages in the plan comes next.
+([`docs/roadmap/stage-2/PART-III.md`](roadmap/stage-2/PART-III.md)) is in progress: it is assessed, the feature
+rules are split for it, and a plan lists the pages of its site. No project has these pages yet.
 
 ### Stage 0 — Initial Foundation: complete (assessed 2026-12-20, closed 2026-12-21)
 
@@ -107,7 +107,8 @@ page generation and scaffolding of Stage II. Its readiness matrix, limitations a
 | 4. The planning engine's output is pinned by golden example plans and a versioned plan contract that Stage II can consume, and findings have persistent identities, lifecycle states and recurrence records. | `tests/golden-plans.test.ts`, `tests/plan-schema.test.ts`, `tests/ledger-transitions.test.ts`. That Stage II can consume the contract is the verdict of [`PART-II.md` §5.1](roadmap/stage-1/PART-II.md#51-qualification-of-the-plan-contract), ready with documented limitations; `verifyPlan` is the entry point. When Stage I closed, reopens, recurrences and duplicates were shown on test data only; what has occurred since is under Known limitations | Met |
 
 **What Stage I leaves to Stage II**, each before the work that needs it: a newer Node version by 2027-04-30 (007, done in Stage II Part I),
-ids for the stack and the providers before scaffolding (030, 096, done in Stage II Part I), a list of pages before page generation (085), the
+ids for the stack and the providers before scaffolding (030, 096, done in Stage II Part I), a list of pages before page generation (085, done in
+Stage II Part III), the
 isolation of projects and client data in its first Part (008, 039, done in Stage II Part I), the shared constants in a module
 of their own (031, done in Stage II Part I), and the split of the feature rules before new ones (078, done in Stage II
 Part III). The full register is in
@@ -138,7 +139,7 @@ come with Part III. The matrix of the example plans, the limitations and the ver
 
 **Part II** (design system and components) gave every generated project its look. The plan holds the design of the site, and each
 project takes its colours, fonts, larger text sizes and corners from a file made for it, and the rest of its values from one that all
-projects share. It has 17 components, the same in each framework, held by one contract test and shown in a catalogue; its frame, start
+projects share. It came with 17 components, the same in each framework, held by one contract test and shown in a catalogue; its frame, start
 pages and 404 pages are built from them. The check `design` holds the pages and the components to the design system in every project.
 At its end trial briefs of many trades and formats were planned: 17 defects were corrected, and 13 points have their place in
 the roadmap ([§1.6](roadmap/stage-2/PART-II.md#16-industries-and-formats-assessed-at-the-end-of-the-part)). A plan now also
@@ -148,11 +149,16 @@ the [final engineering report](roadmap/stage-2/PART-II.md#3-final-engineering-re
 
 **Part III** (pages and website implementation) is in progress. It is assessed, and the assessment was compared with the repository
 after the closing corrections of Part II (on `main` since d7013cc, #43): nothing in the plan of the work changed. The feature rules are split into ten modules (NX-AUD-078), and the 13
-drafts of new example briefs stand in `tests/draft-briefs.ts`. The list of pages in the plan comes next. The
+drafts of new example briefs stand in `tests/draft-briefs.ts`. Since engine 0.3.0 a plan lists the pages of its site with their addresses,
+blocks and forms, the report shows them, and a plan whose pages do not agree with its features is refused. The generator does not build them yet.
+The components for the first pages are built (P4): pictures with a
+required text or the statement that they are decoration, a box for a missing picture, a compact grid and one with a side column,
+rows for prices and hours, badges, questions with their answers and large numbers; the components are now 20. No page uses
+them yet. The
 [document](roadmap/stage-2/PART-III.md) of the Part has the decisions, the sequence of pull requests, the completion criteria and the
-28 defects that the assessment found (NX-AUD-167 to NX-AUD-194): one is fixed (188), and each of the other 27 has its pull request in
+28 defects that the assessment found (NX-AUD-167 to NX-AUD-194): three are fixed (170, 188 and 193), and each of the other 25, like the four that reviews of the first steps added (195 to 198), has its pull request in
 the sequence. The first five decisions are in
-[ADR-0009](architecture/adr/0009-pages-of-a-generated-project.md): the plan will list the pages, and a new check will compare them
+[ADR-0009](architecture/adr/0009-pages-of-a-generated-project.md): the plan lists the pages, and a new check will compare them
 with the built site. For exit criterion 2 the document proposes a new wording about functions that wait for the client or that the
 engine cannot build; it is not applied. The roadmap adds contributions of visitors to the scope of this Part, and names in the scopes of
 three later Parts what this Part hands to them.
@@ -197,7 +203,7 @@ The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details an
 | --- | --- |
 | Operating policy `NEXORA-OP-1` | ✅ Adopted, persisted, referenced from CLAUDE.md, workflow docs, standards, agents, Skills; enforced by `npm run check:policy` |
 | Principle `NEXORA-PR-1` (minimal intake, adaptive workflows, every industry and format) | ✅ Adopted; implemented by the planning engine, except for what [`PART-II.md` §2](roadmap/stage-2/PART-II.md#2-findings-register) hands to later Parts for some industries and formats (149 to 161) |
-| Planning engine (brief → plan) | ✅ Brief schema, EN/PL feature normalization (capabilities, standard pages, custom features; fully negated features are marked `excluded` and reported as such), classification, locales, gap analysis with assumptions, conflict gaps for contradictory requirements, stack selection (honours `constraints.mustUse` platforms and migration source platforms), dependency detection, adaptive workflow planner, client documents, Markdown/JSON report, plan provenance and identity (planning date, engine version, the embedded brief and its digest, project slug), runtime plan schema `ProjectPlanSchema` and the plan readers `readPlan` and `verifyPlan`, CLI (deadline checked against the planning date, `--today`) |
+| Planning engine (brief → plan) | ✅ Brief schema, EN/PL feature normalization (capabilities, standard pages, custom features; fully negated features are marked `excluded` and reported as such), classification, locales, gap analysis with assumptions, conflict gaps for contradictory requirements, stack selection (honours `constraints.mustUse` platforms and migration source platforms), dependency detection, adaptive workflow planner, the list of pages with their addresses, blocks and forms, client documents, Markdown/JSON report, plan provenance and identity (planning date, engine version, the embedded brief and its digest, project slug), runtime plan schema `ProjectPlanSchema` and the plan readers `readPlan` and `verifyPlan`, CLI (deadline checked against the planning date, `--today`) |
 | Workflow catalog | ✅ 16 lifecycle workflows (intake → maintenance) with adaptation rules; payments without a shop use `payments-integration` |
 | Claude Code agents / Skills | ✅ 5 agents, 3 Skills |
 | CI | ✅ GitHub Actions `ci.yml` (lint, typecheck, tests, policy integrity, build, Graphify ledger transitions, CLI smoke test with a dry run of the generator, prod dependency audit) on Node 24, and beside it `ledger-evidence` (the tests, documents and commits the Graphify ledger cites); both are required checks. Three more jobs are not required but stop a merge when they fail: `node-compatibility` (policy check, tests, build and golden plans in a Turkish locale on Node 22 and 26), `generated-projects` (a project of every example brief, one part per framework) and `dev-audit` (all dependencies, dev included) |

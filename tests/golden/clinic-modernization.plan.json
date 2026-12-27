@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "engineVersion": "0.2.0",
+  "engineVersion": "0.3.0",
   "planningDate": "2026-12-01",
   "project": {
     "name": "Medica Clinic website modernization",
@@ -176,6 +176,13 @@
       "severity": "optional",
       "question": "Is the current domain (example.com) kept for the new website?",
       "assumption": "The existing domain example.com is reused."
+    },
+    {
+      "id": "usual-pages",
+      "field": "features",
+      "severity": "optional",
+      "question": "Does the site also need \"About us\" and \"Contact\"? Such a site usually has these, and the plan does not.",
+      "assumption": "Only what the section \"Pages\" lists is built; \"About us\" and \"Contact\" are not planned. What is wanted is written into the features and the plan is made again."
     }
   ],
   "assumptions": [
@@ -190,7 +197,8 @@
     "content-completion: Missing content is drafted by NEXORA from the existing material and submitted for client approval.",
     "content-pages: Planned as content to read, without a function for visitors, a payment or a login: \"Doctor profiles and services list\". If one of them is to do something, the client says what, it is written into the features and the plan is made again.",
     "kpis: KPIs are derived from the primary outcome (\"More appointments booked online and fewer phone calls to reception.\"): completed bookings, plus organic traffic and Core Web Vitals, measured monthly against a post-launch baseline.",
-    "domain: The existing domain example.com is reused."
+    "domain: The existing domain example.com is reused.",
+    "usual-pages: Only what the section \"Pages\" lists is built; \"About us\" and \"Contact\" are not planned. What is wanted is written into the features and the plan is made again."
   ],
   "stack": {
     "framework": "Astro",
@@ -228,6 +236,239 @@
   "design": {
     "character": "calm",
     "primaryColor": "#00a19a"
+  },
+  "site": {
+    "pages": [
+      {
+        "id": "home",
+        "type": "home",
+        "topic": "home",
+        "parent": null,
+        "navigation": "none",
+        "access": "public",
+        "sources": [
+          {
+            "from": "site"
+          }
+        ],
+        "blocks": [
+          {
+            "id": "introduction",
+            "kind": "text",
+            "topic": null,
+            "titles": [
+              {
+                "locale": "pl",
+                "title": null
+              },
+              {
+                "locale": "en",
+                "title": null
+              }
+            ],
+            "capability": null,
+            "sources": [
+              {
+                "from": "site"
+              }
+            ],
+            "form": null,
+            "needs": []
+          }
+        ],
+        "versions": [
+          {
+            "locale": "pl",
+            "path": "",
+            "title": "Strona główna"
+          },
+          {
+            "locale": "en",
+            "path": "",
+            "title": "Home"
+          }
+        ]
+      },
+      {
+        "id": "booking",
+        "type": "function",
+        "topic": "booking",
+        "parent": null,
+        "navigation": "primary",
+        "access": "public",
+        "sources": [
+          {
+            "from": "feature",
+            "feature": 0
+          }
+        ],
+        "blocks": [
+          {
+            "id": "booking",
+            "kind": "booking",
+            "topic": "booking",
+            "titles": [
+              {
+                "locale": "pl",
+                "title": "Rezerwacja"
+              },
+              {
+                "locale": "en",
+                "title": "Booking"
+              }
+            ],
+            "capability": "booking",
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 0
+              }
+            ],
+            "form": null,
+            "needs": [
+              "booking-provider"
+            ]
+          }
+        ],
+        "versions": [
+          {
+            "locale": "pl",
+            "path": "rezerwacja",
+            "title": "Rezerwacja"
+          },
+          {
+            "locale": "en",
+            "path": "booking",
+            "title": "Booking"
+          }
+        ]
+      },
+      {
+        "id": "doctor-profiles-and-services-list",
+        "type": "content",
+        "topic": null,
+        "parent": null,
+        "navigation": "primary",
+        "access": "public",
+        "sources": [
+          {
+            "from": "feature",
+            "feature": 2
+          }
+        ],
+        "blocks": [
+          {
+            "id": "doctor-profiles-and-services-list",
+            "kind": "text",
+            "topic": null,
+            "titles": [
+              {
+                "locale": "pl",
+                "title": null
+              },
+              {
+                "locale": "en",
+                "title": "Doctor profiles and services list"
+              }
+            ],
+            "capability": null,
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 2
+              }
+            ],
+            "form": null,
+            "needs": []
+          }
+        ],
+        "versions": [
+          {
+            "locale": "pl",
+            "path": "doctor-profiles-and-services-list",
+            "title": null
+          },
+          {
+            "locale": "en",
+            "path": "doctor-profiles-and-services-list",
+            "title": "Doctor profiles and services list"
+          }
+        ]
+      },
+      {
+        "id": "privacy",
+        "type": "legal",
+        "topic": "privacy",
+        "parent": null,
+        "navigation": "footer",
+        "access": "public",
+        "sources": [
+          {
+            "from": "legal",
+            "dependency": "legal-documents"
+          }
+        ],
+        "blocks": [
+          {
+            "id": "privacy",
+            "kind": "text",
+            "topic": "privacy",
+            "titles": [
+              {
+                "locale": "pl",
+                "title": "Polityka prywatności"
+              },
+              {
+                "locale": "en",
+                "title": "Privacy policy"
+              }
+            ],
+            "capability": null,
+            "sources": [
+              {
+                "from": "legal",
+                "dependency": "legal-documents"
+              }
+            ],
+            "form": null,
+            "needs": []
+          }
+        ],
+        "versions": [
+          {
+            "locale": "pl",
+            "path": "polityka-prywatnosci",
+            "title": "Polityka prywatności"
+          },
+          {
+            "locale": "en",
+            "path": "privacy-policy",
+            "title": "Privacy policy"
+          }
+        ]
+      }
+    ],
+    "everywhere": [
+      {
+        "id": "languages",
+        "kind": "languages",
+        "topic": null,
+        "titles": [],
+        "capability": "multilingual",
+        "sources": [
+          {
+            "from": "feature",
+            "feature": 1
+          },
+          {
+            "from": "site"
+          }
+        ],
+        "form": null,
+        "needs": []
+      }
+    ],
+    "forms": []
   },
   "dependencies": [
     {
@@ -404,14 +645,14 @@
       "steps": [
         "Confirm the recommended stack against constraints, budget and must-use technologies",
         "Record the project's architecture decisions (rendering strategy, CMS, data, hosting) as ADRs in the project's own repository, never in the NEXORA engine repository",
-        "Define the sitemap and information architecture",
+        "Agree the list of pages in the plan (site.pages) with the client, with its titles, addresses, menu and forms; a change goes into the brief and the plan is made again (the address of a known subject, such as \"Prices\", is fixed)",
         "Scaffold the repository with TypeScript strict mode, linting and formatting",
         "Configure CI (lint, typecheck, tests, build) and preview deployments",
         "Create environment configuration templates without secrets"
       ],
       "outputs": [
         "Project architecture decision records (in the project's own repository)",
-        "Sitemap / information architecture",
+        "List of pages approved by the client",
         "Scaffolded repository with CI"
       ],
       "validation": [
@@ -483,7 +724,7 @@
       ],
       "steps": [
         "Send the content and assets checklist to the client",
-        "Map available content and assets to the sitemap",
+        "Map available content and assets to the pages of the plan (site.pages)",
         "Fill gaps with drafted copy and placeholder assets marked for review",
         "Optimize and organize images (formats, sizes, alt text)",
         "Prepare SEO metadata (titles, descriptions) per page",
@@ -495,7 +736,7 @@
         "Approved page copy and metadata"
       ],
       "validation": [
-        "every page in the sitemap has approved content",
+        "every page of the plan has approved content",
         "every image has meaningful alt text or is marked decorative"
       ],
       "agents": [
@@ -519,11 +760,11 @@
       "phase": "development",
       "mode": "configure",
       "notes": [
-        "Standard pages: \"Doctor profiles and services list\" — ordinary content pages built here from the sitemap (no bespoke workflow)."
+        "Standard pages: \"Doctor profiles and services list\" — ordinary content pages built here from the list of pages in the plan (no bespoke workflow)."
       ],
       "steps": [
         "Implement layouts and shared page sections",
-        "Build every page from the sitemap with real or placeholder content",
+        "Build every page of the plan's list (site.pages) with real or placeholder content",
         "Wire navigation, routing and metadata",
         "Add unit tests for components with logic",
         "Deliver changes in small pull requests with previews"
@@ -631,7 +872,7 @@
       ],
       "steps": [
         "Add titles, meta descriptions, canonical URLs and Open Graph tags",
-        "Generate sitemap.xml and robots.txt",
+        "Generate the sitemap (sitemap.xml) and robots.txt",
         "Add structured data (Organization, BreadcrumbList and page-specific types)",
         "Fix semantic structure, landmarks, headings and form labels",
         "Run automated accessibility checks and a manual keyboard/screen-reader pass"
@@ -823,7 +1064,7 @@
     "all text colour pairs meet WCAG AA contrast",
     "visual regression screenshots",
     "design approval record signed",
-    "every page in the sitemap has approved content",
+    "every page of the plan has approved content",
     "every image has meaningful alt text or is marked decorative",
     "vitest",
     "preview deployment builds successfully",

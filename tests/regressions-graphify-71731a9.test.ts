@@ -388,7 +388,7 @@ describe("GF-0025: standard pages always reach the plan", () => {
     expect(plan.some((wf) => wf.generated)).toBe(false);
     expect(plan.some((wf) => wf.id === "standard-pages")).toBe(false);
     expect(plan.find((wf) => wf.id === CORE_DEVELOPMENT_ID)?.notes).toEqual([
-      'Standard pages: "Cennik" — ordinary content pages built here from the sitemap (no bespoke workflow).',
+      'Standard pages: "Cennik" — ordinary content pages built here from the list of pages in the plan (no bespoke workflow).',
     ]);
   });
 

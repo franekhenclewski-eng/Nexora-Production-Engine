@@ -1,0 +1,8 @@
+---
+import { badge } from "../design/classes.ts";
+import type { Native } from "./native.ts";
+
+type Props = Native<"span", object>;
+---
+
+<span {...Astro.props} class={badge}><slot /></span>

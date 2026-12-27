@@ -10,13 +10,13 @@ dependsOn:
 steps:
   - Confirm the recommended stack against constraints, budget and must-use technologies
   - Record the project's architecture decisions (rendering strategy, CMS, data, hosting) as ADRs in the project's own repository, never in the NEXORA engine repository
-  - Define the sitemap and information architecture
+  - Agree the list of pages in the plan (site.pages) with the client, with its titles, addresses, menu and forms; a change goes into the brief and the plan is made again (the address of a known subject, such as "Prices", is fixed)
   - Scaffold the repository with TypeScript strict mode, linting and formatting
   - Configure CI (lint, typecheck, tests, build) and preview deployments
   - Create environment configuration templates without secrets
 outputs:
   - Project architecture decision records (in the project's own repository)
-  - Sitemap / information architecture
+  - List of pages approved by the client
   - Scaffolded repository with CI
 validation:
   - "eslint + tsc"

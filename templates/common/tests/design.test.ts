@@ -35,7 +35,7 @@ const FORMS: [name: RegExp, ...forms: RegExp[]][] = [
   [/^(?:border|outline)-width-/, /^\d+(?:\.\d+)?px$/, SIZE],
   [/^default-\w+-width$/, /^var\(--border-width-\w+\)$/],
   [/^aspect-/, /^\d+(?:\.\d+)?(?: ?\/ ?\d+(?:\.\d+)?)?$/],
-  [/^grid-template-columns-/, /^repeat\(.+\)$/],
+  [/^grid-template-columns-/, /^repeat\(.+\)$/, /^\d+(?:\.\d+)?rem minmax\(0, 1fr\)$/],
 ];
 
 it("the site gets the values of both files, and none of Tailwind's own", () => {

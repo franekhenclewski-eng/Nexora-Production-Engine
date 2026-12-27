@@ -1,14 +1,21 @@
 import type {
   ClientDocumentTemplate,
   ExternalDependency,
+  FormPurpose,
+  NavigationPlace,
   NormalizedFeature,
+  PageType,
+  PlannedBlock,
+  PlannedPage,
   PlannedWorkflow,
   ProjectPlan,
   Readiness,
+  SiteSource,
   StackRecommendation,
 } from "../types.js";
-import { siteLanguages } from "../analysis/features.js";
 import { unreadTopics } from "../analysis/gaps.js";
+import { isRefused, statesLanguage } from "../analysis/pages.js";
+import { MAX_HEADER_ENTRIES } from "../knowledge/pages.js";
 
 /** Policy clause that governs spending money and opening accounts on the user's behalf. */
 const AUTHORIZATION_POLICY = "NEXORA-OP-1 §4.1";
@@ -137,10 +144,10 @@ function siteRuntime({ runtime, frameworkId }: StackRecommendation): string {
 
 /** How a feature is delivered: catalog workflows (capabilities), a standard page, the site's language, custom, or not at all. */
 function featureHandling(feature: NormalizedFeature): string {
-  if (feature.excluded) return "excluded (negated in the brief)";
+  if (isRefused(feature)) return "excluded (negated in the brief)";
   if (feature.custom) return "**custom** (bespoke workflow)";
   if (feature.standardPage) {
-    return siteLanguages([feature]).length > 0 ? "site language (see Locales)" : "standard page (core-development)";
+    return statesLanguage(feature) ? "site language (see Locales)" : "standard page (core-development)";
   }
   return "catalog workflows";
 }
@@ -263,6 +270,103 @@ function renderNotes(notes: string | undefined): string[] {
   ];
 }
 
+/** How the client reads the types and the purposes of `site`. */
+const PAGE_TYPE_NAMES: Readonly<Record<PageType, string>> = {
+  home: "start page",
+  content: "content",
+  collection: "list with a page for each entry",
+  entry: "page of one entry",
+  function: "function",
+  legal: "legal text, a draft until the client approves it",
+};
+const NAVIGATION_NAMES: Readonly<Record<NavigationPlace, string>> = { primary: "menu", footer: "footer", none: "none" };
+const FORM_PURPOSE_NAMES: Readonly<Record<FormPurpose, string>> = {
+  enquiry: "a message that the client answers",
+  application: "an application, such as for a job, a place or a course",
+  "sign-up": "an address for a mailing or waiting list",
+  order: "an order",
+  quote: "a request for a price",
+  reservation: "a request to keep or book something, confirmed by the client",
+  reply: "an answer to an invitation or a question of the client",
+  contribution: "a text that the client reads before it is published",
+  report: "a notice to the client that is not published",
+};
+
+/** Addresses shown of one page; a site can have many languages. */
+const MAX_SHOWN_ADDRESSES = 4;
+
+/** The address of a page as visitors see it: "/" for the first language, "/de/" before the others. */
+const siteAddress = (locale: string, path: string, locales: readonly string[]): string =>
+  `/${[...(locale === locales[0] ? [] : [locale.toLowerCase()]), ...(path === "" ? [] : [path])].map((part) => `${part}/`).join("")}`;
+
+function renderSite({ site, features, profile }: ProjectPlan): string[] {
+  const { locales } = profile;
+  const reason = (source: SiteSource): string =>
+    source.from === "feature" ? `"${text(features[source.feature]?.source ?? "")}"` : source.from === "legal" ? "personal data (privacy policy)" : source.from === "capability" ? `the capability ${source.capability}` : "the site itself";
+  const title = (page: PlannedPage): string => {
+    const known = page.versions.find((version) => version.title !== null)?.title;
+    return `${known === undefined || known === null ? (page.type === "entry" ? "_title of the entry_" : "_title open_") : text(known)} (\`${page.id}\`)`;
+  };
+  const name = ({ id, kind }: PlannedBlock): string => (id === kind ? kind : `${kind} \`${id}\``);
+  const needed = ({ needs }: PlannedBlock): string => (needs.length > 0 ? ` (needs ${needs.map((need) => `\`${need}\``).join(", ")})` : "");
+  const block = (one: PlannedBlock): string => `${name(one)}${needed(one)}`;
+  /** With its title: on a site of one page the menu leads to the sections, so the client has to see what they are called. */
+  const section = (one: PlannedBlock): string => {
+    const known = one.titles.find((version) => version.title !== null)?.title;
+    return `${name(one)}${known === undefined || known === null ? (isSection(one) ? " _title open_" : "") : ` "${text(known)}"`}${needed(one)}`;
+  };
+  /** The introduction, and what has no heading, is no section that a menu can name. */
+  const isSection = ({ id, titles }: PlannedBlock): boolean => id !== "introduction" && titles.length > 0;
+  const onePage = profile.type === "landing-page";
+  const lines = [
+    "## Pages",
+    "",
+    "The whole list: a page that is not here is not built. The project also has a page for an address that does not exist.",
+    "",
+    ...table(
+      ["Page", "Type", "Navigation", "Addresses", "Built for", "Holds"],
+      site.pages.map((page) => [
+        markdown(title(page)),
+        PAGE_TYPE_NAMES[page.type],
+        NAVIGATION_NAMES[page.navigation],
+        markdown(firstOf(page.versions.map(({ locale, path }) => `\`${siteAddress(locale, path, locales)}\``), MAX_SHOWN_ADDRESSES).join(", ")),
+        markdown(page.sources.map(reason).join("; ")),
+        markdown(page.blocks.map(onePage && page.type === "home" ? section : block).join(", ")),
+      ]),
+    ),
+    "",
+  ];
+  const notes: string[] = [];
+  const names = (pages: readonly PlannedPage[]): string => pages.map(title).join(", ");
+  if (site.everywhere.length > 0) notes.push(`On every page: ${site.everywhere.map(block).join(", ")}.`);
+  const beyond = site.pages.filter(({ navigation }) => navigation === "primary").slice(MAX_HEADER_ENTRIES);
+  if (beyond.length > 0) notes.push(`The header has room for ${MAX_HEADER_ENTRIES} entries, so these stand in the footer only: ${names(beyond)}.`);
+  const sections = onePage ? site.pages.filter(({ type }) => type === "home").flatMap(({ blocks }) => blocks.filter(isSection)).length : 0;
+  const entries = sections + site.pages.filter(({ navigation }) => navigation === "primary").length;
+  if (sections > 0 && entries > MAX_HEADER_ENTRIES) notes.push(`The header has room for ${MAX_HEADER_ENTRIES} entries, and the site has ${entries} sections and pages for it: not all of them can stand there.`);
+  const isOpen = (versions: readonly { title: string | null }[]): boolean => versions.some((version) => version.title === null);
+  const open = site.pages.flatMap((page) => {
+    const itself = page.type !== "entry" && isOpen(page.versions);
+    // A block that is called as its page is named with it.
+    const same = ({ titles }: PlannedBlock): boolean => itself && titles.every(({ title: said }, at) => said === page.versions[at]?.title);
+    const blocks = page.blocks.filter((one) => isSection(one) && isOpen(one.titles) && !same(one));
+    return [...(itself ? [title(page)] : []), ...blocks.map((one) => `${name(one)} on ${title(page)}`)];
+  });
+  if (open.length > 0) notes.push(`The client gives the title, which is not known in every language, of ${open.join(", ")}.`);
+  const worded = site.pages.filter(({ topic }) => topic === null);
+  if (worded.length > 0) notes.push(`The address comes from the words of the feature and changes with them: ${names(worded)}.`);
+  if (notes.length > 0) lines.push(...notes.map((note) => `- ${note}`), "");
+  if (site.forms.length > 0) {
+    lines.push(
+      "Forms, with everything that they ask visitors for (* has to be filled in):",
+      "",
+      ...table(["Form", "Purpose", "Fields"], site.forms.map(({ id, purpose, fields }) => [markdown(`\`${id}\``), FORM_PURPOSE_NAMES[purpose], fields.map((field) => `${field.id}${field.required ? "*" : ""}`).join(", ")])),
+      "",
+    );
+  }
+  return lines;
+}
+
 /** How the first line of every report starts. */
 export const PLAN_HEADING = "# NEXORA project plan: ";
 
@@ -312,6 +416,8 @@ export function renderPlanMarkdown(plan: ProjectPlan): string {
     ),
     "",
   );
+
+  lines.push(...renderSite(plan));
 
   lines.push(...renderNotes(plan.brief.notes));
 

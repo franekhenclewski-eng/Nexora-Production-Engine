@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "engineVersion": "0.2.0",
+  "engineVersion": "0.3.0",
   "planningDate": "2026-12-01",
   "project": {
     "name": "Restauracja Pod Lipami",
@@ -174,6 +174,13 @@
       "severity": "optional",
       "question": "Is any of these more than text and pictures, such as something visitors order, pay, fill in or log in to: \"Menu z cenami i daniami sezonowymi\"?",
       "assumption": "Planned as content to read, without a function for visitors, a payment or a login: \"Menu z cenami i daniami sezonowymi\". If one of them is to do something, the client says what, it is written into the features and the plan is made again."
+    },
+    {
+      "id": "usual-pages",
+      "field": "features",
+      "severity": "optional",
+      "question": "Does the site also need \"About us\"? Such a site usually has this, and the plan does not.",
+      "assumption": "Only what the section \"Pages\" lists is built; \"About us\" is not planned. What is wanted is written into the features and the plan is made again."
     }
   ],
   "assumptions": [
@@ -186,7 +193,8 @@
     "locales: Website language(s): pl (first is primary), inferred from the brief.",
     "brand-colors: design.primaryColor is not set: the design starts from the default colours of the \"warm\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves.",
     "content-completion: Missing content is drafted by NEXORA from the existing material and submitted for client approval.",
-    "content-pages: Planned as content to read, without a function for visitors, a payment or a login: \"Menu z cenami i daniami sezonowymi\". If one of them is to do something, the client says what, it is written into the features and the plan is made again."
+    "content-pages: Planned as content to read, without a function for visitors, a payment or a login: \"Menu z cenami i daniami sezonowymi\". If one of them is to do something, the client says what, it is written into the features and the plan is made again.",
+    "usual-pages: Only what the section \"Pages\" lists is built; \"About us\" is not planned. What is wanted is written into the features and the plan is made again."
   ],
   "stack": {
     "framework": "Astro",
@@ -221,6 +229,292 @@
   "design": {
     "character": "warm",
     "primaryColor": null
+  },
+  "site": {
+    "pages": [
+      {
+        "id": "home",
+        "type": "home",
+        "topic": "home",
+        "parent": null,
+        "navigation": "none",
+        "access": "public",
+        "sources": [
+          {
+            "from": "site"
+          }
+        ],
+        "blocks": [
+          {
+            "id": "introduction",
+            "kind": "text",
+            "topic": null,
+            "titles": [
+              {
+                "locale": "pl",
+                "title": null
+              }
+            ],
+            "capability": null,
+            "sources": [
+              {
+                "from": "site"
+              }
+            ],
+            "form": null,
+            "needs": []
+          }
+        ],
+        "versions": [
+          {
+            "locale": "pl",
+            "path": "",
+            "title": "Strona główna"
+          }
+        ]
+      },
+      {
+        "id": "booking",
+        "type": "function",
+        "topic": "booking",
+        "parent": null,
+        "navigation": "primary",
+        "access": "public",
+        "sources": [
+          {
+            "from": "feature",
+            "feature": 0
+          }
+        ],
+        "blocks": [
+          {
+            "id": "booking",
+            "kind": "booking",
+            "topic": "booking",
+            "titles": [
+              {
+                "locale": "pl",
+                "title": "Rezerwacja"
+              }
+            ],
+            "capability": "booking",
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 0
+              }
+            ],
+            "form": null,
+            "needs": [
+              "booking-provider"
+            ]
+          }
+        ],
+        "versions": [
+          {
+            "locale": "pl",
+            "path": "rezerwacja",
+            "title": "Rezerwacja"
+          }
+        ]
+      },
+      {
+        "id": "menu",
+        "type": "content",
+        "topic": "menu",
+        "parent": null,
+        "navigation": "primary",
+        "access": "public",
+        "sources": [
+          {
+            "from": "feature",
+            "feature": 1
+          }
+        ],
+        "blocks": [
+          {
+            "id": "menu",
+            "kind": "text",
+            "topic": "menu",
+            "titles": [
+              {
+                "locale": "pl",
+                "title": "Menu"
+              }
+            ],
+            "capability": null,
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 1
+              }
+            ],
+            "form": null,
+            "needs": []
+          }
+        ],
+        "versions": [
+          {
+            "locale": "pl",
+            "path": "menu",
+            "title": "Menu"
+          }
+        ]
+      },
+      {
+        "id": "gallery",
+        "type": "content",
+        "topic": "gallery",
+        "parent": null,
+        "navigation": "primary",
+        "access": "public",
+        "sources": [
+          {
+            "from": "feature",
+            "feature": 2
+          }
+        ],
+        "blocks": [
+          {
+            "id": "gallery",
+            "kind": "gallery",
+            "topic": "gallery",
+            "titles": [
+              {
+                "locale": "pl",
+                "title": "Galeria"
+              }
+            ],
+            "capability": "gallery",
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 2
+              }
+            ],
+            "form": null,
+            "needs": []
+          }
+        ],
+        "versions": [
+          {
+            "locale": "pl",
+            "path": "galeria",
+            "title": "Galeria"
+          }
+        ]
+      },
+      {
+        "id": "contact",
+        "type": "content",
+        "topic": "contact",
+        "parent": null,
+        "navigation": "primary",
+        "access": "public",
+        "sources": [
+          {
+            "from": "feature",
+            "feature": 3
+          }
+        ],
+        "blocks": [
+          {
+            "id": "contact",
+            "kind": "contact",
+            "topic": "contact",
+            "titles": [
+              {
+                "locale": "pl",
+                "title": "Kontakt"
+              }
+            ],
+            "capability": null,
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 3
+              }
+            ],
+            "form": null,
+            "needs": []
+          },
+          {
+            "id": "map",
+            "kind": "map",
+            "topic": "map",
+            "titles": [
+              {
+                "locale": "pl",
+                "title": "Jak dojechać"
+              }
+            ],
+            "capability": "maps",
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 3
+              }
+            ],
+            "form": null,
+            "needs": [
+              "maps-api-key"
+            ]
+          }
+        ],
+        "versions": [
+          {
+            "locale": "pl",
+            "path": "kontakt",
+            "title": "Kontakt"
+          }
+        ]
+      },
+      {
+        "id": "privacy",
+        "type": "legal",
+        "topic": "privacy",
+        "parent": null,
+        "navigation": "footer",
+        "access": "public",
+        "sources": [
+          {
+            "from": "legal",
+            "dependency": "legal-documents"
+          }
+        ],
+        "blocks": [
+          {
+            "id": "privacy",
+            "kind": "text",
+            "topic": "privacy",
+            "titles": [
+              {
+                "locale": "pl",
+                "title": "Polityka prywatności"
+              }
+            ],
+            "capability": null,
+            "sources": [
+              {
+                "from": "legal",
+                "dependency": "legal-documents"
+              }
+            ],
+            "form": null,
+            "needs": []
+          }
+        ],
+        "versions": [
+          {
+            "locale": "pl",
+            "path": "polityka-prywatnosci",
+            "title": "Polityka prywatności"
+          }
+        ]
+      }
+    ],
+    "everywhere": [],
+    "forms": []
   },
   "dependencies": [
     {
@@ -350,14 +644,14 @@
       "steps": [
         "Confirm the recommended stack against constraints, budget and must-use technologies",
         "Record the project's architecture decisions (rendering strategy, CMS, data, hosting) as ADRs in the project's own repository, never in the NEXORA engine repository",
-        "Define the sitemap and information architecture",
+        "Agree the list of pages in the plan (site.pages) with the client, with its titles, addresses, menu and forms; a change goes into the brief and the plan is made again (the address of a known subject, such as \"Prices\", is fixed)",
         "Scaffold the repository with TypeScript strict mode, linting and formatting",
         "Configure CI (lint, typecheck, tests, build) and preview deployments",
         "Create environment configuration templates without secrets"
       ],
       "outputs": [
         "Project architecture decision records (in the project's own repository)",
-        "Sitemap / information architecture",
+        "List of pages approved by the client",
         "Scaffolded repository with CI"
       ],
       "validation": [
@@ -429,7 +723,7 @@
       ],
       "steps": [
         "Send the content and assets checklist to the client",
-        "Map available content and assets to the sitemap",
+        "Map available content and assets to the pages of the plan (site.pages)",
         "Fill gaps with drafted copy and placeholder assets marked for review",
         "Optimize and organize images (formats, sizes, alt text)",
         "Prepare SEO metadata (titles, descriptions) per page",
@@ -441,7 +735,7 @@
         "Approved page copy and metadata"
       ],
       "validation": [
-        "every page in the sitemap has approved content",
+        "every page of the plan has approved content",
         "every image has meaningful alt text or is marked decorative"
       ],
       "agents": [
@@ -465,11 +759,11 @@
       "mode": "configure",
       "notes": [
         "Gallery — build the gallery with optimized responsive images, alternative texts and keyboard-accessible enlarging.",
-        "Standard pages: \"Menu z cenami i daniami sezonowymi\" — ordinary content pages built here from the sitemap (no bespoke workflow)."
+        "Standard pages: \"Menu z cenami i daniami sezonowymi\" — ordinary content pages built here from the list of pages in the plan (no bespoke workflow)."
       ],
       "steps": [
         "Implement layouts and shared page sections",
-        "Build every page from the sitemap with real or placeholder content",
+        "Build every page of the plan's list (site.pages) with real or placeholder content",
         "Wire navigation, routing and metadata",
         "Add unit tests for components with logic",
         "Deliver changes in small pull requests with previews"
@@ -575,7 +869,7 @@
       "notes": [],
       "steps": [
         "Add titles, meta descriptions, canonical URLs and Open Graph tags",
-        "Generate sitemap.xml and robots.txt",
+        "Generate the sitemap (sitemap.xml) and robots.txt",
         "Add structured data (Organization, BreadcrumbList and page-specific types)",
         "Fix semantic structure, landmarks, headings and form labels",
         "Run automated accessibility checks and a manual keyboard/screen-reader pass"
@@ -764,7 +1058,7 @@
     "all text colour pairs meet WCAG AA contrast",
     "visual regression screenshots",
     "design approval record signed",
-    "every page in the sitemap has approved content",
+    "every page of the plan has approved content",
     "every image has meaningful alt text or is marked decorative",
     "vitest",
     "preview deployment builds successfully",

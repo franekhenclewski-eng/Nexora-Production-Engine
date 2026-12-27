@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "engineVersion": "0.2.0",
+  "engineVersion": "0.3.0",
   "planningDate": "2026-12-01",
   "project": {
     "name": "Ridgeline Outfitters",
@@ -235,6 +235,13 @@
       "severity": "optional",
       "question": "Which content is still missing and who will supply it?",
       "assumption": "Missing content is drafted by NEXORA from the existing material and submitted for client approval."
+    },
+    {
+      "id": "usual-pages",
+      "field": "features",
+      "severity": "optional",
+      "question": "Does the site also need \"About us\", \"Delivery\", \"Returns\" and \"Contact\"? Such a site usually has these, and the plan does not.",
+      "assumption": "Only what the section \"Pages\" lists is built; \"About us\", \"Delivery\", \"Returns\" and \"Contact\" are not planned. What is wanted is written into the features and the plan is made again."
     }
   ],
   "assumptions": [
@@ -247,7 +254,8 @@
     "hosting: Managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it. Any purchase remains the client's decision.",
     "project-type: Project is planned as a e-commerce (inferred: Features include e-commerce (shop, cart or checkout).)",
     "brand-colors: design.primaryColor is not set: the design starts from the default colours of the \"practical\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves.",
-    "content-completion: Missing content is drafted by NEXORA from the existing material and submitted for client approval."
+    "content-completion: Missing content is drafted by NEXORA from the existing material and submitted for client approval.",
+    "usual-pages: Only what the section \"Pages\" lists is built; \"About us\", \"Delivery\", \"Returns\" and \"Contact\" are not planned. What is wanted is written into the features and the plan is made again."
   ],
   "stack": {
     "framework": "Next.js (App Router)",
@@ -284,6 +292,847 @@
   "design": {
     "character": "practical",
     "primaryColor": null
+  },
+  "site": {
+    "pages": [
+      {
+        "id": "home",
+        "type": "home",
+        "topic": "home",
+        "parent": null,
+        "navigation": "none",
+        "access": "public",
+        "sources": [
+          {
+            "from": "site"
+          },
+          {
+            "from": "feature",
+            "feature": 6
+          }
+        ],
+        "blocks": [
+          {
+            "id": "introduction",
+            "kind": "text",
+            "topic": null,
+            "titles": [
+              {
+                "locale": "en",
+                "title": null
+              },
+              {
+                "locale": "de",
+                "title": null
+              }
+            ],
+            "capability": null,
+            "sources": [
+              {
+                "from": "site"
+              }
+            ],
+            "form": null,
+            "needs": []
+          },
+          {
+            "id": "newsletter",
+            "kind": "form",
+            "topic": "newsletter",
+            "titles": [
+              {
+                "locale": "en",
+                "title": "Newsletter"
+              },
+              {
+                "locale": "de",
+                "title": "Newsletter"
+              }
+            ],
+            "capability": "newsletter",
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 6
+              }
+            ],
+            "form": "newsletter",
+            "needs": [
+              "newsletter-provider"
+            ]
+          }
+        ],
+        "versions": [
+          {
+            "locale": "en",
+            "path": "",
+            "title": "Home"
+          },
+          {
+            "locale": "de",
+            "path": "",
+            "title": "Startseite"
+          }
+        ]
+      },
+      {
+        "id": "shop",
+        "type": "collection",
+        "topic": "shop",
+        "parent": null,
+        "navigation": "primary",
+        "access": "public",
+        "sources": [
+          {
+            "from": "feature",
+            "feature": 0
+          }
+        ],
+        "blocks": [
+          {
+            "id": "shop",
+            "kind": "products",
+            "topic": "shop",
+            "titles": [
+              {
+                "locale": "en",
+                "title": "Shop"
+              },
+              {
+                "locale": "de",
+                "title": "Shop"
+              }
+            ],
+            "capability": "e-commerce",
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 0
+              }
+            ],
+            "form": null,
+            "needs": [
+              "commerce-platform-account"
+            ]
+          }
+        ],
+        "versions": [
+          {
+            "locale": "en",
+            "path": "shop",
+            "title": "Shop"
+          },
+          {
+            "locale": "de",
+            "path": "shop",
+            "title": "Shop"
+          }
+        ]
+      },
+      {
+        "id": "shop-entry",
+        "type": "entry",
+        "topic": "shop",
+        "parent": "shop",
+        "navigation": "none",
+        "access": "public",
+        "sources": [
+          {
+            "from": "site"
+          }
+        ],
+        "blocks": [
+          {
+            "id": "product",
+            "kind": "product",
+            "topic": null,
+            "titles": [],
+            "capability": "e-commerce",
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 0
+              }
+            ],
+            "form": null,
+            "needs": [
+              "commerce-platform-account"
+            ]
+          }
+        ],
+        "versions": [
+          {
+            "locale": "en",
+            "path": "shop/:entry",
+            "title": null
+          },
+          {
+            "locale": "de",
+            "path": "shop/:entry",
+            "title": null
+          }
+        ]
+      },
+      {
+        "id": "booking",
+        "type": "function",
+        "topic": "booking",
+        "parent": null,
+        "navigation": "primary",
+        "access": "public",
+        "sources": [
+          {
+            "from": "feature",
+            "feature": 3
+          }
+        ],
+        "blocks": [
+          {
+            "id": "booking",
+            "kind": "booking",
+            "topic": "booking",
+            "titles": [
+              {
+                "locale": "en",
+                "title": "Booking"
+              },
+              {
+                "locale": "de",
+                "title": "Buchung"
+              }
+            ],
+            "capability": "booking",
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 3
+              }
+            ],
+            "form": null,
+            "needs": [
+              "booking-provider"
+            ]
+          }
+        ],
+        "versions": [
+          {
+            "locale": "en",
+            "path": "booking",
+            "title": "Booking"
+          },
+          {
+            "locale": "de",
+            "path": "buchung",
+            "title": "Buchung"
+          }
+        ]
+      },
+      {
+        "id": "blog",
+        "type": "collection",
+        "topic": "blog",
+        "parent": null,
+        "navigation": "primary",
+        "access": "public",
+        "sources": [
+          {
+            "from": "feature",
+            "feature": 4
+          }
+        ],
+        "blocks": [
+          {
+            "id": "blog",
+            "kind": "entries",
+            "topic": "blog",
+            "titles": [
+              {
+                "locale": "en",
+                "title": "Blog"
+              },
+              {
+                "locale": "de",
+                "title": "Blog"
+              }
+            ],
+            "capability": "blog",
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 4
+              }
+            ],
+            "form": null,
+            "needs": [
+              "cms-access"
+            ]
+          }
+        ],
+        "versions": [
+          {
+            "locale": "en",
+            "path": "blog",
+            "title": "Blog"
+          },
+          {
+            "locale": "de",
+            "path": "blog",
+            "title": "Blog"
+          }
+        ]
+      },
+      {
+        "id": "blog-entry",
+        "type": "entry",
+        "topic": "blog",
+        "parent": "blog",
+        "navigation": "none",
+        "access": "public",
+        "sources": [
+          {
+            "from": "site"
+          }
+        ],
+        "blocks": [
+          {
+            "id": "entry",
+            "kind": "entry",
+            "topic": null,
+            "titles": [],
+            "capability": "blog",
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 4
+              }
+            ],
+            "form": null,
+            "needs": [
+              "cms-access"
+            ]
+          }
+        ],
+        "versions": [
+          {
+            "locale": "en",
+            "path": "blog/:entry",
+            "title": null
+          },
+          {
+            "locale": "de",
+            "path": "blog/:entry",
+            "title": null
+          }
+        ]
+      },
+      {
+        "id": "cart",
+        "type": "function",
+        "topic": "cart",
+        "parent": null,
+        "navigation": "none",
+        "access": "public",
+        "sources": [
+          {
+            "from": "feature",
+            "feature": 0
+          }
+        ],
+        "blocks": [
+          {
+            "id": "cart",
+            "kind": "cart",
+            "topic": "cart",
+            "titles": [
+              {
+                "locale": "en",
+                "title": "Basket"
+              },
+              {
+                "locale": "de",
+                "title": "Warenkorb"
+              }
+            ],
+            "capability": "e-commerce",
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 0
+              }
+            ],
+            "form": null,
+            "needs": [
+              "commerce-platform-account"
+            ]
+          }
+        ],
+        "versions": [
+          {
+            "locale": "en",
+            "path": "basket",
+            "title": "Basket"
+          },
+          {
+            "locale": "de",
+            "path": "warenkorb",
+            "title": "Warenkorb"
+          }
+        ]
+      },
+      {
+        "id": "checkout",
+        "type": "function",
+        "topic": "checkout",
+        "parent": null,
+        "navigation": "none",
+        "access": "public",
+        "sources": [
+          {
+            "from": "feature",
+            "feature": 0
+          },
+          {
+            "from": "feature",
+            "feature": 1
+          }
+        ],
+        "blocks": [
+          {
+            "id": "checkout",
+            "kind": "checkout",
+            "topic": "checkout",
+            "titles": [
+              {
+                "locale": "en",
+                "title": "Checkout"
+              },
+              {
+                "locale": "de",
+                "title": "Kasse"
+              }
+            ],
+            "capability": "e-commerce",
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 0
+              }
+            ],
+            "form": "order",
+            "needs": [
+              "commerce-platform-account"
+            ]
+          },
+          {
+            "id": "payment",
+            "kind": "payment",
+            "topic": "payment",
+            "titles": [
+              {
+                "locale": "en",
+                "title": "Payment"
+              },
+              {
+                "locale": "de",
+                "title": "Zahlung"
+              }
+            ],
+            "capability": "payments",
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 0
+              },
+              {
+                "from": "feature",
+                "feature": 1
+              }
+            ],
+            "form": null,
+            "needs": [
+              "payment-provider-account"
+            ]
+          }
+        ],
+        "versions": [
+          {
+            "locale": "en",
+            "path": "checkout",
+            "title": "Checkout"
+          },
+          {
+            "locale": "de",
+            "path": "kasse",
+            "title": "Kasse"
+          }
+        ]
+      },
+      {
+        "id": "payment-result",
+        "type": "function",
+        "topic": "payment-result",
+        "parent": null,
+        "navigation": "none",
+        "access": "public",
+        "sources": [
+          {
+            "from": "feature",
+            "feature": 0
+          },
+          {
+            "from": "feature",
+            "feature": 1
+          }
+        ],
+        "blocks": [
+          {
+            "id": "payment-result",
+            "kind": "result",
+            "topic": "payment-result",
+            "titles": [
+              {
+                "locale": "en",
+                "title": "Payment result"
+              },
+              {
+                "locale": "de",
+                "title": "Zahlungsergebnis"
+              }
+            ],
+            "capability": "payments",
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 0
+              },
+              {
+                "from": "feature",
+                "feature": 1
+              }
+            ],
+            "form": null,
+            "needs": [
+              "payment-provider-account"
+            ]
+          }
+        ],
+        "versions": [
+          {
+            "locale": "en",
+            "path": "payment-result",
+            "title": "Payment result"
+          },
+          {
+            "locale": "de",
+            "path": "zahlungsergebnis",
+            "title": "Zahlungsergebnis"
+          }
+        ]
+      },
+      {
+        "id": "sign-in",
+        "type": "function",
+        "topic": "sign-in",
+        "parent": null,
+        "navigation": "none",
+        "access": "public",
+        "sources": [
+          {
+            "from": "feature",
+            "feature": 2
+          }
+        ],
+        "blocks": [
+          {
+            "id": "sign-in",
+            "kind": "sign-in",
+            "topic": "sign-in",
+            "titles": [
+              {
+                "locale": "en",
+                "title": "Sign in"
+              },
+              {
+                "locale": "de",
+                "title": "Anmelden"
+              }
+            ],
+            "capability": "user-accounts",
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 2
+              }
+            ],
+            "form": null,
+            "needs": [
+              "auth-provider",
+              "database"
+            ]
+          }
+        ],
+        "versions": [
+          {
+            "locale": "en",
+            "path": "sign-in",
+            "title": "Sign in"
+          },
+          {
+            "locale": "de",
+            "path": "anmelden",
+            "title": "Anmelden"
+          }
+        ]
+      },
+      {
+        "id": "account",
+        "type": "function",
+        "topic": "account",
+        "parent": null,
+        "navigation": "none",
+        "access": "public",
+        "sources": [
+          {
+            "from": "feature",
+            "feature": 2
+          }
+        ],
+        "blocks": [
+          {
+            "id": "account",
+            "kind": "account",
+            "topic": "account",
+            "titles": [
+              {
+                "locale": "en",
+                "title": "My account"
+              },
+              {
+                "locale": "de",
+                "title": "Mein Konto"
+              }
+            ],
+            "capability": "user-accounts",
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 2
+              }
+            ],
+            "form": null,
+            "needs": [
+              "auth-provider",
+              "database"
+            ]
+          }
+        ],
+        "versions": [
+          {
+            "locale": "en",
+            "path": "my-account",
+            "title": "My account"
+          },
+          {
+            "locale": "de",
+            "path": "mein-konto",
+            "title": "Mein Konto"
+          }
+        ]
+      },
+      {
+        "id": "search",
+        "type": "function",
+        "topic": "search",
+        "parent": null,
+        "navigation": "none",
+        "access": "public",
+        "sources": [
+          {
+            "from": "feature",
+            "feature": 5
+          }
+        ],
+        "blocks": [
+          {
+            "id": "search",
+            "kind": "search",
+            "topic": "search",
+            "titles": [
+              {
+                "locale": "en",
+                "title": "Search results"
+              },
+              {
+                "locale": "de",
+                "title": "Suchergebnisse"
+              }
+            ],
+            "capability": "search",
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 5
+              }
+            ],
+            "form": null,
+            "needs": []
+          }
+        ],
+        "versions": [
+          {
+            "locale": "en",
+            "path": "search",
+            "title": "Search results"
+          },
+          {
+            "locale": "de",
+            "path": "suche",
+            "title": "Suchergebnisse"
+          }
+        ]
+      },
+      {
+        "id": "privacy",
+        "type": "legal",
+        "topic": "privacy",
+        "parent": null,
+        "navigation": "footer",
+        "access": "public",
+        "sources": [
+          {
+            "from": "legal",
+            "dependency": "legal-documents"
+          }
+        ],
+        "blocks": [
+          {
+            "id": "privacy",
+            "kind": "text",
+            "topic": "privacy",
+            "titles": [
+              {
+                "locale": "en",
+                "title": "Privacy policy"
+              },
+              {
+                "locale": "de",
+                "title": "Datenschutz"
+              }
+            ],
+            "capability": null,
+            "sources": [
+              {
+                "from": "legal",
+                "dependency": "legal-documents"
+              }
+            ],
+            "form": null,
+            "needs": []
+          }
+        ],
+        "versions": [
+          {
+            "locale": "en",
+            "path": "privacy-policy",
+            "title": "Privacy policy"
+          },
+          {
+            "locale": "de",
+            "path": "datenschutz",
+            "title": "Datenschutz"
+          }
+        ]
+      }
+    ],
+    "everywhere": [
+      {
+        "id": "live-chat",
+        "kind": "live-chat",
+        "topic": null,
+        "titles": [],
+        "capability": "live-chat",
+        "sources": [
+          {
+            "from": "feature",
+            "feature": 7
+          }
+        ],
+        "form": null,
+        "needs": [
+          "live-chat-provider"
+        ]
+      },
+      {
+        "id": "analytics",
+        "kind": "analytics",
+        "topic": null,
+        "titles": [],
+        "capability": "analytics",
+        "sources": [
+          {
+            "from": "feature",
+            "feature": 8
+          }
+        ],
+        "form": null,
+        "needs": [
+          "analytics-account"
+        ]
+      },
+      {
+        "id": "languages",
+        "kind": "languages",
+        "topic": null,
+        "titles": [],
+        "capability": null,
+        "sources": [
+          {
+            "from": "site"
+          }
+        ],
+        "form": null,
+        "needs": []
+      }
+    ],
+    "forms": [
+      {
+        "id": "newsletter",
+        "purpose": "sign-up",
+        "fields": [
+          {
+            "id": "email",
+            "type": "email",
+            "required": true
+          },
+          {
+            "id": "consent",
+            "type": "checkbox",
+            "required": true
+          }
+        ]
+      },
+      {
+        "id": "order",
+        "purpose": "order",
+        "fields": [
+          {
+            "id": "name",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "email",
+            "type": "email",
+            "required": true
+          },
+          {
+            "id": "delivery-address",
+            "type": "textarea",
+            "required": false
+          }
+        ]
+      }
+    ]
   },
   "dependencies": [
     {
@@ -490,14 +1339,14 @@
       "steps": [
         "Confirm the recommended stack against constraints, budget and must-use technologies",
         "Record the project's architecture decisions (rendering strategy, CMS, data, hosting) as ADRs in the project's own repository, never in the NEXORA engine repository",
-        "Define the sitemap and information architecture",
+        "Agree the list of pages in the plan (site.pages) with the client, with its titles, addresses, menu and forms; a change goes into the brief and the plan is made again (the address of a known subject, such as \"Prices\", is fixed)",
         "Scaffold the repository with TypeScript strict mode, linting and formatting",
         "Configure CI (lint, typecheck, tests, build) and preview deployments",
         "Create environment configuration templates without secrets"
       ],
       "outputs": [
         "Project architecture decision records (in the project's own repository)",
-        "Sitemap / information architecture",
+        "List of pages approved by the client",
         "Scaffolded repository with CI"
       ],
       "validation": [
@@ -568,7 +1417,7 @@
       ],
       "steps": [
         "Send the content and assets checklist to the client",
-        "Map available content and assets to the sitemap",
+        "Map available content and assets to the pages of the plan (site.pages)",
         "Fill gaps with drafted copy and placeholder assets marked for review",
         "Optimize and organize images (formats, sizes, alt text)",
         "Prepare SEO metadata (titles, descriptions) per page",
@@ -580,7 +1429,7 @@
         "Approved page copy and metadata"
       ],
       "validation": [
-        "every page in the sitemap has approved content",
+        "every page of the plan has approved content",
         "every image has meaningful alt text or is marked decorative"
       ],
       "agents": [
@@ -608,7 +1457,7 @@
       ],
       "steps": [
         "Implement layouts and shared page sections",
-        "Build every page from the sitemap with real or placeholder content",
+        "Build every page of the plan's list (site.pages) with real or placeholder content",
         "Wire navigation, routing and metadata",
         "Add unit tests for components with logic",
         "Deliver changes in small pull requests with previews"
@@ -789,7 +1638,7 @@
       ],
       "steps": [
         "Add titles, meta descriptions, canonical URLs and Open Graph tags",
-        "Generate sitemap.xml and robots.txt",
+        "Generate the sitemap (sitemap.xml) and robots.txt",
         "Add structured data (Organization, BreadcrumbList and page-specific types)",
         "Fix semantic structure, landmarks, headings and form labels",
         "Run automated accessibility checks and a manual keyboard/screen-reader pass"
@@ -980,7 +1829,7 @@
     "all text colour pairs meet WCAG AA contrast",
     "visual regression screenshots",
     "design approval record signed",
-    "every page in the sitemap has approved content",
+    "every page of the plan has approved content",
     "every image has meaningful alt text or is marked decorative",
     "vitest",
     "preview deployment builds successfully",

@@ -5,6 +5,7 @@ import type { ProjectPlan } from "../types.js";
 import { CUSTOM_FEATURE_PREFIX } from "../workflows/planner.js";
 import { digestBrief, projectSlug } from "./identity.js";
 import { ProjectPlanSchema } from "./schema.js";
+import { siteProblems } from "./site.js";
 
 export type PlanReadResult =
   | { ok: true; plan: ProjectPlan }
@@ -100,6 +101,7 @@ function disagreements(plan: ProjectPlan): string[] {
   if (plan.classification.hasExistingSite !== plan.profile.hasExistingSite) {
     problems.push("classification.hasExistingSite does not agree with profile.hasExistingSite");
   }
+  for (const problem of siteProblems(plan)) problems.push(problem);
   return problems;
 }
 

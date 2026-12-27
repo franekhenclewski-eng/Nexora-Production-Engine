@@ -896,7 +896,7 @@ describe("dynamic condition and standard pages", () => {
     const core = plan.find((wf) => wf.id === "core-development");
     expect(core?.mode).toBe("configure");
     expect(core?.notes).toEqual([
-      'Standard pages: "Cennik", "FAQ" — ordinary content pages built here from the sitemap (no bespoke workflow).',
+      'Standard pages: "Cennik", "FAQ" — ordinary content pages built here from the list of pages in the plan (no bespoke workflow).',
     ]);
   });
 

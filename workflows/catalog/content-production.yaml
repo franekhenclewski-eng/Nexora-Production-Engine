@@ -2,14 +2,14 @@ id: content-production
 name: Content and asset production
 phase: content
 description: >-
-  Organizes texts, images and brand assets for every page in the sitemap, closing gaps between
+  Organizes texts, images and brand assets for every page of the plan's list, closing gaps between
   what the client delivers and what the site needs.
 dependsOn:
   - site-audit
   - architecture-and-stack
 steps:
   - Send the content and assets checklist to the client
-  - Map available content and assets to the sitemap
+  - Map available content and assets to the pages of the plan (site.pages)
   - Fill gaps with drafted copy and placeholder assets marked for review
   - Optimize and organize images (formats, sizes, alt text)
   - Prepare SEO metadata (titles, descriptions) per page
@@ -19,7 +19,7 @@ outputs:
   - Optimized asset library
   - Approved page copy and metadata
 validation:
-  - every page in the sitemap has approved content
+  - every page of the plan has approved content
   - every image has meaningful alt text or is marked decorative
 agents:
   - nexora-implementer

@@ -69,6 +69,15 @@
   &::-webkit-details-marker {
     display: none;
   }
+  /* The visitor has replaced all colours, and with them the pictures that draw the arrow: the browser shows its own again. */
+  @media (forced-colors: active) {
+    appearance: auto;
+    list-style: revert;
+
+    &::-webkit-details-marker {
+      display: revert;
+    }
+  }
   /* Not for a part of such a page that is written from left to right, but again for a part of that one. */
   [dir="rtl"] &:not([dir="ltr"], [dir="rtl"] [dir="ltr"] *),
   [dir="rtl"] [dir="ltr"] [dir="rtl"] &:not([dir="ltr"]),
@@ -76,6 +85,24 @@
     background-position:
       left var(--spacing-4) center,
       left calc(var(--spacing-4) + var(--spacing-chevron)) center;
+  }
+}
+
+/* The words of a title or a badge in a narrow place, such as a compact card on a phone. There ten letters can be wider than a line,
+   so a word breaks earlier than in the headings above, again where its language allows it. */
+@utility narrow-words {
+  hyphens: auto;
+  -webkit-hyphenate-limit-before: 4;
+  -webkit-hyphenate-limit-after: 3;
+  hyphenate-limit-chars: 10 4 3;
+}
+
+/* The answer of a closed <details>, which nobody can open on paper. */
+@utility open-on-paper {
+  @media print {
+    &::details-content {
+      content-visibility: visible;
+    }
   }
 }
 
