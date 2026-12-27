@@ -235,6 +235,8 @@ describe("brief text content (finding 017)", () => {
     ["Hindi, U+200D", "क्\u200Dष"],
     ["Hindi, U+200C", "क्\u200Cष"],
     ["Bengali", "র\u200D্যাব"],
+    ["Bengali, before the virama", "\u09B0\u200D\u09CD\u09AF\u09BE\u09AE"],
+    ["Persian, behind a vowel mark", "\u0627\u064B\u200C\u0628"],
     ["Kannada", "ರಾಜ್\u200Cಕುಮಾರ್"],
     ["Malayalam", "ക്\u200Cഷ"],
     ["Malayalam, a final consonant of older texts", "അവന്\u200D വന്നു"],
@@ -259,6 +261,10 @@ describe("brief text content (finding 017)", () => {
     ["in a Hebrew word", "של\u200Cום", "U+200C"],
     ["between two scripts", "کتاب\u200Cshop", "U+200C"],
     ["between an emoji and a letter", "👩\u200Dکتاب", "U+200D"],
+    ["between Latin letters with marks of another script", "pay\u0951\u200D\u0951ment", "U+200D"],
+    ["between Latin letters with invisible marks", "a\u180B\u200C\u180Bb", "U+200C"],
+    ["behind a Latin letter with an Arabic mark", "a\u064B\u200C\u064Bb", "U+200C"],
+    ["behind a Latin letter with a Malayalam virama", "ab\u0D4D\u200Dcd", "U+200D"],
     ["next to another invisible character", "کتاب\u200B\u200Cخانه", "U+200B"],
   ])("refuses a joiner %s", (_, text, name) => {
     expect(errorsOf(withValue("features.0", text))).toEqual([

@@ -1,6 +1,6 @@
 import type { ProjectBrief } from "../brief/schema.js";
 import type { Capability, Classification, ProjectType } from "../types.js";
-import { containsTerm, normalizeText } from "../knowledge/text.js";
+import { containsTerm, normalizeText, withoutRefusals } from "../knowledge/text.js";
 
 /** Modernization intent (EN + PL stems). Only counts when an existing website is referenced. */
 const MODERNIZATION_TERMS = [
@@ -208,27 +208,48 @@ const LANDING_TERMS = [
   "kampani*",
 ] as const;
 
+/** No "our" or "nasza": "Our web app ..." and "Nasza aplikacja webowa ..." mostly tell of one that exists and needs a website. */
 const PURPOSE_OPENING =
-  "^(?:(?:an?|the|our|new|simple|responsive|internal|private|build|we need|we want|create|now[aey]|prosta|prostej|responsywn[aey]|wewnetrzn[aey]|budowa|zbudowac|stworzenie|stworzyc|wykonanie|potrzebujemy|chcemy) )*";
+  "^(?:(?:an?|the|new|simple|small|modern|custom|bespoke|dedicated|online|responsive|internal|private|build|building|creation of|(?:(?:design|planning) and )?development of|" +
+  "(?:we|i) (?:need|want|plan|would like) to (?:build|create|launch|develop)|we need|i need|we want|i want|" +
+  "(?:we are|we['’]re|i am|i['’]m) (?:looking for|building)|looking for|create|now[aey]|nowoczesn[aey]j?|prost[aey]j?|mal[aey]j?|dedykowan[aey]j?|responsywn[aey]j?|wewnetrzn[aey]j?|budowa|zbudowac|stworzenie|stworzyc|" +
+  "(?:zaprojektowanie i )?(?:wykonanie|opracowanie|wdrozenie)|zaprojektowanie|potrzebn[aey]|potrzebujemy|potrzebuje|szukamy|zalezy nam na|chcemy|chcialbym|chcialabym|chcielibysmy) )*";
 const APPLICATION_START = new RegExp(
   PURPOSE_OPENING +
-    "(?:(?:progressive )?web(?: based)? ?app(?:lication)?|aplikacj[aei] (?:web|internet)ow(?:a|ej)|(?:web|internet)ow(?:a|ej) aplikacj[aei])(?![a-z0-9])" +
-    "(?! (?:development|developer|design|testing|security|consult|agency|company|studio|services?|hosting|builder|maker|landing|launch|website|site|page))" +
-    // "Our web app needs a public website": the site is for the one that exists.
-    "(?! (?:needs|requires|wants) (?:[a-z]+ ){1,3}(?:website|web site|site|page)(?![a-z]))",
+    "(?:(?:progressive )?(?:web|browser)(?: based)? ?app(?:lication)?|aplikacj[aei] (?:(?:web|internet)ow(?:a|ej)|przegladarkow(?:a|ej))|(?:web|internet)ow(?:a|ej) aplikacj[aei])(?![a-z0-9])" +
+    // A firm that builds or sells them, and a page about one.
+    "(?! (?:developments?|developers?|programmers?|design(?:s|ers?|ing)?|testing|testers?|security|consult(?:ing|anc(?:y|ies)|ants?|ations?)|agency|company|studios?|services?|hosting|builders?|makers?|" +
+    "landing|launch(?:es|ed|ing)?|websites?|sites?|pages?)(?![a-z0-9]))" +
+    // These are what an application may be for, too ("Web app training planner"), so nothing but who or what for may follow.
+    "(?! (?:training|courses?|integrators?|vendors?|resellers?|(?:prototype |demo )?presentations?)(?=$| (?:for|in|about|from|with|and|of|at|by|presenting|offering|pages?)(?![a-z])))",
 );
 const FORUM_START = new RegExp(
   PURPOSE_OPENING +
-    "(?:(?:community|discussion|online|internet) forum(?! (?:event|conference|meeting|hall))|" +
+    "(?:(?:(?:community|discussion|online|internet) )+forum(?! (?:events?|conferences?|meetings?|halls?|evenings?|nights?)(?![a-z0-9]))|" +
     "(?:internetowe )?forum (?:dyskusyjne|internetowe|spolecznosciowe|online)|internetowe forum)(?![a-z0-9])" +
-    "(?! (?:development|developer|design|hosting|software|agency|company|services?|sponsorship|archive|brochure|website|site|page))",
+    "(?! (?:developments?|developers?|design(?:s|ers?|ing)?|hosting|software|agency|company|services?|sponsorships?|archive[ds]?|brochures?|websites?|sites?|pages?)(?![a-z0-9]))" +
+    // A council holds its community forum in a hall, unless it is called an online one.
+    "(?<!(?<!(?:online|internet|discussion) )community forum(?= of (?:the |our )?(?:[a-z]+ )?council(?![a-z])))",
 );
-/** The site named after the application: it presents it ("Aplikacja internetowa - wizytówka kancelarii", "...: product website"). */
-const PRESENTING_CLAUSE =
-  /^(?:(?:(?:a|the|our|its|new|public|company|product|marketing|promotional|brochure|business|conference|event) )*(?:website|web site|site|landing page|web page|page)(?![a-z])|(?:strona (?:firm|wykonawc|produkt|konferenc|wydarz|informac|wizytow|promoc)|wizytowk))/;
-/** What only people who meet have: a date, a hall, speakers. */
+/** What a page that presents something is called: "product website", "one-page website", "strona internetowa produktu". */
+const PRESENTING_KIND = "(?:company|product|marketing|promotional|brochure|business|conference|event|sales|presentation|landing|info|information)";
+const PRESENTED = "(?:firm|wykonawc|produkt|konferenc|wydarz|informac|wizytow|promoc|promuj|marketing|reklam|sprzedazow|prezent|naszej aplikacj)";
+/** A verb behind the noun tells something about a site or a screen ("website must work on phones"), and an application may have a page of each thing. */
+const NAMES_NO_SITE =
+  "(?! (?:(?:must|should|has|needs?|will|is|can|not|already|exists?|stays?|remains?|ma|musi|powinna|bedzie|jest|nie|juz|istnieje|zostaje|pozostaje|per|editor|builder)(?![a-z])|(?:for|of) (?:each|every) |dla kazd))";
+/**
+ * A clause that calls the site a page about the application ("Aplikacja internetowa - wizytówka kancelarii", "...: product
+ * website", "... Website with features and pricing"). A bare "site" or "page" may be the application itself ("... Our site
+ * shows field records", "..., a page per dealer with orders"), so there the words behind it have to tell what it is for.
+ */
+const PRESENTING_CLAUSE = new RegExp(
+  `^(?:(?:(?:an?|the|our|its|new|public|simple|small|one page|single page) )*(?:(?:(?:${PRESENTING_KIND} )?web ?site|${PRESENTING_KIND} (?:site|web ?page|page))(?![a-z])${NAMES_NO_SITE}|` +
+    "(?:site|web ?page|page)(?=$| (?:about|presenting|promoting|to (?:promote|present|sell|advertise)|of the product|for (?:the|our) (?:product|app|application|launch)|with (?:(?:the|a|our) )?(?:pricing|prices|price list|offer|description))(?![a-z])))|" +
+    `strona (?:(?:internetow[a-z]*|www) )?${PRESENTED}[a-z]*(?![a-z])${NAMES_NO_SITE}|(?:(?:prosta|nasza|firmowa) )?wizytowk)`,
+);
+/** What only people who meet have: a date, a hall, speakers. "Meetings" alone may be announced on a forum. */
 const EVENT_CLAUSE =
-  /(?<![a-z])(?:conference|konferenc[a-z]*|kongres[a-z]*|speakers|prelegen[a-z]*|town hall|(?:weekly|monthly|yearly|annual|regular) meetings?|(?:cotygodniow|comiesieczn|coroczn|regularn)[a-z]* spotkan[a-z]*)(?![a-z])|^\d{1,2} [a-z]+(?: \d{4})?$/;
+  /(?<![a-z])(?:conference|konferenc[a-z]*|kongres[a-z]*|speakers|prelegen[a-z]*|town hall|(?:weekly|monthly|yearly|annual|regular) meetings? (?:in|at)|(?:cotygodniow|comiesieczn|coroczn|regularn)[a-z]* spotkan[a-z]* (?:w|na(?! zywo)))(?![a-z])|^\d{1,2} [a-z]+(?: \d{4})?$/;
 
 /**
  * True for a purpose that begins with the application itself ("Web application for monitoring a fleet", "Community forum for
@@ -240,8 +261,15 @@ const EVENT_CLAUSE =
 function isApplicationPurpose(purpose: string): boolean {
   const [first = "", ...rest] = purpose.split(/[,;:.!?()\n]|\s[-–—]\s/).map(normalizeText);
   if (rest.some((clause) => PRESENTING_CLAUSE.test(clause))) return false;
-  return APPLICATION_START.test(first) || (FORUM_START.test(first) && !rest.some((clause) => EVENT_CLAUSE.test(clause)));
+  return APPLICATION_START.test(first) || (FORUM_START.test(first) && !rest.some((clause) => EVENT_CLAUSE.test(withoutRefusals(clause))));
 }
+
+/**
+ * What leaves open whether the application itself is wanted: a website named beside it ("Web app Farmio. The website must
+ * show pricing.") and a community forum, which may as well be a meeting in a hall.
+ */
+const MAY_BE_NO_APPLICATION =
+  /(?<![a-z])(?:web ?sites?|site|stron(?:[aey]|ie)?|witryn[a-z]*)(?![a-z])|(?<!(?:online|internet|discussion) )community forum(?![a-z])/;
 
 /**
  * Capabilities that represent a site's primary content. A blog-content site is one whose only
@@ -314,7 +342,8 @@ export function classifyProject(brief: ProjectBrief, capabilities: Capability[])
   // Before the rules that read a word anywhere in the purpose: an application "for managing campaigns" is no campaign page.
   if (isApplicationPurpose(purpose)) {
     reasons.push("Purpose begins with a web application or a forum, which implies application behaviour.");
-    return result("web-application", 0.7, reasons, hasExistingSite);
+    // Below 0.7 the type is an important question instead of an optional one.
+    return result("web-application", MAY_BE_NO_APPLICATION.test(normalizeText(purpose)) ? 0.6 : 0.7, reasons, hasExistingSite);
   }
 
   const contentCapabilities = CONTENT_CAPABILITIES.filter(has);

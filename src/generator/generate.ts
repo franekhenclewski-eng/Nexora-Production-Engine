@@ -96,8 +96,12 @@ function limitationsOf({ features, gaps, stack: { cms, cmsId, commerceId, constr
   ];
 }
 
-/** How a program ended, for a message; `limitMs` is the time it had. */
-const endingOf = (result: ChildResult, limitMs: number): string => (result.reason === "timeout" ? `ended after ${limitMs / 60_000} minutes` : howItEnded(result));
+/**
+ * How a program ended, for a message; `limitMs` is the time it had. Node.js itself can hang when npm has done its work
+ * (nodejs/node#64274, not corrected in 24.x up to 24.24.0), but a program that is too slow looks the same.
+ */
+const endingOf = (result: ChildResult, limitMs: number): string =>
+  result.reason === "timeout" ? `ended after ${limitMs / 60_000} minutes: it was too slow, or npm hung after its work; a second run tells which` : howItEnded(result);
 
 /** The end of the output of a program, which mostly says why it failed. */
 const lastLines = (output: string): string[] => output.split("\n").filter((line) => line.trim() !== "").slice(-MAX_DETAILS);

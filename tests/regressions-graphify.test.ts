@@ -14,6 +14,8 @@ import { resolveLocales } from "../src/analysis/locale.js";
 import type { ProjectBrief } from "../src/brief/schema.js";
 import { EXIT_ERROR, main } from "../src/cli.js";
 import type { CliIo } from "../src/cli.js";
+import { mayCollectPersonalData } from "../src/knowledge/capabilities.js";
+import { characterOfIndustry, requirementTopics } from "../src/knowledge/industries.js";
 import { buildPlan } from "../src/plan/build.js";
 import type { ProjectPlan } from "../src/types.js";
 
@@ -444,5 +446,151 @@ describe("GF-0037 a calendar or OTA channel in constraints.mustUse is not the bo
     const reason = dependency(plan, "booking-provider")?.reason ?? "";
     expect(reason).toContain(`uses the scheduling service named in the brief (${system})`);
     expect(reason).toContain(`${channel} (constraints.mustUse) is integrated with it as a calendar or listing channel, not as the booking system`);
+  });
+});
+
+/** What the plan of a feature on its own does with it. */
+function reading(source: string): "page" | "custom" | "other" {
+  const [feature] = normalizeFeatures([source]);
+  return feature?.standardPage ? "page" : feature?.custom ? "custom" : "other";
+}
+
+describe("GF-0204 a delivery named beside the smallest order does not make a page of its check", () => {
+  it.each([
+    "Minimum order value check. Free shipping over 50 zl",
+    "Minimum order value check for products. Free delivery over 50 zl",
+    "Free delivery over 50 zl. Minimum order value per product",
+    "Minimum order value per product. More information by phone",
+    "Minimalna kwota zamówienia dla produktów, darmowa dostawa od 100 zł",
+  ])("GF-0204 %s is asked about", (source) => {
+    expect(gap(buildPlan(brief(["Contact form", source])), "custom-features")?.question).toContain(source);
+  });
+
+  it.each([
+    // The page is named: it holds everything beside it.
+    "Price list, minimum order of 20 pieces",
+    "Minimum order of 20 pieces, price list",
+    "Cennik i minimalna kwota zamówienia",
+    "Regulamin: minimalna kwota zamówienia",
+    // Delivery and information name the page in the same clause, or as the whole of another one.
+    "Minimum order and delivery of products",
+    "Shipping: minimum order 50 zl",
+    "Delivery information, minimum order 50 zl",
+    "Informacje o dostawie: minimalna kwota zamówienia",
+    "Products, delivery, minimum order 20 pieces",
+  ])("GF-0204 must not regress: %s is a page", (source) => {
+    expect(reading(source)).toBe("page");
+  });
+});
+
+describe("GF-0205 a generated catalog is a function in both spellings", () => {
+  it.each(["Catalog generation", "Catalogue generation", "Product catalog generation"])("GF-0205 %s", (source) => {
+    expect(reading(source)).toBe("custom");
+  });
+});
+
+describe("GF-0206 only a whole word before a filter names goods", () => {
+  it.each(["Repair filter products", "Hair filter products", "Thousand filter products"])("GF-0206 %s keeps the filter", (source) => {
+    expect(reading(source)).toBe("custom");
+  });
+
+  it.each(["Air filter products", "Sand filter products", "HEPA/air filter products"])("GF-0206 must not regress: %s are goods", (source) => {
+    expect(reading(source)).toBe("page");
+  });
+});
+
+describe("GF-0207 a trade is found by whole words", () => {
+  it.each([
+    ["Taxi company", "practical", ["profession"]],
+    ["Taxi", "practical", ["profession"]],
+    ["Petrol station", "practical", []],
+    ["Tax advisor", "calm", ["profession"]],
+    ["Pet shop", "warm", []],
+  ])("GF-0207 %s is a %s trade", (industry, character, topics) => {
+    expect(characterOfIndustry(industry)).toBe(character);
+    expect(requirementTopics({ industry, purpose: "Company website", audience: "Local customers" })).toEqual(topics);
+  });
+});
+
+describe("GF-0208 only a whole word after an application or a forum tells a firm or a page", () => {
+  const typeOf = (purpose: string): string => classifyProject(brief(["Pricing"], { project: { name: "Test", purpose } }), []).type;
+
+  it.each([
+    "Web app sitemap generator",
+    "Web app designation tool",
+    "Web app designed for beekeepers",
+    "Web app pagespeed monitor",
+    "Community forum sitemap generator",
+    "Community forum hallmark collectors use",
+  ])("GF-0208 %s is an application", (purpose) => {
+    expect(typeOf(purpose)).toBe("web-application");
+  });
+
+  it.each([
+    ...["design agency", "designers", "designing", "development company", "developers", "consulting", "consultancy", "consultants", "studios"].map((firm) => `Web app ${firm}`),
+    ...["services", "builders", "makers", "websites", "sites", "pages"].map((page) => `Web app ${page}`),
+    ...["events", "conferences", "meetings", "halls", "developers", "designers", "archives", "brochures", "websites", "pages"].map((page) => `Community forum ${page}`),
+  ])("GF-0208 must not regress: %s is a site", (purpose) => {
+    expect(typeOf(purpose)).toBe("marketing-site");
+  });
+});
+
+describe("GF-0209 personal data that a feature rules out is not collected", () => {
+  const collects = (source: string): boolean => mayCollectPersonalData({ source, custom: true });
+
+  it.each([
+    "Statistics without personal data",
+    "Statistics without personal data - only numbers",
+    "Newsletter archive, we do not collect personal data",
+    "Visit counter, we don't collect any personal data",
+    "Visit counter without cookies or personal data",
+    "Statystyki bez danych osobowych",
+    "Nie zbieramy danych osobowych",
+    "Licznik odwiedzin, nie zbieramy żadnych danych osobowych",
+    "Statystyki bez przetwarzania danych osobowych",
+  ])("GF-0209 %s", (source) => {
+    expect(collects(source)).toBe(false);
+  });
+
+  it("GF-0209 the plan of such a feature asks for no privacy documents", () => {
+    const plan = buildPlan(brief(["Statistics without personal data"]));
+    expect(plan.features[0]?.custom).toBe(true);
+    expect(gap(plan, "privacy-compliance")).toBeUndefined();
+    expect(plan.dependencies.map(({ id }) => id)).not.toContain("legal-documents");
+  });
+
+  it.each([
+    // Something else is handed in.
+    "Registration form without personal data stored abroad",
+    "Survey without personal data",
+    // The negator belongs to another word, or limits what is done with the data.
+    "Statistics without personal data stored abroad",
+    "Personal data export without a password",
+    "No paper forms, personal data online",
+    "No fee for personal data",
+    "Not only personal data",
+    "We do not sell personal data",
+    "Statystyki bez danych osobowych przechowywanych za granicą",
+    "Eksport danych osobowych bez logowania",
+    "Nie tylko dane osobowe",
+    // One mention is refused, the other is not.
+    "Statistics without personal data, export of personal data",
+  ])("GF-0209 must not regress: %s may collect it", (source) => {
+    expect(collects(source)).toBe(true);
+  });
+});
+
+describe("GF-0210 an age check may name the ages of many", () => {
+  it.each([
+    ["Check customers ages at checkout", "Check customers ages at checkout"],
+    ["Online shop, verify customers' ages", "verify customers' ages"],
+    ["Online shop, verify the customer's age", "verify the customer's age"],
+    ["Online shop, verify buyers' ages", "verify buyers' ages"],
+  ])("GF-0210 %s", (source, part) => {
+    expect(gap(buildPlan(brief([source])), "feature-parts-unplanned")?.question).toContain(`"${part}"`);
+  });
+
+  it("GF-0210 must not regress: ages alone are no check", () => {
+    expect(gap(buildPlan(brief(["Booking for all ages"])), "feature-parts-unplanned")).toBeUndefined();
   });
 });

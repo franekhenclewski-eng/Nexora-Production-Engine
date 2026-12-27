@@ -33,7 +33,7 @@
   --spacing-gutter: clamp(1rem, 0.6667rem + 1.4815vw, 2rem);
   --spacing-section: clamp(3rem, 2rem + 4.4444vw, 6rem);
 
-  /* The first column of a table: a name such as that of a weekday does not break. */
+  /* The least width of the first column of a table, and of both when it has two: a name such as that of a weekday does not break. */
   --container-cell: 7.5rem;
   --container-prose: 42rem;
   --container-page: 72rem;

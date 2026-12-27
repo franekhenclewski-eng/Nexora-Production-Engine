@@ -117,6 +117,7 @@
     border-radius: inherit;
   }
   > *,
+  > a > svg,
   img {
     display: block;
     width: 100%;
@@ -125,7 +126,8 @@
   }
 }
 
-/* A picture that nothing is cut off, as wide as its box and as high as its own proportions make it. */
+/* A picture that nothing is cut off, as wide as its box and as high as its own proportions make it. A frame has none, and gets
+   those of a film. */
 @utility uncropped {
   position: relative;
 
@@ -133,10 +135,14 @@
     border-radius: inherit;
   }
   > *,
+  > a > svg,
   img {
     display: block;
     width: 100%;
     height: auto;
+  }
+  iframe {
+    aspect-ratio: var(--aspect-film);
   }
 }
 
@@ -147,9 +153,11 @@
   > * + * {
     margin-block-start: var(--spacing-4);
   }
-  > * + :is(h2, h3, h4, h5, h6) {
+  > * + :is(h1, h2, h3, h4, h5, h6) {
     margin-block-start: var(--spacing-8);
   }
+  /* The title of the page stands before the text, so a first heading in it is no larger than the second. */
+  h1,
   h2 {
     font-size: var(--text-2xl);
     line-height: var(--text-2xl--line-height);
@@ -201,8 +209,8 @@
   dd + dt {
     margin-block-start: var(--spacing-2);
   }
-  /* A long line goes on in the next one: a box that scrolls would have to take the focus. Each line runs in the direction of its
-     own first letter, because code is written from left to right in every language. */
+  /* A long line goes on in the next one, so that nobody has to scroll. A text without code, such as a poem, runs in the direction
+     of its own first letter. */
   pre {
     padding: var(--spacing-4);
     border: var(--border-width-thin) solid var(--color-line);
@@ -214,23 +222,42 @@
     white-space: pre-wrap;
     unicode-bidi: plaintext;
   }
-  /* A film or a map, which may fill the screen, grows and shrinks in its form. Anything else, such as a form, keeps the height
-     that it was given. So does a frame as wide as its place already: players for sound are written so, and may fill the screen too. */
+  /* Code is written from left to right in every language, also a line that begins with a word of another one. */
+  pre:has(> code) {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+  /* A film grows and shrinks in its form. It is known by the address of its player at YouTube, Vimeo, Dailymotion or Loom: a form, a
+     map, a chat or a player for sound may fill the screen too, and keeps the height that it was given. So does an upright film, in
+     the two usual sizes of one from YouTube. A height in percent holds where the box around the film has a form of its own. */
   iframe {
     max-width: 100%;
   }
-  iframe:is([allowfullscreen], [allow*="fullscreen"]):not([width$="%"]) {
+  iframe:is(
+    [src*="youtube.com/embed"],
+    [src*="youtube-nocookie.com/embed"],
+    [src*="player.vimeo.com"],
+    [src*="dailymotion.com"],
+    [src*="loom.com/embed"]
+  ):not([width="315"][height="560"], [width="459"][height="816"]) {
     width: 100%;
-    height: auto;
     aspect-ratio: var(--aspect-film);
+
+    /* In a grid the text itself can have a height, that of its row, which is no height for a film. */
+    &:not([height$="%"]),
+    .prose > & {
+      height: auto;
+    }
   }
   figcaption {
     margin-block-start: var(--spacing-2);
     font-size: var(--text-sm);
     line-height: var(--text-sm--line-height);
   }
+  /* An editor can write a width of its own, wider than a phone, into the table. */
   table {
     width: 100%;
+    max-width: 100%;
   }
   th,
   td {
@@ -240,7 +267,29 @@
     text-align: start;
     vertical-align: top;
   }
-  :is(th, td):first-child {
+  /* Two columns always fit a phone: each has room for a usual word, and a longer one, such as an address, breaks. */
+  :is(th, td):first-child,
+  table:not(:has(tr > :nth-child(3))) :is(th, td) {
     min-width: var(--container-cell);
+  }
+  /* More of them do not. There a column is never narrower than its longest word, and what has no room is scrolled in the box that
+     the table becomes, but not on paper, where nothing scrolls. The height that an editor wrote into a table is a least height, but
+     a box would hide the last rows below it. */
+  @media screen and (width < theme(--breakpoint-md)) {
+    table:has(tr > :nth-child(3)) {
+      display: block;
+      height: auto !important;
+      overflow-x: auto;
+      font-size: var(--text-sm);
+      line-height: var(--text-sm--line-height);
+
+      :is(th, td) {
+        /* With a share, even a small one, the columns take all the room of the box. */
+        width: calc(100% / 24);
+        min-width: 0;
+        padding-inline-end: var(--spacing-2);
+        overflow-wrap: break-word;
+      }
+    }
   }
 }
