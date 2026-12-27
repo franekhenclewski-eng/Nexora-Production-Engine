@@ -103,19 +103,21 @@ sessions of a user on one computer know of each other through notes in `~/.cache
   free. Tasks of one priority that wait together share evenly.
 - **While they run:** the operating system moves the power at every moment. Where all want the same cores, `high` gets about
   three times the time of `normal` and nine times that of `low`; what nobody else wants is free for each. On Linux this also holds
-  between sessions, where the usual priority of a program alone has no effect. A script that has started keeps its number of
-  workers.
+  between sessions, where the usual priority of a program alone has no effect; a program that the script starts in a session of
+  its own gets the priority a few seconds later. On Windows the more important task has the core and the other one what is left. A
+  script that has started keeps its number of workers.
 - **Memory** cannot be taken back, so a task of any priority waits until there is enough, or starts with fewer cores, and nobody
   behind it in the order overtakes. After five minutes it starts with one core all the same when no other task runs whose end
   could make room.
 - **Learning:** the cores and the memory that a script needs are the highest of its last five successful runs with the same
-  arguments. Before the first one they come from the table in `machine-tasks.mjs`. Only Linux says what programs that have ended
-  used, so only there a script comes to want fewer cores.
+  arguments. Before the first one they come from the table in `machine-tasks.mjs`. A run of a second or two teaches nothing. Only
+  Linux says what programs that have ended used, so only there a script comes to want fewer cores.
 - **Everyone has a turn:** a waiting task moves up by one priority every ten minutes, up to `high`, where the time of waiting
   decides. This changes the order, not the share.
+- **The end:** when the command or its npm is ended, the script has ten seconds to clean up, and then nothing of it is left.
 - **Limits:** no running script is paused, because its tests would run into their time limits. Scripts started without the command
-  count as other programs. When the command itself is ended with SIGKILL, its script goes on. On Windows, which has no `ps`,
-  nothing is learned. Tried on Linux only.
+  count as other programs. When the command itself is ended with SIGKILL, its script goes on. Where the system has no `ps`, or
+  Windows no PowerShell, nothing is learned. There is code for macOS and Windows, but it has run on Linux only.
 
 ### Feature contract (`NormalizedFeature`)
 

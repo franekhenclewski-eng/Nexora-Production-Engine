@@ -13,11 +13,12 @@ const GIB = 1024 ** 3;
  * `nice` is the priority that the operating system knows. Where two tasks want the same core, one with 0 gets about three
  * times the time of one with 5 and nine times that of one with 10; a core that nobody else wants is free for each of them. So
  * the system itself moves the power, at every moment, and a low task still goes on, or its tests would run into their limits.
+ * Windows knows a few classes only (`windows`): there the more important task has the core, and the other one what is left.
  */
 export const PRIORITIES = {
-  high: { rank: 2, nice: 0 },
-  normal: { rank: 1, nice: 5 },
-  low: { rank: 0, nice: 10 },
+  high: { rank: 2, nice: 0, windows: os.constants.priority.PRIORITY_NORMAL },
+  normal: { rank: 1, nice: 5, windows: os.constants.priority.PRIORITY_BELOW_NORMAL },
+  low: { rank: 0, nice: 10, windows: os.constants.priority.PRIORITY_LOW },
 };
 
 /**
@@ -69,7 +70,7 @@ export function estimate(script, runs, coresAllowed) {
 }
 
 /**
- * The waiting tasks that start now, by id, with their cores. The order is priority, then the time of waiting.
+ * The waiting tasks that start now, by id and in their order, with their cores. The order is priority, then the time of waiting.
  * - Cores: a task shares only with those of its own priority and above. What lower ones hold counts as free, because the
  *   operating system gives a core to the more important task as soon as it wants it. Tasks of one priority that wait together
  *   share evenly.
@@ -131,7 +132,19 @@ function jsonOf(file) {
 function writeJson(file, value) {
   const part = `${file}.${process.pid}.part`;
   writeFileSync(part, JSON.stringify(value), { mode: 0o600 });
-  renameSync(part, file);
+  for (let tries = 1; ; tries += 1) {
+    try {
+      return renameSync(part, file);
+    } catch (error) {
+      // Windows does not replace a file in the moment in which another task reads it.
+      if (process.platform === "win32" && tries < 10) {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+        continue;
+      }
+      rmSync(part, { force: true });
+      throw error;
+    }
+  }
 }
 
 const numbers = (value, names) => names.every((name) => Number.isFinite(value?.[name]));
@@ -188,7 +201,8 @@ export function withLock(folder, work) {
   try {
     mkdirSync(lock);
   } catch (error) {
-    if (error.code !== "EEXIST") throw error;
+    // Windows says EPERM while the last owner is removing it.
+    if (error.code !== "EEXIST" && !(process.platform === "win32" && error.code === "EPERM")) throw error;
     try {
       if (Date.now() - statSync(lock).mtimeMs > SILENT_MS) rmdirSync(lock);
     } catch {

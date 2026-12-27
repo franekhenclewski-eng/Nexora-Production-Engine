@@ -220,16 +220,16 @@ export const stoppedShare = (before, after) =>
   Math.max(0, ...after.map(({ all, stopped }, index) => (all > before[index]?.all ? (stopped - before[index].stopped) / (all - before[index].all) : 0)));
 
 /**
- * Seconds of processor time that each process of Linux has used, those that its ended children had used (`ended`), and when it
- * began, which tells it from a later one with the same number. There ps gives only the average since a process began.
+ * Seconds of processor time that each process of Linux has used, those that its ended children had used (`ended`), its session,
+ * and when it began, which tells it from a later one with the same number. There ps gives only the average since a process began.
  */
 export function secondsUsed() {
   const used = new Map();
   for (const pid of process.platform === "linux" ? readdirSync("/proc").filter((name) => /^\d+$/.test(name)) : []) {
     // The name, in brackets, may hold anything. After it, utime and stime are fields 14 and 15 of the line, in hundredths, and
-    // starttime is field 22. The times of the children are fields 16 and 17.
+    // starttime is field 22. The session is field 6, and the times of the children are fields 16 and 17.
     const fields = textOf(`/proc/${pid}/stat`).split(") ").at(-1).split(" ");
-    if (fields.length > 19) used.set(pid, { seconds: (Number(fields[11]) + Number(fields[12])) / 100, ended: (Number(fields[13]) + Number(fields[14])) / 100, began: fields[19] });
+    if (fields.length > 19) used.set(pid, { seconds: (Number(fields[11]) + Number(fields[12])) / 100, ended: (Number(fields[13]) + Number(fields[14])) / 100, session: fields[3], began: fields[19] });
   }
   return used;
 }

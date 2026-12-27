@@ -1,71 +1,12 @@
 // `npm run task` (scripts/run-task.mjs, scripts/machine-tasks.mjs): which heavy task starts when, with how many cores.
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { getPriority, tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { chainTo, coresOf, coresOfOthers, describeTasks, estimate, familyOf, GIB, isWhole, type Machine, membersOf, NOW, parseTask, place, type Process, processList, readRuns, readTasks, removeTask, type Run, running, runOf, saveRun, SCRIPTS, type Task, waiting, windowsProcessList, withLock, writeTask } from "./machine-task-modules.js";
 
-const script = (name: string): string => fileURLToPath(new URL(`../scripts/${name}`, import.meta.url));
-const GIB = 1024 ** 3;
 const MINUTE = 60_000;
-const NOW = Date.UTC(2026, 11, 27, 12);
-
-type Priority = "high" | "normal" | "low";
-interface Task {
-  id: string;
-  pid: number;
-  script: string;
-  priority: Priority;
-  since: number;
-  coresWanted: number;
-  memoryBytes: number;
-  seconds: number | null;
-  cores: number | null;
-  child: number | null;
-  startedAt: number | null;
-  coresUsed: number;
-  memoryUsed: number;
-}
-interface Run {
-  cores: number;
-  coresUsed: number;
-  memoryPeak: number;
-  seconds: number;
-}
-interface Machine {
-  coresAllowed: number;
-  coresOthers: number;
-  freeBytes: number;
-  keepBytes: number;
-}
-interface Tasks {
-  SCRIPTS: Record<string, { cores: number; memoryBytes: number }>;
-  estimate(script: string, runs: Run[], coresAllowed: number): Pick<Task, "coresWanted" | "memoryBytes" | "seconds">;
-  place(tasks: Task[], machine: Machine, now: number): Map<string, number>;
-  readTasks(folder: string, options?: { clean?: boolean }): Task[];
-  writeTask(folder: string, task: Task): void;
-  removeTask(folder: string, id: string): void;
-  withLock(folder: string, work: () => void): boolean;
-  readRuns(folder: string, call: string): Run[];
-  saveRun(folder: string, call: string, run: Run): void;
-  describeTasks(tasks: Task[], now: number): string[];
-}
-interface Process {
-  pid: string;
-  parent: string;
-  memoryBytes: number;
-  cores: number;
-  seconds: number | null;
-}
-interface Runner {
-  parseTask(args: string[]): { priority: Priority; script: string; args: string[] } | undefined;
-  processList(output: string, used: Map<string, { seconds: number; ended: number }>): Process[];
-  familyOf(processes: Process[], root: number): Process[];
-  coresOf(root: number, before: Process[], after: Process[], seconds: number): number;
-}
-const { SCRIPTS, estimate, place, readTasks, writeTask, removeTask, withLock, readRuns, saveRun, describeTasks } = (await import(pathToFileURL(script("machine-tasks.mjs")).href)) as Tasks;
-const { parseTask, processList, familyOf, coresOf } = (await import(pathToFileURL(script("run-task.mjs")).href)) as Runner;
 
 const base = mkdtempSync(join(tmpdir(), "nexora-tasks-"));
 let folder = "";
@@ -77,23 +18,6 @@ beforeEach(() => {
 });
 afterAll(() => rmSync(base, { recursive: true, force: true }));
 
-const waiting = (id: string, change: Partial<Task> = {}): Task => ({
-  id,
-  pid: process.pid,
-  script: "test",
-  priority: "normal",
-  since: NOW - 1000,
-  coresWanted: 4,
-  memoryBytes: 2.5 * GIB,
-  seconds: null,
-  cores: null,
-  child: null,
-  startedAt: null,
-  coresUsed: 0,
-  memoryUsed: 0,
-  ...change,
-});
-const running = (id: string, cores: number, change: Partial<Task> = {}): Task => waiting(id, { cores, startedAt: NOW - 500, ...change });
 const idle: Machine = { coresAllowed: 4, coresOthers: 0, freeBytes: 13 * GIB, keepBytes: GIB };
 const placed = (tasks: Task[], change: Partial<Machine> = {}): Record<string, number> => Object.fromEntries(place(tasks, { ...idle, ...change }, NOW));
 
@@ -142,6 +66,11 @@ describe("who starts, and with how many cores", () => {
   });
 });
 
+it("names the tasks in their order", () => {
+  const tasks = [waiting("normal"), waiting("low", { priority: "low", since: NOW - 60 * MINUTE }), waiting("high", { priority: "high", since: NOW - MINUTE })];
+  expect([...place(tasks, { coresAllowed: 4, coresOthers: 0, freeBytes: 64 * GIB, keepBytes: 0 }, NOW).keys()].slice(0, 2)).toEqual(["low", "high"]);
+});
+
 describe("what a task is expected to use", () => {
   it("is the number of the script before its first run, within what the session may use", () => {
     expect(estimate("test", [], 4)).toEqual({ coresWanted: 4, memoryBytes: 3 * GIB, seconds: null });
@@ -161,13 +90,25 @@ describe("what a task is expected to use", () => {
     expect(estimate("test", [{ cores: 1, coresUsed: 0.9, memoryPeak: GIB, seconds: 60 }], 4)).toEqual({ coresWanted: 4, memoryBytes: Math.round(1.1 * 2.5 * GIB), seconds: 60 });
   });
 
-  it("counts a script with all that it has started", () => {
-    const output = ["  10     1  1024  5.0", "  11    10  2048 50,0", "  12    11  4096 10.0", "  13     1  9999 99.0", "   1     0   100  0.0", "PID PPID RSS %CPU", ""].join("\n");
-    const list = processList(output, new Map());
+  it("goes by the highest numbers of a run, and by its average where that is higher", () => {
+    const samples = [{ cores: 0.2, memoryBytes: 10 }, { cores: 3, memoryBytes: 70 }, { cores: 1, memoryBytes: 20 }];
+    expect(runOf(4, samples, 1.5, 60)).toEqual({ cores: 4, coresUsed: 3, memoryPeak: 70, seconds: 60 });
+    // What began and ended between two looks is in the average only.
+    expect(runOf(4, samples, 3.5, 60).coresUsed).toBe(3.5);
+  });
+});
+
+describe("the processes", () => {
+  /** Lines of ps: number, parent, group, KiB, share of a core and name. */
+  const at = (lines: string[], seconds: Record<string, [seconds: number, ended: number]> = {}): Process[] =>
+    processList(lines.join("\n"), new Map(Object.entries(seconds).map(([pid, [own, ended]]) => [pid, { seconds: own, ended, session: "10" }])));
+
+  it("are counted for a script with all that it has started", () => {
+    const list = at(["  10     1  10  1024  5.0 npm run test", "  11    10  10 2048 50,0 sh", "  12    11  12 4096 10.0 /a b/node", "  13     1  13 9999 99.0 x", "   1     0   1  100  0.0 init", "PID PPID PGID RSS %CPU COMMAND", ""]);
     expect(familyOf(list, 10).map(({ pid }) => pid)).toEqual(["10", "11", "12"]);
     expect(familyOf(list, 11)).toEqual([
-      { pid: "11", parent: "10", memoryBytes: 2048 * 1024, cores: 0.5, seconds: null },
-      { pid: "12", parent: "11", memoryBytes: 4096 * 1024, cores: 0.1, seconds: null },
+      { pid: "11", parent: "10", group: "10", session: null, name: "sh", memoryBytes: 2048 * 1024, cores: 0.5, seconds: null, ended: null },
+      { pid: "12", parent: "11", group: "12", session: null, name: "/a b/node", memoryBytes: 4096 * 1024, cores: 0.1, seconds: null, ended: null },
     ]);
     expect(familyOf(list, 99)).toEqual([]);
     // A system that does not say more than ps.
@@ -175,16 +116,56 @@ describe("what a task is expected to use", () => {
     expect(coresOf(99, list, list, 5)).toBe(0);
   });
 
-  it("counts programs that began and ended between two looks", () => {
-    const at = (output: string, seconds: Record<string, [seconds: number, ended: number]>): Process[] =>
-      processList(output, new Map(Object.entries(seconds).map(([pid, [own, ended]]) => [pid, { seconds: own, ended }])));
-    const before = at("10 1 1 0\n11 10 1 0\n20 1 1 0", { 10: [1, 2], 11: [3, 0], 20: [50, 50] });
+  it("are counted, too, when they began and ended between two looks", () => {
+    const before = at(["10 1 10 1 0 a", "11 10 10 1 0 a", "20 1 20 1 0 a"], { 10: [1, 2], 11: [3, 0], 20: [50, 50] });
     // 11 has ended with 4 seconds, and others that nobody has seen used 5. 20 belongs to somebody else.
-    const after = at("10 1 1 0\n12 10 1 0\n20 1 1 0", { 10: [1, 11], 12: [2, 0], 20: [90, 50] });
+    const after = at(["10 1 10 1 0 a", "12 10 10 1 0 a", "20 1 20 1 0 a"], { 10: [1, 11], 12: [2, 0], 20: [90, 50] });
     expect(coresOf(10, before, after, 4)).toBe(2);
     // The first look, and one after a program with all its time has left the family.
     expect(coresOf(10, [], before, 3)).toBe(2);
     expect(coresOf(10, after, before, 4)).toBe(0);
+  });
+
+  it("of tasks are no other programs, whatever the priority of the task", () => {
+    const [before, after] = [at(["10 1 10 1 0 a"], { 10: [0, 0] }), at(["10 1 10 1 0 a"], { 10: [8, 0] })];
+    const tasks = [running("low", 4, { priority: "low", child: 10 }), waiting("high", { priority: "high" })];
+    expect(coresOfOthers(1, 4, tasks, before, after, 2)).toBe(0);
+    expect(coresOfOthers(0.75, 8, tasks, before, after, 2)).toBe(2);
+    expect(coresOfOthers(null, 4, tasks, before, after, 2)).toBe(0);
+    expect(coresOfOthers(0.5, 4, [], before, after, 2)).toBe(2);
+  });
+
+  it("are read from what Windows says", () => {
+    const row = (ProcessId: number, ParentProcessId: number, Name: string, seconds: number): object => ({ ProcessId, ParentProcessId, WorkingSetSize: 1024, KernelModeTime: 0, UserModeTime: seconds * 1e7, Name });
+    const before = windowsProcessList(JSON.stringify([row(10, 4, "node.exe", 1), row(11, 10, "cmd.exe", 7)]));
+    const after = windowsProcessList(JSON.stringify([row(10, 4, "node.exe", 2), row(12, 10, "node.exe", 3)]));
+    expect(before[1]).toEqual({ pid: "11", parent: "10", group: null, session: null, name: "cmd.exe", memoryBytes: 1024, cores: 0, seconds: 7, ended: null });
+    // The seconds of 11 are gone with it.
+    expect(coresOf(10, before, after, 2)).toBe(2);
+    expect(windowsProcessList("")).toEqual([]);
+    // 12 has ended, and its number belongs to another program by now.
+    const later = windowsProcessList(JSON.stringify([row(11, 10, "cmd.exe", 7), row(12, 99, "other.exe", 1)]));
+    expect(membersOf(later, 10, [...before, ...after]).map(({ pid }) => pid)).toEqual(["11"]);
+  });
+
+  it("belong to a script also after their parent has ended", () => {
+    const earlier = at(["10 1 10 1 0 npm", "11 10 11 1 0 node", "20 1 20 1 0 x"]).slice(0, 2);
+    expect(membersOf(at(["11 1 11 1 0 node", "12 1 11 1 0 new", "20 1 20 1 0 x"]), 10, earlier).map(({ pid }) => pid)).toEqual(["11", "12"]);
+    // The system said nothing this time.
+    expect(membersOf([], 10, earlier)).toBe(earlier);
+  });
+
+  it("lead from the command to its npm", () => {
+    const list = at(["5 1 5 1 0 bash", "10 5 10 1 0 npm run task", "11 10 10 1 0 sh", "12 11 10 1 0 node"]);
+    expect(chainTo(list, 12)).toEqual(["12", "11", "10"]);
+    expect(isWhole(list, ["12", "11", "10"])).toBe(true);
+    // npm has ended: the shell has another parent, or npm is not there any more.
+    expect(isWhole(at(["1 0 1 1 0 init", "10 5 10 1 0 defunct", "11 1 10 1 0 sh", "12 11 10 1 0 node"]), ["12", "11", "10"])).toBe(false);
+    expect(isWhole(at(["11 10 10 1 0 sh", "12 11 10 1 0 node"]), ["12", "11", "10"])).toBe(false);
+    // A shell that has put the command in its own place. The program above npm may end.
+    expect(chainTo(at(["10 5 10 1 0 npm run task", "12 10 10 1 0 node"]), 12)).toEqual(["12", "10"]);
+    expect(chainTo([], 12)).toEqual([]);
+    expect(isWhole([], ["12", "10"])).toBe(true);
   });
 });
 
@@ -268,7 +249,7 @@ describe("the notes", () => {
   });
 });
 
-describe("the command", () => {
+describe("the command line", () => {
   it.each<[string[], ReturnType<typeof parseTask>]>([
     [["test"], { priority: "normal", script: "test", args: [] }],
     [["--priority", "high", "test", "tests/a.test.ts", "--priority", "x"], { priority: "high", script: "test", args: ["tests/a.test.ts", "--priority", "x"] }],
@@ -288,167 +269,4 @@ describe("the command", () => {
     const { scripts } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { scripts: Record<string, string> };
     expect(Object.keys(scripts)).toEqual(expect.arrayContaining(Object.keys(SCRIPTS)));
   });
-
-  /** A repository whose scripts do what a test needs. */
-  const project = (scripts: Record<string, string>): string => {
-    const home = join(base, String(count), "project");
-    mkdirSync(home);
-    for (const [name, code] of Object.entries(scripts)) writeFileSync(join(home, `${name}.mjs`), code);
-    writeFileSync(join(home, "package.json"), JSON.stringify({ scripts: Object.fromEntries(Object.keys(scripts).map((name) => [name, `node ${name}.mjs`])) }));
-    return home;
-  };
-  const environment = (): NodeJS.ProcessEnv => {
-    const env: NodeJS.ProcessEnv = { ...process.env, NEXORA_TASKS_FOLDER: folder };
-    delete env["VITEST_MAX_WORKERS"];
-    delete env["npm_lifecycle_event"];
-    return env;
-  };
-  /** So a script starts also on a machine that has little memory left at the moment. */
-  const small = (...call: string[]): void => saveRun(folder, JSON.stringify(call), { cores: 1, coresUsed: 0.5, memoryPeak: 1024, seconds: 1 });
-  const notes = (): string[] => readdirSync(folder).filter((name) => name !== "runs.json");
-  const started: ChildProcess[] = [];
-  afterEach(() => {
-    for (const child of started.splice(0)) child.kill();
-  });
-  const start = (home: string, args: string[], env = environment()) => {
-    const child = spawn(process.execPath, [script("run-task.mjs"), ...args], { cwd: home, env, stdio: ["ignore", "pipe", "pipe"] });
-    started.push(child);
-    const texts = { out: "", err: "" };
-    child.stdout.setEncoding("utf8").on("data", (text: string) => (texts.out += text));
-    child.stderr.setEncoding("utf8").on("data", (text: string) => (texts.err += text));
-    const ended = new Promise<number | null>((resolve) => child.on("close", resolve));
-    return { child, texts, ended };
-  };
-  const until = async (found: () => boolean): Promise<void> => {
-    while (!found()) await new Promise((resolve) => setTimeout(resolve, 50));
-  };
-
-  it("runs a script with its share, its priority and its arguments, and ends as the script does", async () => {
-    const home = project({
-      lint: 'import { getPriority } from "node:os"; import { setTimeout as delay } from "node:timers/promises"; await delay(1500); import { readFileSync, existsSync } from "node:fs"; const group = "/proc/self/autogroup"; console.log(JSON.stringify({ workers: process.env.VITEST_MAX_WORKERS, nice: getPriority(), group: existsSync(group) ? readFileSync(group, "utf8").trim() : "", args: process.argv.slice(2) })); process.exitCode = 3;',
-    });
-    small("lint", "--fix", "a b");
-    const { ended, texts } = start(home, ["--priority", "low", "lint", "--fix", "a b"]);
-    expect(await ended).toBe(3);
-    const told = JSON.parse(texts.out.split("\n").find((line) => line.startsWith("{")) ?? "{}") as { workers: string; nice: number; group: string; args: string[] };
-    expect(Number(told.workers)).toBeGreaterThanOrEqual(1);
-    expect(told.args).toEqual(["--fix", "a b"]);
-    if (process.platform !== "win32") expect(told.nice).toBe(Math.max(10, getPriority()));
-    // Where Linux shares the processor between sessions first, the session of the script has the priority.
-    if (told.group !== "") expect(told.group).toMatch(/ nice 10$/);
-    expect(texts.err).toMatch(/^task: lint starts with \d+ cores? of [\d.]+, priority low$/m);
-    // It leaves nothing behind, and a run that failed teaches nothing.
-    expect(notes()).toEqual([]);
-    expect(readRuns(folder, '["lint","--fix","a b"]')).toHaveLength(1);
-  }, 60_000);
-
-  it("lets the more important task go first, and learns from a run", async () => {
-    small("test", "low");
-    small("test", "high");
-    const home = project({
-      test: 'import { appendFileSync } from "node:fs"; appendFileSync("order", process.argv[2] + " "); setTimeout(() => {}, 3000);',
-    });
-    // The note of a task that has all cores of any machine, so that the test does not depend on how busy this one is.
-    const all = running("all", 1e6, { priority: "high" });
-    writeTask(folder, all);
-    const alive = setInterval(() => writeTask(folder, all), 5000);
-    const low = start(home, ["--priority", "low", "test", "low"]);
-    await until(() => low.texts.err.includes("waits for its turn, priority low; 1 other task"));
-    const high = start(home, ["--priority", "high", "test", "high"]);
-    await until(() => high.texts.err.includes("waits for its turn, priority high; 2 other tasks"));
-    expect(existsSync(join(home, "order"))).toBe(false);
-    clearInterval(alive);
-    removeTask(folder, "all");
-    expect(await Promise.all([low.ended, high.ended])).toEqual([0, 0]);
-    expect(readFileSync(join(home, "order"), "utf8")).toBe("high low ");
-    if (process.platform !== "win32") expect(readRuns(folder, '["test","high"]')).toHaveLength(2);
-  }, 120_000);
-
-  const isAlive = (pid: number): boolean => {
-    // An ended process may keep its number until its parent has looked.
-    if (process.platform === "linux") return existsSync(`/proc/${pid}/stat`) && readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").at(-1)?.startsWith("Z") !== true;
-    try {
-      return process.kill(pid, 0);
-    } catch {
-      return false;
-    }
-  };
-  const PARENT = 'import { spawn } from "node:child_process"; import { writeFileSync } from "node:fs"; const child = spawn(process.execPath, ["child.mjs"], { stdio: "inherit" }); writeFileSync("pid", String(child.pid)); setInterval(() => {}, 1000);';
-
-  it.runIf(process.platform !== "win32")("gives a script time to clean up when it is ended, and then leaves nothing of it", async () => {
-    small("build");
-    const home = project({ build: PARENT });
-    // The child needs longer than npm and its parent, which end at once.
-    writeFileSync(join(home, "child.mjs"), 'import { writeFileSync } from "node:fs"; process.on("SIGINT", () => setTimeout(() => { writeFileSync("cleaned", ""); process.exit(); }, 1500)); setInterval(() => {}, 1000); console.log("runs");');
-    const { child, ended, texts } = start(home, ["build"]);
-    await until(() => texts.out.includes("runs"));
-    // One Ctrl+C can come from the terminal and from npm.
-    child.kill("SIGINT");
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    child.kill("SIGINT");
-    expect(await ended).toBe(130);
-    expect(existsSync(join(home, "cleaned"))).toBe(true);
-    expect(isAlive(Number(readFileSync(join(home, "pid"), "utf8")))).toBe(false);
-    expect(notes()).toEqual([]);
-  }, 60_000);
-
-  it.runIf(process.platform !== "win32")("ends a script that does not listen, when it is asked again", async () => {
-    small("build");
-    const home = project({ build: PARENT });
-    writeFileSync(join(home, "child.mjs"), 'for (const signal of ["SIGINT", "SIGTERM", "SIGQUIT"]) process.on(signal, () => {}); setInterval(() => {}, 1000); console.log("runs");');
-    const { child, ended, texts } = start(home, ["build"]);
-    await until(() => texts.out.includes("runs"));
-    const pid = Number(readFileSync(join(home, "pid"), "utf8"));
-    child.kill("SIGQUIT");
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    expect(isAlive(pid)).toBe(true);
-    child.kill("SIGQUIT");
-    expect(await ended).toBe(131);
-    await until(() => !isAlive(pid));
-  }, 60_000);
-
-  it.runIf(process.platform !== "win32")("does not start a script for which nobody waits any more", async () => {
-    small("build");
-    const home = project({ build: "" });
-    const all = running("all", 1e6, { priority: "high" });
-    writeTask(folder, all);
-    // npm starts the command through a shell. That one is ended here, as npm does it, and tells the command nothing.
-    const env = { ...environment(), npm_lifecycle_event: "task" };
-    const shell = spawn("sh", ["-c", '"$0" "$1" build; true', process.execPath, script("run-task.mjs")], { cwd: home, env, stdio: ["ignore", "ignore", "pipe"] });
-    started.push(shell);
-    let errors = "";
-    shell.stderr.setEncoding("utf8").on("data", (text: string) => (errors += text));
-    await until(() => errors.includes("waits for its turn"));
-    shell.kill();
-    await until(() => notes().join() === "all.task.json");
-    expect(errors).not.toContain("starts");
-  }, 60_000);
-
-  it("runs a script, and tells how it ended, also where the notes cannot be kept", async () => {
-    const home = project({ lint: 'console.log("ran");' });
-    writeFileSync(join(home, "file"), "");
-    const { ended, texts } = start(home, ["lint"], { ...environment(), NEXORA_TASKS_FOLDER: join(home, "file", "notes") });
-    expect(await ended).toBe(0);
-    expect(texts.out).toContain("ran");
-    expect(texts.err).toContain("the notes cannot be kept");
-    expect(texts.err).toContain("lint starts without looking at other tasks");
-  }, 60_000);
-
-  it("does not change how a script ends when the notes are lost while it runs", async () => {
-    small("lint");
-    const home = project({ lint: 'console.log("runs"); setTimeout(() => console.log("done"), 3000);' });
-    const { ended, texts } = start(home, ["lint"]);
-    await until(() => texts.out.includes("runs"));
-    // Neither a note nor the runs can be written from now on.
-    rmSync(folder, { recursive: true });
-    writeFileSync(folder, "");
-    expect(await ended).toBe(0);
-    expect(texts.out).toContain("done");
-    expect(texts.err.match(/the notes cannot be kept/g)).toHaveLength(1);
-  }, 60_000);
-
-  it("explains itself when it is not understood", () => {
-    const { status, stderr } = spawnSync(process.execPath, [script("run-task.mjs"), "merge-pr", "1"], { encoding: "utf8", env: environment() });
-    expect({ status, stderr: stderr.split("\n")[0] }).toEqual({ status: 2, stderr: "Usage: npm run task -- [--priority high|normal|low] <script> [<arguments>]" });
-  }, 60_000);
 });
