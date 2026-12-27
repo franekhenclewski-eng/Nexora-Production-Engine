@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SCAFFOLDS } from "../src/generator/scaffold.js";
 import { EXPECTED } from "./planted/expected.js";
@@ -12,6 +12,8 @@ import { misreported, plant } from "./planted/trial.js";
 let folder = "";
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "design-"));
+  mkdirSync(join(folder, "node_modules"));
+  symlinkSync(resolve("node_modules/parse5"), join(folder, "node_modules/parse5"), "junction");
 });
 afterEach(() => rmSync(folder, { recursive: true, force: true }));
 
@@ -49,7 +51,7 @@ describe("the check of the design", { timeout: 60_000 }, () => {
         },
       };
     };
-    const request = { get: async () => ({ text: async () => "<html><head></head><body></body></html>" }) };
+    const request = { get: async () => ({ text: async () => "<html><head><style></style></head><body></body></html>" }) };
     const context = { route: async () => {}, request, newPage };
     export const chromium = { launch: async () => ({ newContext: async () => context, close: async () => {} }) };`;
   const TRY = `
@@ -124,8 +126,8 @@ describe("the planted mistakes", () => {
 
   it("are refused when a look of a component is no longer the one that they change", () => {
     const looks = join(folder, "src/design/classes.ts");
-    writeFileSync(looks, readFileSync(looks, "utf8").replace("accent-primary", "accent-ink"));
-    expect(() => plant(folder, "astro")).toThrow("classes.ts of the project holds size-6 shrink-0 accent-primary  0 times");
+    writeFileSync(looks, readFileSync(looks, "utf8").replace("tick size-6 shrink-0 border border-field", "tick size-6 shrink-0 border border-ink"));
+    expect(() => plant(folder, "astro")).toThrow("classes.ts of the project holds tick size-6 shrink-0 border border-field  0 times");
   });
 
   it("count only when each is reported once, and nothing else is", () => {

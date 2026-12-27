@@ -1,7 +1,7 @@
 /**
  * Plants the mistakes of this folder into a project of the generator, so that its check "design" can be tried on them:
  * shared/ holds the same mistakes for every framework, and the folders next to it one page each that shows them, with those that
- * a framework writes in its own way. Three more stand in looks of the components that no page uses, so only the catalogue shows
+ * a framework writes in its own way. Four more stand in looks of the components that no page uses, so only the catalogue shows
  * them. expected.ts says what the check has to report.
  */
 import { appendFileSync, cpSync, readFileSync, writeFileSync } from "node:fs";
@@ -15,11 +15,12 @@ const LAST_IMPORT = '@import "./brand.css";';
 /** Files that are served as they are: the proof for a search engine and a page that sends its visitor on have no mistake, the others have. */
 const FILES = ["proof.html", "sends-on.html", "bare.html", "no-doctype.html"];
 const STYLESHEETS = ["planted.css", "imported.css", "print.css", "print-more.css"];
-/** In classes.ts: a class without a rule, a text without contrast, and a control in the colour of the browser. */
+/** In classes.ts: a class without a rule, a text without contrast, and a checkbox whose edge and tick nobody sees. */
 const LOOKS = [
   ["`${notice} border-success`", "`${notice} border-success bg-green-100`"],
   ['"text-sm font-bold text-danger"', '"text-sm font-bold text-line"'],
-  ["size-6 shrink-0 accent-primary ", "size-6 shrink-0 "],
+  ["tick size-6 shrink-0 border border-field ", "tick size-6 shrink-0 border border-line "],
+  [" checked:text-on-primary ", " checked:text-primary "],
 ] as const;
 /** What the check has to read, and with them the catalogue of the components. */
 export const PLANTED_PAGES = ["/planted/", ...FILES.map((name) => `/${name}`)];

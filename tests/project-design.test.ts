@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { CHARACTERS, designNotes, paletteOf, textSizes } from "../src/generator/design/characters.js";
 import { ALWAYS_READABLE, contrast, makePalette, PART_CONTRAST } from "../src/generator/design/palette.js";
@@ -81,6 +81,100 @@ describe("the characters", () => {
   it("are the closed list of the plan, each with a look of its own", () => {
     expect(Object.keys(CHARACTERS)).toEqual([...DESIGN_CHARACTERS]);
     expect(new Set(DESIGN_CHARACTERS.map((character) => brandCss({ character, primaryColor: "#1f5a3c" }))).size).toBe(DESIGN_CHARACTERS.length);
+  });
+});
+
+describe("the looks of the components", async () => {
+  const classes = (await import(pathToFileURL(join(ROOT, "templates/common/src/design/classes.ts")).href)) as object;
+  const listed = new Set(ALWAYS_READABLE.map(([front, ground]) => `${front} on ${ground}`));
+  const roles = Object.keys(makePalette({ primary: "#000000", tint: 0 }));
+  /** Whatever a component stands on that has no ground of its own. A section of the look "brand" has a test of its own below. */
+  const PAGE = ["surface", "surface-muted"];
+  /** Lines that nobody needs to see: around a disabled control (WCAG 2.2, 1.4.11, leaves it out), and for decoration. */
+  const NEED_NONE = [
+    ...["button.primary", "button.secondary", "field.control", "field.select"].map((look) => `${look}: disabled:border-line`),
+    ...["card.root", "header.root", "header.item"].map((look) => `${look}: border-line`),
+  ];
+
+  const looksOf = (value: unknown, name = ""): [name: string, look: string][] =>
+    typeof value === "string" ? [[name, value]] : Object.entries(value as object).flatMap(([key, inner]) => looksOf(inner, name === "" ? key : `${name}.${key}`));
+
+  /**
+   * The classes of a look that bring a colour on a ground without a listed pair, in each state by itself, such as "hover:".
+   * It does not see what design.css gives a look, and a filter or a blend.
+   */
+  function unlisted(look: string, page = PAGE): string[] {
+    const states = new Map<string, Map<string, { css: string; role: string }>>([["", new Map()]]);
+    const wrong = new Set<string>();
+    for (const css of look.split(" ")) {
+      const [, state = "", part = "", role = ""] = new RegExp(`^(.*:)?([a-z-]+?)-(${roles.join("|")})(?:/.*)?$`).exec(css) ?? [];
+      if (role === "") {
+        // A value in brackets, an "important", an opacity, or a colour that is no role: nothing here can measure it.
+        const own = css.slice(css.lastIndexOf(":") + 1);
+        if (/[!()[\]]|^(?:bg|accent|opacity)-|-(?:transparent|current|inherit)$/.test(own)) wrong.add(`${css} is not understood`);
+        continue;
+      }
+      const colours = states.get(state) ?? new Map<string, { css: string; role: string }>();
+      if (!["bg", "text", "border", "outline", "accent"].includes(part) || css.includes("/") || colours.has(part)) wrong.add(`${css} is not understood`);
+      states.set(state, colours.set(part, { css, role }));
+    }
+    for (const own of states.values()) {
+      const { bg, text, ...edges } = Object.fromEntries([...(states.get("") ?? []), ...own]);
+      if (bg && !text) wrong.add(`${bg.css} has no text`);
+      const pairs = [...(text ? [{ ...text, grounds: bg ? [bg.role] : page }] : []), ...Object.values(edges).map((edge) => ({ ...edge, grounds: page }))];
+      for (const { css, role, grounds } of pairs) if (grounds.some((ground) => !listed.has(`${role} on ${ground}`))) wrong.add(css);
+    }
+    return [...wrong];
+  }
+
+  it("use no pair of colours that the palette does not hold readable", () => {
+    const found = looksOf({ ...classes }).flatMap(([name, look]) => unlisted(look).map((css) => `${name}: ${css}`));
+    expect(found.sort()).toEqual(NEED_NONE.sort());
+  });
+
+  it("use on a section of the look \"brand\" no such pair either, except for the edge of what a text on its own ground makes known", () => {
+    // What props.ts keeps off such a section, or puts in a card there, and what stands above every section.
+    const elsewhere = /^(?:button\.primary|text\.note|field\..*|header\..*)$/;
+    const found = looksOf({ ...classes })
+      .filter(([name]) => !elsewhere.test(name))
+      .flatMap(([name, look]) => unlisted(look, ["primary"]).map((css) => `${name}: ${css}`));
+    // For many colours most of these edges have less than 3:1 there. WCAG 2.2, 1.4.11, asks for no edge where the text says what it is.
+    const edges = [
+      ...["border-field", "hover:border-ink", "disabled:border-line"].map((css) => `button.secondary: ${css}`),
+      "card.root: border-line",
+      ...["info: border-field", "success: border-success", "error: border-danger"].map((css) => `notices.${css}`),
+    ];
+    expect(found.sort()).toEqual(edges.sort());
+  });
+
+  it.each([
+    ["button.primary", ["border", "border-primary-edge"]],
+    ["button.secondary", ["border", "border-field"]],
+    ["field.control", ["border", "border-field"]],
+    ["field.select", ["border", "border-field"]],
+    ["field.checkbox", ["tick", "border", "border-field", "checked:border-primary-edge", "checked:text-on-primary", "aria-invalid:border-danger", "disabled:border-field", "disabled:bg-surface-muted", "disabled:text-ink-muted"]],
+    ["header.button", ["border", "border-field"]],
+  ])("show the edge of a control, or its tick: %s", (name, edge) => {
+    expect(new Map(looksOf({ ...classes })).get(name)?.split(" ")).toEqual(expect.arrayContaining(edge));
+  });
+
+  it.each([
+    ["accent-primary", ["accent-primary"]],
+    ["bg-primary text-on-primary hover:bg-surface", ["text-on-primary"]],
+    ["bg-surface text-ink focus:text-line", ["focus:text-line"]],
+    ["border-primary-edge aria-invalid:border-primary", ["aria-invalid:border-primary"]],
+    ["bg-surface", ["bg-surface has no text"]],
+    ["decoration-ink", ["decoration-ink is not understood"]],
+    ["text-ink/50", ["text-ink/50 is not understood"]],
+    ["accent-primary!", ["accent-primary! is not understood"]],
+    ["accent-(--color-primary)", ["accent-(--color-primary) is not understood"]],
+    ["hover:accent-[#f2a516]", ["hover:accent-[#f2a516] is not understood"]],
+    ["text-[pink]", ["text-[pink] is not understood"]],
+    ["text-ink-muted opacity-60", ["opacity-60 is not understood"]],
+    ["text-ink border-transparent", ["border-transparent is not understood"]],
+    ["text-lg text-ink border border-s-mark [&>figure>*]:rounded-none aria-[current]:font-bold", []],
+  ])("are read from their classes: %s", (look, expected) => {
+    expect(unlisted(look)).toEqual(expected);
   });
 });
 

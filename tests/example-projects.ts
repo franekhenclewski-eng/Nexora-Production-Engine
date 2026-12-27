@@ -14,7 +14,7 @@ import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirS
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseArgs } from "node:util";
+import { parseArgs, stripVTControlCharacters } from "node:util";
 import type { ProjectBrief } from "../src/brief/schema.js";
 import { EXIT_BLOCKED, EXIT_OK } from "../src/cli.js";
 import { GenerationResultSchema, PROJECT_CHECKS } from "../src/generator/result.js";
@@ -161,7 +161,9 @@ const COMPONENTS: Record<string, { button: string; header: string; wide: string;
 
 /**
  * Measures the catalogue of the components alone, on the site as it was built, and whether each box of a picture has the form
- * that its class gives it and the picture fills it.
+ * that its class gives it and the picture fills it. The arrow of a list stands on the side that its text keeps free, also in a
+ * part of the page with another direction. A checkbox is drawn by its class, never so round that it looks like a radio button,
+ * and has a tick in the colour of its text only when it is ticked; where the visitor has replaced all colours, the browser paints it.
  */
 const MEASURE_CATALOGUE = `
 import { serveCatalogue } from "./harness/catalogue.ts";
@@ -170,7 +172,7 @@ import { startSite } from "./harness/site.ts";
 const { origin } = await startSite();
 const problems = await checkPages(origin, [], true);
 const context = await (await launch()).newContext({ viewport: { width: 360, height: 900 } });
-for (const address of await serveCatalogue(context, origin)) {
+for (const address of await serveCatalogue(context, origin, [])) {
   const tab = await context.newPage();
   await tab.goto(origin + address);
   const uncut = await tab.evaluate(() => [...document.querySelectorAll("figure img")].filter((picture) => {
@@ -180,6 +182,23 @@ for (const address of await serveCatalogue(context, origin)) {
     return !(Math.abs(box.width / box.height - width / height) < 0.02) || ["x", "y", "width", "height"].some((side) => Math.abs(own[side] - box[side]) > 1);
   }).length);
   if (uncut > 0) problems.push(address + " has pictures that are not cut to their form: " + uncut);
+  const covered = await tab.evaluate(() => [["", ""], ["", "ltr"], ["", "rtl"], ["ltr", "rtl"]].flatMap(([outer, inner]) => [...document.querySelectorAll("select")].filter((list) => {
+    list.parentElement.parentElement.dir = outer;
+    list.parentElement.dir = inner;
+    const { paddingLeft, paddingRight, backgroundPositionX } = getComputedStyle(list);
+    return parseFloat(paddingRight) > parseFloat(paddingLeft) !== backgroundPositionX.includes("100%");
+  })).length);
+  if (covered > 0) problems.push(address + " has lists whose arrow lies on the text: " + covered);
+  for (const forcedColors of ["none", "active"]) {
+    await tab.emulateMedia({ forcedColors });
+    const misdrawn = await tab.evaluate((isForced) => [...document.querySelectorAll("[type=checkbox]")].filter((box) => {
+      const { appearance, borderRadius, color } = getComputedStyle(box);
+      const { backgroundColor, content, display } = getComputedStyle(box, "::before");
+      const isTicked = content !== "none" && display !== "none" && backgroundColor === color;
+      return (appearance === "auto") !== isForced || parseFloat(borderRadius) > 4 || isTicked !== (box.checked && !isForced);
+    }).length, forcedColors === "active");
+    if (misdrawn > 0) problems.push(address + " has checkboxes that are drawn wrongly with forced colours " + forcedColors + ": " + misdrawn);
+  }
 }
 // Without the examples in brackets, and without how much is too wide.
 console.log(problems.map((problem) => problem.split(" (")[0].replace(/\\d+ px too/, "too")).join());
@@ -196,10 +215,18 @@ const SEEN = `<style>
 <input type="hidden"><input list="list"><datalist id="list"><option>x</option></datalist><button disabled style="pointer-events: none">x</button>
 <script type="application/ld+json">{}</script><noscript>x</noscript><template>x</template>
 <a href="#x"><svg width="20" height="20"><title>x</title><desc>x</desc><path d="M0 0h20v20H0z"/></svg></a>`;
-/** Six things that nobody can see, each in another way. */
+/** A ground and a picture from another server: the first in a list that has to be opened, the second far down and asked for late. */
+const FOREIGN = ["https://other.invalid/ground.png", "https://other.invalid/picture.png"];
+const ASKING = `<details name="group"><summary>x</summary>x</details>
+<details name="group"><summary>x</summary><p style="background-image: url('${FOREIGN[0]}')">x</p></details>
+<p style="height: 20000px">x</p><img loading="lazy" src="${FOREIGN[1]}" alt="x" width="20" height="20">`;
+/** As a site with a strict policy in its <head> has it: the page may not fetch anything itself. The late picture is still heard. */
+const POLICY = `<meta http-equiv="content-security-policy" content="connect-src 'none'">`;
+/** Seven things that nobody can see, or reach, each in another way. */
 const UNSEEN = `<a href="#x" style="opacity: 0">faded</a><p hidden>hidden</p><input style="visibility: hidden"><button disabled hidden>x</button>
 <details name="group"><summary style="display: none">x</summary>closed for ever</details><details name="group"><summary>x</summary>x</details>
-<a href="#x" style="position: absolute; left: -99rem">outside</a>`;
+<a href="#x" style="position: absolute; left: -99rem">outside</a>
+<div style="position: relative"><a href="#x">covered</a><div style="position: absolute; inset: 0"></div></div>`;
 
 /**
  * The catalogue of a verified project: its pictures are there, no built file holds it, and mistakes in the components are found.
@@ -248,7 +275,10 @@ function checkCatalogue(project: string, framework: string): string[] {
   plant(files.header, 'role="list"', `role="list" ${files.wide}`);
   writeFileSync(join(project, files.extra), readFileSync(join(project, files.prose), "utf8").replace("function Prose(", "function Extra("));
   // Before those of the languages in the alphabet.
-  const more = Object.entries({ "a-seen": SEEN, "a-unseen": UNSEEN }).map(([name, html]) => ({ file: join(project, `.harness/catalogue/${name}.html`), html }));
+  const more = Object.entries({ "a-foreign": ASKING, "a-seen": SEEN, "a-strict": ASKING.replace("picture.png", "strict.png"), "a-unseen": UNSEEN }).map(([name, html]) => ({
+    file: join(project, `.harness/catalogue/${name}.html`),
+    html: `<html lang="en" dir="ltr">${name === "a-strict" ? POLICY : ""}<body>${html}</body></html>\n`,
+  }));
   try {
     const report = ".harness/planted.json";
     const tested = run(process.execPath, ["node_modules/vitest/vitest.mjs", "run", "tests/components.test.ts", "--reporter=json", `--outputFile=${report}`], project);
@@ -260,17 +290,19 @@ function checkCatalogue(project: string, framework: string): string[] {
     const expected = [
       "Button", "Checkbox", "Header", "Header", "Input", "Select",
       ...["Checkbox", "Input", "Select", "Textarea"].map((name) => `${name}: what a page says about the control is added to the hint, and an error counts more`),
-      "every component and every look has its markup in the contract, and every component stands in the catalogue",
+      "every component has its markup in the contract", "every look has its markup in the contract", "every component stands in the catalogue",
       ...locales.map((locale) => `the catalogue shows every look of src/design/classes.ts, and no other: ${locale}`),
     ];
     if (names.join("\n") !== expected.sort().join("\n")) return [`the tests of the components did not find exactly the planted mistakes, but:\n${names.join("\n")}`];
-    for (const { file, html } of more) writeFileSync(file, `<html lang="en" dir="ltr"><body>${html}</body></html>\n`);
+    for (const { file, html } of more) writeFileSync(file, html);
     const unseen = "things that nobody can see, not even with the menu open";
     /** Compares what the check says about the catalogue, which is the same for each language. */
     const misreported = (expected: readonly string[]): string[] => {
       const measured = run(process.execPath, ["--input-type=module", "--eval", MEASURE_CATALOGUE], project);
-      const planted = [360, 768, 1024, 1440].map((width) => `/.catalogue/a-unseen at ${width} px: 6 ${unseen}`);
-      const lines = [...planted, ...locales.flatMap((locale) => expected.map((line) => `/.catalogue/${locale} at ${line}`))].join();
+      const planted = [360, 768, 1024, 1440].map((width) => `/.catalogue/a-unseen at ${width} px: 7 ${unseen}`);
+      // Each once, although the page is opened at four widths.
+      const asking = [...FOREIGN.map((address) => `/.catalogue/a-foreign: asks another server for ${address}`), `/.catalogue/a-strict: asks another server for https://other.invalid/strict.png`];
+      const lines = [...planted, ...locales.flatMap((locale) => expected.map((line) => `/.catalogue/${locale} at ${line}`)), ...asking].join();
       return measured.stdout.trim().split("\n").at(-1) === lines ? [] : [`the responsive check did not report exactly this:\n${lines}\nbut:\n${lastLines(measured.output)}`];
     };
     const wide = misreported(["360 px: too wide"]);
@@ -289,15 +321,57 @@ function checkCatalogue(project: string, framework: string): string[] {
   }
 }
 
-/** Two entries of the menu, and two of a list, have the same address or value. */
-const ITEMS = '[{ href: "/trial/a/", label: "A" }, { href: "/trial/b/", label: "B" }, { href: "/trial/b/", label: "C" }]';
+/** Two entries of the menu, and two of a list, have the same address or value. The first leads to a part of the first page. */
+const ITEMS = '[{ href: "/trial/a/#form", label: "A" }, { href: "/trial/b/", label: "B" }, { href: "/trial/b/", label: "C" }]';
 const OPTIONS = '[{ value: "a", label: "A" }, { value: "b", label: "B" }, { value: "b", label: "B" }, { value: "c", label: "C" }]';
 /**
- * Pages for the frameworks that run code in the browser, which the tests of a project do not: two pages below one header, on
- * the first a form whose fields have a first value, and in Next.js a picture that fills its box. The first page marks itself
- * once its code has taken over. The header is not told which page it stands on.
+ * Pages to try in a browser, which the tests of a project do not: two pages below one header, on the first a form with the four
+ * kinds of fields, and in Next.js a picture that fills its box. Where the framework runs code in the browser, the first page
+ * marks itself once that has taken over. The header is not told which page it stands on.
  */
 const TRIAL_PAGES: Record<string, Record<string, string>> = {
+  astro: {
+    "src/layouts/Trial.astro": `---
+import Header from "../components/Header.astro";
+import "../design/design.css";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta name="viewport" content="width=device-width" />
+    <title>T</title>
+  </head>
+  <body>
+    <Header name="N" home="/" navigation={{ label: "L", menu: "M", skip: "S", items: ${ITEMS} }} />
+    <main id="main"><slot /></main>
+  </body>
+</html>
+`,
+    "src/pages/trial/a.astro": `---
+import Checkbox from "../../components/Checkbox.astro";
+import Input from "../../components/Input.astro";
+import Select from "../../components/Select.astro";
+import Textarea from "../../components/Textarea.astro";
+import Trial from "../../layouts/Trial.astro";
+---
+
+<Trial>
+  <form id="form">
+    <Input name="input" label="L" />
+    <Textarea name="textarea" label="L" />
+    <Select name="select" label="L" options={${OPTIONS}} />
+    <Checkbox name="checkbox">L</Checkbox>
+  </form>
+</Trial>
+`,
+    "src/pages/trial/b.astro": `---
+import Trial from "../../layouts/Trial.astro";
+---
+
+<Trial><h1>b</h1></Trial>
+`,
+  },
   sveltekit: {
     "src/routes/trial/+layout.svelte": `<script lang="ts">
   import Header from "#lib/components/Header.svelte";
@@ -319,7 +393,7 @@ const TRIAL_PAGES: Record<string, Record<string, string>> = {
   onMount(() => void (document.body.dataset.ready = "true"));
 </script>
 
-<form>
+<form id="form">
   <Input name="input" label="L" value={given.text?.trim()} />
   <Textarea name="textarea" label="L" value={given.text} />
   <Select name="select" label="L" value={given.choice} {options} />
@@ -330,15 +404,6 @@ const TRIAL_PAGES: Record<string, Record<string, string>> = {
 </form>
 `,
     "src/routes/trial/b/+page.svelte": "<h1>b</h1>\n",
-    // The names of the browser for a first value, which the components have under their own names. Two mistakes for the types.
-    "src/routes/trial/Wrong.svelte": `<script lang="ts">
-  import Checkbox from "#lib/components/Checkbox.svelte";
-  import Input from "#lib/components/Input.svelte";
-</script>
-
-<Input name="input" label="L" defaultValue="x" />
-<Checkbox name="checkbox" defaultChecked>L</Checkbox>
-`,
   },
   "next-js": {
     "src/app/trial/layout.tsx": `import type { ReactNode } from "react";
@@ -358,32 +423,96 @@ export default function Layout({ children }: { children: ReactNode }) {
     "src/app/trial/a/page.tsx": `"use client";
 import Image from "next/image";
 import { useActionState, useEffect, useState } from "react";
+import { Checkbox } from "../../../components/checkbox.tsx";
 import { Figure } from "../../../components/figure.tsx";
 import { Input } from "../../../components/input.tsx";
+import { Link } from "../../../components/link.tsx";
 import { Select } from "../../../components/select.tsx";
+import { Textarea } from "../../../components/textarea.tsx";
 
 const options = ${OPTIONS};
-interface Sent { times: number; text?: string; choice?: string }
+interface Sent { times: number; text?: string; choice?: string; checked?: boolean }
 /** Gives back what was sent, as after an error, unless the text is good. */
 const answer = ({ times }: Sent, data: FormData): Sent =>
-  data.get("text") === "good" ? { times: times + 1 } : { times: times + 1, text: String(data.get("text")), choice: String(data.get("select")) };
+  data.get("text") === "good" ? { times: times + 1 } : { times: times + 1, text: String(data.get("text")), choice: String(data.get("select")), checked: data.has("checkbox") };
 export default function Page() {
   const [shown, show] = useState(options);
   const [kept, keep] = useState("a");
-  const [sent, send] = useActionState(answer, { times: 0, choice: "b" });
+  const [sent, send] = useActionState(answer, { times: 0, choice: "b", checked: true });
   useEffect(() => void (document.body.dataset.ready = "true"), []);
   return (
     <>
       <Figure><Image fill src="/favicon.svg" alt="" /></Figure>
-      <form action={send} data-times={sent.times}>
+      <form id="form" action={send} data-times={sent.times}>
         <Input name="text" label="L" value={sent.text} />
+        <Textarea name="area" label="L" value={sent.text} />
         <Select name="select" label="L" options={shown} value={sent.choice} />
+        <Checkbox name="checkbox" value="yes" checked={sent.checked}>L</Checkbox>
         <button id="send">send</button>
         <button type="button" id="more" onClick={() => show([{ value: "new", label: "New" }, ...shown.toReversed()])}>more</button>
         <button type="button" id="fewer" onClick={() => show(options.slice(-1))}>fewer</button>
       </form>
       <Select name="kept" label="L" options={options} value={kept} onChange={({ target }) => keep(target.value)} />
+      <Link id="language" href="/trial/b/" hrefLang="en">L</Link>
     </>
+  );
+}
+`,
+    // A first value that changes while the page stays, without a form that is sent: in the page as it was loaded, and in one part
+    // that only the browser makes.
+    "src/app/trial/first/page.tsx": `"use client";
+import { useEffect, useState } from "react";
+import { Checkbox } from "../../../components/checkbox.tsx";
+import { Input } from "../../../components/input.tsx";
+import { Select } from "../../../components/select.tsx";
+import { Textarea } from "../../../components/textarea.tsx";
+
+/** React calls a function that stays the same once for each field, not again while a visitor types in another one. */
+const note = (field: object | null): void => {
+  document.body.dataset.refs = (document.body.dataset.refs ?? "") + (field ? "+" : "-");
+};
+
+export default function Page() {
+  const [count, setCount] = useState(1);
+  const [more, setMore] = useState(false);
+  useEffect(() => void (document.body.dataset.ready = "true"), []);
+  return [true, more].map((shown, index) => shown && (
+    <form key={index}>
+      <Input ref={note} name="input" label="L" value={"text " + count} />
+      <Textarea ref={note} name="textarea" label="L" value={"\\ntext\\r\\n" + count} />
+      <Select ref={note} name="select" label="L" options={[{ value: "a", label: "A" }]} />
+      <Checkbox ref={note} name="checkbox" value="yes" checked={count % 2 === 1}>L</Checkbox>
+      <button type="button" className="next" onClick={() => setCount(count + 1)}>next</button>
+      <button type="button" className="more" onClick={() => setMore(true)}>more</button>
+    </form>
+  ));
+}
+`,
+    // A form next to something that waits: while React takes the page over, when the visitor empties a field again, and once more
+    // for something new.
+    "src/app/trial/again/page.tsx": `"use client";
+import { Suspense, use, useEffect, useState } from "react";
+import { Textarea } from "../../../components/textarea.tsx";
+
+const wait = () => new Promise<void>((done) => setTimeout(done, 300));
+const empty = () => void (document.querySelector<HTMLTextAreaElement>("[name=empty]")!.value = "");
+const first = typeof window === "undefined" ? Promise.resolve() : wait().then(empty);
+function Late({ next }: { next: Promise<void> | undefined }) {
+  use(next ?? first);
+  useEffect(() => void (document.body.dataset.ready = next ? "again" : "true"), [next]);
+  return null;
+}
+export default function Page() {
+  const [next, setNext] = useState<Promise<void>>();
+  return (
+    <Suspense fallback="...">
+      <form>
+        <Textarea name="textarea" label="L" value="text" />
+        <Textarea name="empty" label="L" />
+        <button type="button" onClick={() => setNext(wait())}>again</button>
+      </form>
+      <Late next={next} />
+    </Suspense>
   );
 }
 `,
@@ -394,7 +523,7 @@ export default function Page() {
 const FIRST = "input,two words;textarea,\\ntwo words;select,b;checkbox,yes";
 const TYPED = "input,a;textarea,a;select,a";
 const EMPTY = "input,;textarea,;select,a";
-/** The part of the trial that only one framework has, and what it reports. */
+/** The part of the trial with scripts that only one framework has, and what it reports. */
 const TRIALS: Record<string, { steps: string; report: string[] }> = {
   sveltekit: {
     steps: `
@@ -430,7 +559,10 @@ say(await tab.evaluate(() => {
   const [own, box] = ["figure img", "figure > div"].map((name) => document.querySelector(name).getBoundingClientRect());
   return ["x", "y", "width", "height"].every((side) => Math.abs(own[side] - box[side]) <= 1) ? "filled" : "not filled";
 }));
-await early(() => tab.selectOption("[name=select]", "a"));
+await early(async () => {
+  await tab.selectOption("[name=select]", "a");
+  await tab.uncheck("[name=checkbox]");
+});
 let times = 0;
 const send = async (text) => {
   await tab.fill("[name=text]", text);
@@ -440,6 +572,7 @@ const send = async (text) => {
 };
 await send("bad");
 await tab.selectOption("[name=select]", "c");
+await tab.check("[name=checkbox]");
 await send("bad");
 await send("worse");
 await send("good");
@@ -450,11 +583,42 @@ await tab.click("#fewer");
 say((await tab.locator("[name=select] option").allTextContents()).join());
 await tab.focus("[name=kept]");
 await tab.selectOption("[name=kept]", "c");
-say(await tab.evaluate(() => document.activeElement.name + " " + document.activeElement.value));`,
-    report: ["filled", "0", "text,;select,a", "text,bad;select,a", "text,bad;select,c", "text,worse;select,c", "text,;select,a", "text,;select,c", "C", "kept c"],
+say(await tab.evaluate(() => document.activeElement.name + " " + document.activeElement.value));
+// A link to another language, although this page has the same layout.
+await tab.evaluate(() => (window.stays = true));
+await tab.click("#language");
+await tab.waitForSelector("h1:text-is('b')");
+say(await tab.evaluate(() => (window.stays ? "same document" : "loaded anew")));
+await tab.goto(origin + "/trial/a/");
+await tab.waitForSelector("[data-ready]");
+await early(() => tab.fill("[name=textarea]", "own"), "/trial/first/");
+await tab.goto(origin + "/trial/first/");
+await tab.waitForSelector("[data-ready]");
+await tab.click(".more");
+const both = () => tab.evaluate(() => [...document.forms].map((form) => [...new FormData(form)].map(([, value]) => value.replaceAll(/\\r?\\n/g, "/")).join()).join(";"));
+say(await both());
+await tab.click(".next >> nth=0");
+say(await both());
+for (const name of ["input", "textarea"]) for (const place of [0, 1]) await tab.fill("[name=" + name + "] >> nth=" + place, "own");
+await tab.click(".next >> nth=0");
+say(await both());
+say(await tab.evaluate(() => document.body.dataset.refs));
+await early(async () => {
+  for (const name of ["textarea", "empty"]) await tab.fill("[name=" + name + "]", "own");
+}, "/trial/again/");
+await tab.fill("[name=textarea]", "own and more");
+await tab.click("form button");
+await tab.waitForSelector('[data-ready="again"]');
+say(await held());`,
+    report: [
+      ...["filled", "0", "text,;area,;select,a", "text,bad;area,bad;select,a", "text,bad;area,bad;select,c;checkbox,yes", "text,worse;area,worse;select,c;checkbox,yes"],
+      ...["text,;area,;select,a", "text,;area,;select,c", "C", "kept c", "loaded anew"],
+      "0", "input,text 1;textarea,own;select,a;checkbox,yes",
+      "text 1,/text/1,a,yes;text 1,/text/1,a,yes", "text 2,/text/2,a;text 2,/text/2,a", "own,own,a,yes;own,own,a,yes", "++++++++", "0", "textarea,own;empty,", "textarea,own and more;empty,",
+    ],
   },
 };
-const tryPages = (steps: string): string => `
+const tryPages = (steps: string | undefined): string => `
 import { checkLinks } from "./harness/links.ts";
 import { launch } from "./harness/responsive.ts";
 import { startSite } from "./harness/site.ts";
@@ -463,15 +627,32 @@ const say = (line) => report.push(line);
 try {
   const site = await startSite();
   const { origin } = site;
+  // Without scripts the page shows the texts of its header, its labels and its heading, the menu opens, and its links lead on.
+  const plain = await (await launch()).newPage({ viewport: { width: 360, height: 900 }, javaScriptEnabled: false });
+  const texts = () => plain.evaluate(() =>
+    [...document.querySelectorAll("header:has(nav) :is(a, summary), form label, h1")]
+      .filter((element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+      .map((element) => element.textContent).join());
+  // First the start page of the project, or the page that it leads to.
+  await plain.goto(origin + "/");
+  await plain.waitForSelector("h1", { state: "attached" });
+  say(await plain.evaluate(() => (document.querySelector("h1").checkVisibility({ opacityProperty: true, visibilityProperty: true }) ? "start page" : "start page without its heading")));
+  await plain.goto(origin + "/trial/a/");
+  say(await texts());
+  await plain.click("header summary");
+  say(await texts());
+  await plain.click('header nav a:text-is("B")');
+  await plain.waitForURL(origin + "/trial/b/");
+  say(await texts());${steps === undefined ? "" : `
   const tab = await (await launch()).newPage({ viewport: { width: 360, height: 900 } });
   tab.on("pageerror", (error) => say(String(error)));
   const held = () => tab.evaluate(() => [...new FormData(document.forms[0])].join(";").replaceAll("\\n", "\\\\n"));
   /** Loads the page, and the visitor does something before its code arrives. */
-  const early = async (act) => {
+  const early = async (act, page = "/trial/a/") => {
     const { promise: done, resolve: goOn } = Promise.withResolvers();
     await tab.route(/\\.js$/, async (route) => { await done; await route.continue(); });
-    await tab.goto(origin + "/trial/a/", { waitUntil: "commit" });
-    await tab.waitForSelector("#more");
+    await tab.goto(origin + page, { waitUntil: "commit" });
+    await tab.waitForSelector("form button >> nth=-1");
     await act();
     say(String(await tab.locator("[data-ready]").count()));
     goOn();
@@ -480,35 +661,110 @@ try {
   };
   await tab.goto(origin + "/trial/a/");
   await tab.waitForSelector("[data-ready]");
+  const menu = () => tab.evaluate(() => (document.querySelector("header details").open ? "open" : "closed"));
+  await tab.click("header summary");
+  say(await menu());
+  await tab.click('header nav a:text-is("A")');
+  say(await menu());
   ${steps}
   say((await tab.locator("header nav li").allTextContents()).join());
   await tab.evaluate(() => (window.stays = true));
   await tab.click("header summary");
   await tab.click('header nav a:text-is("B")');
   await tab.waitForSelector("h1:text-is('b')");
-  say(await tab.evaluate(() => [window.stays ? "same document" : "loaded anew", document.querySelector("header details").open ? "open" : "closed"].join()));
+  say(await tab.evaluate(() => (window.stays ? "same document" : "loaded anew")));
+  say(await menu());`}
   say((await checkLinks(site)).problems.map(({ to, problem }) => to + " " + problem).join());
 } catch (error) {
   say(String(error));
 }
 console.log(JSON.stringify(report));
 process.exit();`;
+/** The start page, then the name of the site, the button of the menu and its entries, and the fields; the link past the menu is there for a screen reader. */
+const WITHOUT_SCRIPTS = ["start page", "S,N,M,L,L,L,L", "S,N,M,A,B,C,L,L,L,L", "S,N,M,b"];
 
-/** What the browser makes of the components with the code of the framework. */
+/** What a browser makes of the components, without scripts and with the code of the framework. */
 function checkInBrowser(project: string, framework: string): string[] {
-  const { steps, report } = TRIALS[framework] ?? { steps: "", report: [] };
+  const trial = TRIALS[framework];
   for (const [file, content] of Object.entries(TRIAL_PAGES[framework] ?? {})) {
     mkdirSync(dirname(join(project, file)), { recursive: true });
     writeFileSync(join(project, file), content);
   }
   const built = run("npm", ["run", "build"], project);
   if (built.status !== 0) return [`the pages for the browser cannot be built:\n${lastLines(built.output)}`];
-  const { stdout, output } = run(process.execPath, ["--input-type=module", "--eval", tryPages(steps)], project);
-  const expected = JSON.stringify([...report, "A,B,C", "same document,closed", ""]);
-  const problems = stdout.trim().split("\n").at(-1) === expected ? [] : [`the browser did not report exactly this:\n${expected}\nbut:\n${lastLines(output)}`];
-  if (framework !== "sveltekit") return problems;
-  const types = run("npm", ["run", "types"], project).output;
-  return / 2 errors .* 1 files?/i.test(types) ? problems : [...problems, `the types did not find exactly the two planted mistakes:\n${lastLines(types)}`];
+  const { stdout, output } = run(process.execPath, ["--input-type=module", "--eval", tryPages(trial?.steps)], project);
+  const expected = JSON.stringify([...WITHOUT_SCRIPTS, ...(trial ? ["open", "closed", ...trial.report, "A,B,C", "same document", "closed"] : []), ""]);
+  return stdout.trim().split("\n").at(-1) === expected ? [] : [`the browser did not report exactly this:\n${expected}\nbut:\n${lastLines(output)}`];
+}
+
+/**
+ * What no component takes: a class, a style, and the names of the browser for a first value, which the components have under
+ * names of their own. A file for each framework, with one mistake for the types in a line.
+ */
+const MISUSES: Record<string, { file: string; start: string; lines: Record<string, string>; end: string }> = {
+  astro: {
+    file: "src/Wrong.astro",
+    start: `---
+import Button from "./components/Button.astro";
+import Checkbox from "./components/Checkbox.astro";
+import Input from "./components/Input.astro";
+---
+`,
+    lines: {
+      class: '<Button class="x">T</Button>',
+      "class:list": '<Button class:list={["x"]}>T</Button>',
+      style: '<Button style="color: red">T</Button>',
+      defaultValue: '<Input name="input" label="L" defaultValue="x" />',
+      defaultChecked: '<Checkbox name="checkbox" defaultChecked>L</Checkbox>',
+    },
+    end: "",
+  },
+  "next-js": {
+    file: "src/wrong.tsx",
+    start: `import { Button } from "./components/button.tsx";
+import { Checkbox } from "./components/checkbox.tsx";
+import { Input } from "./components/input.tsx";
+export const wrong = [
+`,
+    lines: {
+      className: '<Button key="1" className="x">T</Button>,',
+      style: '<Button key="2" style={{ color: "red" }}>T</Button>,',
+      defaultValue: '<Input key="3" name="input" label="L" defaultValue="x" />,',
+      defaultChecked: '<Checkbox key="4" name="checkbox" defaultChecked>L</Checkbox>,',
+    },
+    end: "];\n",
+  },
+  sveltekit: {
+    file: "src/Wrong.svelte",
+    start: `<script lang="ts">
+  import Button from "#lib/components/Button.svelte";
+  import Checkbox from "#lib/components/Checkbox.svelte";
+  import Input from "#lib/components/Input.svelte";
+</script>
+`,
+    lines: {
+      class: '<Button class="x">T</Button>',
+      style: '<Button style="color: red">T</Button>',
+      defaultValue: '<Input name="input" label="L" defaultValue="x" />',
+      defaultChecked: '<Checkbox name="checkbox" defaultChecked>L</Checkbox>',
+    },
+    end: "",
+  },
+};
+
+/** Whether the types of a project refuse exactly what no component takes. Leaves the project as it was. */
+function checkTypes(project: string, framework: string): string[] {
+  const misuse = MISUSES[framework];
+  if (misuse === undefined) return [`example-projects.ts knows no misuse of the components of ${framework}`];
+  const { file, start, lines, end } = misuse;
+  writeFileSync(join(project, file), `${start}${Object.values(lines).join("\n")}\n${end}`);
+  const output = stripVTControlCharacters(run("npm", ["run", "types"], project).output);
+  rmSync(join(project, file));
+  // Each error begins with its place, as "src/wrong.tsx(5,17)", "/whole/path/src/Wrong.svelte:5:9" or "src/Wrong.svelte" 5:9.
+  const places = [...output.matchAll(/(?<!\S)(\S+\.\w+)(?:[(:]|" )(\d+)[,:](\d+)/g)].map(([, path = "", line, column]) => `${path.endsWith(file) ? file : path}:${line}:${column}`);
+  const first = start.split("\n").length;
+  const expected = Object.entries(lines).map(([name, line], index) => `${file}:${first + index}:${line.indexOf(name) + 1}`);
+  return places.sort().join() === expected.sort().join() ? [] : [`the types did not refuse exactly ${Object.keys(lines).join(", ")} (${expected.join(", ")}):\n${lastLines(output)}`];
 }
 
 /**
@@ -539,7 +795,7 @@ function checkClone(project: string, clone: string, variant: string): string[] {
   const framework = variant.split(" ")[0] ?? "";
   const wrong = checkCatalogue(clone, framework);
   if (wrong.length > 0) return wrong.map((problem) => `in a clone, ${problem}`);
-  const misbehaving = TRIALS[framework] === undefined ? [] : checkInBrowser(clone, framework);
+  const misbehaving = [...checkTypes(clone, framework), ...checkInBrowser(clone, framework)];
   if (misbehaving.length > 0) return misbehaving.map((problem) => `in a clone, ${problem}`);
   if (variant === "astro static") {
     mkdirSync(join(clone, "dist/client"));

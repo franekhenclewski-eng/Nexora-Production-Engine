@@ -8,6 +8,7 @@ const UNREAD = "cannot be read";
 const RULE = "no rule has it";
 const WIDTH = "is no breakpoint";
 const TEXT = "too low to read";
+const BOX = "too low to see";
 const BROWSER = "the browser chooses it";
 
 /**
@@ -96,6 +97,14 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   ['<cite class="text-line"> shows ', TEXT],
   ["<option> shows ", TEXT],
   ['<button class="bg-surface text-line"> shows ', TEXT],
+  // Boxes that the site draws itself
+  ['<input class="size-6 appearance-none border border-line"> shows an edge ', BOX],
+  ['<input class="size-6 appearance-none bg-line"> shows an edge ', BOX],
+  ['<input class="size-6 appearance-none border border-field before:block before:size-2 before:bg-line"> shows a tick ', BOX],
+  ['before:border-e before:border-b before:border-line"> shows a tick ', BOX],
+  ['<input class="size-6 appearance-none"> shows an edge ', BOX],
+  ['<input class="size-6 appearance-none bg-surface"> shows an edge ', BOX],
+  ['<input class="size-6 appearance-none border-b border-line"> shows an edge ', BOX],
   // What the browser chooses
   ["<progress> shows { accent-color: ", BROWSER],
   ['<input class="ms-1"> shows { accent-color: ', BROWSER],
@@ -206,5 +215,6 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   // Looks of the components that no page uses. The first language of the catalogue shows them.
   ['/.catalogue/ar: class "bg-green-100"', RULE],
   ['/.catalogue/ar: <p class="text-sm font-bold text-line"> shows ', TEXT],
-  ['/.catalogue/ar: <input class="size-6 ', BROWSER],
+  ['disabled:text-ink-muted"> shows an edge ', BOX],
+  ['disabled:text-ink-muted"> shows a tick ', BOX],
 ];

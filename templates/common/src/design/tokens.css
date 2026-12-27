@@ -41,5 +41,7 @@
   --breakpoint-md: 48rem;
 
   --border-width-mark: 0.25rem;
+  /* The roundest corner of a checkbox: a rounder one would look like a radio button. */
+  --radius-tick: 0.25rem;
   --outline-width-focus: 2px;
 }

@@ -1,9 +1,10 @@
 /**
  * Checks that the site shows no colour, size, typeface or duration that its design system (src/design/tokens.css and
- * brand.css) does not declare, and that every text in the HTML is readable on its ground. It reads the built and running site,
- * so it does not matter how a value got there: a class, a <style>, a CSS module, an attribute or a script. A value that is
- * needed once is declared in the design system, too. Each of its values is called a token. After the pages it reads the
- * catalogue of the components (catalogue.ts), so that a component or a look that no page shows is held to the same.
+ * brand.css) does not declare, that every text in the HTML is readable on its ground, and that a checkbox or a radio button
+ * which the site draws itself can be seen, with its tick. It reads the built and running site, so it does not matter how a value
+ * got there: a class, a <style>, a CSS module, an attribute or a script. A value that is needed once is declared in the design
+ * system, too. Each of its values is called a token. After the pages it reads the catalogue of the components (catalogue.ts), so
+ * that a component or a look that no page shows is held to the same.
  *
  * These values are always allowed: 0, 1, 1px, 1em and 100%; for boxes, grids and places also whole numbers (columns, ratios,
  * layers), simple shares such as 50% or a third, and turns by a multiple of 15 or 36 degrees; 50% for a round corner; and the
@@ -25,9 +26,11 @@
  * width and height that an attribute gives a picture or a frame, as they also keep its place free while it loads; outdated
  * attributes other than color, bgcolor and align; a variable that only another page declares; the geometry of a drawing, with its
  * stroke-width and the opacity of its fills and strokes; the classes in a shadow root and in a <noscript>; what an opacity takes
- * from the contrast of a text; and the contrast of a text on a picture, on a layer with an opacity or one that a ::before or ::after
+ * from the contrast of a text; the contrast of a text on a picture, on a layer with an opacity or one that a ::before or ::after
  * paints, in a table with a ground in a column, in a state such as hover, in an SVG, in ::before or ::after, in a shadow root, or
- * anywhere but in the middle of its first line.
+ * anywhere but in the middle of its first line; a box that is disabled, whose edge or tick is a shadow, an outline, a gradient, a letter
+ * or another element, or whose edge stands in its ::before or ::after; the tick of a box that is not ticked on the page; and a ticked
+ * box that has none.
  */
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -73,7 +76,7 @@ export async function checkDesign(origin: string, pages: readonly string[], with
   try {
     const context = await browser.newContext({ serviceWorkers: "block" });
     await context.route((url) => url.origin !== origin, (route) => route.abort());
-    const catalogue = withCatalogue ? await serveCatalogue(context, origin) : [];
+    const catalogue = withCatalogue ? await serveCatalogue(context, origin, pages) : [];
     for (const page of [...pages, ...catalogue]) {
       const answer = await inspectPage(context, origin + page, { tokens, reset, transitions });
       for (const finding of answer.findings) if (!found.has(finding)) found.set(finding, page);
@@ -469,16 +472,59 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer> {
   };
   /** What is for screen readers only stands in a box of one pixel. */
   const isForReaders = (element: Element): boolean => aroundOf(element).some((part) => part.clientWidth === 1 && part.clientHeight === 1);
+  /** Of two colours that are painted. */
+  const contrastOf = (one: number[], other: number[]): number => {
+    const [dark = 0, light = 0] = [luminance(one), luminance(other)].sort((a, b) => a - b);
+    return (light + 0.05) / (dark + 0.05);
+  };
+  const nameOfColour = (parts: number[]): string => `rgb(${parts.slice(0, 3).join(", ")})`;
   /** 1.4.3 of WCAG 2.2 AA, here also for a disabled control. */
   const readText = (element: Element, what: string, { color, fontSize, fontWeight }: CSSStyleDeclaration, boxOf: () => DOMRect | undefined): void => {
     if (isForReaders(element)) return;
     const ground = groundOf(element, boxOf);
     if (!ground) return;
     const colour = paint(...ground);
-    const [dark = 0, light = 0] = [luminance(paint(...ground, color)), luminance(colour)].sort((a, b) => a - b);
-    const contrast = (light + 0.05) / (dark + 0.05);
+    const contrast = contrastOf(paint(...ground, color), colour);
     const needed = parseFloat(fontSize) >= (Number(fontWeight) >= 700 ? 18.66 : 24) ? 3 : 4.5;
-    if (contrast < needed) found.add(`${what} shows ${color} on rgb(${colour.slice(0, 3).join(", ")}) :: a contrast of ${contrast.toFixed(2)}:1 is too low to read; it takes ${needed}:1`);
+    if (contrast < needed) found.add(`${what} shows ${color} on ${nameOfColour(colour)} :: a contrast of ${contrast.toFixed(2)}:1 is too low to read; it takes ${needed}:1`);
+  };
+  /** The colours of the borders of an element and of its own ground. */
+  const coloursOf = (style: CSSStyleDeclaration): string[] =>
+    ["top", "right", "bottom", "left"]
+      .filter((side) => style.getPropertyValue(`border-${side}-width`) !== "0px")
+      .map((side) => style.getPropertyValue(`border-${side}-color`))
+      .concat(style.backgroundColor)
+      .filter((colour) => paint(colour)[3] !== 0);
+  /** 1.4.11 of WCAG 2.2 AA, for a checkbox or a radio button that the site draws itself: its edge, which is a border or its ground, and its tick. */
+  const readBox = (element: HTMLInputElement, tag: string, style: CSSStyleDeclaration): void => {
+    const boxOf = (): DOMRect => element.getBoundingClientRect();
+    const [around, own] = [groundOf(element.parentElement ?? document.body, boxOf), groundOf(element, boxOf)];
+    if (!around || !own) return;
+    const page = paint(...around);
+    /** Of several colours the one that is seen best counts. */
+    const read = (what: string, colours: number[][], behind: number[]): void => {
+      const [colour = behind] = colours.sort((a, b) => contrastOf(b, behind) - contrastOf(a, behind));
+      const contrast = contrastOf(colour, behind);
+      if (contrast < 3) found.add(`${tag} shows ${what} ${nameOfColour(colour)} on ${nameOfColour(behind)} :: a contrast of ${contrast.toFixed(2)}:1 is too low to see; it takes 3:1`);
+    };
+    const parts = ["::before", "::after"]
+      .map((part) => getComputedStyle(element, part))
+      .filter(({ content, display, opacity }) => content !== "none" && display !== "none" && opacity !== "0");
+    const edges = coloursOf(style).map((colour) => paint(...own, colour));
+    /** What has no edge of its own may get it from its ::before or ::after, or from an element of about its size in its place. */
+    const isDrawnElsewhere = (): boolean => {
+      const { x, y, width, height } = boxOf();
+      const hit = document.elementsFromPoint(x + width / 2, y + height / 2);
+      // These sizes are rounded, and 0 for an inline element such as a label.
+      const isAsSmall = ({ clientWidth, clientHeight }: Element): boolean => clientWidth > 0 && clientWidth - width < 1 && clientHeight - height < 1;
+      return parts.length > 0 || !hit.includes(element) || hit.some((layer) => layer !== element && isAsSmall(layer));
+    };
+    const hasEdge = edges.some((edge) => edge.join() !== page.join());
+    if (style.boxShadow === "none" && style.outlineStyle === "none" && (hasEdge || !isDrawnElsewhere())) read("an edge", edges, page);
+    for (const part of element.checked ? parts : []) {
+      const colours = coloursOf(part).map((colour) => paint(...own, colour));
+      if (colours.length > 0) read("a tick", colours, paint(...own));
+    }
   };
   const hasFill = (element: Element): boolean => element instanceof SVGGeometryElement && !(element instanceof SVGLineElement);
   /** <use> gives its own fill to every shape in it that has none. */
@@ -505,6 +551,7 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer> {
     // Often a switch of the site's own stands in front of a control that nobody sees.
     const isUnseen = (): boolean => style.opacity === "0" || style.display === "none" || isForReaders(element);
     if (style.appearance !== "none" && element.matches("input[type=checkbox], input[type=radio], input[type=range], progress") && !isUnseen()) properties.push("accent-color");
+    if (style.appearance === "none" && element instanceof HTMLInputElement && element.matches(":is([type=checkbox], [type=radio]):enabled") && !isUnseen()) readBox(element, tag, style);
     for (const property of properties) {
       const value = style.getPropertyValue(property);
       // The tip of an arrow may take the colour of its line: context-stroke.
