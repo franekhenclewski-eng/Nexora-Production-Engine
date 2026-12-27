@@ -15,6 +15,11 @@ const image = (left = 0, width = 12) => ({ src: `data:image/svg+xml,${encodeURIC
 const picture: Part = ["img", image()];
 /** Twice as high as it is wide, and so higher than every box. */
 const tall: Part = ["img", image(6, 4.5)];
+/** Stands for a film, wider than a phone, or for a player for sound. It has no address, because the harness asks no other server for one. */
+const frame = (title: string, width: number | string, height: number, allow: string): Part => [
+  "iframe",
+  { srcdoc: `<body style='margin: 0'><img src='${image().src}' alt='' style='width: 100%; height: 100vh; object-fit: cover'>`, title, width, height, allow },
+];
 
 /** Every component in every look. The harness shows it in the styles of the built site; it is no page of the site. */
 export function catalogue(locale: string): Part[] {
@@ -25,6 +30,8 @@ export function catalogue(locale: string): Part[] {
   const long = new Intl.ListFormat(locale).format(months);
   /** Longer than a phone is wide, without a place to break. */
   const word = months.join("").replaceAll(" ", "");
+  /** One long line with places to break, and one without. */
+  const code = `const months = [${months.map((month) => JSON.stringify(month)).join(", ")}];\n${word}();`;
   const items = months.slice(0, 5).map((label, index) => ({ label, href: `#${index}` }));
   const options = months.map((label, index) => ({ label, value: String(index) }));
 
@@ -45,6 +52,8 @@ export function catalogue(locale: string): Part[] {
             ["li", {}, [["Card", { title: short, level: 3, href: "#" }, [["Text", {}, [long]], ["Text", { look: "note" }, [second]]], [["Figure", {}, [picture]]]]]],
             ["li", {}, [["Card", { title: long, level: 3, href: "#" }, [["Text", { look: "note" }, [third]]], [["Figure", { shape: "square" }, [["picture", {}, [tall]]]]]]]],
             ["li", {}, [["Card", { title: word, level: 3 }, [["Text", {}, [word]]]]]],
+            ["li", {}, [["Card", { title: third, level: 3 }, [["Text", {}, [long]]], [["Figure", { shape: "tall" }, [picture]]]]]],
+            ["li", {}, [["Card", { title: second, level: 3 }, [["Text", {}, [long]]], [["Figure", { shape: "whole" }, [["picture", {}, [tall]]]]]]]],
           ]],
         ]]]],
         ["Section", { tone: "muted" }, [["Grid", { columns: "halves" }, [
@@ -70,6 +79,9 @@ export function catalogue(locale: string): Part[] {
             ["h2", {}, [short]], ["p", {}, [long]],
             ["h3", {}, [second]], ["ul", {}, [["li", {}, [short]], ["li", {}, [second]]]], ["ol", {}, [["li", {}, [third]], ["li", {}, [short]]]], ["blockquote", {}, [long]],
             ["h4", {}, [third]], ["p", {}, [["a", { href: "#" }, [word]]]],
+            ["h5", {}, [short]], ["dl", {}, items.slice(0, 2).flatMap(({ label }): Part[] => [["dt", {}, [label]], ["dd", {}, [long]]])],
+            ["h6", {}, [second]], ["pre", {}, [["code", {}, [code]]]],
+            ["figure", {}, [frame(short, 560, 315, "fullscreen"), ["figcaption", {}, [long]]]], frame(second, "100%", 150, "autoplay; fullscreen"),
             ["table", {}, [["tbody", {}, items.slice(0, 2).map(({ label }): Part => ["tr", {}, [["th", {}, [label]], ["td", {}, [long]]]])]]],
           ]],
           ["Stack", {}, [["Heading", { level: 3 }, [second]], ["Figure", { caption: long }, [["a", { href: "#" }, [["img", { ...image(), alt: short }]]]]], ["Heading", { level: 4 }, [third]], ["Text", {}, [long]]]],

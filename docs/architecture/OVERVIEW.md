@@ -208,7 +208,7 @@ The design has two closed values ([ADR-0008](adr/0008-design-system-of-a-project
 
 | Field | Content |
 | --- | --- |
-| `design.character` | One of `DESIGN_CHARACTERS`: `calm`, `warm`, `editorial`, `bold`, `practical`. The brief's `design.character`, otherwise by the project type (`designDirection`, `src/analysis/design.ts`) |
+| `design.character` | One of `DESIGN_CHARACTERS`: `calm`, `warm`, `editorial`, `bold`, `practical`. The brief's `design.character`, otherwise by `business.industry` for `marketing-site` and `modernization` (`src/knowledge/industries.ts`), and else by the project type (`designCharacter`, `src/analysis/design.ts`) |
 | `design.primaryColor` | The main colour of the brand as `#rrggbb` in lower case, from the brief's `design.primaryColor`; `null` when the brief gives none: the gap `brand-colors` then asks for it (`important` when the client has brand guidelines), and the design starts from the default colours of its character |
 
 An id is the kebab-case form of the name in `KNOWN_PLATFORMS`, `FRAMEWORK_PROFILES`, `KNOWN_HOSTS` or of the provider's
@@ -569,7 +569,8 @@ briefs gave the same plans.
   end (Strapi or a required PrestaShop behind Next.js); another hosting given for a site that is built in a site builder; and a
   framework or CMS the engine does not know for a site that needs no server otherwise ("TYPO3" or "Express" with GitHub Pages):
   its `frameworkId` is `null`, so a program asks for the framework.
-- `PERSONAL_DATA_CAPABILITIES` (`src/knowledge/capabilities.ts`) — drives the legal-documents dependency, the DPA client
+- `PERSONAL_DATA_CAPABILITIES` and `mayCollectPersonalData` (`src/knowledge/capabilities.ts`), the second for a bespoke
+  feature in which visitors hand something in — together drive the legal-documents dependency, the DPA client
   document (in the client-documents table and in every planned workflow) and the privacy gap (the gap additionally
   scopes the GDPR/UK GDPR regime to EU/UK, worldwide and unspecified audiences).
 - `mustUseCapabilities` (`src/analysis/gaps.ts`) — capabilities required by `constraints.mustUse` alone (a payment

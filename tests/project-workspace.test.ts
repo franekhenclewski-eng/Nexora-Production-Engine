@@ -220,6 +220,13 @@ describe("the projects folder", () => {
     for (const path of ["", " ", "a\0b", join(root, "file"), join(root, "file/x"), join(root, "dangling")]) expect(codeOf(() => open(path)), JSON.stringify(path)).toBe("ROOT_INVALID");
   });
 
+  it("is refused with a control or invisible character in its path, a joiner that a brief may hold included", () => {
+    for (const name of ["a\u001Bb", "a\tb", "a\u200Bb", "a\u202Eb", "کتاب\u200Cخانه", "ශ්\u200Dරී"]) {
+      expect(codeOf(() => open(join(root, name), false)), JSON.stringify(name)).toBe("ROOT_INVALID");
+    }
+    expect(open(join(root, "کتابخانه"), false).path).toBe(join(root, "کتابخانه"));
+  });
+
   it("may be a link to a folder elsewhere: the real folder is used", async () => {
     mkdirSync(join(base, "real"));
     symlinkSync(join(base, "real"), join(base, "link"));

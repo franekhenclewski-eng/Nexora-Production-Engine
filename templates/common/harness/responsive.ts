@@ -28,6 +28,8 @@ export async function checkPages(origin: string, pages: readonly string[], withC
     // A set, because what a page lacks is the same at every width.
     const problems = new Set<string>();
     const foreign = new Map<string, string>();
+    // The addresses of the site itself, for all its pages. Only the catalogue is asked what it asks for (noteForeign), and it names
+    // no address of its own: kept for each page apart, they would never count.
     const own = new Set<string>();
     // Without the catalogue, the pages of the site are measured all the same.
     const missCatalogue = (error: unknown): string[] => {

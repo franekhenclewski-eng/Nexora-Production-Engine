@@ -37,7 +37,10 @@ const contract: [part: Exclude<Part, string>, html: string][] = [
   [["Text", { look: "note" }, ["T"]], `<p class="text.note">T</p>`],
   [["Prose", {}, [["h2", {}, ["T"]]]], `<div class="prose"><h2>T</h2></div>`],
   [["Figure", { caption: "C" }, [["b", {}, ["T"]]]], `<figure class="figure.root"><div class="figure.wide"><b>T</b></div><figcaption class="figure.caption">C</figcaption></figure>`],
-  [["Figure", { shape: "square" }, ["T"]], `<figure class="figure.root"><div class="figure.square">T</div></figure>`],
+  ...["square", "tall", "whole"].map((shape): [Exclude<Part, string>, string] => [
+    ["Figure", { shape }, ["T"]],
+    `<figure class="figure.root"><div class="figure.${shape}">T</div></figure>`,
+  ]),
   [
     ["Card", { title: "T", level: 3 }, [["p", {}, ["B"]]]],
     `<article class="card.root"><div class="card.body"><h3 class="heading.4">T</h3><p>B</p></div></article>`,

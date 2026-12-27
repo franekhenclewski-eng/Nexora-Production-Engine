@@ -20,6 +20,10 @@ step.
    language of the brief, and otherwise give at most a question. No program reads a look out of a text either: write
    the main colour of the brand as `design.primaryColor` (`"#1f5a3c"`, in quotes) when the client gives one, and set
    `design.character` (`calm`, `warm`, `editorial`, `bold` or `practical`) when the client's words plainly describe one.
+   When they describe none, leave it out and write the trade as a short `business.industry` ("night club", "kancelaria
+   prawna"): the plan then chooses the character by the industry and says so in the assumption `design-character`. When
+   that assumption names only the kind of site and another character plainly suits the trade, set it and tell the client.
+   The same field makes the plan name the rules that the client has to confirm (`industry-requirements`).
    Leave out what is not given; never guess a colour.
    A password or a key the client sent goes nowhere in the file, comments included: the plan embeds the brief.
    Validation refuses the ones it recognizes, not all.

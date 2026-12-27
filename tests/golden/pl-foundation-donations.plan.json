@@ -120,6 +120,13 @@
       "assumption": "Project is planned as a marketing-site (inferred: No specialised signals found — defaulting to a marketing/company website.)"
     },
     {
+      "id": "design-character",
+      "field": "design.character",
+      "severity": "important",
+      "question": "Which character should the design have: calm, warm, editorial, bold, practical? And what in business.brandContext describes the look, such as a ground, a font or a colour?",
+      "assumption": "design.character is not set: \"calm\" (quiet and clear) was chosen for the industry in business.industry, for client approval. The others are warm (friendly), editorial (for reading and pictures), bold (large and loud), practical (compact). The words of business.brandContext are not applied by themselves: whoever writes the brief turns them into design.character and design.primaryColor, and what neither can say is agreed with the client."
+    },
+    {
       "id": "privacy-compliance",
       "field": "audience.regions",
       "severity": "important",
@@ -164,6 +171,7 @@
   ],
   "assumptions": [
     "project-type: Project is planned as a marketing-site (inferred: No specialised signals found — defaulting to a marketing/company website.)",
+    "design-character: design.character is not set: \"calm\" (quiet and clear) was chosen for the industry in business.industry, for client approval. The others are warm (friendly), editorial (for reading and pictures), bold (large and loud), practical (compact). The words of business.brandContext are not applied by themselves: whoever writes the brief turns them into design.character and design.primaryColor, and what neither can say is agreed with the client.",
     "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review.",
     "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",
     "hosting: Managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it. Any purchase remains the client's decision.",

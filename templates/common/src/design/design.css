@@ -18,9 +18,18 @@
   h1,
   h2,
   h3,
-  h4 {
+  h4,
+  h5,
+  h6 {
     font-family: var(--font-heading);
     font-weight: var(--font-weight-heading);
+    /* A word of 15 letters or more, which can be wider than a phone in a large size, breaks where its language allows it, and a
+       shorter one never does so to fill a line. Where the browser does not know the language, it still breaks at any letter.
+       An older Safari knows only how many letters have to stand before and behind the hyphen. */
+    hyphens: auto;
+    -webkit-hyphenate-limit-before: 7;
+    -webkit-hyphenate-limit-after: 7;
+    hyphenate-limit-chars: 15 5 5;
   }
 
   /* Two rings, a light and a dark one, so that one of them shows on every ground. */
@@ -116,14 +125,29 @@
   }
 }
 
-/* A text from a CMS or a file: headings, lists, quotes and tables without a class of their own. */
+/* A picture that nothing is cut off, as wide as its box and as high as its own proportions make it. */
+@utility uncropped {
+  position: relative;
+
+  * {
+    border-radius: inherit;
+  }
+  > *,
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+}
+
+/* A text from a CMS or a file: headings, lists, quotes, tables, code and films without a class of their own. */
 @utility prose {
   max-width: var(--container-prose);
 
   > * + * {
     margin-block-start: var(--spacing-4);
   }
-  > * + :is(h2, h3, h4) {
+  > * + :is(h2, h3, h4, h5, h6) {
     margin-block-start: var(--spacing-8);
   }
   h2 {
@@ -137,6 +161,15 @@
   h4 {
     font-size: var(--text-lg);
     line-height: var(--text-lg--line-height);
+  }
+  /* No larger than the text, so always bold: the headings of some looks are not. */
+  h5,
+  h6 {
+    font-weight: var(--font-weight-bold);
+  }
+  h6 {
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
   }
   a {
     text-decoration: underline;
@@ -158,6 +191,43 @@
   }
   li + li {
     margin-block-start: var(--spacing-1);
+  }
+  dt {
+    font-weight: var(--font-weight-bold);
+  }
+  dd {
+    padding-inline-start: var(--spacing-6);
+  }
+  dd + dt {
+    margin-block-start: var(--spacing-2);
+  }
+  /* A long line goes on in the next one: a box that scrolls would have to take the focus. Each line runs in the direction of its
+     own first letter, because code is written from left to right in every language. */
+  pre {
+    padding: var(--spacing-4);
+    border: var(--border-width-thin) solid var(--color-line);
+    border-radius: var(--radius-control);
+    background-color: var(--color-surface-muted);
+    color: var(--color-ink);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    white-space: pre-wrap;
+    unicode-bidi: plaintext;
+  }
+  /* A film or a map, which may fill the screen, grows and shrinks in its form. Anything else, such as a form, keeps the height
+     that it was given. So does a frame as wide as its place already: players for sound are written so, and may fill the screen too. */
+  iframe {
+    max-width: 100%;
+  }
+  iframe:is([allowfullscreen], [allow*="fullscreen"]):not([width$="%"]) {
+    width: 100%;
+    height: auto;
+    aspect-ratio: var(--aspect-film);
+  }
+  figcaption {
+    margin-block-start: var(--spacing-2);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
   }
   table {
     width: 100%;

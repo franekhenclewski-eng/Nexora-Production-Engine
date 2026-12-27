@@ -173,8 +173,10 @@ const COMPONENTS: Record<string, { button: string; header: string; wide: string;
 
 /**
  * Measures the catalogue of the components alone, on the site as it was built, and whether each box of a picture has the form
- * that its class gives it and the picture fills it. The arrow of a list stands on the side that its text keeps free, also in a
- * part of the page with another direction. A checkbox is drawn by its class, never so round that it looks like a radio button,
+ * that its class gives it and the picture fills it, or for "whole" has the proportions of the picture. In a text from a CMS a
+ * long line of code stays in its box and a film keeps its form, but a player for sound the height it was given. A long word of a
+ * heading breaks where its language allows it, or at a soft hyphen, and a word that fits a line does not. The arrow of a list
+ * stands on the side that its text keeps free, also in a part of the page with another direction. A checkbox is drawn by its class, never so round that it looks like a radio button,
  * and has a tick in the colour of its text only when it is ticked; where the visitor has replaced all colours, the browser paints it.
  */
 const MEASURE_CATALOGUE = `
@@ -190,10 +192,57 @@ for (const address of await serveCatalogue(context, origin, [])) {
   const uncut = await tab.evaluate(() => [...document.querySelectorAll("figure img")].filter((picture) => {
     const frame = picture.closest("figure > div");
     const [own, box] = [picture, frame].map((element) => element.getBoundingClientRect());
-    const [width, height] = getComputedStyle(frame).aspectRatio.split("/").map(Number);
+    const isWhole = frame.classList.contains("uncropped");
+    const [width, height] = isWhole ? [picture.naturalWidth, picture.naturalHeight] : getComputedStyle(frame).aspectRatio.split("/").map(Number);
     return !(Math.abs(box.width / box.height - width / height) < 0.02) || ["x", "y", "width", "height"].some((side) => Math.abs(own[side] - box[side]) > 1);
   }).length);
   if (uncut > 0) problems.push(address + " has pictures that are not cut to their form: " + uncut);
+  // The pages with planted mistakes hold no component, and have no <main>.
+  const misfits = await tab.evaluate(() => {
+    if (!document.querySelector("main")) return "";
+    const [code, film, sound] = ["pre", "iframe[allow=fullscreen]", "iframe[allow^=autoplay]"].map((name) => document.querySelector(name));
+    const fills = (frame) => frame.offsetWidth === frame.parentElement.clientWidth;
+    return Object.entries({
+      code: code.scrollWidth <= code.clientWidth && getComputedStyle(code).overflowX === "visible",
+      film: fills(film) && Math.abs(film.offsetWidth / film.offsetHeight - 16 / 9) < 0.02,
+      sound: fills(sound) && sound.offsetHeight === 150,
+    }).filter(([, fits]) => !fits).map(([name]) => name).join(" and ");
+  });
+  if (misfits !== "") problems.push(address + " has something in a text that does not fit: " + misfits);
+  const torn = await tab.evaluate(() => {
+    if (!document.querySelector("main")) return "";
+    const heading = document.body.appendChild(document.createElement("h1"));
+    heading.className = "text-3xl text-balance";
+    /** The places at which the browser breaks this text in boxes of many widths. */
+    const breaksOf = (lang, text) => {
+      heading.lang = lang;
+      heading.textContent = text;
+      const places = new Set();
+      for (let width = 7.5; width <= 12; width += 0.25) {
+        heading.style.width = width + "em";
+        const range = document.createRange();
+        const tops = [...text].map((_, index) => {
+          range.setStart(heading.firstChild, index);
+          range.setEnd(heading.firstChild, index + 1);
+          return [...range.getClientRects()].at(-1)?.top;
+        });
+        tops.forEach((top, index) => index > 0 && top > tops[index - 1] + 5 && places.add(index));
+      }
+      return [...places];
+    };
+    const wrong = [
+      ["de", "Rechtsschutzversicherung", [6, 12, 15, 17]],
+      // A soft hyphen serves where the browser does not know the language, as Chrome does not know Polish.
+      ["pl", "Współ\u00adodpo\u00adwie\u00addzial\u00adność", [6, 11, 15, 21]],
+      ...[["en", "Our photography portfolio"], ["de", "Unsere wichtigsten Leistungen"], ["pl", "Nasze najlepsze realizacje"]].map(([lang, text]) => [lang, text, [...text.matchAll(/ /g)].flatMap(({ index }) => [index, index + 1])]),
+    ].filter(([lang, text, places]) => {
+      const breaks = breaksOf(lang, text);
+      return breaks.length === 0 || breaks.some((place) => !places.includes(place));
+    });
+    heading.remove();
+    return wrong.map(([, text]) => text).join(" and ");
+  });
+  if (torn !== "") problems.push(address + " tears words of a heading: " + torn);
   const covered = await tab.evaluate(() => [["", ""], ["", "ltr"], ["", "rtl"], ["ltr", "rtl"]].flatMap(([outer, inner]) => [...document.querySelectorAll("select")].filter((list) => {
     list.parentElement.parentElement.dir = outer;
     list.parentElement.dir = inner;

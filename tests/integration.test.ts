@@ -91,6 +91,12 @@ describe("example briefs", () => {
     expectConsistentPlan(buildPlan(example(file)));
   });
 
+  it("a bespoke feature that collects personal data brings the agreement and the dependency together", () => {
+    const plan = buildPlan(brief(["Zamów bukiet z dostawą", "Cennik"], { project: { name: "Fictional Florist", purpose: "Strona kwiaciarni" } }));
+    expect(depIds(plan)).toContain("legal-documents");
+    expectConsistentPlan(plan);
+  });
+
   it("eshop plus CMS: the dependencies' neededBy order is a subsequence of the workflow order (finding 026)", () => {
     const plan = buildPlan(
       brief(["Online shop with cart", "Blog managed in a CMS", "Contact form", "Newsletter sign-up"], {

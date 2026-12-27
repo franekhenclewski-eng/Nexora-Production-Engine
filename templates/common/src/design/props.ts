@@ -126,6 +126,9 @@ export interface TextProps {
 
 export interface FigureProps {
   caption?: string;
-  /** The form its picture is cut to, so that pictures in a row are alike. */
-  shape?: "wide" | "square";
+  /**
+   * The form its picture is cut to, so that pictures in a row are alike. "whole" cuts nothing off, as for a work of art, a plan,
+   * a poster or a cover; that picture needs its width and height.
+   */
+  shape?: "wide" | "square" | "tall" | "whole";
 }

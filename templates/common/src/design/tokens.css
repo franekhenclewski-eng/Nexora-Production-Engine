@@ -40,9 +40,11 @@
   --grid-template-columns-cards: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
   --breakpoint-md: 48rem;
 
-  /* The forms of a picture. */
+  /* The forms of a picture, and that of a film. */
   --aspect-wide: 3 / 2;
   --aspect-square: 1 / 1;
+  --aspect-tall: 3 / 4;
+  --aspect-film: 16 / 9;
 
   /* Every line, also with the classes border, outline and ring, for which Tailwind otherwise writes 1px. */
   --border-width-thin: 1px;

@@ -1,14 +1,17 @@
 import { DOMAIN_NAME, type ProjectBrief } from "../brief/schema.js";
-import { DYNAMIC_CAPABILITIES, isDynamicProfile, PERSONAL_DATA_CAPABILITIES, serverNeeds } from "../knowledge/capabilities.js";
+import { DYNAMIC_CAPABILITIES, isDynamicProfile, mayCollectPersonalData, PERSONAL_DATA_CAPABILITIES, serverNeeds } from "../knowledge/capabilities.js";
 import { hostRuns, KNOWN_HOSTS } from "../knowledge/hosting.js";
+import { handlesHealthData, isGoods, requirementTopics, topicText, type BusinessTexts } from "../knowledge/industries.js";
 import { nameReader } from "../knowledge/names.js";
 import { KNOWN_PLATFORMS, platformId, platformsIn, type KnownPlatform } from "../knowledge/platforms.js";
 import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS, providerTermId } from "../knowledge/providers.js";
 import { SERVICES, SUITES } from "../knowledge/services.js";
 import { containsTerm, escapeRegExp, normalizeText, removeTerms } from "../knowledge/text.js";
+import { DESIGN_CHARACTERS } from "../knowledge/vocabulary.js";
 import type {
   Capability,
   Classification,
+  DesignCharacter,
   GapSeverity,
   NormalizedFeature,
   ProjectProfile,
@@ -18,7 +21,7 @@ import type {
 } from "../types.js";
 import { CAPABILITIES } from "../types.js";
 import { contradictsPlainly, requiresPlainly } from "./certainty.js";
-import { designDirection } from "./design.js";
+import { designCharacter, designDirection } from "./design.js";
 import { excludedCapabilities, MARKETPLACE_TERMS, normalizeFeatures, SOCIAL_NETWORKS } from "./features.js";
 import {
   frameworksUsedWithPreferred,
@@ -30,6 +33,7 @@ import {
   prefersCms,
   preferredStack,
   requiredPlatforms,
+  selectStack,
   serverLanguages,
   unsettledNeeds,
 } from "../stack/select.js";
@@ -558,33 +562,90 @@ export function statedProductCount(brief: ProjectBrief): number | undefined {
   return undefined;
 }
 
-/** Healthcare signals (industry/purpose): health data is special-category data under GDPR Art. 9. */
-const HEALTH_TERMS = [
-  "health*",
-  "healthcare",
-  "medical",
-  "medicine",
-  "clinic*",
-  // Whole words only: the stem "hospital*" would also match "hospitality" (hotels).
-  "hospital",
-  "hospitalization",
-  "hospitalisation",
-  "dental*",
-  "dentist*",
-  "patient*",
-  "therap*",
-  "physiotherap*",
-  "klinik*",
-  "przychodni*",
-  "szpital*",
-  "stomatolog*",
-  "lekar*",
-  "medyczn*",
-  "zdrowi*",
-  "pacjen*",
-  "fizjoterap*",
-  "terapi*",
-] as const;
+/** Wording of a feature that keeps data of many visitors, sends them news of it or shows it live: no static page does. */
+const SERVER_FEATURE_TERMS = [
+  ...["dashboard*", "admin panel*", "api", "real time*", "role based*", "audit log*", "saved search*", "user generated*"],
+  ...["upload*", "posting", "post ad*", "post job*", "post listing*", "post offer*", "post comment*", "post question*", "post a", "post their", "post your"],
+  ...["add their", "add your", "list their", "alert*", "notification*", "message board*", "private messag*", "direct messag*"],
+  ...["forum*", "comments", "commenting", "voting"],
+  ...["kokpit*", "panel klient*", "panel uzytkownik*", "panel pracodawc*", "panel administr*", "panel zarzadz*", "czasie rzeczywistym"],
+  ...["wgrywan*", "wgraj*", "przesylan* plik*", "przeslij plik*", "dodawan*", "publikowan* ogloszen*", "powiadom*"],
+  ...["dodaj ogloszen*", "dodaj ofert*", "dodaj opini*", "dodaj komentarz*", "dodaj zdjec*", "dodaj wydarzen*", "dodaj swoj*"],
+  ...["komentarz*", "komentowan*", "prywatn* wiadomosc*", "wiadomosc* prywatn*", "glosowan*", "dziennik* zdarzen*", "zapisane wyszukiwan*"],
+];
+
+/** The same words in what the client writes: the documentation of an API, and what customers or an expert said. */
+const WRITTEN_BY_CLIENT = [
+  ...["api doc*", "api reference*", "api guide*", "dokumentacj* api", "dokumentacj* rest api"],
+  ...["customer comments", "client comments", "expert comments", "comments from customers", "komentarz* klient*", "komentarz* ekspert*"],
+];
+
+/**
+ * Gap for a static site with a custom feature that sounds like an application (SERVER_FEATURE_TERMS): no rule plans a server
+ * for a feature it does not know, and a plan that is silent about it would be taken for settled.
+ */
+function serverNeedGap(brief: ProjectBrief, profile: ProjectProfile, features: readonly NormalizedFeature[]): RequirementGap | undefined {
+  const asking = features.filter((feature) => feature.custom && containsTerm(removeTerms(feature.source, WRITTEN_BY_CLIENT), SERVER_FEATURE_TERMS));
+  if (asking.length === 0 || selectStack(brief, profile).runtime !== "static") return undefined;
+  const list = asking.map((feature) => `"${feature.source}"`).join(", ");
+  return {
+    id: "server-need",
+    field: "features",
+    severity: "important",
+    question: `Do visitors add, send or see data that changes while the site runs in ${list}, and does an existing system or service keep that data?`,
+    assumption: `The static site is a provisional choice: ${list} may need a server with a database, or an external service. That is settled with the client before development starts; if the site itself keeps the data, the project type and the stack are chosen again.`,
+  };
+}
+
+/** What each character looks like, for a client who has to choose one. */
+const CHARACTER_WORDS: Readonly<Record<DesignCharacter, string>> = {
+  calm: "quiet and clear",
+  warm: "friendly",
+  editorial: "for reading and pictures",
+  bold: "large and loud",
+  practical: "compact",
+};
+
+/** Says which character was chosen for the client and why; words about the look are nowhere applied by themselves. */
+function designCharacterGap(brief: ProjectBrief, type: ProjectType): RequirementGap | undefined {
+  const { character, source } = designCharacter(brief, type);
+  if (source === "brief") return undefined;
+  const described = brief.business?.brandContext !== undefined;
+  const others = DESIGN_CHARACTERS.filter((other) => other !== character).map((other) => `${other} (${CHARACTER_WORDS[other]})`);
+  const why = source === "industry" ? "for the industry in business.industry" : `for the kind of site (${type})`;
+  return {
+    id: "design-character",
+    field: "design.character",
+    severity: described ? "important" : "optional",
+    question: `Which character should the design have: ${DESIGN_CHARACTERS.join(", ")}?${described ? " And what in business.brandContext describes the look, such as a ground, a font or a colour?" : ""}`,
+    assumption:
+      `design.character is not set: "${character}" (${CHARACTER_WORDS[character]}) was chosen ${why}, for client approval. The others are ${others.join(", ")}.` +
+      (described
+        ? " The words of business.brandContext are not applied by themselves: whoever writes the brief turns them into design.character and design.primaryColor, and what neither can say is agreed with the client."
+        : ""),
+  };
+}
+
+const businessTexts = ({ business, project, audience }: ProjectBrief): BusinessTexts => ({
+  industry: business?.industry,
+  purpose: project.purpose,
+  audience: audience.primary,
+});
+
+/** The topics that the client's trade puts on the table (src/knowledge/industries.ts). It names them and states no rule. */
+function industryGap(brief: ProjectBrief): RequirementGap | undefined {
+  const topics = requirementTopics(businessTexts(brief));
+  if (topics.length === 0) return undefined;
+  return {
+    id: "industry-requirements",
+    field: "business.industry",
+    severity: "important",
+    question: `Which rules does the client have to follow on the website, and what is already in place? To confirm, as far as each applies: ${topics.map(topicText).join("; ")}.`,
+    assumption:
+      "The brief points to a trade that may have rules of its own; NEXORA names the topics and does not say what applies. Until the client or their lawyer confirms them, the website " +
+      `${topics.some(isGoods) ? "puts none of these goods on sale and " : ""}publishes no picture of a child, no legal text and no claim of compliance.`,
+  };
+}
 
 /** Options of {@link analyzeGaps}. */
 export interface AnalyzeGapsOptions {
@@ -1271,6 +1332,9 @@ export function analyzeGaps(
     });
   }
 
+  const characterGap = designCharacterGap(brief, profile.type);
+  if (characterGap) gaps.push(characterGap);
+
   if (profile.contentReadiness === "none") {
     gaps.push({
       id: "content-readiness",
@@ -1367,18 +1431,21 @@ export function analyzeGaps(
     });
   }
 
+  const industry = industryGap(brief);
+  if (industry) gaps.push(industry);
+
   const processesPersonalData = PERSONAL_DATA_CAPABILITIES.some(has);
+  const collecting = features.filter(mayCollectPersonalData);
   const regions = brief.audience.regions ?? [];
-  // The legal-documents dependency (privacy policy, DPA) follows the personal-data capabilities
+  // The legal-documents dependency (privacy policy, DPA) follows the personal data
   // alone; this gap additionally asks about the GDPR/UK GDPR regime, which applies to EU/UK and to
   // worldwide/international audiences (they include EU visitors).
   const euRelevant =
     regions.length === 0 ||
     regions.some((region) => containsTerm(region, EU_REGION_TERMS) || containsTerm(region, GLOBAL_REGION_TERMS)) ||
     profile.locales.some((locale) => locale.toLowerCase().split("-")[0] === "pl");
-  if (processesPersonalData && euRelevant) {
-    const healthContext = `${brief.business?.industry ?? ""}\n${brief.project.purpose}`;
-    const healthNote = containsTerm(healthContext, HEALTH_TERMS)
+  if ((processesPersonalData || collecting.length > 0) && euRelevant) {
+    const healthNote = handlesHealthData(businessTexts(brief))
       ? " Health data is special-category data (GDPR Art. 9): forms and booking collect only the minimum needed, and no medical details reach third-party tools without a DPA."
       : "";
     gaps.push({
@@ -1387,7 +1454,10 @@ export function analyzeGaps(
       severity: "important",
       question: "Does the client have a privacy policy, a designated data controller and data processing agreements?",
       assumption:
-        "GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review." +
+        (processesPersonalData
+          ? "GDPR/RODO (or UK GDPR) applies: "
+          : `${collecting.map((feature) => `"${feature.source}"`).join(", ")} may collect personal data; GDPR/RODO (or UK GDPR) then applies: `) +
+        "NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review." +
         healthNote,
     });
   }
@@ -1428,6 +1498,9 @@ export function analyzeGaps(
         `A bespoke workflow is planned for ${list}: NEXORA drafts the scope and acceptance criteria in the architecture phase for client approval; any paid third-party service it needs is put to the user for authorization before use, and any personal data it collects is added to the privacy policy and DPA review.`,
     });
   }
+
+  const serverNeed = serverNeedGap(brief, profile, features);
+  if (serverNeed) gaps.push(serverNeed);
 
   const featureParts = featurePartsGap(features);
   if (featureParts) gaps.push(featureParts);

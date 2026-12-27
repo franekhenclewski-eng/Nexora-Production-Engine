@@ -208,6 +208,41 @@ const LANDING_TERMS = [
   "kampani*",
 ] as const;
 
+const PURPOSE_OPENING =
+  "^(?:(?:an?|the|our|new|simple|responsive|internal|private|build|we need|we want|create|now[aey]|prosta|prostej|responsywn[aey]|wewnetrzn[aey]|budowa|zbudowac|stworzenie|stworzyc|wykonanie|potrzebujemy|chcemy) )*";
+const APPLICATION_START = new RegExp(
+  PURPOSE_OPENING +
+    "(?:(?:progressive )?web(?: based)? ?app(?:lication)?|aplikacj[aei] (?:web|internet)ow(?:a|ej)|(?:web|internet)ow(?:a|ej) aplikacj[aei])(?![a-z0-9])" +
+    "(?! (?:development|developer|design|testing|security|consult|agency|company|studio|services?|hosting|builder|maker|landing|launch|website|site|page))" +
+    // "Our web app needs a public website": the site is for the one that exists.
+    "(?! (?:needs|requires|wants) (?:[a-z]+ ){1,3}(?:website|web site|site|page)(?![a-z]))",
+);
+const FORUM_START = new RegExp(
+  PURPOSE_OPENING +
+    "(?:(?:community|discussion|online|internet) forum(?! (?:event|conference|meeting|hall))|" +
+    "(?:internetowe )?forum (?:dyskusyjne|internetowe|spolecznosciowe|online)|internetowe forum)(?![a-z0-9])" +
+    "(?! (?:development|developer|design|hosting|software|agency|company|services?|sponsorship|archive|brochure|website|site|page))",
+);
+/** The site named after the application: it presents it ("Aplikacja internetowa - wizytówka kancelarii", "...: product website"). */
+const PRESENTING_CLAUSE =
+  /^(?:(?:(?:a|the|our|its|new|public|company|product|marketing|promotional|brochure|business|conference|event) )*(?:website|web site|site|landing page|web page|page)(?![a-z])|(?:strona (?:firm|wykonawc|produkt|konferenc|wydarz|informac|wizytow|promoc)|wizytowk))/;
+/** What only people who meet have: a date, a hall, speakers. */
+const EVENT_CLAUSE =
+  /(?<![a-z])(?:conference|konferenc[a-z]*|kongres[a-z]*|speakers|prelegen[a-z]*|town hall|(?:weekly|monthly|yearly|annual|regular) meetings?|(?:cotygodniow|comiesieczn|coroczn|regularn)[a-z]* spotkan[a-z]*)(?![a-z])|^\d{1,2} [a-z]+(?: \d{4})?$/;
+
+/**
+ * True for a purpose that begins with the application itself ("Web application for monitoring a fleet", "Community forum for
+ * potters", "Aplikacja webowa do obsługi zleceń"). Only at its start: "Website for our web application" presents one.
+ * So does a firm that builds them ("Web application development agency", "Aplikacje webowe dla firm") or a page about one
+ * ("Web app landing page"). What the application is for says nothing against it ("Web application for scheduling
+ * meetings"), so a website, a meeting and a date are looked for in the clauses behind the first alone.
+ */
+function isApplicationPurpose(purpose: string): boolean {
+  const [first = "", ...rest] = purpose.split(/[,;:.!?()\n]|\s[-–—]\s/).map(normalizeText);
+  if (rest.some((clause) => PRESENTING_CLAUSE.test(clause))) return false;
+  return APPLICATION_START.test(first) || (FORUM_START.test(first) && !rest.some((clause) => EVENT_CLAUSE.test(clause)));
+}
+
 /**
  * Capabilities that represent a site's primary content. A blog-content site is one whose only
  * content capability is the blog (a gallery or a download centre would point elsewhere).
@@ -274,6 +309,12 @@ export function classifyProject(brief: ProjectBrief, capabilities: Capability[])
   if (has("user-accounts")) {
     reasons.push("Features include user accounts/login, which implies application behaviour.");
     return result("web-application", 0.75, reasons, hasExistingSite);
+  }
+
+  // Before the rules that read a word anywhere in the purpose: an application "for managing campaigns" is no campaign page.
+  if (isApplicationPurpose(purpose)) {
+    reasons.push("Purpose begins with a web application or a forum, which implies application behaviour.");
+    return result("web-application", 0.7, reasons, hasExistingSite);
   }
 
   const contentCapabilities = CONTENT_CAPABILITIES.filter(has);

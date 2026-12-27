@@ -120,6 +120,13 @@
       "assumption": "An external table reservation system is embedded; the provider is chosen during architecture."
     },
     {
+      "id": "industry-requirements",
+      "field": "business.industry",
+      "severity": "important",
+      "question": "Which rules does the client have to follow on the website, and what is already in place? To confirm, as far as each applies: food (ingredients and allergens, origin, health claims).",
+      "assumption": "The brief points to a trade that may have rules of its own; NEXORA names the topics and does not say what applies. Until the client or their lawyer confirms them, the website publishes no picture of a child, no legal text and no claim of compliance."
+    },
+    {
       "id": "privacy-compliance",
       "field": "audience.regions",
       "severity": "important",
@@ -165,6 +172,7 @@
   "assumptions": [
     "project-type: Project is planned as a marketing-site (inferred: No specialised signals found — defaulting to a marketing/company website.)",
     "booking-provider: An external table reservation system is embedded; the provider is chosen during architecture.",
+    "industry-requirements: The brief points to a trade that may have rules of its own; NEXORA names the topics and does not say what applies. Until the client or their lawyer confirms them, the website publishes no picture of a child, no legal text and no claim of compliance.",
     "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review.",
     "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",
     "hosting: Free-tier static hosting is used where the stack allows it. Any purchase remains the client's decision.",

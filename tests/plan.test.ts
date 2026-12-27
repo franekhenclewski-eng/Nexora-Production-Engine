@@ -191,14 +191,14 @@ describe("buildPlan", () => {
 
   it("is ready-to-start when the catalog-independent analysis finds no gaps", () => {
     const fullBrief: ProjectBrief = {
-      project: { name: "Studio", purpose: "Portfolio of an architecture studio", type: "portfolio", locales: ["en"] },
+      project: { name: "Studio", purpose: "Portfolio of a studio", type: "portfolio", locales: ["en"] },
       business: { name: "Studio", brandContext: "Minimal", domain: "studio.example" },
       goals: { primaryOutcome: "Win new commissions", kpis: ["Enquiries per month"] },
       audience: { primary: "Property developers", regions: ["United States"] },
       features: ["Project gallery"],
       constraints: { budgetTier: "medium", deadline: "2027-03-01", hosting: "Netlify" },
       assets: { logo: true, brandGuidelines: true, content: "ready", images: "ready" },
-      design: { primaryColor: "#2f4f4f" },
+      design: { character: "editorial", primaryColor: "#2f4f4f" },
     };
     const plan = buildPlan(fullBrief);
     expect(plan.gaps).toEqual([]);

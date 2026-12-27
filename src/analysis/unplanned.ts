@@ -321,6 +321,10 @@ export function unlistedCapabilitiesGap(
   };
 }
 
+/** An age check, which a shop with alcohol or vapes names beside its basket. All its names mean the same function. */
+const AGE_CHECK =
+  /(?<![a-z0-9])(?:age (?:verification|confirmation|gate|check)s?|(?:verif(?:y|ying|ication of)|check(?:ing)?|confirm(?:ing|ation of)?) (?:(?:the|your|their|customers?['’]?|buyer['’]?s) )*age|(?:weryfikacj|potwierdzen|potwierdzan|sprawdzan|sprawdzen|kontrol)[a-z]* (?:[a-z]+ )?(?:wieku|pelnoletnosci|ukonczenia 18))(?![a-z0-9])/;
+
 /** Bespoke functions that no capability workflow builds. Goods sold under the same names are left out below. */
 const FUNCTION_NAMES = [
   /(?<![a-z0-9])(?:calculators?|configurators?|simulators?|kalkulator[a-z]*|konfigurator[a-z]*|symulator[a-z]*|kreator[a-z]*|quiz(?:zes|[a-z]{0,3})|(?:cost|price|quote) estimators?|virtual tours?|wirtualn[a-z]* (?:spacer|wycieczk)[a-z]*)(?![a-z0-9])/,
@@ -329,6 +333,7 @@ const FUNCTION_NAMES = [
   /(?<![a-z0-9])(?:page|pizza|product|bundle|box|outfit|menu|meal|resume|cv|quote|package|bouquet|sandwich|burger|set|pc|cake|gift) builders?(?![a-z0-9])/,
   /(?<![a-z0-9])(?:3d|360) (?:[a-z]+ )?(?:previews?|view(?:er)?|planner|tour|walkthrough)(?![a-z0-9])|(?<![a-z0-9])(?:podglad[a-z]*|spacer[a-z]*|planer[a-z]*) (?:[a-z]+ )?3d(?![a-z0-9])/,
   /(?<![a-z0-9])(?:mini|browser|interactive|memory|quiz) ?games?(?![a-z0-9])|(?<![a-z0-9])(?:interaktywn[a-z]*|przegladarkow[a-z]*) gr[aey](?![a-z0-9])|^(?:a )?game$|^gr[ay]$/,
+  AGE_CHECK,
 ] as const;
 /** Goods in the plural ("Online shop with calculators", "Sklep z kalkulatorami"), and a thing booked or sold ("Simulator booking"). */
 const GOODS = /(?:calculators|simulators|configurators|(?:kalkulator|symulator)(?:y|ow|ami|ach|om))(?![a-z0-9])/;
@@ -423,6 +428,7 @@ export function featurePartsGap(features: readonly NormalizedFeature[]): Require
       const words = qualifiers(text, name);
       return planned.some((source) => {
         const other = pattern.exec(source)?.[0];
+        if (pattern === AGE_CHECK && other !== undefined) return true;
         if (other?.slice(0, 8) !== name.slice(0, 8)) return false;
         const others = qualifiers(source, other);
         // "Mortgage calculator" and "Fuel calculator" are two; a bare "calculator" may be either.
