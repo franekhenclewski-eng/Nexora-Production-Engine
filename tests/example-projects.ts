@@ -162,8 +162,8 @@ const COMPONENTS: Record<string, { button: string; header: string; wide: string;
 /**
  * Measures the catalogue of the components alone, on the site as it was built, and whether each box of a picture has the form
  * that its class gives it and the picture fills it. The arrow of a list stands on the side that its text keeps free, also in a
- * part of the page with another direction. A checkbox is drawn by its class and has a tick only when it is ticked; where the
- * visitor has replaced all colours, the browser paints it.
+ * part of the page with another direction. A checkbox is drawn by its class, never so round that it looks like a radio button,
+ * and has a tick in the colour of its text only when it is ticked; where the visitor has replaced all colours, the browser paints it.
  */
 const MEASURE_CATALOGUE = `
 import { serveCatalogue } from "./harness/catalogue.ts";
@@ -192,8 +192,10 @@ for (const address of await serveCatalogue(context, origin, [])) {
   for (const forcedColors of ["none", "active"]) {
     await tab.emulateMedia({ forcedColors });
     const misdrawn = await tab.evaluate((isForced) => [...document.querySelectorAll("[type=checkbox]")].filter((box) => {
-      const { content, display } = getComputedStyle(box, "::before");
-      return (getComputedStyle(box).appearance === "auto") !== isForced || (content !== "none" && display !== "none") !== (box.checked && !isForced);
+      const { appearance, borderRadius, color } = getComputedStyle(box);
+      const { backgroundColor, content, display } = getComputedStyle(box, "::before");
+      const isTicked = content !== "none" && display !== "none" && backgroundColor === color;
+      return (appearance === "auto") !== isForced || parseFloat(borderRadius) > 4 || isTicked !== (box.checked && !isForced);
     }).length, forcedColors === "active");
     if (misdrawn > 0) problems.push(address + " has checkboxes that are drawn wrongly with forced colours " + forcedColors + ": " + misdrawn);
   }

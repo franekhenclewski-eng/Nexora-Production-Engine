@@ -99,6 +99,10 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   ['<input class="size-6 appearance-none border border-line"> shows an edge ', BOX],
   ['<input class="size-6 appearance-none bg-line"> shows an edge ', BOX],
   ['<input class="size-6 appearance-none border border-field before:block before:size-2 before:bg-line"> shows a tick ', BOX],
+  ['before:border-e before:border-b before:border-line"> shows a tick ', BOX],
+  ['<input class="size-6 appearance-none"> shows an edge ', BOX],
+  ['<input class="size-6 appearance-none bg-surface"> shows an edge ', BOX],
+  ['<input class="size-6 appearance-none border-b border-line"> shows an edge ', BOX],
   // What the browser chooses
   ["<progress> shows { accent-color: ", BROWSER],
   ['<input class="ms-1"> shows { accent-color: ', BROWSER],
