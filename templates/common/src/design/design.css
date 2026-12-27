@@ -1,4 +1,4 @@
-/* The look of the site. Its values stand in tokens.css and brand.css only; pages use the classes that Tailwind makes of them. */
+/* The look of the site. Its values stand in tokens.css and brand.css only; components and pages use the classes that Tailwind makes of them. */
 /* The folder is named: without it, Tailwind also reads files outside src/, depending on the .gitignore of parent folders. */
 @import "tailwindcss" source("..");
 /* In this order: tokens.css removes every value that comes before it. */
@@ -33,6 +33,10 @@
   ::placeholder {
     color: var(--color-ink-muted);
   }
+
+  hr {
+    border-block-start-width: var(--border-width-thin);
+  }
 }
 
 /* The arrow of a list that opens, instead of the browser's: that one looks different in each, and touches the edge of a select. */
@@ -63,6 +67,33 @@
     background-position:
       left var(--spacing-4) center,
       left calc(var(--spacing-4) + var(--spacing-chevron)) center;
+  }
+}
+
+/* A checkbox with a tick in the colour of its text, or a dash when only a part is chosen, instead of the browser's: nothing
+   could measure the colours of that one. A printer would leave out the ground that draws them, if it were not asked. */
+@utility tick {
+  appearance: none;
+  border-radius: min(var(--radius-control), var(--radius-tick));
+  print-color-adjust: exact;
+
+  &:is(:checked, :indeterminate)::before {
+    content: "";
+    display: block;
+    height: 100%;
+    background-color: currentcolor;
+    clip-path: polygon(20% 50%, 30% 40%, 40% 50%, 70% 20%, 80% 30%, 40% 70%);
+  }
+  &:indeterminate::before {
+    clip-path: polygon(20% 40%, 80% 40%, 80% 60%, 20% 60%);
+  }
+  /* The visitor has replaced all colours, and would not see the tick. */
+  @media (forced-colors: active) {
+    appearance: auto;
+
+    &:is(:checked, :indeterminate)::before {
+      content: none;
+    }
   }
 }
 
@@ -133,7 +164,7 @@
   }
   th,
   td {
-    border-block-end: 1px solid var(--color-line);
+    border-block-end: var(--border-width-thin) solid var(--color-line);
     padding-block: var(--spacing-2);
     padding-inline-end: var(--spacing-4);
     text-align: start;

@@ -21,7 +21,7 @@ import { parse } from "yaml";
 import { projectMetadata } from "../src/generator/metadata.js";
 import { findProgram } from "../src/generator/project/child.js";
 import { projectPaths } from "../src/generator/project/workspace.js";
-import { BRAND_FILE, brandCss, renderScaffold, templateFiles } from "../src/generator/render.js";
+import { BRAND_FILE, brandCss, faviconSvg, renderScaffold, templateFiles } from "../src/generator/render.js";
 import type { RenderedFile } from "../src/generator/render.js";
 import { PROJECT_NODE, SCAFFOLDS } from "../src/generator/scaffold.js";
 import type { Scaffold } from "../src/generator/scaffold.js";
@@ -76,10 +76,10 @@ describe("the version of a scaffold", () => {
   const FILE = fileURLToPath(new URL("scaffold-versions.json", import.meta.url));
   type Versions = Record<string, { version: number; digest: string }>;
 
-  /** The file that no template holds, with each look and with colours of a client. */
-  const brands = DESIGN_CHARACTERS.flatMap((character) => [null, "#ffd400", "#1f5a3c"].map((primaryColor) => brandCss({ character, primaryColor })));
+  /** The two files that no template holds, with each look and with colours of a client. */
+  const brands = DESIGN_CHARACTERS.flatMap((character) => [null, "#ffd400", "#1f5a3c"].flatMap((primaryColor) => [brandCss, faviconSvg].map((write) => write({ character, primaryColor }))));
 
-  /** Path, executable bit and content of every template file of a scaffold, the common ones included, and the look the engine adds. */
+  /** Path, executable bit and content of every template file of a scaffold, the common ones included, the look the engine adds, and the folder of its favicon. */
   function digestOf(scaffold: Scaffold): string {
     const folders = new Set(scaffold.runtimes.flatMap((runtime) => scaffold.templates(runtime)));
     const entries = [...folders].flatMap((folder) =>
@@ -88,13 +88,13 @@ describe("the version of a scaffold", () => {
         return JSON.stringify([relative(ROOT, file), (statSync(file).mode & 0o100) !== 0, createHash("sha256").update(readFileSync(file)).digest("hex")]);
       }),
     );
-    return createHash("sha256").update([...entries.sort(), ...brands].join("\n")).digest("hex");
+    return createHash("sha256").update([...entries.sort(), scaffold.publicFolder, ...brands].join("\n")).digest("hex");
   }
   const current: Versions = Object.fromEntries(SCAFFOLDS.map((scaffold) => [scaffold.id, { version: scaffold.version, digest: digestOf(scaffold) }]));
 
   /** The scaffolds whose templates are not those of the version they state. */
   const changed = (known: Versions, now: Versions): string[] => Object.keys(now).filter((id) => known[id]?.version === now[id]?.version && known[id]?.digest !== now[id]?.digest);
-  const RAISE = "the templates, or the brand.css that the engine writes, changed: raise the version of these scaffolds in src/generator/scaffold.ts, then run UPDATE_SCAFFOLDS=1 npx vitest run tests/scaffolds.test.ts";
+  const RAISE = "the templates, or the brand.css or the favicon that the engine writes, changed: raise the version of these scaffolds in src/generator/scaffold.ts, then run UPDATE_SCAFFOLDS=1 npx vitest run tests/scaffolds.test.ts";
 
   it("rises with every change of its templates", () => {
     const known = JSON.parse(readFileSync(FILE, "utf8")) as Versions;
@@ -123,12 +123,14 @@ function checkFiles(plan: ProjectPlan, scaffold: Scaffold): RenderedFile[] {
   const text = textOf(files);
   const read = (path: string): string => text.get(path) ?? `no ${path}`;
 
-  // Every template file arrives, under its own name, at a path the workspace writes to; brand.css comes from the engine alone.
+  // Every template file arrives, under its own name, at a path the workspace writes to; brand.css and the favicon come from the engine alone.
   const assertPath = projectPaths();
   for (const { path } of files) assertPath(path);
   const names = new Set(scaffold.templates(plan.stack.runtime).flatMap(templateFiles).map((path) => path.replace(/^_/, ".").replace(".eslint", "eslint")));
-  expect([...text.keys()].sort()).toEqual([...names, BRAND_FILE].sort());
+  const favicon = `${scaffold.publicFolder}/favicon.svg`;
+  expect([...text.keys()].sort()).toEqual([...names, BRAND_FILE, favicon].sort());
   expect(read(BRAND_FILE)).toBe(brandCss(plan.design));
+  expect(read(favicon)).toBe(faviconSvg(plan.design));
   expect([...text.keys()]).toEqual(expect.arrayContaining([
     ".claude/settings.json", ".env.example", ".gitattributes", ".githooks/pre-commit", ".githooks/pre-push", ".github/main-ruleset.json", ".github/workflows/ci.yml", ".gitignore",
     ".npmrc", ".nvmrc", "README.md", "eslint.config.js", "harness/project.ts", "harness/run.ts", "harness/site.ts", "package-lock.json", "package.json", "src/site.ts", "tsconfig.json",
@@ -262,8 +264,8 @@ const { status, stdout, stderr } = spawnSync(process.execPath, ["harness/project
 const good = status === 0;
 mkdirSync(".harness");
 writeFileSync(".harness/project.log", stdout + stderr);
-const checks = ["project", "types", "lint", "test", "build", "links", "responsive"].map((id) => ({ id, status: id === "project" && !good ? "failed" : "passed", durationMs: 1, details: [] }));
-writeFileSync(".harness/result.json", JSON.stringify({ schemaVersion: 1, status: good ? "passed" : "failed", startedAt: new Date().toISOString(), node: process.version, checks }));
+const checks = ["project", "types", "lint", "test", "build", "links", "responsive", "design"].map((id) => ({ id, status: id === "project" && !good ? "failed" : "passed", durationMs: 1, details: [] }));
+writeFileSync(".harness/result.json", JSON.stringify({ schemaVersion: 2, status: good ? "passed" : "failed", startedAt: new Date().toISOString(), node: process.version, checks }));
 process.exit(good ? 0 : 1);
 `;
     const run = (id: string, files: Record<string, string>) => {

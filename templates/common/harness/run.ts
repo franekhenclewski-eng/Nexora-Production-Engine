@@ -94,20 +94,11 @@ await check(
   },
   ["build"],
 );
-await check(
-  "responsive",
-  async () => {
-    if (!site) throw new Error("The built site did not start, so no page was measured.");
-    if (pages.length === 0) throw new Error("No page was found, so none was measured.");
-    const { checkPages } = await import("./responsive.ts");
-    const problems = await checkPages(site.origin, pages, true);
-    return { passed: problems.length === 0, details: problems };
-  },
-  ["build"],
-);
+await check("responsive", () => readPages(async (...built) => (await import("./responsive.ts")).checkPages(...built, true)), ["build"]);
+await check("design", () => readPages(async (...built) => (await import("./design.ts")).checkDesign(...built, true)), ["build"]);
 
 const status = results.every((result) => result.status === "passed") ? "passed" : "failed";
-const result = { schemaVersion: 1, status, startedAt, node: process.version, checks: results };
+const result = { schemaVersion: 2, status, startedAt, node: process.version, checks: results };
 writeFileSync(`${FOLDER}/result.json`, `${JSON.stringify(result, null, 2)}\n`);
 finished = true;
 // Said, not left to the event loop: the server of the site would keep the process alive.
@@ -127,6 +118,14 @@ async function check(id: string, run: () => Promise<Outcome>, needs: string[] = 
   const listed = details.slice(0, MAX_DETAILS).map((line) => (line.length > MAX_LINE ? `${line.slice(0, MAX_LINE)}…` : line));
   if (details.length > MAX_DETAILS) listed[MAX_DETAILS - 1] = `and ${details.length - MAX_DETAILS + 1} more`;
   report({ id, status: passed ? "passed" : "failed", durationMs, details: listed, ...(log === undefined ? {} : { log }) });
+}
+
+/** A check that opens the pages of the built site in a browser and returns a line for each problem. */
+async function readPages(findProblems: (origin: string, pages: string[]) => Promise<string[]>): Promise<Outcome> {
+  if (!site) throw new Error("The built site did not start, so no page was opened.");
+  if (pages.length === 0) throw new Error("No page was found, so none was opened.");
+  const problems = await findProblems(site.origin, pages);
+  return { passed: problems.length === 0, details: problems };
 }
 
 function report(result: CheckResult): void {

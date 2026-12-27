@@ -29,12 +29,12 @@ console.log("harness started", print);
 writeFileSync(".harness/build.log", print);
 if (hang) setTimeout(() => {}, 300_000);
 else {
-  const checks = ["project", "types", "lint", "test", "build", "links", "responsive"].map((id) => {
-    const status = fail.includes(id) ? "failed" : fail.includes("build") && ["links", "responsive"].includes(id) ? "skipped" : "passed";
+  const checks = ["project", "types", "lint", "test", "build", "links", "responsive", "design"].map((id) => {
+    const status = fail.includes(id) ? "failed" : fail.includes("build") && ["links", "responsive", "design"].includes(id) ? "skipped" : "passed";
     return { id, status, durationMs: 5, details: status === "passed" ? [] : [id + " says no " + print], ...(id === "build" && { log: ".harness/build.log" }) };
   });
   const status = checks.every((check) => check.status === "passed") ? "passed" : "failed";
-  const own = JSON.stringify({ schemaVersion: 1, status, startedAt: new Date().toISOString(), node: process.version, checks });
+  const own = JSON.stringify({ schemaVersion: 2, status, startedAt: new Date().toISOString(), node: process.version, checks });
   if (result !== null) writeFileSync(".harness/result.json", own);
   process.exit(status === "passed" ? 0 : 1);
 }
@@ -93,7 +93,7 @@ export function writeTemplates(folder: string, files: Readonly<Record<string, st
 /** A scaffold in a new folder: the common files and, over them, `files`. */
 export function testScaffold(folder: string, files: Readonly<Record<string, string | Buffer>> = {}, more: Partial<Scaffold> = {}): Scaffold {
   const templates = [writeTemplates(join(folder, "common"), COMMON_FILES), writeTemplates(join(folder, "own"), { "public/robots.txt": "", ...files })];
-  return { id: "astro", name: "Test", version: 7, frameworkPackage: "test-framework", runtimes: ["static", "server"], runsAsBuiltOn: [], templates: () => templates, ...more };
+  return { id: "astro", name: "Test", version: 7, frameworkPackage: "test-framework", runtimes: ["static", "server"], runsAsBuiltOn: [], publicFolder: "public", templates: () => templates, ...more };
 }
 
 export const behaving = (behaviour: Behaviour): Record<string, string> => ({ "harness/behaviour.json": JSON.stringify(behaviour) });

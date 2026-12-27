@@ -14,7 +14,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { EXIT_BLOCKED, EXIT_ERROR, EXIT_OK, main } from "../src/cli.js";
 import type * as Generate from "../src/generator/generate.js";
 import type * as Child from "../src/generator/project/child.js";
-import { HARNESS_CHECKS, MAX_DETAILS } from "../src/generator/result.js";
+import { HARNESS_CHECKS, MAX_DETAILS, PROJECT_CHECKS } from "../src/generator/result.js";
 import type { GenerateOptions, GenerationResult, ProjectPlan } from "../src/index.js";
 import { buildPlan, digestPlan, ENGINE_VERSION, generateProject, GenerationResultSchema, loadBriefFile, METADATA_FILE, ProjectMetadataSchema } from "../src/index.js";
 import type { Behaviour } from "./generator-scaffold.js";
@@ -82,7 +82,7 @@ const raw = (text: string, exitCode: number): Program => (folder) => {
 const harness = (failed: Partial<Record<(typeof HARNESS_CHECKS)[number], string[]>> = {}, more: (folder: string) => void = () => undefined): Program => (folder) => {
   const checks = HARNESS_CHECKS.map((id) => ({ id, status: failed[id] === undefined ? "passed" : "failed", durationMs: 1, details: failed[id] ?? [] }));
   const good = Object.keys(failed).length === 0;
-  const end = raw(JSON.stringify({ schemaVersion: 1, status: good ? "passed" : "failed", startedAt: new Date().toISOString(), node: "v24.22.3", checks }), good ? 0 : 1)(folder);
+  const end = raw(JSON.stringify({ schemaVersion: 2, status: good ? "passed" : "failed", startedAt: new Date().toISOString(), node: "v24.22.3", checks }), good ? 0 : 1)(folder);
   more(folder);
   return end;
 };
@@ -183,7 +183,7 @@ const NOTES = "The plan has notes on what the brief requires or prefers (stack.c
       destination: { path: join(root, SLUG), created: true },
       secrets: { ignored: true, variables: ["CONTENT_KEY"] },
     });
-    expect(Object.values(statusOf(result))).toEqual(Array(8).fill("passed"));
+    expect(Object.values(statusOf(result))).toEqual(PROJECT_CHECKS.map(() => "passed"));
     expect(result.checks[0]?.id).toBe("install");
     expect(result.checks.flatMap(({ details }) => details)).toEqual([]);
     expect(result.checks[0]?.durationMs).toBeGreaterThan(0);
@@ -328,7 +328,7 @@ describe("a project that is not good is not made", RUNS, () => {
   it("a failed build", async () => {
     const result = await generate(bakery, {}, { print: `value ${PLANTED}`, fail: ["build"] });
     expect(result).toMatchObject({ status: "failed", commit: null, destination: { created: false }, problem: { code: "checks-failed" } });
-    expect(statusOf(result)).toMatchObject({ install: "passed", test: "passed", build: "failed", links: "skipped", responsive: "skipped" });
+    expect(statusOf(result)).toMatchObject({ install: "passed", test: "passed", build: "failed", links: "skipped", responsive: "skipped", design: "skipped" });
     expect(result.checks.find(({ id }) => id === "build")?.details).toEqual(["value [redacted]"]);
     expectNoProject();
     expect(JSON.parse(readFileSync(join(result.results ?? "", "result.json"), "utf8"))).toEqual(result);
@@ -339,7 +339,7 @@ describe("a project that is not good is not made", RUNS, () => {
   it.each<[string, Program, string, RegExp]>([
     ["a check that fails after a good build", harness({ lint: ["bad"] }), "checks-failed", /Not every check passed: lint failed$/],
     ["a result that is no JSON", raw(`{ "status": "passed", ${PLANTED}`, 0), "harness-result-invalid", /no result that can be trusted \(exit code 0\)$/],
-    ["a result without its checks", raw('{"schemaVersion":1,"status":"passed"}', 0), "harness-result-invalid", /no result that can be trusted \(exit code 0\)$/],
+    ["a result without its checks", raw('{"schemaVersion":2,"status":"passed"}', 0), "harness-result-invalid", /no result that can be trusted \(exit code 0\)$/],
     ["a result that is too large", raw(`{"checks":[${"{},".repeat(87_380)}{}]}`, 0), "harness-result-invalid", /no result that can be trusted \(exit code 0\)$/],
     ["a good result with another exit code", async (folder) => ({ ...(await harness()(folder)), exitCode: 3 }), "harness-result-invalid", /no result that can be trusted \(exit code 3\)$/],
   ])("%s", async (name, checks, code, message) => {
@@ -348,7 +348,7 @@ describe("a project that is not good is not made", RUNS, () => {
     const result = await generate(bakery);
     expect(result).toMatchObject({ status: "failed", commit: null, problem: { code, message: expect.stringMatching(message) as string } });
     // What an untrusted result says is not taken over.
-    expect(Object.keys(statusOf(result))).toHaveLength(code === "checks-failed" ? 8 : 1);
+    expect(Object.keys(statusOf(result))).toHaveLength(code === "checks-failed" ? PROJECT_CHECKS.length : 1);
     expect(JSON.stringify(result)).not.toContain(PLANTED);
     // The path of the run's own folder, which is gone, helps nobody.
     expect(JSON.stringify(result)).not.toContain(".nexora/tmp");
@@ -400,7 +400,7 @@ describe("a project that is not good is not made", RUNS, () => {
     });
     const result = await generate(bakery);
     expect(result).toMatchObject({ status: "failed", problem: { code: "files-changed", details: ["changed: src/site.ts"] } });
-    expect(Object.values(statusOf(result))).toEqual(Array(8).fill("passed"));
+    expect(Object.values(statusOf(result))).toEqual(PROJECT_CHECKS.map(() => "passed"));
     const kept = result.results ?? "";
     expect(readFileSync(join(kept, "build.log"), "utf8")).toBe("ok\ufffd!");
     expect(result.checks.filter(({ log }) => log !== null).map(({ id }) => id)).toEqual(["install", "test", "build"]);
@@ -450,7 +450,7 @@ describe("a project that is not good is not made", RUNS, () => {
     programs.ci = () => ({});
     programs.run = (folder) => {
       const checks = HARNESS_CHECKS.map((id) => ({ id, status: id === "links" ? "skipped" : "passed", durationMs: 1, details: id === "links" ? ["there is no build"] : [] }));
-      const end = raw(JSON.stringify({ schemaVersion: 1, status: "failed", startedAt: new Date().toISOString(), node: NODE, checks }), 1)(folder);
+      const end = raw(JSON.stringify({ schemaVersion: 2, status: "failed", startedAt: new Date().toISOString(), node: NODE, checks }), 1)(folder);
       writeFileSync(join(folder, ".harness/links.log"), "nothing to look at\n");
       return end;
     };
@@ -520,7 +520,7 @@ describe("a project that is not good is not made", RUNS, () => {
     const result = await generate(bakery, optionsFor({ _gitignore: "node_modules/\n/.harness/\n" }));
     expect(result).toMatchObject({ status: "failed", problem: { code: "secrets-not-ignored" }, secrets: { ignored: false }, checks: [] });
     const hiding = await generate(bakery, optionsFor({ _gitignore: "node_modules/\n.env\npublic/\n" }));
-    expect(hiding).toMatchObject({ status: "failed", problem: { code: "files-ignored", details: ["public/robots.txt"] }, checks: [] });
+    expect(hiding).toMatchObject({ status: "failed", problem: { code: "files-ignored", details: ["public/favicon.svg", "public/robots.txt"] }, checks: [] });
     expectNoProject();
   });
 
@@ -646,7 +646,7 @@ describe("a dry run", () => {
       if (plan.readiness === "blocked") expect(result.status, file).toBe("blocked");
       else {
         expect(result, file).toMatchObject({ status: "would-generate", problem: null, destination: { path: join(base, "never-made", plan.project.slug), created: false }, secrets: null });
-        expect(result.files).toEqual(expect.arrayContaining(["package.json", "src/design/brand.css", "src/site.ts", METADATA_FILE]));
+        expect(result.files).toEqual(expect.arrayContaining(["package.json", "public/favicon.svg", "src/design/brand.css", "src/site.ts", METADATA_FILE]));
       }
       const { character, primaryColor } = plan.design;
       if (plan.readiness === "blocked") expect(result.design, file).toBeNull();
@@ -674,7 +674,7 @@ describe("nexora generate", RUNS, () => {
     expect(code).toBe(EXIT_OK);
     const result = GenerationResultSchema.parse(JSON.parse(stdout));
     expect(result.destination).toEqual({ path: join(root, SLUG), created: true });
-    expect(stderr).toMatch(/^Writing 15 files \.\.\.\nInstalling the packages \.\.\.\nChecking the project: .* \.\.\.\n$/);
+    expect(stderr).toMatch(/^Writing 16 files \.\.\.\nInstalling the packages \.\.\.\nChecking the project: .* \.\.\.\n$/);
     expect(listeners()).toBe(before);
   });
 

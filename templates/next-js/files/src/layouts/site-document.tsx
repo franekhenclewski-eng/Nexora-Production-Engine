@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { Cluster } from "../components/cluster.tsx";
 import { Header } from "../components/header.tsx";
+import { Link } from "../components/link.tsx";
 import { Section } from "../components/section.tsx";
-import { link } from "../design/classes.ts";
 import "../design/design.css";
 import { languageName, localePath, textDirection } from "../locales.ts";
 import { locales, name } from "../site.ts";
@@ -27,10 +27,9 @@ export function SiteDocument({ locale, start = false, children }: Props) {
               <Cluster as="ul">
                 {locales.map((other) => (
                   <li key={other}>
-                    {/* Not next/link: another language is another document. */}
-                    <a href={localePath(other)} hrefLang={other} lang={other} dir={textDirection(other)} aria-current={start && other === locale ? "page" : undefined} className={link}>
+                    <Link href={localePath(other)} hrefLang={other} lang={other} dir={textDirection(other)} aria-current={start && other === locale ? "page" : undefined}>
                       {languageName(other)}
-                    </a>
+                    </Link>
                   </li>
                 ))}
               </Cluster>

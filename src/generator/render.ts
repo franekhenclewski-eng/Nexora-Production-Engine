@@ -3,6 +3,7 @@ import { join, relative } from "node:path";
 import { inline } from "../report/markdown.js";
 import type { DesignDirection, ProjectPlan } from "../types.js";
 import { CHARACTERS, paletteOf, textSizes } from "./design/characters.js";
+import { shadeForTabs } from "./design/palette.js";
 import type { Scaffold } from "./scaffold.js";
 
 export interface RenderedFile {
@@ -43,7 +44,7 @@ function replaceOnce(text: string, literal: string, replacement: string): string
   return text.replace(literal, () => replacement);
 }
 
-/** The file of a project that no template holds: its values come from the plan. */
+/** A file of a project that no template holds, like its favicon.svg: the values come from the plan. */
 export const BRAND_FILE = "src/design/brand.css";
 
 /** The text of BRAND_FILE: what makes one site look different from another. The rest of the scale is in tokens.css of the templates. */
@@ -64,6 +65,11 @@ export function brandCss(design: DesignDirection): string {
 ${tokens.map(([name, value]) => `  --${name}: ${value};`).join("\n")}
 }
 `;
+}
+
+/** A dot in the shade of the main colour that is seen on a light and on a dark tab, until the site has a sign of its own. */
+export function faviconSvg(design: DesignDirection): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="${shadeForTabs(paletteOf(design).primary)}" /></svg>\n`;
 }
 
 /**
@@ -94,6 +100,7 @@ export function renderScaffold(scaffold: Scaffold, { project: { slug, name }, pr
     ),
   );
   files.set(BRAND_FILE, brandCss(design));
+  files.set(`${scaffold.publicFolder}/favicon.svg`, faviconSvg(design));
   // In one pass: a name can itself hold "{{slug}}".
   const values = new Map([["name", inline(name)], ["slug", slug]]);
   files.set("README.md", read("README.md").replace(/\{\{(\w+)\}\}/g, (placeholder, key: string) => {

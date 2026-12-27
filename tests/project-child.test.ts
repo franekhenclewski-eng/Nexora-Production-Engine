@@ -320,6 +320,12 @@ describe("redaction", () => {
       "        /reset-password: could not be measured (TimeoutError: page.goto: Timeout 30000ms exceeded.)",
       "skipped responsive (0 ms)",
       "        Needs: build",
+      "failed  design (1100 ms)",
+      '        /login/: class "password-form" in the HTML :: no rule has it; correct the name, or declare its value in the design system',
+      "        /reset-password: .password-form { background-color: #fe0102 } :: #fe0102 is not taken from the design system; use a token, or declare one",
+      "        /token/: .p-[13px] { padding: 13px } :: 13px is not taken from the design system; use a token, or declare one",
+      "        /login/: <input> shows rgb(223, 217, 219) on rgb(255, 255, 255) :: a contrast of 1.39:1 is too low to read; it takes 4.5:1",
+      "        /login/: .bg-(--color-password) { background-color: var(--color-password) } :: --color-password is declared nowhere; correct the name, or declare it",
       "Error: Missing environment variables: CONTENT_TOKEN, SMTP_PASSWORD. Set them in .env, see .env.example.",
       // The tools.
       "src/pages/login.astro(12,3): error TS2304: Cannot find name 'password'.",

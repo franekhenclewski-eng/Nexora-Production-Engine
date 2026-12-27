@@ -63,8 +63,9 @@ export const field = {
   control,
   select: `${control} chevron pe-12`,
   choice: "flex items-start gap-3",
-  // A browser paints the edge of the box itself, so an outline marks a wrong one; with the focus it is the ring of the focus.
-  checkbox: "size-6 shrink-0 accent-primary aria-invalid:not-focus-visible:outline-focus aria-invalid:not-focus-visible:outline-danger",
+  // Its edge stays visible when it is disabled: no text in it says that it is there.
+  checkbox:
+    "tick size-6 shrink-0 border border-field bg-surface text-ink checked:border-primary-edge checked:bg-primary checked:text-on-primary aria-invalid:border-danger disabled:border-field disabled:bg-surface-muted disabled:text-ink-muted",
 };
 
 export const header = {
@@ -89,7 +90,7 @@ export const prose = "prose";
 const picture = "cropped rounded-card";
 export const figure = {
   root: "flex flex-col gap-3",
-  wide: `${picture} aspect-3/2`,
+  wide: `${picture} aspect-wide`,
   square: `${picture} aspect-square`,
   caption: "text-sm",
 };

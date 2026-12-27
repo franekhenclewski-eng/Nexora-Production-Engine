@@ -1,0 +1,374 @@
+/* A stylesheet that no build has changed: it lies in the folder of the files that are served as they are. mistakes.html links it. */
+@import "/imported.css" (min-width: 715px);
+@import "/print.css" print;
+@import "https://example.com/imported.css";
+@import "/no-such-import.css";
+@namespace planted url("http://www.w3.org/2000/svg");
+
+.in-hover:hover {
+  font-family: "Comic Sans MS";
+}
+.in-nested {
+  i {
+    padding: var(--spacing-4);
+  }
+  margin: 26px;
+}
+.in-nested-condition {
+  @media screen and (min-width: 48rem) {
+    margin: 30px;
+  }
+}
+@position-try --in-place {
+  margin: 28px;
+}
+@property --in-property {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 41px;
+}
+.in-property {
+  padding: var(--in-property);
+}
+@media not (forced-colors: active) {
+  .in-most-colours {
+    margin: 47px;
+  }
+}
+@media (forced-colors: none) {
+  .in-own-colours {
+    margin: 48px;
+  }
+}
+@media print, (min-width: 48rem) {
+  .in-print-and-more {
+    margin: 49px;
+  }
+}
+.in-shadow {
+  --shadow-raised: 0 1px 3px 0 rgb(200 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+}
+.in-mixed-shadow {
+  text-shadow: 0 1px 3px color-mix(in oklab, var(--color-ink) 20%, transparent);
+}
+.in-vivid {
+  --color-vivid: oklch(0.9 0.15 70);
+}
+/* Not for older browsers: the value in @supports is a mistake too, or does not replace the one outside. */
+.in-both {
+  color: gold;
+}
+@supports (color: red) {
+  .in-both {
+    color: khaki;
+  }
+}
+.in-no-browser {
+  color: gold;
+}
+@supports not (color: red) {
+  .in-no-browser {
+    color: var(--color-ink);
+  }
+}
+@supports (color: red) {
+  .in-first {
+    color: var(--color-ink);
+  }
+}
+.in-first {
+  color: gold;
+}
+.in-important {
+  color: gold !important;
+}
+@supports (color: red) {
+  .in-important {
+    color: var(--color-ink);
+  }
+}
+section {
+  .in-section {
+    color: gold;
+  }
+}
+@supports (color: red) {
+  .in-section {
+    color: var(--color-ink);
+  }
+}
+.in-other-property {
+  color: gold;
+}
+@supports (color: red) {
+  .in-other-property {
+    fill: var(--color-ink);
+  }
+  .in-other-selector {
+    color: var(--color-ink);
+  }
+}
+/* Of the page transitions of Astro, a time that the site has chosen, and an animation that is not Astro's. */
+.in-transition {
+  animation-name: astroFadeOut;
+  animation-duration: 437ms;
+}
+.in-own-animation {
+  animation-name: appear;
+  animation-duration: 180ms;
+}
+/* Nothing in src/ uses this token, so Tailwind leaves it out. */
+.in-public {
+  padding: var(--spacing-elsewhere, 51px);
+  margin: var(--spacing-elsewhere);
+}
+.in-lines-of-code {
+  max-width: calc(
+    var(--spacing-4) * (3 + 4)
+  );
+}
+.in-factors {
+  width: max(var(--spacing-4) * 17, 20%);
+  height: min(18 * var(--spacing-4), 90vh);
+  min-width: min(var(--spacing-4) / 3, 90vw);
+  transform: translate(50%) scaleX(2);
+}
+.in-matrix {
+  transform: matrix(2, 0, 0, 2, 0, 0);
+}
+.container {
+  max-width: 71rem;
+}
+.in-container {
+  max-width: 48rem;
+}
+.in-shares {
+  row-gap: 10%;
+  letter-spacing: 10%;
+  word-spacing: 10%;
+  text-indent: 10%;
+  border-radius: 30%;
+  font-size: 50%;
+  zoom: 2;
+}
+.in-columns {
+  column-gap: 10%;
+}
+.in-units {
+  margin: 3ric;
+  rotate: 0.3rad;
+}
+.in-lines {
+  border: solid var(--color-line);
+  outline: dashed var(--color-line);
+  column-rule: dotted var(--color-line);
+}
+.in-sides-of-lines {
+  border-top: double var(--color-line);
+  border-inline-end: ridge var(--color-line);
+  border-block-end-width: thick;
+  outline-width: medium;
+  column-rule-width: thin;
+}
+/* What asks another server, or would only in this state, on paper or with this font. */
+.in-state:hover {
+  background-image: url("https://example.com/state.png");
+}
+.in-set {
+  background-image: image-set("https://example.com/set.png" 1x, url(/favicon.svg) 2x);
+}
+.in-file {
+  --file: url(//example.com/file.png);
+}
+@font-face {
+  font-family: Foreign;
+  src: local("Foreign"), url("https://example.com/font.woff2") format("woff2");
+}
+@media print {
+  .in-foreign-print {
+    list-style-image: url("https://example.com/print.png");
+  }
+}
+.in-forms {
+  aspect-ratio: 1;
+  &:hover {
+    aspect-ratio: auto 16 / 9;
+  }
+}
+.in-thin-lines {
+  border-block-end: 1px solid var(--color-line);
+  outline-width: 1px;
+  column-rule: 1px dotted var(--color-line);
+  text-decoration-thickness: 1px;
+  box-shadow: 0 0 0 1px var(--color-line);
+}
+/* Not cut off, so it can be seen. */
+.in-small-box {
+  position: absolute;
+  width: 1px;
+  clip-path: inset(10%);
+}
+.in-small-window {
+  position: absolute;
+  height: 1px;
+  clip: rect(0, 100px, 100px, 0);
+}
+/* The browser no longer knows the first value of these. */
+.in-replaced-line {
+  border: 1px solid var(--color-line);
+  border-bottom: 0;
+}
+.in-replaced-ground:hover {
+  background: url("https://example.com/ground.png") var(--color-ink);
+  background-size: cover;
+}
+.in-notations {
+  --hsl: hsl(0 100% 50%);
+  --hwb: hwb(0 0% 0%);
+  --lab: lab(50% 0 0);
+  --lch: lch(50% 0 0);
+  --color: color(srgb 1 0 0);
+  background-image: linear-gradient(var(--hsl), var(--hwb), var(--lab), var(--lch), var(--color));
+}
+.in-colours {
+  text-decoration: underline wavy red;
+  column-rule: 1px solid red;
+  text-emphasis: dot red;
+  filter: drop-shadow(0 0 1px red);
+  list-style-image: linear-gradient(red, red);
+}
+
+/* And what is no mistake. */
+/* Files of the site, also with the address that good.html gives it, and what is no file of another server. */
+.good-addresses:hover {
+  background-image: url("https://planted.example/picture.png"), url("/favicon.svg"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E");
+  filter: url(#good-filter);
+  content: "url(https://example.com/text.png)";
+}
+.good-for-readers {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  clip: rect(0, 0, 0, 0);
+}
+.good-for-older-readers {
+  position: absolute;
+  width: 1px;
+  clip: rect(1px, 1px, 1px, 1px);
+}
+.good-for-new-readers {
+  position: absolute;
+  height: 1px;
+  clip-path: inset(100%);
+}
+html {
+  scroll-behavior: smooth;
+}
+@property --color-vivid {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: gold;
+}
+/* Of the pages of this trial, only no-doctype.html sets --good-place. */
+.good-list > * {
+  animation-delay: calc(var(--good-place) * var(--transition-duration-quick));
+}
+.good-outline {
+  outline: var(--good-width) dashed var(--color-ink);
+}
+.good-steps > * {
+  animation-delay: calc(var(--good-step) * var(--transition-duration-quick));
+  rotate: calc(var(--good-step) * 36deg);
+  z-index: calc(var(--good-step) * var(--good-columns));
+  flex-basis: calc((100% - var(--spacing-4) * (var(--good-columns) - 1)) / var(--good-columns));
+}
+@page {
+  margin: 2cm;
+}
+@media only print {
+  .good-by-hand {
+    padding: 14pt;
+  }
+}
+@media print and (min-width: 20cm), print and (orientation: landscape) {
+  .good-by-hand {
+    padding: 15pt;
+  }
+}
+@media screen and (forced-colors: active) {
+  .good-by-hand {
+    border: 3px solid ButtonText;
+  }
+}
+@media (min-resolution: 2dppx) {
+  .good-by-hand {
+    display: block;
+  }
+}
+@scope (.good-scope) to (.good-limit) {
+  b {
+    padding: var(--spacing-4);
+  }
+}
+.good-for-older-browsers {
+  color: gold;
+}
+@supports (color: red) {
+  .good-for-older-browsers {
+    color: var(--color-ink);
+  }
+}
+@position-try --good-place {
+  margin: var(--spacing-4);
+}
+.good-by-hand {
+  --good-text: 'x; color: red' "\"; color: red";
+  --good-none: #0000;
+  --text-own: var(--spacing-4);
+  padding: var(--text-own);
+  color: var(--good-none);
+  margin: 0 calc((var(--spacing-1) + var(--spacing-2)) * -1) 0 calc((var(--spacing-1) + var(--spacing-2)) * -1);
+  inset: var(--spacing-4, max(13px, calc(13px * 2)));
+  clip-path: inset(0 round var(--radius-control));
+  border-radius: 50% 50% 0 0;
+  grid-template-columns: repeat(3, min(100%, var(--spacing-12)));
+  grid-row: 1 / var(--good-end, 3);
+  width: 50cqw;
+  rotate: 0.25turn;
+  transform: scale(-1, 1);
+  background-image: image-set(url("/favicon.svg") 2x);
+  outline: none;
+  background-color: transparent;
+  accent-color: light-dark(var(--color-ink), var(--color-primary));
+}
+.good-start {
+  font-weight: initial;
+}
+.good-words {
+  font-family: unset;
+  font-size: revert;
+  font-weight: revert-layer;
+  line-height: initial;
+}
+@scope (.in-one-scope) {
+  i {
+    margin: 31px;
+  }
+}
+@scope (.in-other-scope) {
+  i {
+    margin: 31px;
+  }
+}
+.without-line {
+  border: none;
+}
+.with-style {
+  border-style: solid;
+  border-color: var(--color-line);
+}
+.with-own-line {
+  --good-line: var(--border-width-mark);
+  border: var(--good-line) solid var(--color-line);
+}

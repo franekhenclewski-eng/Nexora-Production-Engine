@@ -1,0 +1,48 @@
+
+/* Of the trial: tokens of kinds that this file does not have yet. They are declared, so their use is no mistake. */
+@theme {
+  --color-tinted: oklch(0.36 0.15 20);
+  --shadow-raised: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --inset-shadow-deep: inset 0 1px 2px oklch(0.3 0.02 250 / 0.2);
+  --text-shadow-soft: 0 1px 2px rgb(0 0 0 / 0.1);
+  /* Outside sRGB: a build adds another colour for older browsers. */
+  --color-vivid: oklch(0.9 0.15 60);
+  --shadow-vivid: 0 1px 2px oklch(0.9 0.15 60 / 0.4);
+  --shadow-mixed: 0 1px 2px color-mix(in oklab, var(--color-ink) 20%, transparent), 0 2px 4px var(--color-line);
+  --inset-shadow-mixed: inset 0 1px 2px color-mix(in oklab, var(--color-ink) 20%, transparent);
+  --text-shadow-mixed: 0 1px 2px color-mix(in oklab, var(--color-ink) 20%, transparent);
+  --drop-shadow-mixed: 0 1px 2px color-mix(in oklab, var(--color-ink) 20%, transparent), 0 2px 4px var(--color-line);
+  --text-indent-deep: 3rem;
+  --text-decoration-thickness-strong: 5px;
+  --ease-soft: cubic-bezier(0.2,0,0,1);
+  --transition-duration-quick: 150ms;
+  --transition-duration-page: 240ms;
+  --opacity-dim: 0.85;
+  --opacity-faint: 0.1;
+  --tracking-wide: 0.025em;
+  --leading-loose: 1.80;
+  --text-hero: 2.50rem;
+  --text-hero--letter-spacing: 0.01em;
+  --text-mark: 1.2rem;
+  --background-image-fade: linear-gradient(
+    to right,
+    rgb(0 0 0 / 0.1),
+    transparent
+  );
+  --aspect-photo: 3 / 2;
+  --blur-soft: 4px;
+  --clip-path-tag: polygon(
+    0 0,
+    100% 0,
+    95% 100%
+  );
+  /* As a framework that loads a font gives it: by a variable. */
+  --font-loaded: var(--font-of-framework);
+  --spacing-elsewhere: 2rem;
+  --animate-appear: appear 0.2s ease-out;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}

@@ -1,0 +1,136 @@
+/* Mistakes in a stylesheet of the site. design.css of the planted project imports it. */
+.in-stylesheet {
+  border: 1px dashed gold;
+  &:hover {
+    padding: 14px;
+  }
+}
+.in-apply {
+  @apply p-[17px];
+}
+.in-alpha {
+  color: --alpha(var(--color-ink) / 40%);
+}
+.in-variable {
+  color: var(--color-missing);
+}
+.in-shorthand {
+  margin: 0 var(--spacing-2) 0 0;
+}
+.in-sides {
+  scroll-padding: 0 var(--spacing-1) 0 0;
+  border-width: 0 var(--border-width-thin) 0 0;
+  border-color: var(--color-line) var(--color-ink) var(--color-line) var(--color-line);
+  border-radius: 0 var(--radius-card) var(--radius-card) 0;
+  text-align: left !important;
+  float: left;
+  clear: right;
+  justify-self: right;
+}
+.in-kinds {
+  letter-spacing: var(--spacing-1);
+  outline-width: var(--spacing-1);
+  border-width: var(--spacing-1);
+  color: var(--spacing-1);
+  fill: var(--spacing-1);
+  stroke: var(--spacing-1);
+  opacity: var(--spacing-1);
+  scale: var(--spacing-1);
+  font-weight: var(--spacing-1);
+}
+.in-widths {
+  letter-spacing: var(--container-prose);
+  opacity: var(--breakpoint-md);
+  line-height: var(--aspect-photo);
+}
+.in-theme {
+  background-color: var(--color-stray);
+}
+@media (max-width: 777px) {
+  .in-media {
+    padding: var(--spacing-4);
+  }
+}
+@keyframes in-keyframes {
+  from {
+    background-color: khaki;
+  }
+}
+@layer base {
+  h6 {
+    letter-spacing: 3px;
+    /* Tailwind's reset gives this to <hr>, and to nothing else. */
+    border-top-width: 1px;
+  }
+}
+/* Tokens belong in tokens.css and brand.css. */
+@theme {
+  --color-stray: #fe0910;
+  --radius-card: 5px;
+}
+
+/* And what is no mistake. */
+@font-face {
+  font-family: Planted;
+  src: local("Planted");
+  font-weight: 400 700;
+}
+.\32 nd.świat {
+  padding: var(--spacing-4);
+}
+.good-rules {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) auto;
+  aspect-ratio: auto var(--aspect-photo);
+  background-image: url("/favicon.svg");
+  background-size: 50% auto;
+  background-position: 37% 20%;
+  mask-image: linear-gradient(black, transparent);
+  padding: var(--spacing-4) calc(var(--spacing-4) * -1 + var(--spacing-6));
+  height: calc(100dvh - var(--spacing-12));
+  border-block-end: var(--border-width-thin) solid var(--color-line);
+  content: "x; color: red";
+  --good-picture: url(/13px-red.svg);
+  list-style-image: var(--good-picture);
+  --good-left: var(--spacing-4);
+  --good-loop: var(--good-circle);
+  --good-circle: var(--good-loop);
+  margin-block: var(--good-circle);
+  font-size: 100%;
+  text-shadow: var(--text-shadow-soft);
+}
+/* For what Markdown writes, as the README of an Astro project says. */
+.footnotes {
+  font-size: var(--text-sm);
+}
+.data-footnote-backref {
+  text-decoration: none;
+}
+.contains-task-list {
+  list-style: none;
+}
+.task-list-item input {
+  accent-color: var(--color-primary);
+}
+.font-of-framework {
+  --font-of-framework: "Loaded", "Loaded Fallback";
+}
+.font-of-framework-in-class {
+  font-family: Loaded, "Loaded Fallback";
+}
+@media print {
+  .good-rules {
+    color: black;
+    padding: 12pt;
+  }
+}
+@media (forced-colors: active) {
+  .good-rules {
+    border-color: ButtonText;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .good-rules {
+    transition: none;
+  }
+}
