@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # Full history: the Graphify ledger cites commits as evidence (npm run check:ledger).
+          # Full history: the ledger step below needs origin/main and the merge base with it.
           fetch-depth: 0
           # The job token is not left in .git/config for the later steps, which run dependency code; nothing here
           # pushes or fetches after the checkout (check:policy allows this input only as false, both readings).
@@ -67,13 +67,11 @@ jobs:
       - name: Unit and integration tests
         run: npm test
 
-      - name: Graphify ledger evidence (NEXORA-OP-1 §11)
-        run: npm run check:ledger
-
       - name: Build
         run: npm run build
 
-      # Compares the ledger with the one at the merge base with main (on main itself: with itself, so it passes).
+      # Compares the ledger with the one at the merge base with main (on main itself: with itself, so it passes). The
+      # evidence the ledger cites is checked in the job ledger-evidence.
       - name: Graphify ledger transitions (NEXORA-OP-1 §11)
         run: npm run check:ledger -- --since origin/main
 
@@ -111,6 +109,41 @@ jobs:
 
       - name: Dependency audit (production dependencies)
         run: npm audit --omit=dev --audit-level=high
+
+  # Runs the test files the Graphify ledger cites as evidence and checks its cited documents and commits (NEXORA-OP-1
+  # §11). These are most of the test files, which the verify job runs too, so it is a separate job: the two run at the
+  # same time. It is not in the ruleset's required checks, but the gated merge (npm run merge-pr) refuses a head on
+  # which it failed, was cancelled or has not ended, and check:policy, which the required check runs, refuses a ci.yml
+  # without it: the job has this id and name, sets only name, runs-on, timeout-minutes, permissions (at most
+  # contents: read) and steps (no if, needs, continue-on-error or env), starts with the same setup and policy steps as
+  # the verify job, and then has this one step.
+  ledger-evidence:
+    name: Graphify ledger evidence
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Full history: the ledger cites commits. In a shallow clone check:ledger only notes that it did not check them.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Policy integrity
+        run: node scripts/check-policy.mjs
+
+      - name: Install
+        run: npm ci --ignore-scripts
+
+      - name: Policy integrity (installed node_modules/.bin)
+        run: node scripts/check-policy.mjs
+
+      - name: Graphify ledger evidence (NEXORA-OP-1 §11)
+        run: npm run check:ledger
 
   # Part I finding 007: Verify runs on the Node version of .nvmrc; this job runs the tests and the build on the other
   # versions package.json supports ("engines"). tests/node-versions.test.ts pins the whole job. It is not a required
