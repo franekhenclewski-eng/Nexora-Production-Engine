@@ -5,7 +5,7 @@ _Last updated: 2026-12-24_
 ## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part II in progress (v0.2.0)
 
 The product roadmap is [`docs/roadmap/MASTER-ROADMAP.md`](roadmap/MASTER-ROADMAP.md) (`NEXORA-RM-1`, adopted
-2026-12-20, version 1.6 since 2026-12-24). Under its execution rules (§4), every stage starts with an assessment of
+2026-12-20, version 1.7 since 2026-12-27). Under its execution rules (§4), every stage starts with an assessment of
 the repository, and a stage counts as complete only with verification evidence against its exit criteria. This file
 records the current position, those assessments and that evidence; a Part's detailed tasks are in its Part document.
 **Stage 0 is complete** (closed 2026-12-21, evidence below). It was recorded then as "Stage I" (commit ce1d393,

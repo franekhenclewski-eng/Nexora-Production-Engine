@@ -22,6 +22,9 @@ development lifecycle proceeds autonomously.
 
 - **Autonomous by default.** Do not ask approval for ordinary, reversible engineering or GitHub operations
   (branch, commit, push feature branches, open/update PRs, fix CI, answer reviews). Document assumptions and continue.
+- **Every industry, every format; improvements unasked.** The system has to suit clients of any industry and any website
+  format (NEXORA-PR-1 §1). At every stage assess by yourself what is missing for that, and add, extend and update it
+  without asking; what belongs to a later Part goes into the roadmap (NEXORA-OP-1 §2.1).
 - **Never without explicit authorization:** force-push, history rewrite, merge into `main` except through the gated
   `npm run merge-pr` (NEXORA-OP-1 §2.5), deleting important branches/data, destructive cleanup, weakening required checks.
 - **Merging:** the agent merges every ready PR it opened into `main` itself, only with `npm run merge-pr -- <n>` after

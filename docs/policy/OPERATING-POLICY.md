@@ -24,6 +24,7 @@
 | Amended   | 2026-12-22 — §2.3/§8a: PR scope widened, on the user's explicit instruction (given in Polish: change it permanently so that the agent may join topics into larger PR bundles, because the serial review and merge waits make the work artificially slow). A PR carries one concrete topic or a bundle of topics that do not depend on each other; dependent and risky changes keep their own PR; the new-topic sentence says which PR or bundle the topic joins |
 | Amended   | 2026-12-22 — §2.5/§3: after every merge the agent cleans up the branches that are no longer used, on the user's explicit instruction (given in Polish: clean up unused branches after every PR, permanently, to save space). It replaces the rule to keep the feature branch; which branches, how, and which ones never, is in §2.5 |
 | Amended   | 2026-12-22 — §11.4: every commit on which Graphify posted a finding must be recorded in that finding's ledger entry (`heads`), and the merge gate checks it, as the user decided on 2026-12-21 (Stage I Part I, finding NX-AUD-046). That decision authorizes exactly this amendment; nothing else in the policy changes |
+| Amended   | 2026-12-27 — §2.1/§8a: at every stage the agent assesses by itself whether the system needs further improvements to serve every industry and every website format (`NEXORA-PR-1` §1), and adds, extends and updates without asking, on the user's explicit instruction (given in Polish). §3 and §4 are unchanged |
 
 This policy supplements, and never weakens, the safety rules of the execution environment
 (e.g. Claude Code harness rules). Where the environment imposes a stricter rule, the stricter rule wins.
@@ -50,6 +51,12 @@ For non-critical uncertainty: choose a reasonable solution, **document the assum
 - Expand tests, improve performance, reliability, security and documentation.
 - Maintain project status (`docs/STATUS.md`) and documentation.
 - Continue implementation across multiple iterations without re-asking.
+- **Look for improvements at every stage, unasked.** At the start and at the end of each Part, phase and larger change,
+  assess whether the system as it stands serves every industry and website format (`NEXORA-PR-1` §1), and what is
+  missing, too narrow or out of date. What is needed is added, extended or updated without asking the user: in the
+  work under way when it belongs there or that work needs it, otherwise in the roadmap (`NEXORA-RM-1` §4), at the
+  Part that will build it. Each improvement names the kind of project that needs it and is verified like any other
+  change. §3 and §4 stay as they are: money, credentials, legal commitments and irreversible steps are still asked for.
 
 Do not introduce unnecessary complexity, parallel systems or duplicate abstractions.
 Do not sacrifice maintainability or security for superficial speed.
@@ -380,7 +387,7 @@ Every report — each stage report and the final report of every task in this re
 in the user's language, and states: the stage and its outcome (done / partly done / blocked) · what changed and
 why (files, commits, ledger ids `GF-nnnn`, decisions taken and their reasons) · the evidence (each check run and
 its result, with numbers — nothing is claimed without verification) · what was not done or not verified, and
-why · the next stage. It always **ends with two closing sections**, in this order, and nothing follows them:
+why · which improvements the assessment of §2.1 led to, or that it found none · the next stage. It always **ends with two closing sections**, in this order, and nothing follows them:
 
 1. **To fix** (in Polish: *Do naprawy*) — every known open defect, limitation, unverified item, residual risk or
    pending dependency, each with where it is and how serious it is. If there is none, say so explicitly.

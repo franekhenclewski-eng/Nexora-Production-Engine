@@ -3,7 +3,7 @@
 | Field      | Value                                                                                                   |
 | ---------- | ------------------------------------------------------------------------------------------------------- |
 | Roadmap ID | `NEXORA-RM-1` (cite as `NEXORA-RM-1 §<section>` or by stage, e.g. `NEXORA-RM-1 Stage II`)               |
-| Version    | 1.6 — Part II of Stage II started (2026-12-24; history in §7)                                           |
+| Version    | 1.7 — every industry and format (2026-12-27; history in §7)                                             |
 | Project    | Nexora Production Engine                                                                                |
 | Target     | Production-ready autonomous website production system                                                   |
 | Adopted    | 2026-12-20, on the user's explicit instruction                                                          |
@@ -24,7 +24,8 @@ The system should minimize human involvement while maintaining high engineering 
 project-specific adaptability and operational safety.
 
 The primary objective is not to create another website generator, but a reusable production system capable of
-handling different types of website projects and delivering them with consistent quality.
+handling website projects of every industry and format and delivering them with consistent quality
+([`NEXORA-PR-1`](../principles/MINIMAL-INTAKE-AND-ADAPTIVE-WORKFLOWS.md) §1).
 
 ## 2. Development Principles
 
@@ -37,6 +38,8 @@ handling different types of website projects and delivering them with consistent
 7. Maintain production-ready implementation standards, regression tests and documented architectural decisions.
 8. Adapt the roadmap to actual repository progress rather than implementing predetermined tasks regardless of
    necessity.
+9. Assess at every stage whether serving every industry and format needs further improvements, and add them without
+   waiting to be asked (`NEXORA-OP-1` §2.1).
 
 ## 3. Master Roadmap
 
@@ -444,6 +447,9 @@ with evidence whether NEXORA is commercially ready. It settles exit criterion 3.
 
 - The roadmap defines product milestones, not rigid implementation sequences.
 - Each stage must begin with an assessment of the current repository state.
+- The assessment at the start and at the end of a Part also asks what the system needs in order to serve more industries
+  and formats, or to serve them better. The Part document records the answer. What the Part itself needs is added to it;
+  the rest is added to the scope of the Part that will build it, with an entry in §7.
 - Tasks should be derived from actual architectural needs and validated findings.
 - Existing functionality must be reused whenever practical.
 - Every significant implementation must include appropriate tests and documentation.
@@ -503,6 +509,7 @@ change to the product direction must be documented with its rationale (§7).
 | 1.4 | 2026-12-22 | Stage I is closed: both of its Parts are complete and its four exit criteria are met, with the evidence in `docs/STATUS.md`. Nothing else changes: the objectives, the exit criteria and the Parts of all stages stay as they are. |
 | 1.5 | 2026-12-23 | Stage II has been assessed and its Part I started, with a document of its own. The assessment confirms the four Parts and changes no objective, exit criterion, scope or dependency. The date on which Stage I closed is corrected to that of the merge that closed it, 2026-12-23 (UTC). |
 | 1.6 | 2026-12-24 | Part I of Stage II is complete, and Part II started on the user's instruction, with a document of its own. Its assessment changes no objective, exit criterion, scope or dependency. |
+| 1.7 | 2026-12-27 | On the user's instruction: the objective names websites of every industry and format, and the assessment at the start and at the end of each Part looks for improvements that this needs, which the agent adds without asking (§1, §2, §4). The exit criteria, scopes and dependencies of the stages are unchanged. |
 
 ## Final Product Vision
 

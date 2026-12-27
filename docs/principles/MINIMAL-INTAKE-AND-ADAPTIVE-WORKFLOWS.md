@@ -15,6 +15,15 @@ and preparation, and the majority of the development lifecycle then proceeds aut
 Optimize for **minimal user involvement, maximum practical automation, project-specific adaptability and
 consistently high production quality** — not automation for its own sake.
 
+**Every industry, every format** (user decision, 2026-12-27). NEXORA is made for clients of any industry and for any
+format of website: a landing page, a company site, a portfolio, a blog, a shop, bookings, a member area, a web
+application, a multilingual site or the modernization of an existing one. It therefore works tactically: it reads from
+the brief what this industry and this format need (content, structure, functions, tone, the rules and professional
+ethics that apply to it) and chooses its means accordingly, instead of pressing each project into one pattern. No
+industry or format is ruled out by a template, a component or a rule. What the system cannot do yet is named in the
+plan or the report, never passed over in silence, and is a candidate for the next improvement
+(`NEXORA-OP-1` §2.1).
+
 ## 2. Minimal brief
 
 Required (and nothing else):
@@ -81,3 +90,5 @@ post-delivery maintenance.
 2. Every new workflow needs: conditions (`appliesWhen`), adaptation rules, validation checks and tests.
 3. A rule that produced a wrong plan gets a regression test with the brief that exposed it.
 4. Review the catalog after each delivered project (maintenance workflow) and record learnings in an ADR when they change architecture.
+5. At every stage, ask which industries and formats the present state would serve badly, and close the gap or place it in
+   the roadmap (`NEXORA-OP-1` §2.1). An example brief or a test shows that the gap is closed.
