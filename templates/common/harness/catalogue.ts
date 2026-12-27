@@ -62,6 +62,23 @@ export async function serveCatalogue(context: BrowserContext, origin: string, pa
   );
 }
 
+/**
+ * Notes each address of another server that the catalogue asks for, with the first of its pages that does. Nothing for another
+ * page: that one can need a map or a film. Call it before the tab opens the page. It does not see what is asked for only in a
+ * state such as hover, nor a script: the catalogue refuses each one before it is asked for, also those of the start page. That
+ * policy does not reach into a frame with a page of the site: a script and a late picture there are not noted.
+ */
+export function noteForeign(tab: Page, url: string, foreign: Map<string, string>): void {
+  const { origin, pathname } = new URL(url);
+  if (!pathname.startsWith(ADDRESS)) return;
+  tab.on("request", (request) => {
+    const address = request.url();
+    // Playwright tells of a refused script, too.
+    if (request.resourceType() === "script" || /^(?:data|blob):/.test(address) || new URL(address).origin === origin) return;
+    if (!foreign.has(address)) foreign.set(address, pathname);
+  });
+}
+
 /** Keeps a picture when this is the catalogue. For people: whoever has to approve the design sees it there. */
 export async function photograph(tab: Page, url: string, width: number, state = ""): Promise<void> {
   const { pathname } = new URL(url);
@@ -79,7 +96,7 @@ export async function findUnseen(tab: Page, url: string, width: number): Promise
 }
 
 /** Runs in the page. */
-function listUnseen(): string[] {
+async function listUnseen(): Promise<string[]> {
   // Of those with the same name the browser keeps only one open. One whose button nobody can see stays closed.
   for (const details of document.querySelectorAll("details")) {
     details.removeAttribute("name");
@@ -116,5 +133,9 @@ function listUnseen(): string[] {
     const link = element.closest<HTMLElement>("a, button:enabled");
     if ((link && !canBeHit(link)) || !isShown(element)) unseen.push(name);
   }
+  // What waits until a visitor comes near is asked for now. noteForeign() hears of a picture before
+  // its decode() ends, and of the rest before the page has its own address again. A policy of the site can refuse that request.
+  for (const lazy of document.querySelectorAll('[loading="lazy" i]')) lazy.setAttribute("loading", "eager");
+  await Promise.allSettled([fetch(location.href), ...[...document.images].map((image) => image.decode())]);
   return unseen;
 }

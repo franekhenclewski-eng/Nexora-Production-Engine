@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { type Browser, type BrowserContext, chromium, type LaunchOptions, type Page } from "playwright-core";
-import { findUnseen, photograph, serveCatalogue } from "./catalogue.ts";
+import { findUnseen, noteForeign, photograph, serveCatalogue } from "./catalogue.ts";
 
 /** The breakpoints that every page has to fit, in CSS pixels. */
 const WIDTHS = [360, 768, 1024, 1440];
@@ -14,16 +14,18 @@ interface Measurement {
 
 /**
  * Opens every page at every width, and with them the catalogue of the components. Returns a line for each one that is wider
- * than the window, or lacks what a page declares, and for a catalogue with something that nobody can see.
+ * than the window, or lacks what a page declares, for a catalogue with something that nobody can see, and for each address of
+ * another server that the catalogue asks for.
  */
 export async function checkPages(origin: string, pages: readonly string[], withCatalogue = false): Promise<string[]> {
   const browser = await launch();
   try {
     const context = await browser.newContext({ serviceWorkers: "block" });
-    // Only the site itself: the result must not depend on another server.
+    // Only the site itself. A redirect from it to another server is followed: Playwright asks this about its first address only.
     await context.route((url) => url.origin !== origin, (route) => route.abort());
     // A set, because what a page lacks is the same at every width.
     const problems = new Set<string>();
+    const foreign = new Map<string, string>();
     // Without the catalogue, the pages of the site are measured all the same.
     const missCatalogue = (error: unknown): string[] => {
       problems.add(`the catalogue of the components could not be shown (${String(error).split("\n")[0]})`);
@@ -33,7 +35,7 @@ export async function checkPages(origin: string, pages: readonly string[], withC
     for (const page of [...pages, ...catalogue]) {
       try {
         for (const width of WIDTHS) {
-          const { missing, excess, elements, hidden, unseen } = await measureAt(context, origin + page, width);
+          const { missing, excess, elements, hidden, unseen } = await measureAt(context, origin + page, width, foreign);
           for (const what of missing) problems.add(`${page}: ${what}`);
           const which = elements.join(", ") || "the body";
           if (excess > 0) problems.add(`${page} at ${width} px: ${excess} px too wide (${which})${hidden ? HIDDEN : ""}`);
@@ -43,21 +45,22 @@ export async function checkPages(origin: string, pages: readonly string[], withC
         problems.add(`${page}: could not be measured (${String(error).split("\n")[0]})`);
       }
     }
-    return [...problems];
+    return [...problems, ...[...foreign].map(([address, page]) => `${page}: asks another server for ${address}${FOREIGN}`)];
   } finally {
     await browser.close();
   }
 }
 
 /** Opens the page in a tab of its own: in the same one, a page that is still on its way to another would stop the next goto(). */
-async function measureAt(context: BrowserContext, url: string, width: number): Promise<Measurement & { unseen: string[] }> {
+async function measureAt(context: BrowserContext, url: string, width: number, foreign: Map<string, string>): Promise<Measurement & { unseen: string[] }> {
   const tab = await context.newPage();
+  noteForeign(tab, url, foreign);
   try {
     await tab.setViewportSize({ width, height: 900 });
     await openPage(tab, url);
     await photograph(tab, url, width);
     const measurement = await askPage(tab, () => tab.evaluate(measure));
-    return { ...measurement, unseen: await findUnseen(tab, url, width) };
+    return { ...measurement, unseen: await askPage(tab, () => findUnseen(tab, url, width)) };
   } finally {
     await tab.close();
   }
@@ -87,15 +90,17 @@ async function tryToAsk<Answer>(tab: Page, question: () => Promise<Answer>, atte
   }
 }
 
-/** Unlike goto(), evaluate() has no limit of its own: a page can compute, or wait for a font, without end. */
+/** Unlike goto(), evaluate() has no limit of its own: a page can compute, or wait for a font or picture, without end. */
 async function tooLong(): Promise<never> {
   await sleep(30_000, undefined, { ref: false });
-  throw new Error("no answer within 30 s; does its code compute, or a font load, without end?");
+  throw new Error("no answer within 30 s; does its code compute, or a font or picture load, without end?");
 }
 
 const HIDDEN =
   ". overflow-x on <html> or <body> hides this, and with it whatever else is too wide. Put an element that may stand outside " +
   "the window into a container of its own with position: relative and overflow-x: clip";
+
+const FOREIGN = " (no component may: keep the file in the project; src/ or tests/catalogue.ts names the address)";
 
 /** The browser of HARNESS_BROWSER; without it Playwright's own, then an installed Chrome or Edge. */
 export async function launch(): Promise<Browser> {
