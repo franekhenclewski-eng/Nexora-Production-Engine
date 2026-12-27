@@ -116,7 +116,7 @@
       "id": "booking-provider",
       "field": "constraints.mustUse",
       "severity": "important",
-      "question": "Do you already use a table reservation system (e.g. TheFork, OpenTable)?",
+      "question": "Do you already use a table reservation system (e.g. TheFork, OpenTable)? Online booking is planned for \"Rezerwacja stolików online\"; if nobody books on the website, the client says so instead.",
       "assumption": "An external table reservation system is embedded; the provider is chosen during architecture."
     },
     {

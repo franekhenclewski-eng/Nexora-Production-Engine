@@ -97,7 +97,7 @@
       "id": "booking-provider",
       "field": "constraints.mustUse",
       "severity": "important",
-      "question": "Do you already use a booking/scheduling system (e.g. Calendly, Booksy, Cal.com)?",
+      "question": "Do you already use a booking/scheduling system (e.g. Calendly, Booksy, Cal.com)? Online booking is planned for \"Online appointment booking\"; if nobody books on the website, the client says so instead.",
       "assumption": "An external scheduling provider is embedded; the provider is chosen during architecture."
     },
     {

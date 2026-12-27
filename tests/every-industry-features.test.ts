@@ -737,6 +737,9 @@ describe("signing up for a training session is a booking", () => {
     ["Sign up for the yoga platform", ["user-accounts"]],
     ["Sign up for yoga newsletter", ["newsletter"]],
     ["Registration for conference sessions", ["contact-form"]],
+    ["Registration for a conference with coaching sessions", ["contact-form"]],
+    ["Rejestracja na wydarzenie i trening pokazowy", ["contact-form"]],
+    ["Registration form for training sessions", ["contact-form"]],
     ["Zapisz się na newsletter treningowy", ["newsletter"]],
   ])("%s is not: %j", (source, expected) => {
     expect(reading(source)).toEqual(expected);
@@ -1224,6 +1227,8 @@ describe("whose accounts", () => {
     "Prices visible to everyone, not only after logging in",
     "Cennik dla wszystkich, nie tylko klientów zalogowanych",
     "Prices for everyone, not only our logged-in customers",
+    "Prices visible to everyone, not only after signing in",
+    "Prices for everyone, not only signed-in customers",
     "Price list for everyone, not only for registered customers",
     "Price list not only for logged in users",
   ])("what everybody sees needs none: %s", (source) => {
@@ -1261,9 +1266,16 @@ describe("what a sign-up opens", () => {
     "Register for the massage exam",
     "Sign up and watch our training sessions",
     "Zapisz się do klubu, treningi wideo",
+    "Sign up to access recorded training sessions",
+    "Zapisz się i zobacz nagrane treningi",
+    "Zapisz się i zobacz filmy pokazujące trening",
     "Sign up for membership, coaching sessions on video",
   ])("an account: %s", (source) => {
     expect(reading(source)).toEqual(["user-accounts"]);
+  });
+
+  it("a booking beside a contact form", () => {
+    expect(reading("Contact form, sign up for a trial session")).toEqual(["contact-form", "booking"]);
   });
 
   it.each([
@@ -1275,6 +1287,8 @@ describe("what a sign-up opens", () => {
     "Sign up for online training sessions",
     "Zajęcia jogi - zapisz się online",
     "Zapisz się na trening, nagranie wideo w cenie",
+    "Zapisz się na trening i odbierz nagranie",
+    "Sign up for live-streamed yoga sessions",
   ])("a booking: %s", (source) => {
     expect(reading(source)).toEqual(["booking"]);
   });

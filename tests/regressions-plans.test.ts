@@ -338,7 +338,7 @@ describe("plans#10: booking examples match what is booked", () => {
   it("must not regress: appointments (and escape or meeting rooms) keep appointment schedulers", () => {
     for (const feature of ["Physiotherapy appointment booking", "Escape room booking", "Meeting room booking"]) {
       const result = booking([feature]);
-      expect(result.question, feature).toBe("Do you already use a booking/scheduling system (e.g. Calendly, Booksy, Cal.com)?");
+      expect(result.question, feature).toMatch(/^Do you already use a booking\/scheduling system \(e\.g\. Calendly, Booksy, Cal\.com\)\? Online booking is planned for /);
       expect(result.reason, feature).toBe(
         "Online booking needs a scheduling service (e.g. Cal.com / Calendly) connected to the client's calendar.",
       );

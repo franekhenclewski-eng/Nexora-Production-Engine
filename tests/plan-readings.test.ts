@@ -354,11 +354,22 @@ describe("a refusal beside something that is wanted", () => {
   });
 });
 
-describe("what the payments of a plan are for", () => {
-  it("the question about the provider names it, so a wrong reading is seen", () => {
-    const question = gapOf(planOf(["Contact form", "Donations"]), "payment-provider")?.question;
-    expect(question).toContain('The website takes the payments of "Donations"');
+describe("what a costly capability was read from", () => {
+  it.each([
+    ["payment-provider", "Donations", 'Online payments are planned for "Donations"; if nothing is paid on the website, the client says so instead.'],
+    ["booking-provider", "Online booking", 'Online booking is planned for "Online booking"; if nobody books on the website, the client says so instead.'],
+    ["product-catalog", "Online shop", 'An online store is planned for "Online shop"; if nothing is sold on the website, the client says so instead.'],
+    ["account-access", "Customer accounts", 'User accounts are planned for "Customer accounts"; if nobody logs in there, the client says so instead.'],
+    // Read as accounts although everybody sees it: the question shows the client what the plan made of it.
+    ["account-access", "Oferta widoczna dla zalogowanych i niezalogowanych", 'planned for "Oferta widoczna dla zalogowanych i niezalogowanych"'],
+  ])("the question %s names it, so a wrong reading is seen: %s", (id, feature, sentence) => {
+    const question = gapOf(planOf(["Contact form", feature]), id)?.question;
+    expect(question).toContain(sentence);
     expect(question).not.toContain("Contact form");
+  });
+
+  it("who gets an account is asked only when there are accounts", () => {
+    expect(gapOf(planOf(["Contact form"]), "account-access")).toBeUndefined();
   });
 });
 

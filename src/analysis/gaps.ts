@@ -747,6 +747,15 @@ function bookingProviderAssumption(brief: ProjectBrief, features: readonly Norma
 }
 
 /** Booking-provider question with examples of the right tool class (see bookingContext). */
+/**
+ * The features a costly capability was read from, for the question about it: a feature read wrongly is then seen before anybody
+ * opens an account or builds a store for it. Nothing when no feature names it.
+ */
+function plannedFor(features: readonly NormalizedFeature[], capability: Capability, what: string, unwanted: string): string {
+  const sources = features.filter((feature) => feature.capabilities.includes(capability)).map((feature) => `"${feature.source}"`);
+  return sources.length === 0 ? "" : ` ${what} planned for ${sources.join(", ")}; if ${unwanted}, the client says so instead.`;
+}
+
 function bookingProviderQuestion(brief: ProjectBrief, features: readonly NormalizedFeature[]): string {
   const { kind, examples } = bookingContext(brief, features);
   const system =
@@ -1405,11 +1414,9 @@ export function analyzeGaps(
 
   if (has("payments") && paymentProviders.length === 0) {
     const { hinted, unhinted } = providerCandidates(brief, "payments");
-    // Named, so that a feature read as a payment by mistake is seen before anybody opens an account for it.
-    const paid = features.filter((feature) => feature.capabilities.includes("payments")).map((feature) => feature.source);
     const question =
       "Which payment provider should be used (e.g. Stripe, PayU, Przelewy24), and does the client already have or will open a merchant account with it?" +
-      (paid.length > 0 ? ` The website takes the payments of ${paid.map((source) => `"${source}"`).join(", ")}; if nothing is paid there, the client says so instead.` : "");
+      plannedFor(features, "payments", "Online payments are", "nothing is paid on the website");
     if (hinted.length > 0) {
       // The client named a tool NEXORA does not recognise whose name says it handles payments: most likely the provider.
       gaps.push({
@@ -1440,8 +1447,22 @@ export function analyzeGaps(
       id: "product-catalog",
       field: "features",
       severity: "important",
-      question: "How many products will be sold and where does the product data (descriptions, prices, stock) come from?",
+      question:
+        "How many products will be sold and where does the product data (descriptions, prices, stock) come from?" +
+        plannedFor(features, "e-commerce", "An online store is", "nothing is sold on the website"),
       assumption: productCatalogAssumption(brief, classification),
+    });
+  }
+
+  if (has("user-accounts")) {
+    gaps.push({
+      id: "account-access",
+      field: "features",
+      severity: "important",
+      question:
+        "Who gets an account on the website, and do people register themselves or does the client add or approve them?" +
+        plannedFor(features, "user-accounts", "User accounts are", "nobody logs in there"),
+      assumption: "People register themselves with an e-mail address, and nobody has to approve them.",
     });
   }
 
@@ -1461,7 +1482,9 @@ export function analyzeGaps(
       question:
         (hinted.length === 0 && unhinted.length > 0
           ? `${bookingProviderQuestion(brief, features)} Is ${quotedAlternatives(unhinted)} (required by constraints.mustUse) meant as the booking system?`
-          : bookingProviderQuestion(brief, features)) + channelNote,
+          : bookingProviderQuestion(brief, features)) +
+        channelNote +
+        plannedFor(features, "booking", "Online booking is", "nobody books on the website"),
       assumption:
         hinted.length > 0
           ? `The booking/scheduling system is the one named in constraints.mustUse (${hinted.join("; ")}), embedded or integrated.`

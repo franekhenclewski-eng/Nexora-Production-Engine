@@ -1260,7 +1260,8 @@ const SESSION_TERMS = [
   ...["coachingow*", "terapeutyczn*", "treningow*", "jogi", "pilatesu", "masazu", "zdjeciow*"].map((kind) => `sesje ${kind}`),
   "trial training*",
 ] as const;
-const WATCHED = /(?<![a-z])(?:watch|oglada[a-z]*|obejrz[a-z]*|videos?|wideo)(?![a-z])/;
+const WATCHED =
+  /(?<![a-z])(?:watch|stream|oglada[a-z]*|obejrz[a-z]*|videos?|wideo|films|film(?:y|ow|ach|ami)|recorded|recordings|nagran(?:e|ych|ia|iach|iami)|on demand|na zadanie)(?![a-z])/;
 
 /** Event context that turns a sign-up/registration into a registration form rather than accounts. */
 const EVENT_TERMS = [
@@ -3446,7 +3447,7 @@ const LINK_TO_ZONE =
   /(?<=^|\| )(?:(?:an?|the|simple) )?(?:links?|buttons?|redirect) to (?:(?!(?:and|with|or)(?![a-z]))[a-z'’]+ ){0,3}(?:trade|wholesale|dealers?|b2b) (?:portal|area|zone)s?(?![a-z])/g;
 
 /** Told to more people than the signed-in ones ("Cennik nie tylko dla zalogowanych"), so nothing is hidden from the rest. */
-const NOT_ONLY_FOR = /(?<![a-z])(?:nie tylko|not (?:only|just)) (?:(?:dla|for|to) |(?=(?:(?:po|after|when|our|the|your|nas[iz][a-z]*|tych|those|klient[a-z]*|osob[a-z]*|uzytkownik[a-z]*|czlonk[a-z]*) ){0,2}(?:zalogowan|zarejestrowan|logged in|logging in|registered)))(?:(?! (?:but|ale|lecz) )[^|])*/g;
+const NOT_ONLY_FOR = /(?<![a-z])(?:nie tylko|not (?:only|just)) (?:(?:dla|for|to) |(?=(?:(?:po|after|when|our|the|your|nas[iz][a-z]*|tych|those|klient[a-z]*|osob[a-z]*|uzytkownik[a-z]*|czlonk[a-z]*) ){0,2}(?:zalogowan|zarejestrowan|logged in|logging in|signed in|signing in|registered)))(?:(?! (?:but|ale|lecz) )[^|])*/g;
 /** "Cennik tylko dla zarejestrowanych", with nobody else named behind it: "dla zarejestrowanych pojazdów" is a car park. */
 const FOR_REGISTERED = /(?<![a-z])dla zarejestrowanych(?= ?$| \|)/;
 
@@ -3721,7 +3722,9 @@ function matchCapabilities(feature: string, pricesBeside = false): Capability[] 
       signUpWording &&
       (containsTerm(feature, BOOKING_SIGN_UP_CONTEXT) ||
         // Training sessions may also be films for members; classes and lessons are attended.
-        feature.split(" | ").some((clause) => containsTerm(clause, SESSION_TERMS) && !WATCHED.test(clause)) ||
+        // The registration form of an event stays one, whatever sessions it has.
+        ((matched.has("contact-form") || !formContext) &&
+          feature.split(" | ").some((clause) => containsTerm(clause, SESSION_TERMS) && !WATCHED.test(clause))) ||
         // "Zapisz się na konsultację przez formularz" is that form. The contact form is planned anyway, so it stands beside the booking.
         (SIGN_UP_FOR_ACTIVITY.test(feature) && (matched.has("contact-form") || !containsTerm(feature, FORM_TERMS))))
     )

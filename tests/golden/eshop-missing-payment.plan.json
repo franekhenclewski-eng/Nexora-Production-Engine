@@ -81,7 +81,7 @@
       "id": "payment-provider",
       "field": "constraints.mustUse",
       "severity": "blocking",
-      "question": "Which payment provider should be used (e.g. Stripe, PayU, Przelewy24), and does the client already have or will open a merchant account with it? The website takes the payments of \"Online store with product pages\", \"Online payments at checkout\"; if nothing is paid there, the client says so instead."
+      "question": "Which payment provider should be used (e.g. Stripe, PayU, Przelewy24), and does the client already have or will open a merchant account with it? Online payments are planned for \"Online store with product pages\", \"Online payments at checkout\"; if nothing is paid on the website, the client says so instead."
     },
     {
       "id": "brand-assets",
@@ -101,7 +101,7 @@
       "id": "product-catalog",
       "field": "features",
       "severity": "important",
-      "question": "How many products will be sold and where does the product data (descriptions, prices, stock) come from?",
+      "question": "How many products will be sold and where does the product data (descriptions, prices, stock) come from? An online store is planned for \"Online store with product pages\", \"Online payments at checkout\"; if nothing is sold on the website, the client says so instead.",
       "assumption": "Up to ~100 products, entered and managed in the commerce platform's admin panel."
     },
     {
@@ -860,6 +860,6 @@
   ],
   "readiness": "blocked",
   "blockingQuestions": [
-    "Which payment provider should be used (e.g. Stripe, PayU, Przelewy24), and does the client already have or will open a merchant account with it? The website takes the payments of \"Online store with product pages\", \"Online payments at checkout\"; if nothing is paid there, the client says so instead."
+    "Which payment provider should be used (e.g. Stripe, PayU, Przelewy24), and does the client already have or will open a merchant account with it? Online payments are planned for \"Online store with product pages\", \"Online payments at checkout\"; if nothing is paid on the website, the client says so instead."
   ]
 }
