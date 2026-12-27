@@ -229,6 +229,7 @@ Numbered on from Part I (NX-AUD-128 and later).
 | 163 | The plan says nothing about an AI assistant, a dashboard, a loyalty programme, a legal text and other things that a feature names beside a capability (the rest of 083) | Medium, functional | Fixed after the closing: the gap `feature-parts-unplanned` asks about them, in Polish and English |
 | 164 | The workflow `design-system` asks for tokens and components that the generator already makes | Low, documentation | Fixed after the closing: it asks to check and complete them, and to build only what is missing |
 | 165 | On a busy computer the checks `responsive` and `design` can read a page that sends its visitor on at once, such as a redirect of Astro with the status 301, before the browser has left it, and report mistakes that are none | Medium, reliability | Fixed after the closing: both wait until the browser has left such a page, for 10 seconds at most |
+| 166 | In a text, a table of three or more columns breaks numbers and short words inside from 768 px up and on paper ("120" becomes "12" and "0"), because only a phone lets it scroll | Medium, functional | Fixed after the closing: such a table scrolls in its own box at every width, and on paper up to ten columns keep room for a number or a short word |
 
 ## 3. Final engineering report
 
@@ -368,8 +369,8 @@ Part I, wants a pass in each of the nine checks, and wants both variants of each
 
 ### 3.7 Findings and limitations
 
-**Findings:** 38 in §2 (128 to 165): 25 fixed, and 13 handed to a later Part with a place in the roadmap (149 to 161). The last
-four (162 to 165) were found and fixed on 2026-12-27, after the closing change.
+**Findings:** 39 in §2 (128 to 166): 26 fixed, and 13 handed to a later Part with a place in the roadmap (149 to 161). The last
+five (162 to 166) were found and fixed on 2026-12-27, after the closing change.
 
 **Known limitations** (those of [Part I](PART-I.md#37-findings-and-limitations) stay, except that menus are now opened and the design is
 now made):
@@ -392,7 +393,7 @@ now made):
   name that its lists do not have, is still neither planned nor asked about ([OVERVIEW](../../architecture/OVERVIEW.md), "Feature
   contract", lists the places where a name is passed over). The plan names topics of a trade and states no law.
   What 149 to 161 describe is still so, with two exceptions: the plan asks about a login where a feature names a password (153),
-  and a table of three or more columns in a text scrolls in its own box on a phone (154).
+  and a table of three or more columns in a text scrolls in its own box when it does not fit (154, 166).
 - **By hand:** the favicon stays as it is when somebody changes `brand.css`. Chrome does not hyphenate Polish, so a long word in a
   heading needs a soft hyphen there.
 - **Not verified:** Firefox, Safari, screen readers and real phones.

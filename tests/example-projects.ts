@@ -259,11 +259,23 @@ for (const address of await serveCatalogue(context, origin, [])) {
         const { paddingTop, paddingBottom, lineHeight } = getComputedStyle(box);
         return Math.round((box.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)) / parseFloat(lineHeight)) === count;
       };
+      // No short word and no number may stand in two lines. On paper a long word may, because nothing scrolls there.
+      const isUntorn = (box) => [...box.querySelectorAll("td")].every(({ firstChild: words }) => [...words.data.matchAll(/[^ ,]+/g)].every(({ 0: word, index }) => {
+        const [first, last] = [index, index + word.length - 1].map((at) => {
+          const range = document.createRange();
+          range.setStart(words, at);
+          range.setEnd(words, at + 1);
+          return range.getBoundingClientRect().top;
+        });
+        return word.length > (matchMedia("screen").matches ? 14 : 4) || last < first + 5;
+      }));
       const days = ["Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota", "Niedziela"];
       const prices = [["Strzyżenie damskie", "od 120 zł", "60 minut"], ["Koloryzacja", "od 180 zł", "120 minut"], ["Strzyżenie męskie", "60 zł", "30 minut"]];
       return Object.entries({
         "small table": [table("", [["Pas", "70", "76"]]), isWhole],
         "wide table": [table("", [["Godzina", ...days]]), isWhole],
+        "words of a wide table": [table("", [["Godzina", ...days]]), isUntorn],
+        "numbers beside a long text": [table("", [["Model", "120", "Opis produktu, który zajmuje dużo miejsca i mówi, do czego służy w domu, w ogrodzie i w podróży", "luty"]]), isUntorn],
         "table with a height": [table("height: 40px", prices), isWhole],
         "table with a width": [table("width: 900px", prices), isWhole],
         "table of two columns with a width": [table("width: 900px", prices.map((cells) => cells.slice(0, 2))), isWhole],

@@ -273,23 +273,36 @@
     min-width: var(--container-cell);
   }
   /* More of them do not. There a column is never narrower than its longest word, and what has no room is scrolled in the box that
-     the table becomes, but not on paper, where nothing scrolls. The height that an editor wrote into a table is a least height, but
-     a box would hide the last rows below it. */
-  @media screen and (width < theme(--breakpoint-md)) {
+     the table becomes, at every width, because a text can stand in half of a wide page. The height that an editor wrote into a table
+     is a least height, but a box would hide the last rows below it. */
+  @media screen {
     table:has(tr > :nth-child(3)) {
       display: block;
       height: auto !important;
       overflow-x: auto;
-      font-size: var(--text-sm);
-      line-height: var(--text-sm--line-height);
 
       :is(th, td) {
         /* With a share, even a small one, the columns take all the room of the box. */
         width: calc(100% / 24);
         min-width: 0;
-        padding-inline-end: var(--spacing-2);
         overflow-wrap: break-word;
       }
+    }
+  }
+  @media screen and (width < theme(--breakpoint-md)) {
+    table:has(tr > :nth-child(3)) {
+      font-size: var(--text-sm);
+      line-height: var(--text-sm--line-height);
+
+      :is(th, td) {
+        padding-inline-end: var(--spacing-2);
+      }
+    }
+  }
+  /* Nothing scrolls on paper. There a column has room for a number or a short word, up to ten columns, which always fit a page. */
+  @media print {
+    table:has(tr > :nth-child(3)):not(:has(tr > :nth-child(11))) :is(th, td) {
+      min-width: calc(var(--spacing-12) + var(--spacing-4));
     }
   }
 }
