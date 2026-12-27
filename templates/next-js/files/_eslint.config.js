@@ -10,4 +10,6 @@ export default defineConfig(
   tseslint.configs.recommended,
   reactHooks.configs.flat.recommended,
   next.configs["core-web-vitals"],
+  // Its <img> is the same as in every framework. next/image writes other HTML, and a static export makes no smaller versions.
+  { files: ["src/components/figure.tsx"], rules: { "@next/next/no-img-element": "off" } },
 );

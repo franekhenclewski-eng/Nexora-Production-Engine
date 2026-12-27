@@ -4,14 +4,14 @@ import type { CardProps } from "../design/props.ts";
 import type { Native } from "./native.ts";
 
 type Props = Native<"article", CardProps>;
-const { title, level, href, ...rest } = Astro.props;
+const { title, level, href, size = "normal", ...rest } = Astro.props;
 const Tag = `h${level}` as const;
 ---
 
 <article {...rest} class={card.root}>
   <slot name="media" />
-  <div class={card.body}>
-    <Tag class={heading[4]}>{href ? <a href={href} class={card.link}>{title}</a> : title}</Tag>
+  <div class={card.body[size]}>
+    <Tag class={size === "compact" ? card.compactTitle : heading[4]}>{href ? <a href={href} class={card.link}>{title}</a> : title}</Tag>
     <slot />
   </div>
 </article>

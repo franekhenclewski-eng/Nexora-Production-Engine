@@ -11,10 +11,10 @@ export const sampleLocales = locales.some((locale) => textDirection(locale) === 
 const landscape = (left: number, width: number): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${left} 0 ${width} 9"><path fill="#d3d7dc" d="M0 0h12v9H0z"/><circle cx="9" cy="2.5" r="1" fill="#f4f5f6"/>` +
   '<path fill="#aeb4bc" d="M0 7l4-4 5 6H0z"/><path fill="#8d949e" d="M5 9l4-4 3 3v1z"/></svg>';
-const image = (left = 0, width = 12) => ({ src: `data:image/svg+xml,${encodeURIComponent(landscape(left, width))}`, alt: "", width: width * 100, height: 900 });
-const picture: Part = ["img", image()];
+const image = (left = 0, width = 12) => ({ src: `data:image/svg+xml,${encodeURIComponent(landscape(left, width))}`, width: width * 100, height: 900 });
+const picture: Part = ["img", { ...image(), alt: "" }];
 /** Twice as high as it is wide, and so higher than every box. */
-const tall: Part = ["img", image(6, 4.5)];
+const tall: Part = ["img", { ...image(6, 4.5), alt: "" }];
 /** Stands for a film, a form or a player for sound. No browser asks for its address, because it holds a page of its own. */
 const frame = (title: string, src: string, size: { width?: number | string; height: number }): Part => [
   "iframe",
@@ -34,6 +34,9 @@ export function catalogue(locale: string): Part[] {
   const code = `const months = [${months.map((month) => JSON.stringify(month)).join(", ")}];\n${JSON.stringify(short)}: 1,\n${word}();`;
   const items = months.slice(0, 5).map((label, index) => ({ label, href: `#${index}` }));
   const options = months.map((label, index) => ({ label, value: String(index) }));
+  const price = (value: number): string => new Intl.NumberFormat(locale, { style: "currency", currency: "EUR" }).format(value);
+  const clock = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "numeric", timeZone: "UTC" });
+  const hours = (from: number, to: number): string => clock.formatRange(Date.UTC(2026, 0, 1, from), Date.UTC(2026, 0, 1, to, 30));
 
   return [
     ["Header", { name, home: "#", current: "#1", navigation: { label: short, menu: second, skip: third, items } }],
@@ -55,6 +58,39 @@ export function catalogue(locale: string): Part[] {
             ["li", {}, [["Card", { title: third, level: 3 }, [["Text", {}, [long]]], [["Figure", { shape: "tall" }, [picture]]]]]],
             ["li", {}, [["Card", { title: second, level: 3 }, [["Text", {}, [long]]], [["Figure", { shape: "whole" }, [["picture", {}, [tall]]]]]]]],
             ["li", {}, [["Card", { title: third, level: 3 }, [["Text", {}, [long]]], [["Figure", { shape: "whole" }, [frame(third, "https://player.vimeo.com/video/", { height: 150 })]]]]]],
+          ]],
+        ]]]],
+        ["Section", {}, [["Stack", {}, [
+          ["Grid", { as: "ul", columns: "compact" }, [
+            ["li", {}, [["Card", { title: second, level: 3, href: "#", size: "compact" }, [["Badge", {}, [short]], ["Text", { look: "note" }, [price(12)]]], [["Figure", { shape: "square", image: { ...image(), alt: short }, eager: true }]]]]],
+            ["li", {}, [["Card", { title: `${third} ${short}`, level: 3, href: "#", size: "compact" }, [["Text", { look: "note" }, [price(1234.5)]]], [["Figure", { shape: "square", missing: { id: "square", text: second } }]]]]],
+            ["li", {}, [["Card", { title: word, level: 3, size: "compact" }, [["Badge", {}, [word]]], [["Figure", { shape: "square", image: { ...image(6, 4.5), decorative: true } }]]]]],
+            ["li", {}, [["Card", { title: short, level: 3, size: "compact" }, [["Text", { look: "note" }, [long]]]]]],
+            ["li", {}, [["Card", { title: third, level: 3, size: "compact" }, [["Badge", {}, [second]]], [["Figure", { shape: "square", missing: { id: "long", text: long } }]]]]],
+          ]],
+          ["Grid", { columns: "side" }, [
+            ["Stack", { as: "ul", gap: "tight" }, [...items, { label: word, href: "#" }].map(({ href, label }): Part => ["li", {}, [["Link", { href }, [label]]]])],
+            ["Stack", {}, [
+              ["Rows", { items: [
+                { label: short, value: hours(9, 17) },
+                { label: second, value: price(12), note: long },
+                { label: long, value: price(1234.5) },
+                { label: third, value: long },
+                { label: word, value: word, note: word },
+              ] }],
+              ["Stack", { gap: "tight" }, [
+                ["Accordion", { title: short }, [["Text", {}, [long]]]],
+                ["Accordion", { title: long, open: true }, [["Stack", { gap: "tight" }, [["Text", {}, [long, " ", ["Link", { href: "#" }, [second]]]], ["Text", { look: "note" }, [third]]]]]],
+                ["Accordion", { title: word }, [word]],
+              ]],
+              ["Grid", { columns: "compact" }, [7, 98.5, 1250, 1250000].map((value, index): Part => ["Stack", { gap: "tight" }, [["Text", { look: "figure" }, [new Intl.NumberFormat(locale).format(value)]], ["Text", { look: "note" }, [months[index] ?? ""]]]])],
+            ]],
+          ]],
+          ["Grid", {}, [
+            ["Figure", { caption: long, missing: { id: "wide", text: long } }],
+            ["Figure", { shape: "tall", missing: { id: "tall", text: word } }],
+            ["Figure", { shape: "whole", missing: { id: "whole", text: short } }],
+            ["Figure", { shape: "whole", image: { ...image(6, 4.5), alt: third }, caption: second }],
           ]],
         ]]]],
         ["Section", { tone: "muted" }, [["Grid", { columns: "halves" }, [
@@ -102,7 +138,13 @@ export function catalogue(locale: string): Part[] {
     [
       "Section",
       { as: "footer", tone: "brand" },
-      [["Cluster", { as: "ul" }, items.map(({ href, label }, index): Part => ["li", {}, [["Link", { href, ...(index === 0 ? { "aria-current": "page" } : {}) }, [label]]]])]],
+      [["Stack", {}, [
+        ["Grid", { columns: "halves" }, [
+          ["Rows", { items: [{ label: short, value: hours(9, 17), note: second }, { label: second, value: hours(10, 14) }] }],
+          ["Stack", {}, [["Accordion", { title: third }, [long]], ["Badge", {}, [short]], ["Figure", { shape: "whole", missing: { id: "footer", text: second } }]]],
+        ]],
+        ["Cluster", { as: "ul" }, items.map(({ href, label }, index): Part => ["li", {}, [["Link", { href, ...(index === 0 ? { "aria-current": "page" } : {}) }, [label]]]])],
+      ]]],
     ],
   ];
 }

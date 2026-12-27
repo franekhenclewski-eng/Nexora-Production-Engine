@@ -107,7 +107,7 @@ describe("the looks of the components", async () => {
   /** Lines that nobody needs to see: around a disabled control (WCAG 2.2, 1.4.11, leaves it out), and for decoration. */
   const NEED_NONE = [
     ...["button.primary", "button.secondary", "field.control", "field.select"].map((look) => `${look}: disabled:border-line`),
-    ...["card.root", "header.root", "header.item"].map((look) => `${look}: border-line`),
+    ...["card.root", "header.root", "header.item", "rows.root", "rows.row"].map((look) => `${look}: border-line`),
   ];
 
   const looksOf = (value: unknown, name = ""): [name: string, look: string][] =>
@@ -155,7 +155,8 @@ describe("the looks of the components", async () => {
     // For many colours most of these edges have less than 3:1 there. WCAG 2.2, 1.4.11, asks for no edge where the text says what it is.
     const edges = [
       ...["border-field", "hover:border-ink", "disabled:border-line"].map((css) => `button.secondary: ${css}`),
-      "card.root: border-line",
+      ...["card.root", "rows.root", "rows.row"].map((look) => `${look}: border-line`),
+      ...["accordion.root", "badge", ...["wide", "square", "tall", "whole"].map((shape) => `figure.missing.${shape}`)].map((look) => `${look}: border-field`),
       ...["info: border-field", "success: border-success", "error: border-danger"].map((css) => `notices.${css}`),
     ];
     expect(found.sort()).toEqual(edges.sort());

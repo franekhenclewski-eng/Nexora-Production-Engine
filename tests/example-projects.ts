@@ -17,15 +17,24 @@ import { fileURLToPath } from "node:url";
 import { parseArgs, stripVTControlCharacters } from "node:util";
 import type { ProjectBrief } from "../src/brief/schema.js";
 import { EXIT_BLOCKED, EXIT_OK } from "../src/cli.js";
+import { brandCss } from "../src/generator/render.js";
 import { GenerationResultSchema, PROJECT_CHECKS } from "../src/generator/result.js";
 import type { GenerationResult } from "../src/generator/result.js";
 import { SCAFFOLDS } from "../src/generator/scaffold.js";
+import { DESIGN_CHARACTERS } from "../src/types.js";
 import type { ProjectPlan } from "../src/types.js";
 import { misreported, plant, RUN_DESIGN } from "./planted/trial.js";
 
 const ROOT = realpathSync(fileURLToPath(new URL("..", import.meta.url)));
 const CLI = join(ROOT, "dist/cli.js");
 const EXAMPLES = join(ROOT, "examples/briefs");
+
+/** What the tokens of brand.css are in each character of a design. */
+const CHARACTER_VALUES = DESIGN_CHARACTERS.map((character) => {
+  const [, values] = /@theme (\{[^}]*\})/.exec(brandCss({ character, primaryColor: null })) ?? [];
+  if (values === undefined) throw new Error(`brand.css of the character ${character} has no values to try`);
+  return [character, `:root ${values}`];
+});
 
 /** For the variants that no example brief selects. Both companies are made up. */
 const MORE_BRIEFS: Record<string, ProjectBrief> = {
@@ -190,7 +199,12 @@ const COMPONENTS: Record<string, { button: string; header: string; wide: string;
  * a heading breaks where its language allows it, or at a soft hyphen, and a word that fits a line does not. The arrow of a list
  * stands on the side that its text keeps free, also in a part of the page with another direction. A checkbox is drawn by its
  * class, never so round that it looks like a radio button, and has a tick in the colour of its text only when it is ticked; where
- * the visitor has replaced all colours, the browser paints it.
+ * the visitor has replaced all colours, the browser paints it, and shows an arrow of its own at each list that opens. A compact grid
+ * has two columns on a phone and four on a wide screen, and stays in a box that is narrower than one of them. With the values of every
+ * character its large numbers have room up to seven digits, and are torn at no length, and a word of a title or a badge breaks only
+ * where its language allows it. Of the fonts only those of this machine are measured. The box of a missing picture has at least the
+ * form of its class. An accordion opens and closes with the keyboard, in a page that may run no script, and a closed one has its
+ * answer on paper.
  */
 const MEASURE_CATALOGUE = `
 import { serveCatalogue } from "./harness/catalogue.ts";
@@ -237,6 +251,8 @@ for (const address of await serveCatalogue(context, origin, [])) {
     const [drawn, place] = [drawing, link.parentElement].map((element) => element.getBoundingClientRect());
     drawing.remove();
     const [heading, second] = ["h1", "h2"].map((name) => getComputedStyle(document.querySelector(".prose " + name)));
+    const all = (selector) => [...document.querySelectorAll(selector)];
+    const missing = all("[data-missing-asset]");
     return Object.entries({
       code: code.scrollWidth <= code.clientWidth && getComputedStyle(code).overflowX === "visible",
       "code that begins with a word": boxOf(line, line.data.indexOf("\\n") + 1).left - code.getBoundingClientRect().left < 24,
@@ -249,9 +265,37 @@ for (const address of await serveCatalogue(context, origin, [])) {
       table: ![...document.querySelectorAll(".prose :is(th, td)")].some(isTorn),
       drawing: Math.abs(drawn.width - place.width) < 1 && Math.abs(drawn.height - place.height) < 1,
       "first heading": heading.fontSize === second.fontSize && heading.marginTop === "32px",
+      "compact grid": all(".grid-cols-compact").length > 1 && all(".grid-cols-compact").every((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length === 2),
+      "compact grid in a narrow box": (() => {
+        const box = document.querySelector("main").appendChild(document.createElement("div"));
+        box.style.width = "100px";
+        box.append(document.querySelector("ul.grid-cols-compact").cloneNode(true));
+        const fits = box.scrollWidth <= 100;
+        box.remove();
+        return fits;
+      })(),
+      "missing picture": missing.length > 3 && missing.every((box) => {
+        const [width, height] = getComputedStyle(box).aspectRatio.split("/").map(Number);
+        return !height || box.offsetHeight + 1 >= box.offsetWidth * height / width;
+      }),
     }).filter(([, fits]) => !fits).map(([name]) => name).join(" and ");
   });
-  if (misfits !== "") problems.push(address + " has something in a text that does not fit: " + misfits);
+  if (misfits !== "") problems.push(address + " has something that does not fit: " + misfits);
+  if ((await tab.locator("main").count()) > 0) {
+    await tab.focus("main details:not([open]) > summary");
+    const states = [];
+    for (const key of ["Enter", "Space"]) {
+      await tab.keyboard.press(key);
+      states.push(await tab.evaluate(() => document.activeElement.parentElement.open));
+    }
+    if (states.join() !== "true,false") problems.push(address + " has an accordion that the keyboard does not open and close: " + states.join());
+    await tab.setViewportSize({ width: 1440, height: 900 });
+    const columns = await tab.evaluate(() => ["ul.grid-cols-compact", ".md\\\\:grid-cols-side"].map((name) => getComputedStyle(document.querySelector(name)).gridTemplateColumns.split(" ").length).join());
+    if (columns !== "4,2") problems.push(address + " has grids with other columns than four and two on a wide screen: " + columns);
+    await tab.emulateMedia({ media: "print" });
+    const unprinted = await tab.evaluate(() => [...document.querySelectorAll("main details:not([open])")].filter((box) => box.offsetHeight < box.firstElementChild.offsetHeight + 16).length);
+    if (unprinted > 0) problems.push(address + " has " + unprinted + " closed accordions whose answer is not on paper");
+  }
   for (const [width, media] of [[360, "screen"], [768, "screen"], [820, "screen"], [1024, "screen"], [1440, "screen"], [720, "print"], [1046, "print"]]) {
     await tab.setViewportSize({ width, height: 900 });
     await tab.emulateMedia({ media });
@@ -360,6 +404,55 @@ for (const address of await serveCatalogue(context, origin, [])) {
     return wrong.map(([, text]) => text).join(" and ");
   });
   if (torn !== "") problems.push(address + " tears words of a heading: " + torn);
+  if ((await tab.locator("main").count()) > 0) {
+    for (const [character, values] of ${JSON.stringify(CHARACTER_VALUES)}) {
+      const style = await tab.addStyleTag({ content: values });
+      for (const width of [320, 360, 768, 800, 1024, 1440]) {
+        await tab.setViewportSize({ width, height: 900 });
+        const tears = await tab.evaluate(() => {
+          // One that is a little wider than its column still stands in the gap beside it.
+          const stands = (number) => number.offsetHeight < 2 * parseFloat(getComputedStyle(number).lineHeight);
+          const numbers = [...document.querySelectorAll(".grid-cols-compact .font-heading")].filter((number) => {
+            const text = number.textContent;
+            const fits = stands(number) && number.scrollWidth < number.clientWidth + 16;
+            number.textContent = "1234567".repeat(5);
+            const isWhole = stands(number);
+            number.textContent = text;
+            return !fits || !isWhole;
+          });
+          const card = document.querySelector("ul.grid-cols-compact li:has(.w-fit)").cloneNode(true);
+          document.querySelector("ul.grid-cols-compact").append(card);
+          const [title, badge] = ["h3", ".w-fit"].map((name) => card.querySelector(name));
+          // A word that no list of a language here knows, such as a Polish one, has to fit.
+          const words = [
+            [title, "de", "Waschmaschine", [5, 7, 10]],
+            [title, "de", "Kinderkleidung", [6, 10]],
+            [title, "de", "Geschenkbox", [8]],
+            [title, "de", "Sauerteigbrot", [5, 9]],
+            [title, "en", "Earrings", []],
+            [title, "pl", "Bransoletka", []],
+            [badge, "de", "Ausverkauft", [6]],
+            [badge, "pl", "Wyprzedane", []],
+          ].filter(([element, lang, word, places]) => {
+            element.lang = lang;
+            element.textContent = word;
+            const range = document.createRange();
+            const tops = [...word].map((_, index) => {
+              range.setStart(element.firstChild, index);
+              range.setEnd(element.firstChild, index + 1);
+              return [...range.getClientRects()].at(-1).top;
+            });
+            return tops.some((top, index) => index > 0 && top > tops[index - 1] + 5 && !places.includes(index));
+          });
+          card.remove();
+          return [...numbers.map((number) => number.textContent), ...words.map(([, , word]) => word)].join(" and ");
+        });
+        if (tears !== "") problems.push(address + " at " + width + " px, " + character + ", tears in a compact grid: " + tears);
+      }
+      await style.evaluate((element) => element.remove());
+    }
+    await tab.setViewportSize({ width: 360, height: 900 });
+  }
   const covered = await tab.evaluate(() => [["", ""], ["", "ltr"], ["", "rtl"], ["ltr", "rtl"]].flatMap(([outer, inner]) => [...document.querySelectorAll("select")].filter((list) => {
     list.parentElement.parentElement.dir = outer;
     list.parentElement.dir = inner;
@@ -379,6 +472,13 @@ for (const address of await serveCatalogue(context, origin, [])) {
       return isRight && printColorAdjust === "exact" && (appearance === "auto") === isForced && parseFloat(borderRadius) <= 4;
     })).filter((isRight) => !isRight).length, forcedColors === "active");
     if (misdrawn > 0) problems.push(address + " has checkboxes that are drawn wrongly with forced colours " + forcedColors + ": " + misdrawn);
+    // Either the arrow of the design system, or that of the browser: a sign before the title, or the list as the browser draws it.
+    const unmarked = await tab.evaluate((isForced) => [...document.querySelectorAll(".chevron")].filter((opener) => {
+      const { appearance, backgroundImage, listStyleType } = getComputedStyle(opener);
+      const isOwn = opener.matches("summary") ? listStyleType !== "none" : appearance === "auto";
+      return isOwn !== isForced || (backgroundImage.includes("gradient") === isForced);
+    }).length, forcedColors === "active");
+    if (unmarked > 0) problems.push(address + " has lists without the right arrow with forced colours " + forcedColors + ": " + unmarked);
   }
   const fixed = await tab.evaluate(() => {
     document.documentElement.style.setProperty("--border-width-thin", "5px");
@@ -949,8 +1049,9 @@ function checkInBrowser(project: string, framework: string): string[] {
 }
 
 /**
- * What no component takes: a class, a style, and the names of the browser for a first value, which the components have under
- * names of their own. A file for each framework, with one mistake for the types in a line.
+ * What no component takes: a class, a style, the names of the browser for a first value, which the components have under names of
+ * their own, and a picture that neither has a text nor says that it is decoration. A file for each framework, with one mistake for
+ * the types in a line.
  */
 const MISUSES: Record<string, { file: string; start: string; lines: Record<string, string>; end: string }> = {
   astro: {
@@ -958,6 +1059,7 @@ const MISUSES: Record<string, { file: string; start: string; lines: Record<strin
     start: `---
 import Button from "./components/Button.astro";
 import Checkbox from "./components/Checkbox.astro";
+import Figure from "./components/Figure.astro";
 import Input from "./components/Input.astro";
 ---
 `,
@@ -967,6 +1069,7 @@ import Input from "./components/Input.astro";
       style: '<Button style="color: red">T</Button>',
       defaultValue: '<Input name="input" label="L" defaultValue="x" />',
       defaultChecked: '<Checkbox name="checkbox" defaultChecked>L</Checkbox>',
+      image: '<Figure image={{ src: "/a.jpg", width: 4, height: 3 }} />',
     },
     end: "",
   },
@@ -974,6 +1077,7 @@ import Input from "./components/Input.astro";
     file: "src/wrong.tsx",
     start: `import { Button } from "./components/button.tsx";
 import { Checkbox } from "./components/checkbox.tsx";
+import { Figure } from "./components/figure.tsx";
 import { Input } from "./components/input.tsx";
 export const wrong = [
 `,
@@ -982,6 +1086,7 @@ export const wrong = [
       style: '<Button key="2" style={{ color: "red" }}>T</Button>,',
       defaultValue: '<Input key="3" name="input" label="L" defaultValue="x" />,',
       defaultChecked: '<Checkbox key="4" name="checkbox" defaultChecked>L</Checkbox>,',
+      image: '<Figure key="5" image={{ src: "/a.jpg", width: 4, height: 3 }} />,',
     },
     end: "];\n",
   },
@@ -990,6 +1095,7 @@ export const wrong = [
     start: `<script lang="ts">
   import Button from "#lib/components/Button.svelte";
   import Checkbox from "#lib/components/Checkbox.svelte";
+  import Figure from "#lib/components/Figure.svelte";
   import Input from "#lib/components/Input.svelte";
 </script>
 `,
@@ -998,6 +1104,7 @@ export const wrong = [
       style: '<Button style="color: red">T</Button>',
       defaultValue: '<Input name="input" label="L" defaultValue="x" />',
       defaultChecked: '<Checkbox name="checkbox" defaultChecked>L</Checkbox>',
+      image: '<Figure image={{ src: "/a.jpg", width: 4, height: 3 }} />',
     },
     end: "",
   },

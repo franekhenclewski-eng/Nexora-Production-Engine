@@ -71,7 +71,7 @@ The phases are those of the assignment.
 | A | Assessment and architecture | P1 | Assessed; recorded in P1 |
 | B | Page model and generation contract | P2, P3, P5, P9, P12, P17, P25 | In progress: the feature rules are split (P2), and the plan lists the pages (P3) |
 | C | Routes, navigation, error pages | P6a, P6b, P10, P11 | Planned |
-| D | Content and composition, languages | P4, P5, P6a, P11, P15 | Planned |
+| D | Content and composition, languages | P4, P5, P6a, P11, P15 | In progress: the components for the first pages (P4) |
 | E | Assets | P13, P14, P24 | Planned |
 | F | Forms and interactive functions | P18, P19a | Planned |
 | G | Integrations | P19b, P20, P22b, P22c, P23b | Planned |
@@ -177,7 +177,7 @@ merge.
 | P1 | Assessment, this document, ADR-0009 | The report of Part II | A | In progress |
 | P2 | Comparison with the assessment, split of the feature rules, drafts of the briefs | P1 | A | In progress |
 | P3 | List of pages in the plan | P2 | B | In progress |
-| P4 | Components for the first pages | P1 | B | Planned |
+| P4 | Components for the first pages | P1 | B | In progress |
 | P5 | Languages of the site | P3 | C | Planned |
 | P6a | Shared page functions and dictionaries | P3 | C | Planned |
 | P6b | Pages, routes and navigation in a project | P4, P6a | C | Planned |
@@ -340,7 +340,14 @@ A static Next.js site and a SvelteKit site with a server come from no example br
 
 ### 1.3 Components and their need
 
-What Part II did not build. The present 17 keep the needs of [PART-II §1.3](PART-II.md#13-components-and-their-need).
+What Part II did not build. The 17 of that Part keep the needs of [PART-II §1.3](PART-II.md#13-components-and-their-need).
+P4 built `Rows`, `Badge` and `Accordion` and the new looks of `Figure`, `Grid`, `Card` and `Text`. The assessment drafted the compact
+grid with two columns on a phone and four on a wide screen. It has as many as fit, from two to four: beside a side column, four fixed
+ones would be about 97 px wide at 768 px. On paper a closed `Accordion` shows its answer. The rule of Part II, that a word breaks from
+15 letters on, does not hold in a compact card: its line has about 118 px on a phone of 320 px and 138 px on one of 360 px. There a
+title has the size of the text, and it and a badge break from 10 letters on. A long Polish word such as "Personalizowane" still breaks
+at any letter at 320 px in Chrome, which does not know Polish, unless it has a soft hyphen. A large number is never torn. With forced
+colours every list that opens, also the select and the menu of Part II, shows the arrow of the browser.
 
 | Component | Needed by |
 | --- | --- |
@@ -475,8 +482,7 @@ foundations need it. It is a purpose of the form contract and no new system, so 
 | Statements about providers and some about the frameworks come from general knowledge or documentation | Each is tried or read before its pull request builds on it (P6a, P11, P18, P20, P22b, P22c) |
 
 **Not verified:** the JSON import in the three builds; a second route beside the catch-all route, above all in Next.js; forms of a static site against
-real services; `Header` with logo, action, languages and menu on a phone; the lint of Next.js with a plain `<img>`; redirects of a static SvelteKit
-site; the limits for files and old pages; whether the names of the drafts are free.
+real services; `Header` with logo, action, languages and menu on a phone; redirects of a static SvelteKit site; the limits for files and old pages; whether the names of the drafts are free.
 
 ### 1.8 Kinds of selling
 

@@ -1,0 +1,13 @@
+---
+import { accordion } from "../design/classes.ts";
+import type { AccordionProps } from "../design/props.ts";
+import type { Native } from "./native.ts";
+
+type Props = Native<"details", AccordionProps>;
+const { title, ...rest } = Astro.props;
+---
+
+<details {...rest} class={accordion.root}>
+  <summary class={accordion.title}>{title}</summary>
+  <div class={accordion.body}><slot /></div>
+</details>

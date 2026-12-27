@@ -38,6 +38,10 @@
   --container-prose: 42rem;
   --container-page: 72rem;
   --grid-template-columns-cards: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  /* Two in a row on the narrowest phone, and at most four: none is narrower than a quarter without the three gaps between them. In a
+     box that is narrower than one of them, that one is as wide as the box. */
+  --grid-template-columns-compact: repeat(auto-fill, minmax(min(100%, max(8.5rem, (100% - var(--spacing-12)) / 4)), 1fr));
+  --grid-template-columns-side: 15rem minmax(0, 1fr);
   --breakpoint-md: 48rem;
 
   /* The forms of a picture, and that of a film. */
