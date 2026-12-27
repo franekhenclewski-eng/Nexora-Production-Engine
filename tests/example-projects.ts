@@ -285,6 +285,7 @@ for (const address of await serveCatalogue(context, origin, [])) {
         "address below a heading over both columns": ['<table><tr><td colspan="2">Kontakt</td></tr><tr><td>E-mail</td><td>biuro.rezerwacje@piekarniapodklosemwarszawa.example</td></tr></table>', (box) => box.scrollWidth <= text.clientWidth],
         // In a row of things a box is as wide as its content, and a table that scrolls says of itself that it has none.
         "table in a row": ['<div style="display: flex; flex-wrap: wrap"><div class="prose">' + table("", prices) + "</div></div>", (row) => row.querySelector("table").offsetWidth === row.clientWidth],
+        "table of eight columns in a narrow place": ['<div class="prose" style="width: 20rem">' + table("", [["Rok", ...Array(6).fill("120"), LONG]]) + "</div>", (place) => place.firstChild.offsetWidth <= place.clientWidth],
         "text in a row": ['<div style="display: flex; flex-wrap: wrap"><div class="prose"><p>' + LONG + LONG + "</p></div></div>", (row) => row.firstChild.offsetWidth === row.clientWidth],
         "table with a least width": [table("min-width: 900px", prices), isWhole],
         "table with a height": [table("height: 40px", prices), isWhole],

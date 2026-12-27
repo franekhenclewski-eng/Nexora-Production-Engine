@@ -311,24 +311,24 @@
         padding-inline-end: var(--spacing-2);
       }
     }
-    /* Nothing scrolls on paper. There up to eight columns keep room for a short word and up to thirteen for a number, which fits
-       half of a wide page too. */
+    /* Nothing scrolls on paper. There up to eight columns keep room for a short word and up to thirteen for a number, but never more
+       than their share of the text, so that no table runs under what stands beside it. */
     @media print {
       :is(th, td):not(:first-child) {
         min-width: 0;
       }
       &:not(:has(tr > :nth-child(14)), :has(table), table table) :is(th, td) {
-        min-width: calc(var(--spacing-8) + var(--spacing-1));
+        min-width: min(var(--spacing-8) + var(--spacing-1), 100cqi / 15);
 
         &:first-child {
-          min-width: calc(var(--spacing-12) + var(--spacing-8));
+          min-width: min(var(--spacing-12) + var(--spacing-8), 100cqi * 2 / 15);
         }
       }
       &:not(:has(tr > :nth-child(9)), :has(table), table table) :is(th, td) {
-        min-width: var(--spacing-12);
+        min-width: min(var(--spacing-12), 100cqi / 11);
 
         &:first-child {
-          min-width: var(--container-cell);
+          min-width: min(var(--container-cell), 100cqi * 3 / 11);
         }
       }
     }
@@ -336,5 +336,10 @@
   /* In a row of things, such a text is as wide as it can be and not as its content. */
   &:has(tr > :nth-child(3), tr > [colspan]:not([colspan="1"])) {
     width: 100%;
+
+    @media print {
+      container-type: inline-size;
+      contain-intrinsic-inline-size: calc(2 * var(--container-cell));
+    }
   }
 }
