@@ -106,11 +106,12 @@ npm run nexora -- generate out/projects/<slug>/plan.json [--projects-root <dir>]
   Once the installation or a check has printed something, the result and the redacted logs also stay in
   `.nexora/results/<slug>/` of the projects folder. `npm run` prints its own lines first; `npm run -s` leaves them out.
 - **Exit codes:** 0 made (or a dry run without a problem), 2 the plan is blocked or its stack is refused, 1 anything else.
-- **Needs:** Linux or macOS (on Windows WSL), Git, Node.js 24 from 24.16 on, and a browser for the project's width check:
-  `HARNESS_BROWSER=<program file of a Chromium>`, or Playwright's own, an installed Chrome or Edge. Playwright's own is
-  installed with `npx playwright-core@<version> install --only-shell chromium`, on Linux with `--with-deps` when system
-  libraries are missing; `<version>` is that of `playwright-core` in the `package.json` of the framework under `templates/`.
-  `npm run harness:browser` exists only inside a project. `--dry-run` does not look for the browser.
+- **Needs:** Linux or macOS (on Windows WSL), Git, Node.js 24 from 24.16 on, and a browser for the two checks of a project
+  that open its pages: `HARNESS_BROWSER=<program file of a Chromium>`, or Playwright's own, an installed Chrome or Edge.
+  Playwright's own is installed with `npx playwright-core@<version> install --only-shell chromium`, on Linux with
+  `--with-deps` when system libraries are missing; `<version>` is that of `playwright-core` in the `package.json` of the
+  framework under `templates/`. `npm run harness:browser` exists only inside a project. `--dry-run` does not look for the
+  browser.
 
 How it works: [OVERVIEW, Generator](docs/architecture/OVERVIEW.md#generator).
 

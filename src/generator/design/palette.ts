@@ -1,9 +1,9 @@
 /**
  * The palette of a project: from the main colour of a brand to a colour for each role, as "#rrggbb". Pure, and right
  * for every colour: each pair of ALWAYS_READABLE has the contrast WCAG 2.2 AA asks for (tests/project-design.test.ts tries
- * a grid over all colours). A given colour is never changed where it fills an area: white, the dark ink or black is always
- * readable on it. Only as the edge of a control on the page is it darkened, in its own hue and only as far as
- * needed.
+ * a grid over all colours). On a page a given colour is never changed where it fills an area: white, the dark ink or black is always
+ * readable on it. Only as the edge of a control is it darkened, in its own hue and only as far as needed.
+ * The favicon has a shade of its own (shadeForTabs).
  *
  * Shades are made in OKLCH (https://bottosson.github.io/posts/oklab/), where equal steps of lightness look equal; contrast
  * is measured on the rounded colours that the CSS holds.
@@ -22,7 +22,7 @@ export interface Palette {
   "ink-muted": string;
   line: string;
   field: string;
-  /** The brand as a filled area, with what stands on it, its shade under the pointer, and its border against the page. */
+  /** The brand as a filled area, with what stands on it, its shade under the pointer, and a border on the page. */
   primary: string;
   "on-primary": string;
   "primary-hover": string;
@@ -33,7 +33,10 @@ export interface Palette {
 }
 export type Role = keyof Palette;
 
-/** What is readable in every palette: the first on the second, with at least this contrast. Components use no other pair. */
+/**
+ * What is readable in every palette: the first on the second, with at least this contrast. Components use no other pair, except
+ * for lines that nobody needs to see.
+ */
 export const ALWAYS_READABLE: readonly (readonly [Role, Role, number])[] = [
   ...(["surface", "surface-muted"] as const).flatMap((surface) => [
     ...(["ink", "ink-muted", "danger", "success"] as const).map((role) => [role, surface, TEXT_CONTRAST] as const),
@@ -117,6 +120,24 @@ function readableOn(surfaces: readonly string[], hex: string, ratio: number): st
     shade = toHex({ ...color, l });
   }
   return shade;
+}
+
+/** About the darkest tab of a light browser window and the lightest of a dark one: what is seen on both is seen on every other. */
+const LIGHT_TAB = "#dee1e6";
+const DARK_TAB = "#42414d";
+
+/** The shade of a colour that is seen best on light and dark tabs alike: the one with the same contrast on both. */
+export function shadeForTabs(hex: string): string {
+  const color = toOklch(hex);
+  let low = 0;
+  let high = 1;
+  for (let step = 0; step < 12; step += 1) {
+    const middle = (low + high) / 2;
+    const shade = toHex({ ...color, l: middle });
+    if (contrast(shade, DARK_TAB) < contrast(shade, LIGHT_TAB)) low = middle;
+    else high = middle;
+  }
+  return toHex({ ...color, l: high });
 }
 
 /** `tint` is how much of the brand's hue the greys have (chroma of OKLCH, 0 for none). */

@@ -25,7 +25,7 @@ Then start a branch, change something, and run `npm run verify` before you push.
 | `node build` | With a server (`adapter-node` in `vite.config.ts`): starts the last build; `HOST` and `PORT` set where it listens, `ORIGIN` the address of the site. It does not read `.env`; `npm run preview` does |
 | `npm run verify` | All checks; the result is in `.harness/result.json` |
 | `npm run types`, `npm run lint`, `npm test` | One check on its own |
-| `npm run harness:browser` | Downloads the browser for the width check |
+| `npm run harness:browser` | Downloads the browser that opens the pages for `npm run verify` |
 
 `npm run verify` looks for committed secrets, checks types, code style and unit tests, and builds the site. Then it checks
 the built site:
@@ -38,10 +38,30 @@ the built site:
   it, and every page needs a viewport declaration, a title and a language. Each page is measured as it loads, and again
   with each part that opens by a click (`<details>`), such as the menu of a phone. The catalogue of the components is
   measured in the same way, and each of its texts, pictures and fields has to be visible, at least with the menu open; a
-  link that shows itself only with the focus, such as the one past the menu, gets it. This check uses the program file
-  named in `HARNESS_BROWSER`, else the browser of `harness:browser`, else an installed Chrome or Edge. Without any browser
-  it fails.
-  A page that a server makes for each request is checked only when another page leads to it.
+  link that shows itself only with the focus, such as the one past the menu, gets it. No box with `overflow: hidden` or
+  `clip` may cut off a text or field there, not even with an ellipsis. On the pages of the site nothing looks for that.
+- It reads the styles of every page and of the catalogue of the components, so also of a component that no page uses.
+  A colour, size, font or duration that `src/design/` does not declare is an error, and so are a class without a rule,
+  a style that names left or right instead of start or end, a text with too little contrast on its ground, and a
+  checkbox or radio button that the site draws itself and nobody can see. The message names the page, the class or
+  element and the value. No token can hold a place that a script measures, or a share that comes from data: move a row
+  of pictures with scroll snap, keep something in view with `position: sticky`, and draw a share with `<progress>` or
+  in an SVG. `harness/design.ts` begins with what this check allows and what it does not see, such as pictures, and
+  what appears only after a click or some time after loading.
+
+The last two checks use the program file named in `HARNESS_BROWSER`, else the browser of `harness:browser`, else an
+installed Chrome or Edge. Without any browser they fail. A page that a server makes for each request is checked only when
+another page leads to it.
+
+Both checks refuse what a page asks another server for; only a redirect from the site itself to one is followed, and
+what a Worker asks for can get through. A page may ask for something, such as a map or a film; the check then sees the
+page without it. Its styles may not: `design` reports each address of another server in them, also one that only a
+state such as hover, a font or paper needs. The catalogue of the components may not either: a picture, background,
+font, stylesheet or frame that it asks another server for is an error, with its address. That includes what the
+`<head>` and the styles of the start page bring, as the catalogue is shown in them. No script of the catalogue runs,
+so one from another server is not reported there. Of a frame with a page of the site, the check reports neither the
+scripts nor what loads late. An address of the site itself may be written in full once a page names it in
+`<link rel="canonical">`. That does not hold for a stylesheet, which the checks cannot read there.
 
 A page that computes without end is stopped after a minute. The site has to stand at the root of its address; a base
 path is not supported.
@@ -65,12 +85,19 @@ path is not supported.
 ## The look
 
 The colours, fonts, larger text sizes and corners of this site stand in `src/design/brand.css`: change them there. The
-spacing, widths and line heights are in `tokens.css`, the styles of plain elements, of a `Prose` text, of the arrow of a
-list that opens and of a picture in its box in `design.css`. Pages use the names of these values and hold none:
+spacing, widths, line heights, the forms of pictures and the width of a line are in `tokens.css`, the styles of plain
+elements, of a `Prose` text, of the arrow of a list that opens, of a checkbox and of a picture in its box in `design.css`.
+`static/favicon.svg` is a dot in the shade of the main colour that is seen on light and dark tabs alike. It does not change
+with `brand.css`; replace it by a sign of the client. Pages are built from the components (below).
+Where none fits, they use the names of these values and hold none:
 `bg-primary text-on-primary` is the main colour with the text on it, `py-section` the space above and below a section.
-Tailwind's own colours, text sizes, distances, corners and shadows are removed, so a class such as `bg-red-500` or `p-7`
-does nothing, and nothing says so. A class that brings its own value, such as `border-8`, `underline-offset-4` or
-`p-[7px]`, still works: do not use it for the look, as a change in `src/design/` does not reach it.
+Each such value has a name, for example `--spacing-4`; the messages of the check call it a token, and all of them together
+the design system. Tailwind's own colours, text sizes, distances, corners and shadows are removed, so a class such as
+`bg-red-500` or `p-7` does nothing. A class that brings its own value, such as `border-8`, `aspect-3/2`, `gap-px` or
+`p-[7px]`, still works, but a change in `src/design/` does not reach it. `npm run verify` reports both. Declare a value
+that is missing in `brand.css` or `tokens.css`, even when only one place needs it, and mark an element that only a script
+looks for with a `data-` attribute instead of a class. A new colour, or a value of a new kind such as a duration, also needs
+a line in `tests/design.test.ts`.
 
 `npm test` names the two colours when a text or the edge of a control is no longer readable on its ground (WCAG 2.2 AA). The
 fonts are those a computer or phone already has, so the site looks a little different from one device to another.
@@ -80,7 +107,7 @@ fonts are those a computer or phone already has, so the site looks a little diff
 Build pages from the components in `src/lib/components/`: `Header`, `Section`, `Stack`, `Cluster`, `Grid`, `Heading`,
 `Text`, `Link`, `Button`, `Card`, `Figure`, `Prose` (a text from a CMS or a file), `Notice`, `Input`, `Textarea`, `Select`
 and `Checkbox`. In a page, import the file: `import Button from "#lib/components/Button.svelte"`. What each one takes
-stands in `src/design/props.ts`; the other attributes of its element pass through, except for a class or a style. How they
+stands in `src/design/props.ts`; the other attributes of its element pass through, except for a class or a style, and `Header` takes no others. How they
 look is in `src/design/classes.ts`. They have no text of their own and work without a script in the browser.
 
 `npm run verify` draws every component in every look into `.harness/catalogue/`, one picture for each language and width,
@@ -93,6 +120,7 @@ To add a component:
 
 1. Write `src/lib/components/<Name>.svelte`, its properties in `src/design/props.ts` and its look in
    `src/design/classes.ts`, only with values of `src/design/`, and with `start` and `end` instead of left and right.
+   Give it no styles in its own file: the catalogue has only those of the start page.
 2. Add the HTML it has to write to `contract` in `tests/components.test.ts`, with the name of each look in place of its class.
 3. Show it in each of its looks in `tests/catalogue.ts`.
 

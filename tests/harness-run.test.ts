@@ -34,6 +34,7 @@ beforeEach(() => {
     "harness/site.ts": `export const buildFolders = []; export const startSite = async () => ({ origin: "", pages: ["/"] });`,
     "harness/links.ts": `export const checkLinks = async ({ pages }) => ({ pages, external: [], problems: [] });`,
     "harness/responsive.ts": `export const checkPages = async () => [];`,
+    "harness/design.ts": `export const checkDesign = async () => [];`,
     // What an earlier run has left.
     ".harness/result.json": `{ "status": "passed" }`,
   });
@@ -44,7 +45,7 @@ describe("npm run verify", { timeout: 60_000 }, () => {
   it("passes when every check has passed", () => {
     expect(run().status).toBe(0);
     const checks = readChecks();
-    expect(checks.map(({ id }) => id)).toEqual(["project", "types", "lint", "test", "build", "links", "responsive"]);
+    expect(checks.map(({ id }) => id)).toEqual(["project", "types", "lint", "test", "build", "links", "responsive", "design"]);
     expect(checks.every(({ status }) => status === "passed")).toBe(true);
   });
 
@@ -62,6 +63,12 @@ describe("npm run verify", { timeout: 60_000 }, () => {
     const failed = readChecks().filter(({ status }) => status !== "passed");
     expect(failed.map(({ id }) => id)).toEqual(["links"]);
     expect(failed[0]?.details.join()).toContain("no-such-package");
+  });
+
+  it("says what is wrong with a link, however long its address is", () => {
+    write({ "harness/links.ts": `export const checkLinks = async ({ pages }) => ({ pages, external: [], problems: [{ from: "/", to: "data:" + "x".repeat(900), problem: "runs code" }] });` });
+    expect(run().status).toBe(1);
+    expect(readChecks().find(({ id }) => id === "links")).toMatchObject({ status: "failed", details: [`/: data:${"x".repeat(195)}… (runs code)`] });
   });
 
   it("says how a command ended that printed nothing", () => {
@@ -114,7 +121,7 @@ describe("npm run verify", { timeout: 60_000 }, () => {
     });
     expect(run().status).toBe(1);
     const failed = readChecks().filter(({ status }) => status !== "passed");
-    expect(failed.map(({ id }) => id)).toEqual(["links", "responsive"]);
+    expect(failed.map(({ id }) => id)).toEqual(["links", "responsive", "design"]);
     expect(failed[0]?.details.join()).toContain("did not start within 1 s");
   });
 
@@ -143,7 +150,7 @@ describe("npm run verify", { timeout: 60_000 }, () => {
   it("fails the build when site.ts cannot be loaded", () => {
     write({ "harness/site.ts": "export const = 1;" });
     expect(run().status).toBe(1);
-    expect(readChecks().map(({ status }) => status).slice(-3)).toEqual(["failed", "skipped", "skipped"]);
+    expect(readChecks().map(({ status }) => status).slice(-4)).toEqual(["failed", "skipped", "skipped", "skipped"]);
   });
 });
 

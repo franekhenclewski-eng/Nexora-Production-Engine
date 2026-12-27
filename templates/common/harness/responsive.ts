@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { type Browser, type BrowserContext, chromium, type LaunchOptions, type Page } from "playwright-core";
-import { findUnseen, photograph, serveCatalogue } from "./catalogue.ts";
+import { findUnseen, noteForeign, photograph, serveCatalogue, type Unseen } from "./catalogue.ts";
 
 /** The breakpoints that every page has to fit, in CSS pixels. */
 const WIDTHS = [360, 768, 1024, 1440];
@@ -10,76 +10,118 @@ interface Measurement {
   excess: number;
   elements: string[];
   hidden: boolean;
+  /** The servers that the page names as its own, in <link rel="canonical">. */
+  own: string[];
 }
 
 /**
  * Opens every page at every width, and with them the catalogue of the components. Returns a line for each one that is wider
- * than the window, or lacks what a page declares, and for a catalogue with something that nobody can see.
+ * than the window, or lacks what a page declares, for a catalogue with something that nobody can see or that is cut off, and for
+ * each address of another server that the catalogue asks for. It says nothing about a page whose script sends its visitor to
+ * another server at once: that is refused, and the browser shows a page of its own. The check "design" reports it when no page is
+ * left, or when the script leads to the same page elsewhere.
  */
 export async function checkPages(origin: string, pages: readonly string[], withCatalogue = false): Promise<string[]> {
   const browser = await launch();
   try {
-    const context = await browser.newContext({ serviceWorkers: "block" });
-    // Only the site itself: the result must not depend on another server.
-    await context.route((url) => url.origin !== origin, (route) => route.abort());
+    const context = await openContext(browser, origin);
     // A set, because what a page lacks is the same at every width.
     const problems = new Set<string>();
-    const catalogue = withCatalogue ? await serveCatalogue(context, origin) : [];
+    const foreign = new Map<string, string>();
+    const own = new Set<string>();
+    // Without the catalogue, the pages of the site are measured all the same.
+    const missCatalogue = (error: unknown): string[] => {
+      problems.add(`the catalogue of the components could not be shown (${String(error).split("\n")[0]})`);
+      return [];
+    };
+    const catalogue = withCatalogue ? await serveCatalogue(context, origin, pages).catch(missCatalogue) : [];
     for (const page of [...pages, ...catalogue]) {
       try {
         for (const width of WIDTHS) {
-          const { missing, excess, elements, hidden, unseen } = await measureAt(context, origin + page, width);
-          for (const what of missing) problems.add(`${page}: ${what}`);
+          const { missing, excess, elements, hidden, own: named, unseen, cutOff } = await measureAt(context, origin + page, width, foreign);
+          for (const server of named) own.add(server);
+          for (const what of missing) problems.add(`${shorter(page)}: ${what}`);
           const which = elements.join(", ") || "the body";
-          if (excess > 0) problems.add(`${page} at ${width} px: ${excess} px too wide (${which})${hidden ? HIDDEN : ""}`);
-          if (unseen.length > 0) problems.add(`${page} at ${width} px: ${unseen.length} things that nobody can see, not even with the menu open (${unseen.slice(0, 3).join(", ")})`);
+          if (excess > 0) problems.add(`${shorter(page)} at ${width} px: ${excess} px too wide (${which})${hidden ? HIDDEN : ""}`);
+          if (unseen.length > 0) problems.add(`${shorter(page)} at ${width} px: ${unseen.length} things that nobody can see, not even with the menu open (${unseen.slice(0, 3).join(", ")})`);
+          if (cutOff.length > 0) problems.add(`${shorter(page)} at ${width} px: ${cutOff.length} things that are cut off (${cutOff.slice(0, 3).join(", ")})`);
         }
       } catch (error) {
-        problems.add(`${page}: could not be measured (${String(error).split("\n")[0]})`);
+        problems.add(`${shorter(page)}: could not be measured (${String(error).split("\n")[0]})`);
       }
     }
-    return [...problems];
+    const asked = [...foreign].filter(([address]) => !own.has(new URL(address).origin));
+    return [...problems, ...asked.map(([address, page]) => `${shorter(page)}: asks another server for ${shorter(address)}${FOREIGN}`)];
   } finally {
     await browser.close();
   }
 }
 
+/** An address may be long, as with letters that it has to encode. What is wrong stands behind it, and has to stay on the line. */
+export const shorter = (address: string): string => (address.length > 100 ? `${address.slice(0, 100)}…` : address);
+
+/**
+ * Where the pages are opened: only the site itself is asked. A redirect from it to another server is followed, because Playwright
+ * asks about its first address only. What a Worker of a page asks for can get through, too; the WebSockets of one and what a
+ * SharedWorker asks for mostly do.
+ */
+export async function openContext(browser: Browser, origin: string): Promise<BrowserContext> {
+  const context = await browser.newContext({ serviceWorkers: "block" });
+  await context.route((url) => url.origin !== origin, (route) => route.abort());
+  await context.routeWebSocket((url) => url.host !== new URL(origin).host, (socket) => socket.close());
+  return context;
+}
+
 /** Opens the page in a tab of its own: in the same one, a page that is still on its way to another would stop the next goto(). */
-async function measureAt(context: BrowserContext, url: string, width: number): Promise<Measurement & { unseen: string[] }> {
+async function measureAt(context: BrowserContext, url: string, width: number, foreign: Map<string, string>): Promise<Measurement & Unseen> {
   const tab = await context.newPage();
+  noteForeign(tab, url, foreign);
   try {
     await tab.setViewportSize({ width, height: 900 });
-    await tab.goto(url);
+    await openPage(tab, url);
     await photograph(tab, url, width);
-    const measurement = await Promise.race([tryToMeasure(tab), tooLong()]);
-    return { ...measurement, unseen: await findUnseen(tab, url, width) };
+    const measurement = await askPage(tab, () => tab.evaluate(measure));
+    return { ...measurement, ...(await askPage(tab, () => findUnseen(tab, url, width))) };
   } finally {
     await tab.close();
   }
 }
 
-/** Tries again after a failure: a page that sends its visitors on by script can be left during the measurement. */
-async function tryToMeasure(tab: Page, attempts = 5): Promise<Measurement> {
+/** The page for unknown addresses, with the status 404, is a page of the site, too. Any other error is none. */
+export async function openPage(tab: Page, url: string): Promise<void> {
+  const status = (await tab.goto(url))?.status() ?? 200;
+  if (status >= 400 && status !== 404) throw new Error(`status ${status}`);
+}
+
+/** The answer of the page to a question, such as evaluate(), within a limit of time. */
+export async function askPage<Answer>(tab: Page, question: () => Promise<Answer>): Promise<Answer> {
+  return Promise.race([tryToAsk(tab, question), tooLong()]);
+}
+
+/** Tries again after a failure: a page that sends its visitors on by script can be left while it answers. */
+async function tryToAsk<Answer>(tab: Page, question: () => Promise<Answer>, attempts = 5): Promise<Answer> {
   try {
     // evaluate() does not wait for the page to which this one has sent its visitor: that one can still be loading.
     await tab.waitForLoadState();
-    return await tab.evaluate(measure);
+    return await question();
   } catch (error) {
     if (attempts === 1 || tab.isClosed()) throw error;
     await sleep(200);
-    return tryToMeasure(tab, attempts - 1);
+    return tryToAsk(tab, question, attempts - 1);
   }
 }
 
-/** Unlike goto(), evaluate() has no limit of its own: a page can compute, or wait for a font, without end. */
+/** Unlike goto(), evaluate() has no limit of its own: a page can compute, or wait for a font or picture, without end. */
 async function tooLong(): Promise<never> {
   await sleep(30_000, undefined, { ref: false });
-  throw new Error("no answer within 30 s; does its code compute, or a font load, without end?");
+  throw new Error("no answer within 30 s; does its code compute, or a font or picture load, without end?");
 }
 
 const HIDDEN =
   ". overflow-x on <html> or <body> hides this, and with it whatever else is too wide. Put an element that may stand outside " +
   "the window into a container of its own with position: relative and overflow-x: clip";
+
+const FOREIGN = " (no component may: keep the file in the project; src/ or tests/catalogue.ts names the address)";
 
 /** The browser of HARNESS_BROWSER; without it Playwright's own, then an installed Chrome or Edge. */
 export async function launch(): Promise<Browser> {
@@ -93,7 +135,7 @@ export async function launch(): Promise<Browser> {
       reasons.push(String(error).split("\n")[0] ?? "");
     }
   }
-  throw new Error(`No browser to measure the pages with. Run "npm run harness:browser", or set HARNESS_BROWSER to the program file of a Chromium.\n${reasons.join("\n")}`);
+  throw new Error(`No browser to open the pages with. Run "npm run harness:browser", or set HARNESS_BROWSER to the program file of a Chromium.\n${reasons.join("\n")}`);
 }
 
 /**
@@ -165,5 +207,8 @@ async function measure(): Promise<Measurement> {
     if (excess > widest.excess) widest = { excess, elements: findCulprits() };
   }
   const hidden = [root, document.body].some((element) => /hidden|clip/.test(overflow(element)));
-  return { missing, ...widest, hidden };
+  const addresses = [...document.querySelectorAll<HTMLLinkElement>("link[rel=canonical]")].flatMap(({ href }) => URL.parse(href) ?? []);
+  const withoutSlash = (path: string): string => path.replace(/\/$/, "");
+  const own = addresses.filter(({ pathname }) => withoutSlash(pathname) === withoutSlash(location.pathname)).map(({ origin }) => origin);
+  return { missing, ...widest, hidden, own };
 }

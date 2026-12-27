@@ -13,12 +13,14 @@ design. Part II of Stage II ends only when a check shows that all visual values 
   `primaryColor` (`#rrggbb`). The plan always has a character, from the project type when the brief gives none, and the colour or
   `null`; the character then has colours of its own. Whoever writes the brief turns the client's words into these values, and the client approves the result.
 - **Place:** `src/design/` in every project. `tokens.css` removes every value of Tailwind's theme and holds the scale that all sites
-  share. `brand.css`, written by the generator, comes after it and holds what makes this site itself (colours, fonts, sizes,
-  corners). `design.css` imports Tailwind and both, and holds the few rules for bare elements.
+  share, down to the forms of a picture and the width of a line. `brand.css`, written by the generator, comes after it and holds
+  what makes this site itself (colours, fonts, sizes, corners). `design.css` imports Tailwind and both, and holds the few rules
+  for bare elements.
 - **Palette:** twelve roles computed from one colour, in OKLCH, with the contrast measured on the rounded values. The client's
-  colour is never changed where it fills an area. Where a button's border needs more contrast against the page, it gets a darker
+  colour is never changed where it fills an area of a page. Where a button's border needs more contrast against the page, it gets a darker
   shade. Links have the colour of the text and a line below; the focus mark is a dark ring with a light one, so that it shows on
-  every ground.
+  every ground. The favicon, which the generator writes too, has the shade of the main colour that is seen on light and dark
+  browser tabs alike.
 - **Fonts** are lists of those that systems have. Nothing is loaded from another server.
 - **Components:** the same names, properties and HTML in each framework, thin files around shared ones: classes, property types
   and the wiring of a form field. A component accepts no class and no style, has no text of its own and needs no script.
@@ -27,8 +29,10 @@ design. Part II of Stage II ends only when a check shows that all visual values 
 - **Catalogue:** a test writes it to `.harness/`, and only the browser of the harness can open it. It is measured like a page, also
   from right to left, and photographed for people.
 - **Check `design`:** the harness reads every rule, class and style of the built and running pages and of the catalogue. A visual value
-  that is not one of the design system, a class without a rule, a style that names left or right, and a text without enough contrast
-  on the ground it stands on fail the project.
+  that is not one of the design system, a class without a rule, a style that names left or right, a text without enough contrast
+  on the ground it stands on, and a checkbox or radio button that the site draws itself and nobody can see fail the project. For
+  that, `Checkbox` draws its box and its tick itself: nothing can measure what a browser paints. The turns and shares in the
+  arrow of a list and in that tick are the geometry of a drawing: they need no name.
 
 ## Alternatives
 - **Only a character, no colour:** a client's brand colour is the one thing most of them have.
@@ -44,7 +48,7 @@ design. Part II of Stage II ends only when a check shows that all visual values 
 − A site looks a little different on each system, because its fonts are the system's.
 − Each component is written three times. The contract finds a difference; it does not prove the look, which only people see in the
   pictures.
-− The check has limits. As a trial it missed sizes in percent or of the window, scaling, a value used for the wrong purpose, the
-  browser's colour of an unstyled control, text on pictures, and states that no page shows. P3 of Part II closes those that can be
-  closed; the file of the check names the rest.
+− The check has limits. As a trial it missed sizes in percent or of the window, scaling, a value used for the wrong purpose and the
+  browser's colour of an unstyled control; P3 of Part II closed these. It still cannot judge a text on a picture, nor the
+  contrast in a state such as hover. The head of `harness/design.ts` names everything that it does not see or judge.
 − A sixth character raises the version of the plan contract, as every new value of a closed list does.

@@ -5318,13 +5318,13 @@
       ],
       "firstSeenAt": "2026-12-24",
       "lastSeenAt": "2026-12-24",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "A page that cannot be measured at one width makes the whole check fail, with the page and the error in its line, so no width is passed over in a good result. Stopping there is on purpose: what ends up there (a page that leads away without end, a font that never loads) is the same at every width, and each further width would wait up to 30 seconds for the same line. Graphify's gate for this review (review_status for PR #36 at 3b22fb6): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-widths.test.ts › measures again a page that was left during the measurement, but asks no closed tab",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/36#discussion_r5043125759"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0181",
@@ -5347,13 +5347,455 @@
       ],
       "firstSeenAt": "2026-12-24",
       "lastSeenAt": "2026-12-24",
-      "rootCauseCategory": "functional",
-      "severityLevel": "low",
       "resolution": "measureAt opens each page at each width in a tab of its own; findUnseen is the last thing that happens in it, after the measurement and the pictures, and the tab is closed right after. Nothing reads the focus or the place of the page any more. The focus is needed, because a skip link shows itself only when it has it. Graphify's gate for this review (review_status for PR #36 at 3b22fb6): advisory, blocking_count 0.",
       "evidence": [
         "doc:docs/architecture/OVERVIEW.md › Every page gets a tab of its own at each width, which is closed after it.",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/36#discussion_r5043125907"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0182",
+      "title": "Multi-select lists are always reported as touched, even when they still show their defaults",
+      "aliases": [],
+      "graphifyKeys": [
+        "9e62ee8f04087ce2c044998606ab136b037c170bc6a483b5e35f30354a025d8a"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/36#discussion_r5064814867"
+      ],
+      "file": "templates/common/src/design/field.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "0c14615302a4255963857cdaea79f00acddc6ed12d7abe5a9d7cd8e0a92f23cb"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "resolution": "A list is always one that opens, for one choice: SelectProps now refuses `multiple` and `size`, because `value` holds one choice only, and a list with several could not show or keep its choices in any framework. The branch for such lists is gone.",
+      "evidence": [
+        "test:tests/project-fields.test.ts › is always one that opens, for one choice: its properties refuse the attributes for another kind"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0183",
+      "title": "In the browser, later changes to the `value` prop may not reach a textarea the visitor has already typed in",
+      "aliases": [],
+      "graphifyKeys": [
+        "0a5319f02fd51c718942f6b4e68899f7956a677db3de7016970727287a329eb3"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/36#discussion_r5064814870"
+      ],
+      "file": "templates/sveltekit/files/src/lib/components/Textarea.svelte",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "0c14615302a4255963857cdaea79f00acddc6ed12d7abe5a9d7cd8e0a92f23cb"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "resolution": "Meant so: `value` is what stands in the field at first. A later one replaces it in an untouched field, and never another text that a visitor has typed, as in an <input>. The browser trial of check:projects holds both halves for SvelteKit. The property says so now. Graphify's gate for this review (review_status for PR #36 at 0c14615): advisory, blocking_count 0.",
+      "evidence": [
+        "doc:templates/common/src/design/props.ts › A later one replaces it in an untouched field, and never another text or choice."
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0184",
+      "title": "Changing the `value` prop after mount does not update the textarea because it is passed as `defaultValue`",
+      "aliases": [],
+      "graphifyKeys": [
+        "123ead07d4881afe704252afa50f029cfdb2b5ed2f158db1c6749f1d606e76d3"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/36#discussion_r5064814872"
+      ],
+      "file": "templates/next-js/files/src/components/textarea.tsx",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "0c14615302a4255963857cdaea79f00acddc6ed12d7abe5a9d7cd8e0a92f23cb"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "resolution": "React takes the first value of a field for a typed one, so Input, Textarea and Checkbox in Next.js showed no later one. They now show it while the one before still stands (showFirstValue in design/field.ts, useFirstValue in the component folder), and keep what a visitor has typed. The browser trial of check:projects has a page for it, as loaded and as made by the browser.",
+      "evidence": [
+        "test:tests/project-fields.test.ts › shows the new one while it holds the one before",
+        "test:tests/project-fields.test.ts › keeps what a visitor has typed"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0185",
+      "title": "Every element inside a `cropped` box loses its own rounded corners and takes the wrapper's radius",
+      "aliases": [],
+      "graphifyKeys": [
+        "12f1c68f58dbc420eb299423b069de79aaeb3f5a0b2453271a1220663af4331b"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/36#discussion_r5064814877"
+      ],
+      "file": "templates/common/src/design/design.css",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "0c14615302a4255963857cdaea79f00acddc6ed12d7abe5a9d7cd8e0a92f23cb"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "resolution": "The box holds one picture and nothing else. Everything in it is a wrapper of that picture and has to pass the form on: with `> *` alone the picture in a <picture> in a link would keep square corners. The comment above the rule says so now. Graphify's gate for this review (review_status for PR #36 at 0c14615): advisory, blocking_count 0.",
+      "evidence": [
+        "doc:templates/common/src/design/design.css › The box holds nothing but that picture."
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0186",
+      "title": "The `min-height: 0` in `cropped` does not stop the box growing with a tall picture, and the picture is not cropped",
+      "aliases": [],
+      "graphifyKeys": [
+        "330b077ddd0326c33039dfbdac2ab6a5a63ef9c962c28c1ca8d18b672a359301"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/36#discussion_r5064814881"
+      ],
+      "file": "templates/common/src/design/design.css",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "0c14615302a4255963857cdaea79f00acddc6ed12d7abe5a9d7cd8e0a92f23cb"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "resolution": "The box is an item of a flex column, where the least height is `auto`, the height of the content. Measured in Chromium with a picture of 100 x 900 in a box of 300 px and aspect-ratio 3/2: 2700 px high without min-height: 0, and 200 px with it. check:projects measures every picture of the catalogue against its box. The comment names the column now. Graphify's gate for this review (review_status for PR #36 at 0c14615): advisory, blocking_count 0.",
+      "evidence": [
+        "doc:templates/common/src/design/design.css › it would grow with a tall picture if it had no least height of its own."
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0187",
+      "title": "Component imports `browser` from `$app/env`, which newer SvelteKit versions removed, so the build can fail",
+      "aliases": [],
+      "graphifyKeys": [
+        "c3d4b184ae609b4f286f19cc39ab61e489bdfed1620babeb83ef7c02997b584c"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/36#discussion_r5064814887"
+      ],
+      "file": "templates/sveltekit/files/src/lib/components/Input.svelte",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "0c14615302a4255963857cdaea79f00acddc6ed12d7abe5a9d7cd8e0a92f23cb"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "resolution": "The other way round in SvelteKit 3: $app/env is the current module, and $app/environment of 3.7.0 only passes it on, with a warning that it is deprecated. Both manifests pin 3.7.0. The generated projects are type-checked, built and opened in a browser with this import. Graphify's gate for this review (review_status for PR #36 at 0c14615): advisory, blocking_count 0.",
+      "evidence": [
+        "doc:templates/sveltekit/server/package.json › \"@sveltejs/kit\": \"3.7.0\"",
+        "doc:templates/sveltekit/static/package.json › \"@sveltejs/kit\": \"3.7.0\""
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0188",
+      "title": "optionKey scans and copies all earlier options for each option, so rendering large lists slows quadratically",
+      "aliases": [],
+      "graphifyKeys": [
+        "3710905569495e28475ba45061d6645312eb5c3ef328d6089f11193e54b7c9bf"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/36#discussion_r5064814889"
+      ],
+      "file": "templates/common/src/design/field.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "0c14615302a4255963857cdaea79f00acddc6ed12d7abe5a9d7cd8e0a92f23cb"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "resolution": "optionKeys makes the keys of a whole list and reads each option once.",
+      "evidence": [
+        "test:tests/project-fields.test.ts › tells its options apart, also those with the same value, and reads each value once"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0189",
+      "title": "A select without a value loses its first option",
+      "aliases": [],
+      "graphifyKeys": [
+        "83e4b55e7d6fb244cece4655e3cac0f2786a6f7fa5e08e692dfe49a06d1f9da0"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/36#discussion_r5064814893"
+      ],
+      "file": "templates/common/src/design/field.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "0c14615302a4255963857cdaea79f00acddc6ed12d7abe5a9d7cd8e0a92f23cb"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "resolution": "A list with one choice chooses its first option again when the chosen one is taken back (HTML, \"ask for a reset\"). Tried in Chromium with these two loops: index 0, and the form sends the first value. The browser trials of check:projects hold it for Next.js and SvelteKit, where the value is missing after a good answer. Graphify's gate for this review (review_status for PR #36 at 0c14615): advisory, blocking_count 0.",
+      "evidence": [
+        "doc:templates/common/src/design/props.ts › Without it the list shows its first option."
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0190",
+      "title": "Checking each link forces focus, scrolling and layout, which makes the unseen-text scan slow on a large catalogue",
+      "aliases": [],
+      "graphifyKeys": [
+        "9b6484073469d737e63dbcbead71338eb5134bad2b69618f12cdeb99a1b3e086"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/36#discussion_r5064814897"
+      ],
+      "file": "templates/common/harness/catalogue.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p3",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "0c14615302a4255963857cdaea79f00acddc6ed12d7abe5a9d7cd8e0a92f23cb"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "resolution": "No link is tried twice: each generated catalogue has 23 links and buttons, and none holds more than one text. Only the catalogue is scanned, a fixed set of components, so a cache would save nothing. Graphify's gate for this review (review_status for PR #36 at 0c14615): advisory, blocking_count 0.",
+      "evidence": [
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/36#discussion_r5064830436"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0191",
+      "title": "isUntouched reports a multi-select as untouched after a visitor changes selections beyond the first option",
+      "aliases": [],
+      "graphifyKeys": [
+        "2bf327a8f736087220123f0e641ffc012a3e8e5bb1cc03ef4c57b164cded3785"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/36#discussion_r5065134379"
+      ],
+      "file": "templates/common/src/design/field.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "825bd60d721c758389cf6e9b3398ab580e3739e525d542742b9539506c3c9e2f"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "resolution": "There is no list with several choices: SelectProps refuses `multiple` and `size` in all three frameworks (GF-0182), and isUntouched is only called by Select. With one choice, the first selected option is the only one. Graphify's gate for this review (review_status for PR #36 at 825bd60): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/project-fields.test.ts › is always one that opens, for one choice: its properties refuse the attributes for another kind"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0192",
+      "title": "Checkbox ignores later changes to its `checked` prop because it is applied only as the initial state",
+      "aliases": [],
+      "graphifyKeys": [
+        "056ff79da55f1efe56a01830cc5536a51c66baeb01ef6d193b2f7b9f0da4c33c"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/36#discussion_r5065134391"
+      ],
+      "file": "templates/next-js/files/src/components/checkbox.tsx",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "825bd60d721c758389cf6e9b3398ab580e3739e525d542742b9539506c3c9e2f"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "resolution": "It does update: useFirstValue, which the line of the finding uses as ref, gives a later `checked` to a box that still shows the one before, and keeps one that a visitor has changed (GF-0184). Graphify says that it did not read that function. The browser trial of check:projects changes `checked` after the page has loaded and sees the box follow. Graphify's gate for this review (review_status for PR #36 at 825bd60): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/project-fields.test.ts › is a tick for a checkbox, whose value stays"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0193",
+      "title": "Ordinary `javascript:` links such as `href=\"javascript:void(0)\"` now fail the link check, where they were silently ignored before",
+      "aliases": [],
+      "graphifyKeys": [
+        "a253e04e2f7fa29efc713bdb2cc0106a85f8e27fc00dc7f716f5af55777c5f66"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/36#discussion_r5065134394"
+      ],
+      "file": "templates/common/harness/links.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "825bd60d721c758389cf6e9b3398ab580e3739e525d542742b9539506c3c9e2f"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "resolution": "Meant so, and the subject of this change: such a link leads nowhere without scripts, and the same address can carry code from a CMS or a visitor. What only acts on the page is a button. The generated pages have none, the READMEs of the projects name the rule, and the form that React writes is left out. Graphify's gate for this review (review_status for PR #36 at 825bd60): advisory, blocking_count 0.",
+      "evidence": [
+        "doc:templates/common/tests/links.test.ts › finds an address that runs code, however it is written, but no picture, file or form of React",
+        "doc:templates/next-js/files/README.md › A link that runs code (`javascript:`) is an error"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0194",
+      "title": "Catalogue text with the default `line-height: normal` can be reported as cut off, because the spare-space calculation becomes NaN",
+      "aliases": [],
+      "graphifyKeys": [
+        "97c59c0495832402a1cf86a49e6c39eb1d0858bad29fb9f04eb5d56d3e30d3d0"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/37#discussion_r5065769795"
+      ],
+      "file": "templates/common/harness/catalogue.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "a9bfc5c286e4e4902262582bce16397881025cb649c3c7156a367d9359ea9ac0"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "resolution": "With the line height `normal` the line is as high as the box of the letters, so nothing is spare, and NaN ending in 0 is the right value; the code says so now. Measured in Chromium at 40 px: 46/46 and 45/44 px, against 2 to 3 px on each side with `line-height: 1`. The suggested change would hide letters that are cut off. Graphify's gate for this review (review_status for PR #37 at a9bfc5c): advisory, blocking_count 0.",
+      "evidence": [
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/37#discussion_r5065776603",
+        "doc:templates/common/harness/catalogue.ts › With the line height \"normal\" the line is as high as that box"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0195",
+      "title": "A canonical link on one page exempts foreign requests from every other page",
+      "aliases": [
+        "A canonical link on one page exempts a foreign address from every page's catalogue check"
+      ],
+      "graphifyKeys": [
+        "b221b3bb352073d167a9220903d8081f3e33aeb77c539f364781d70450eabbee",
+        "99d9157bff6170a48fa19a72cb58144e987e1f798c14829fbebb9a1fa03860d0"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/37#discussion_r5065769801",
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/37#discussion_r5065883043"
+      ],
+      "file": "templates/common/harness/responsive.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "a9bfc5c286e4e4902262582bce16397881025cb649c3c7156a367d9359ea9ac0",
+        "f3290fdedc6339c233134d793b416aea3db2300262532e96c16de9f01af2706a"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "resolution": "Meant so: the set holds the addresses of the site itself, named by a page for its own path in <link rel=\"canonical\">, for all its pages. noteForeign() records only what the catalogue asks for, and the catalogue has no canonical link: kept for each page apart, as suggested, the set would never count, and the test fails. The READMEs of the projects describe the rule. Graphify's gate for both reviews (review_status for PR #37 at a9bfc5c and f3290fd): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-widths.test.ts › names each address of another server once that the catalogue asks for, and none that only a page of the site does or that is the site's own",
+        "doc:templates/next-js/files/README.md › An address of the site itself may be written in full once a page names it in",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/37#discussion_r5065776664",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/37#discussion_r5065887096"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "recurrences": [
+        {
+          "key": "99d9157bff6170a48fa19a72cb58144e987e1f798c14829fbebb9a1fa03860d0",
+          "commit": "f3290fdedc6339c233134d793b416aea3db2300262532e96c16de9f01af2706a",
+          "date": "2026-12-27",
+          "outcome": "not-actionable",
+          "note": "Posted again with another title and as P1. The dismissal still stands: tests/harness-widths.test.ts passes on that commit and fails with the suggested change."
+        }
       ]
+    },
+    {
+      "id": "GF-0196",
+      "title": "Links with `hrefLang` render as plain anchors, so Next-only props such as `prefetch` may reach the DOM",
+      "aliases": [],
+      "graphifyKeys": [
+        "dcb36728e0c00e105a23b6882a44d8cce2e0b7f5147518646d8a26c9a3455957"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/37#discussion_r5065769806"
+      ],
+      "file": "templates/next-js/files/src/components/link.tsx",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p3",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "a9bfc5c286e4e4902262582bce16397881025cb649c3c7156a367d9359ea9ac0"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "resolution": "The types refuse such a prop: Native<\"a\", LinkProps> holds the attributes of <a> and nothing of next/link. In a project generated from this branch, `prefetch` beside `hrefLang` fails the type check (TS2322), which is one of the checks of every generated project. Graphify's gate for this review (review_status for PR #37 at a9bfc5c): advisory, blocking_count 0.",
+      "evidence": [
+        "doc:templates/next-js/files/src/components/native.ts › The attributes of an element that a component passes on",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/37#discussion_r5065776761"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
     }
   ]
 }
