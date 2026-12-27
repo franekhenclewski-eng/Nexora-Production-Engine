@@ -1,0 +1,396 @@
+/**
+ * Plain refusals ("No blog", "Bez forum") of capabilities, pages and bespoke functions. prepareFeature takes the refusals
+ * out of a feature before its capabilities are read.
+ */
+import { containsTerm, NEGATORS, normalizeText, remembered } from "../../knowledge/text.js";
+import {
+  capabilityWords,
+  CLAUSE_BREAK,
+  GENERIC_NEGATED_WORD,
+  GENITIVE_ACCOUNT_TERMS,
+  GENITIVE_TRANSLATION_TERMS,
+  isFalseNegation,
+  namesTranslationsOf,
+  NEGATION_SCOPE,
+  POLISH_TRANSACTION_VERBS,
+  PROVIDER_WORD,
+  PURPOSE_MARKERS,
+  spanCapabilities,
+  stripLeadingNegations,
+  stripTrailingNegation,
+  TRAILING_NEGATION,
+  TRANSACTION_VERBS,
+} from "./negation.js";
+import type { NegatedSpan } from "./negation.js";
+import { CUSTOM_FUNCTIONALITY_TERMS } from "./pages.js";
+import { nextWay, withoutOnSitePayment } from "./payment-on-site.js";
+import { LIST_CONNECTOR, LIST_CONNECTORS } from "./words.js";
+
+/**
+ * "No" joined to the next word by a hyphen in the raw text ("No-reply email notifications",
+ * "No-obligation quote calculator"): a compound qualifier of the wanted feature, not a negation of
+ * it. normalizeText turns the hyphen into a space, so this is checked on the raw clause.
+ */
+const HYPHENATED_NEGATOR = /(?<![\p{L}\p{N}])no-\p{L}/iu;
+/** Words that say which calculator, app or tool is meant, before its English name ("price calculator"). */
+const NAME_PREFIX = /^(?:price|pricing|quote|product|mobile|custom|loan|mortgage|shipping|delivery|savings?|hidden|ai|3d|interactive)$/;
+/** The same after a Polish name ("kalkulatora wyceny", "konfiguratora 3D"). */
+const NAME_SUFFIX = /^(?:mobiln[a-z]*|cen[ay]?|wycen[ay]?|kosztow|produkt(?:u|ow)|kredytow[a-z]*|dostaw[ay]?|interaktywn[a-z]*|ai|3d)$/;
+/** Site functions beside CUSTOM_FUNCTIONALITY_TERMS that a refusal may name in one word, and the fees. */
+const OTHER_FUNCTION = /^(?:forums?|wikis?|intranetu?|wishlists?|chatbot(?:s|a|ow)?|comments|komentarzy|fees)$/;
+/** Adjectives that say only whose the refused thing is ("a company blog"). */
+const OWN_WORD = /^(?:company|corporate|business|own|firmow[a-z]*|wlasn[a-z]*)$/;
+/**
+ * The only words that may follow what is refused: they date the refusal or soften it ("for now", "at this
+ * stage", "before launch", "until spring 2027", "of any kind", "please", "na razie").
+ */
+export const TRAILING_WORDS = new RegExp(
+  `^(?:(?:${[
+    "(?:(?:for|at|in|on|during|na|w) )?(?:(?:the|this|our|first|initial|tym|ten) )*(?:now|moment|time being|present|launch|start|stage|phase|pilot|year|razie|chwil[ei]|etapie|etap|poczatek|poczatku|teraz|obecnie)",
+    "(?:before|after|until|till|by) (?:(?:the|our|a|next|first|soft|official) )*(?:launch|go live|start|opening|release|pilot|phase|stage|beta|mvp|then|later)",
+    "(?:before|until|till) (?:(?:the|next|early|late) )*(?:year|spring|summer|autumn|winter|christmas|easter|january|february|march|april|may|june|july|august|september|october|november|december|\\d+)(?: \\d+)?",
+    "right now|yet|initially|today|currently|any ?more|any longer|here|either|at all|altogether|of any (?:kind|type|sort)|please|thanks|thank you|w ogole|juz",
+  ].join("|")})(?: |$))+$`,
+);
+/** Closes the refused name ("No configurator needed yet"): what follows must be TRAILING_WORDS. */
+const NEEDED_WORD = /^(?:needed|required|necessary)$/;
+
+/** `words` without the TRAILING_WORDS that end them. */
+function withoutTrailing(words: readonly string[]): string[] {
+  for (let at = Math.max(1, words.length - NEGATION_SCOPE * 2); at < words.length; at++) {
+    if (TRAILING_WORDS.test(words.slice(at).join(" "))) return words.slice(0, at);
+  }
+  return [...words];
+}
+
+/** Items of a refused list ("a blog or a newsletter"), without articles. */
+function refusedItems(words: readonly string[]): string[][] {
+  const items: string[][] = [[]];
+  for (const word of words) {
+    if (LIST_CONNECTORS.has(word)) items.push([]);
+    else if (!/^(?:an?|the|any|our)$/.test(word)) items.at(-1)?.push(word);
+  }
+  return items;
+}
+
+/**
+ * True when the words are the plain name of one capability: its vocabulary (PLAIN_GROUPS) and neutral words.
+ * "Accounts to book" says what they are for, and "blog search" is a part of the blog, so both are none.
+ */
+function isPlainCapability(text: string): boolean {
+  const words = text.split(" ");
+  const covered = capabilityWords(text);
+  return (
+    covered.size > 0 &&
+    spanCapabilities(text).size <= 1 &&
+    !namesTranslationsOf(words) &&
+    words.every(
+      (word, index) =>
+        !PURPOSE_MARKERS.has(word) &&
+        ((covered.has(index) && !PROVIDER_WORD.test(word)) || GENERIC_NEGATED_WORD.test(word) || OWN_WORD.test(word)),
+    )
+  );
+}
+
+/**
+ * True when the words are the plain name of one bespoke function ("AI configurator", "kalkulatora wyceny",
+ * "forum"). In "no cost mortgage calculator" and "bez kosztów kalkulator" the cost is what is negated.
+ */
+function isPlainFunction(words: readonly string[]): boolean {
+  if (LOYALTY_NAME.test(words.join(" "))) return true;
+  const names = (word: string): boolean => containsTerm(word, CUSTOM_FUNCTIONALITY_TERMS) || OTHER_FUNCTION.test(word);
+  const own = words.filter((word) => !GENERIC_NEGATED_WORD.test(word) && !OWN_WORD.test(word));
+  if (own.length === 0) return words.some(names);
+  const at = own.findIndex((word) => names(word) && !NAME_PREFIX.test(word) && !NAME_SUFFIX.test(word));
+  return at >= 0 && own.every((word, index) => index === at || (index < at ? NAME_PREFIX : NAME_SUFFIX).test(word));
+}
+
+/** The plain name of a loyalty programme, as a refusal states it ("No loyalty programme", "Bez programu lojalnościowego"). */
+const LOYALTY_NAME = /^(?:(?:customer|online) )?(?:loyalty|rewards?) program(?:me)?s?$|^program(?:u|ow)? lojalnosciow(?:y|ego|ych)$/;
+/** The same refused after its name ("Loyalty programme not needed"; a dash or colon joins the clauses with " | "). */
+export const REFUSED_LOYALTY = new RegExp(
+  `^(?:(?:the|our|a) )?(?:${LOYALTY_NAME.source.replace(/[$^]/g, "")})(?: \\|)? (?:(?:is )?not (?:needed|required|necessary|wanted|planned)|isn['’]?t (?:needed|required|necessary|planned)|not (?:now|yet)|no|nie(?: jest)? potrzebny|niepotrzebny|zbedny|na razie nie|nie)(?: (?:for now|yet|at launch|na razie))?$`,
+);
+
+/** A refused list that holds a loyalty programme ("No loyalty programme or newsletter"). */
+const LOYALTY_LIST = /^(?:no|without|bez|brak) (?=.*(?:loyalty program|program(?:u|ow) lojalnosciow))(.+)$/;
+
+/** A plain refusal has at most this many clauses and things in each, which also bounds the time a long text takes. */
+const MAX_REFUSED_ITEMS = 10;
+
+/** isPlainCapability, or the same with its results kept for the clauses of one text. */
+type IsPlain = (text: string) => boolean;
+
+/** What the words after a negator refuse: a short list of plain names, then nothing but TRAILING_WORDS. */
+function plainlyRefused(words: readonly string[], isPlain: IsPlain): string[][] | undefined {
+  const items = refusedItems(withoutTrailing(words));
+  // A Polish refusal goes on with "ani"; "i" may join what is wanted ("Bez kont klientów i sklep internetowy").
+  if (words.includes("i") || words.includes("oraz") || items.length > MAX_REFUSED_ITEMS) return undefined;
+  const plain = items.every((item) => isPlain(item.join(" ")) || isPlainFunction(item));
+  return plain ? items : undefined;
+}
+
+/**
+ * True when a clause after a refusal only goes on refusing ("no newsletter", "not yet"). "Not counting
+ * staff" and "no one except our staff" are exceptions, so the refusal before them is not plain.
+ */
+function refusesFurther(clause: string, isPlain: IsPlain): boolean {
+  const [negator = "", ...rest] = clause.split(" ");
+  return NEGATORS.has(negator) && (TRAILING_WORDS.test(rest.join(" ")) || plainlyRefused(rest, isPlain) !== undefined);
+}
+
+/**
+ * True when a whole normalized clause negates bespoke wording ("no ai configurator", "bez kalkulatora",
+ * "without a dashboard", "no hidden fees"): a negator and the plain name of a function (isPlainFunction), or
+ * a list of them, then nothing but TRAILING_WORDS. Anything else ("No downtime", "No tools required kitchen
+ * configurator", "No calculator that rounds up", "No cost calculator") stays custom, and so does "Nie" or
+ * "Not" before a verb ("Nie zmieniać adresów URL"), which states a rule for the site; only a transaction verb
+ * is refused ("Nie zapłać kaucji"). `hyphenated`: the raw clause holds a "no-" compound.
+ */
+function negatesWholeClause(clause: string, hyphenated: boolean): boolean {
+  const [negator = "", ...rest] = clause.replace(/^no need for /, "no ").split(" ").filter(Boolean);
+  const [next = ""] = rest;
+  if (!NEGATORS.has(negator) || hyphenated || isFalseNegation(negator, next)) return false;
+  const verb = POLISH_TRANSACTION_VERBS.has(next);
+  if (/^(?:nie|not)$/.test(negator) && !verb) return false;
+  const needed = rest.findIndex((word, index) => index > 0 && NEEDED_WORD.test(word));
+  if (needed > 0 && needed < rest.length - 1 && !TRAILING_WORDS.test(rest.slice(needed + 1).join(" "))) return false;
+  return refusedItems(needed > 0 ? rest.slice(0, needed) : withoutTrailing(rest)).every(
+    (words) => isPlainFunction(words) || (verb && words.length <= 2),
+  );
+}
+
+/** The verb of a refusal in a normalized sentence. "We don't have" states what is, so it is none. */
+const REFUSING_VERB =
+  "(?:(?:do|does|should)(?: not|n['’]?t) (?:want|need|build|add|include)|(?:will not|won['’]?t) (?:want|need|have|build|add|include))(?: to (?:have|build|add|include))?|nie (?:chce|chcemy|bedzie|potrzebuje|potrzebujemy|zycze sobie|zyczymy sobie)(?: miec)?";
+/** What may stand before it: the client or the site as its subject, and a courtesy or a time. At most 24 of these, or a row of "i" is read again from each of them. */
+const REFUSING_SUBJECT =
+  "(?:(?:at this stage|for now|we|i|please|really|definitely|still|also|currently|the|our|this|new|website|site|project) ){0,24}";
+/**
+ * A refusal in a sentence: group 1 is what is refused. The English "We don't need translations" is none, as the
+ * client may deliver them; "Nie potrzebujemy tłumaczeń" is one, like "Bez tłumaczeń".
+ */
+const REFUSAL = new RegExp(`^${REFUSING_SUBJECT}(?:${REFUSING_VERB}) (?!(?:.* )?translations?(?: |$))(.+)$`);
+/** Joins two refusals ("We don't want a blog and we don't need an online shop"). */
+const JOINED_REFUSAL = new RegExp(` (?:and|but|or|i|oraz|ale) (?=${REFUSING_SUBJECT}(?:${REFUSING_VERB}) )`);
+/** "Bez" or "brak" before a genitive the keywords do not know, alone or said of the whole site ("Strona bez tłumaczeń"). */
+const GENITIVE_REFUSAL = new RegExp(
+  `^((?:[a-z]+ ){0,3})(?:bez|brak) (?=(?:.* )?(?:${[...GENITIVE_ACCOUNT_TERMS, ...GENITIVE_TRANSLATION_TERMS].join("|")})(?: |$))(.+)$`,
+);
+/** Words that describe the whole site ("Simple company website", "Prosta strona firmowa"). */
+const SITE_WORD = /^(?:(?:web)?site|page|landing|simple|company|new|stron[ay]|witryn[ay]|prost[ay]|now[ay]|firmow[ay])$/;
+/**
+ * "You don't need an account to book online" waives the account of the booking, as "Book without
+ * registration" does, when it says nothing more than what is booked ("a table").
+ */
+const WAIVED_ACCOUNT =
+  /^(?:(?:you|we|customers|clients|users|visitors|guests|patients) )?(?:do|does)(?: not|n['’]?t) need (?:an? )?((?:accounts?|registration|login) to ([a-z]+)(?: online| an? [a-z]+)*)$/;
+
+/** What is left of a clause that refuses something, and what it refuses. */
+type PlainRefusal = Pick<PreparedFeature, "text"> & { spans: NegatedSpan[] };
+
+/** A clause that only waives an account (WAIVED_ACCOUNT), as the negation the keyword rules know. */
+function waivedAccount(clause: string): PlainRefusal | undefined {
+  const [, waived = "", verb = ""] = WAIVED_ACCOUNT.exec(clause) ?? [];
+  return TRANSACTION_VERBS.has(verb) ? { text: `no ${waived}`, spans: [] } : undefined;
+}
+
+/**
+ * Read a clause that refuses something in a sentence ("We don't want an online shop", "Nie chcemy mieć
+ * bloga firmowego") or with a genitive ("Bez kont klientów"): what is left of it and what it refuses.
+ * Only a plain refusal counts: a list of plain names (isPlainCapability, isPlainFunction), then nothing but
+ * TRAILING_WORDS, and before it at most the whole site (SITE_WORD). "We don't want the shop to be slow", "... a
+ * big shop" and "Staff panel but we don't want accounts" say more, so the clause is left as it is: undefined.
+ */
+function plainRefusal(clause: string, isPlain: IsPlain): PlainRefusal | undefined {
+  const kept: string[] = [];
+  const spans: NegatedSpan[] = [];
+  for (const part of clause.split(JOINED_REFUSAL)) {
+    const genitive = GENITIVE_REFUSAL.exec(part);
+    const before = (genitive?.[1] ?? "").split(" ").filter(Boolean);
+    const refused = REFUSAL.exec(part)?.[1] ?? (before.every((word) => SITE_WORD.test(word)) ? genitive?.[2] : undefined);
+    const listed = refused ?? LOYALTY_LIST.exec(part)?.[1];
+    const items = listed === undefined ? undefined : plainlyRefused(listed.split(" "), isPlain);
+    if (items === undefined) return undefined;
+    kept.push(...before);
+    spans.push(...items.map((words) => ({ words, clause: words, start: 0, manner: false })));
+  }
+  return { text: kept.join(" "), spans };
+}
+
+/** What a clause refuses last ("Contact form, no blog", "Blog without comments"): the negator, then what it refuses. */
+const REFUSED_LAST = /^(?:.* )?((?:no|without|bez|brak) )(\S.*)$/;
+/** Starts the last thing of a list, or joins it to the one before. */
+const LAST_JOINER = /(?:^| )(or|nor|and|lub|ani|i|oraz)(?= )/;
+/**
+ * Genitives a Polish refusal takes: "Bez bloga, galerii i czatu" refuses all three, "Bez bloga, galeria i czat" one. The
+ * name begins with it, after an adjective at most: "formularz rezerwacji" and "zapis do newslettera" are wanted.
+ */
+const REFUSED_GENITIVE =
+  /^(?:[a-z]+(?:ego|ej|ych|ich) )?(?:bloga|newslettera|cz?h?atu|sklepu|galerii|mapy|formularza|koszyka|kalkulatora|konfiguratora|panelu|forum|kont|aplikacji|rejestracji|rezerwacji|wyszukiwarki|platnosci|logowania)(?= |$)/;
+
+/** The genitives above that are nominatives too: "Bez kolejek, płatności i mapy" may want the last two. */
+const EITHER_CASE = /^(?:mapy|platnosci|forum)(?= |$)/;
+/** The things of a list that are not read as functions are at most this long ("czatu na żywo", "opinii klientów"). */
+const MAX_NAME_WORDS = 4;
+
+export const refusedGenitive = (name: string): boolean => REFUSED_GENITIVE.test(normalizeText(name));
+
+/**
+ * True when the case of the last thing alone shows that a Polish refusal takes the whole list, whatever else it
+ * names: "Bez bloga, czatu na żywo i newslettera", "Bez reklam, aktualności i bloga".
+ */
+function refusedByCase(named: string, items: readonly string[]): boolean {
+  const last = (items.at(-1) ?? "").replace(/^(?:lub|ani|i|oraz) /, "").split(/ (?:lub|ani|i|oraz) /);
+  const end = last.at(-1) ?? "";
+  return (
+    REFUSED_GENITIVE.test(end) &&
+    !EITHER_CASE.test(end) &&
+    [named, ...items.slice(0, -1), ...last].every((name) => name.split(" ").length <= MAX_NAME_WORDS && !/(?:^| )(?:z|ze)(?= |$)/.test(name))
+  );
+}
+
+/** "no newsletter or live chat" as "no newsletter no live chat": a negator reaches a few words only. A sentence is read whole. */
+function repeatInClause(lead: string, list: string, sentence: boolean, isPlain: IsPlain): string {
+  const names = list.split(/ (?:or|nor|lub|ani) /);
+  const repeated = !sentence && names.every((name) => isPlain(name.replace(/^(?:an?|the|any|our) /, "")));
+  return repeated ? names.map((name) => `${lead}${name}`).join(" ") : `${lead}${list}`;
+}
+
+/**
+ * Repeat a refusal before the further things of its list: a negation does not cross a comma, so "No blog,
+ * newsletter or live chat" would ask for the last two. Only a list of plain names whose last one is joined by
+ * "or" counts, or by "and" after a refusal in a sentence ("We don't want a blog, a newsletter and a chat"); in
+ * Polish "i" also needs the genitive, which is enough for any list (refusedByCase). "No login, newsletter" and "No shop, blog and gallery" may name what is wanted.
+ */
+function repeatRefusals(clauses: string[], breaks: readonly string[], isPlain: IsPlain): void {
+  for (let at = 0; at < clauses.length; at++) {
+    const clause = clauses[at] ?? "";
+    const sentence = REFUSAL.exec(clause)?.[1];
+    const [, negator = "", named = ""] = REFUSED_LAST.exec(clause) ?? [];
+    const lead = sentence === undefined ? negator : clause.slice(0, -sentence.length);
+    if (lead === "") continue;
+    // Cheap first: the names are read only where a joiner ends a list, here or a few clauses further on.
+    let joined = -1;
+    for (let next = at + 1; joined < 0 && next <= at + MAX_REFUSED_ITEMS && next < clauses.length && breaks[next - 1] === ","; next++) {
+      if (NEGATORS.has((clauses[next] ?? "").split(" ")[0] ?? "")) break;
+      if (LAST_JOINER.test(clauses[next] ?? "")) joined = next;
+    }
+    const polish = /^(?:.* )?(?:bez|brak|nie) /.test(lead);
+    if (joined > 0 && polish && refusedByCase(sentence ?? named, clauses.slice(at + 1, joined + 1))) {
+      for (let next = at + 1; next <= joined; next++) {
+        clauses[next] = (clauses[next] ?? "").replace(/^(?:lub|ani|i|oraz) /, "").split(/ (?:lub|ani|i|oraz) /).map((name) => `${lead}${name}`).join(" ");
+      }
+      at = joined;
+      continue;
+    }
+    const inside = sentence === undefined && / (?:or|nor|lub|ani) /.test(named);
+    if ((joined < 0 && !inside) || plainlyRefused((sentence ?? named).split(" "), isPlain) === undefined) continue;
+    if (sentence === undefined) clauses[at] = clause.slice(0, -named.length - lead.length) + repeatInClause(lead, named, false, isPlain);
+    const items: string[] = [];
+    for (let next = at + 1; next <= joined; next++) {
+      const item = clauses[next] ?? "";
+      const joiner = LAST_JOINER.exec(item)?.[1];
+      const plain = item.replace(/^(?:or|nor|and|lub|ani|i|oraz) /, "").replace(/ (?:i|oraz) /g, " ani ");
+      const names = plain.split(/ (?:or|nor|and|lub|ani) /);
+      if (NEGATORS.has(plain.split(" ")[0] ?? "") || plainlyRefused(plain.split(" "), isPlain) === undefined) break;
+      if (polish && !names.every((name) => REFUSED_GENITIVE.test(name)) && joiner !== "ani") break;
+      items.push(plain);
+      if (joiner === undefined) continue;
+      if (/^(?:or|nor|lub|ani)$/.test(joiner) || polish || sentence !== undefined) {
+        for (const [index, text] of items.entries()) clauses[at + 1 + index] = repeatInClause(lead, text, sentence !== undefined, isPlain);
+        at += items.length;
+      }
+      break;
+    }
+  }
+}
+
+export interface PreparedFeature {
+  /** Normalized text without negated and on-site payment wording; clauses joined by " | ". */
+  text: string;
+  /**
+   * The negated wording itself, one entry per negation ("no newsletter pop ups" -> "newsletter pop
+   * ups"; "Rezerwacje online - niepotrzebne" -> "rezerwacje online"): what the feature may rule out.
+   */
+  negatedSpans: NegatedSpan[];
+  /** True when negated capability wording was removed ("No user accounts", "Bez newslettera"). */
+  negated: boolean;
+  /**
+   * True when every clause left is a negation of bespoke wording ("No AI configurator", "Bez
+   * kalkulatora"; see negatesWholeClause): the feature is excluded, not custom.
+   */
+  negatedOnly: boolean;
+  /** True when the feature describes payment on site or in cash (a standard page). */
+  onSitePayment: boolean;
+  /** What the feature names beside that payment ("Pay at the garage or [track your repair online]"). */
+  besidePayment: string[];
+}
+
+/**
+ * Prepare a feature for keyword matching, per clause (split at punctuation and dashes): normalize,
+ * join "e book" into "ebook" (not the "book" of booking), drop payment-on-site wording, reduce a
+ * refusal stated plainly in a sentence ("We don't want a blog", see plainRefusal) and drop
+ * negated capability wording — the same idea as stripNegatedModernization in classify.ts, but
+ * per keyword occurrence, so "Bez płatności online - płatność na miejscu" and "No user accounts"
+ * take no capability while "No-show deposits" and "Rezerwacja online bez logowania" keep theirs.
+ */
+export function prepareFeature(feature: string): PreparedFeature {
+  let negated = false;
+  let onSitePayment = false;
+  const besidePayment: string[] = [];
+  const clauses: string[] = [];
+  // Per clause: does the raw clause hold a hyphenated "no-" compound (see negatesWholeClause)?
+  const hyphenated: boolean[] = [];
+  const spans: NegatedSpan[][] = [];
+  const raws = feature.split(CLAUSE_BREAK);
+  const folded = raws.map((raw) => normalizeText(raw).replace(/(?<![a-z0-9])e book/g, "ebook"));
+  const normalized = folded.map((clause, index) => {
+    const { text, found } = withoutOnSitePayment(clause, nextWay(folded, index + 1));
+    onSitePayment ||= found;
+    // What is left of the payment's own item ("Płatność w sekretariacie [szkoły]") belongs to it.
+    const items = text.split(LIST_CONNECTOR).map((item) => item.trim());
+    if (!found || items.length > 1) besidePayment.push(...items);
+    return text;
+  });
+  const isPlain = remembered(isPlainCapability);
+  repeatRefusals(normalized, feature.match(new RegExp(CLAUSE_BREAK, "g")) ?? [], isPlain);
+  // A refusal in a sentence is plain only when the feature does nothing but refuse: what stands beside it is
+  // wanted ("Loyalty cards, we don't want an app") or limits it ("..., only for doctors", "..., members do").
+  const refusals =
+    normalized.length > MAX_REFUSED_ITEMS ? [] : normalized.map((clause) => waivedAccount(clause) ?? plainRefusal(clause, isPlain));
+  const plain = refusals.some(Boolean) && normalized.every(
+    (clause, index) => clause === "" || refusals[index] !== undefined || TRAILING_WORDS.test(clause) || refusesFurther(clause, isPlain),
+  );
+  for (const [index, raw] of raws.entries()) {
+    let compound = HYPHENATED_NEGATOR.test(raw);
+    const refused = plain ? refusals[index] : undefined;
+    let clause = refused?.text ?? normalized[index] ?? "";
+    // A clause that is only "not needed" ("Rezerwacje online - niepotrzebne") negates the previous
+    // one (whose own negations are taken again with it).
+    if (clauses.length > 0 && (clauses.at(-1)?.length ?? 0) < 300 && TRAILING_NEGATION.exec(clause)?.index === 0) {
+      clause = `${clauses.pop() ?? ""} ${clause}`;
+      compound = hyphenated.pop() ?? false;
+      spans.pop();
+    }
+    const trailing = stripTrailingNegation(clause);
+    const leading = stripLeadingNegations(trailing.text);
+    negated ||= trailing.negated || leading.negated || refused !== undefined;
+    clauses.push(leading.text);
+    hyphenated.push(compound);
+    spans.push([...trailing.spans, ...leading.spans, ...(refused?.spans ?? [])]);
+  }
+  const kept = clauses
+    .map((text, index) => ({ text, hyphenated: hyphenated[index] ?? false }))
+    .filter((clause) => clause.text !== "");
+  return {
+    text: kept.map((clause) => clause.text).join(" | "),
+    negatedSpans: spans.flat(),
+    negated,
+    negatedOnly:
+      kept.length > 0 &&
+      kept.every((clause) => negatesWholeClause(clause.text, clause.hyphenated)),
+    onSitePayment,
+    besidePayment,
+  };
+}

@@ -72,6 +72,8 @@ Checked: the module table of OVERVIEW §2 against every file in `src/` (24), `sc
      but every rule change touches all seven.
   4. `src/analysis/features.ts` (about 3,400 lines of EN/PL keyword rules) has one owner but is large; split it by
      capability family if Stage II adds rules to it. The hook (about 5,800 lines) stays frozen (`NEXORA-OP-1` §2.3).
+     Done in Stage II Part III (NX-AUD-078): the rules stand in ten modules in `src/analysis/features/`, `features.ts` is
+     their public door, and `tests/import-boundaries.test.ts` holds their order.
   5. `src/analysis/` and `src/stack/` import each other (see "Planning engine" above); in Stage II, move
      the shared tables into a `src/knowledge/` leaf module so imports run one way (Part I finding 031). Done in Stage II
      Part I (P3); `tests/import-boundaries.test.ts` keeps it so.
@@ -105,7 +107,8 @@ page generation and scaffolding of Stage II. Its readiness matrix, limitations a
 **What Stage I leaves to Stage II**, each before the work that needs it: a newer Node version by 2027-04-30 (007, done in Stage II Part I),
 ids for the stack and the providers before scaffolding (030, 096, done in Stage II Part I), a list of pages before page generation (085), the
 isolation of projects and client data in its first Part (008, 039, done in Stage II Part I), the shared constants in a module
-of their own (031, done in Stage II Part I), and the split of the feature rules before new ones (078). The full register is in
+of their own (031, done in Stage II Part I), and the split of the feature rules before new ones (078, done in Stage II
+Part III). The full register is in
 [`PART-II.md` §5.2](roadmap/stage-1/PART-II.md#52-stage-ii-dependency-register).
 
 ### User actions outstanding
