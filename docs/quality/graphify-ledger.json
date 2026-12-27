@@ -6540,7 +6540,7 @@
       "lastSeenAt": "2026-12-27",
       "rootCauseCategory": "reliability",
       "severityLevel": "low",
-      "resolution": "Intended: a page that only loads itself again has no other page behind it, so there is nothing to wait for, and it is measured as the visitor sees it. A question that the page leaves unanswered because it loads again is asked again (tryToAsk). With the proposed change the check would wait ten seconds at each width for a page that never stays. Graphify's gate for this review (review_status for PR #43 at de25696): advisory, blocking_count 0.",
+      "resolution": "Intended: a page with content=\"0\" loads itself again without an end, so there is no later page to wait for. In a trial in Chromium such a page was either measured, because a question that the page leaves unanswered is asked again (tryToAsk), or named as one that could not be measured. With the proposed change the check would wait ten seconds more at each width and then be where it is now. Graphify's gate for this review (review_status for PR #43 at de25696): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-widths.test.ts › measures the page behind one that sends its visitor on at once, and not that one",
         "test:tests/harness-widths.test.ts › measures again a page that was left during the measurement, but asks no closed tab and no page that is an error",
@@ -6570,9 +6570,9 @@
       "lastSeenAt": "2026-12-27",
       "rootCauseCategory": "performance",
       "severityLevel": "low",
-      "resolution": "isToStay now reads the address of the refresh: the check waits only for another page of the same site. It no longer waits for another server, which openContext blocks, for the page itself or for an address that cannot be read. An address of the site that is a file to download still takes the ten seconds, because the page does not say so.",
+      "resolution": "Measured in Chromium: a page that sends its visitor to another server is left within half a second, because the browser shows its own error page there. Ten seconds at each width were lost for a page that sends its visitor to a place in itself or to an address such as mailto:. isToStay now reads the address and waits only for a page that the browser leaves for another one. An address of the site that is a file to download still takes the ten seconds, because the page does not say so.",
       "evidence": [
-        "test:tests/harness-widths.test.ts › GF-0223 waits for no page that the browser cannot leave for another one of the site",
+        "test:tests/harness-widths.test.ts › GF-0223 waits only for a page that the browser leaves for another one",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/43#discussion_r5068045151"
       ]
     },

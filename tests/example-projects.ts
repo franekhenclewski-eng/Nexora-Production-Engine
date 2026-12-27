@@ -287,6 +287,7 @@ for (const address of await serveCatalogue(context, origin, [])) {
         "table in a row": ['<div style="display: flex; flex-wrap: wrap"><div class="prose">' + table("", prices) + "</div></div>", (row) => row.querySelector("table").offsetWidth === row.clientWidth],
         "table of eight columns in a narrow place": ['<div class="prose" style="width: 20rem">' + table("", [["Rok", ...Array(6).fill("120"), LONG]]) + "</div>", (place) => place.firstChild.offsetWidth <= place.clientWidth],
         "table of four columns in a narrow place": ['<div class="prose" style="width: 20rem">' + table("", [["Pas", "120", LONG, "luty"]]) + "</div>", (place) => isUntorn(place.firstChild)],
+        "table with merged cells in a narrow place": ['<div class="prose" style="width: 20rem"><table><tr><td rowspan="2">Rok</td><td>120</td><td>120</td><td>120</td><td>' + LONG + "</td></tr><tr><td>120</td><td>120</td><td>120</td><td>" + LONG + "</td></tr></table></div>", (place) => place.firstChild.offsetWidth <= place.clientWidth],
         "text in a row": ['<div style="display: flex; flex-wrap: wrap"><div class="prose"><p>' + LONG + LONG + "</p></div></div>", (row) => row.firstChild.offsetWidth === row.clientWidth],
         "table with a least width": [table("min-width: 900px", prices), isWhole],
         "table with a height": [table("height: 40px", prices), isWhole],

@@ -36,8 +36,10 @@ const REFRESH = {
   "/seen-too": ["\n 5; url=/good", "/good"],
   "/again": ["0", "/again"],
   "/itself": ['0; url="/itself#top"', "/itself"],
-  "/abroad": ["0;url=https://other.example/shop"],
-  "/unreadable": ["0;url=http://"],
+  "/mail": ["0;url=mailto:biuro@acme.example"],
+  // In the browser both show a page of its own.
+  "/abroad": ["0;url=https://other.example/shop", "/blocked"],
+  "/unreadable": ["0;url=http://", "/blank"],
 };
 const PLAYWRIGHT = `
   const REFRESH = ${JSON.stringify(REFRESH)};
@@ -136,12 +138,12 @@ it("measures the page behind one that sends its visitor on at once, and not that
   expect(JSON.parse(stdout)).toEqual({ problems: [], asked: { "/good": 8, "/stuck": 4, "/seen": 4, "/seen-too": 4, "/again": 4 } });
 });
 
-it("GF-0223 waits for no page that the browser cannot leave for another one of the site", { timeout: 60_000 }, () => {
-  const pages = '["/again", "/itself", "/abroad", "/unreadable", "/sends-on", "/stuck"]';
+it("GF-0223 waits only for a page that the browser leaves for another one", { timeout: 60_000 }, () => {
+  const pages = '["/again", "/itself", "/mail", "/abroad", "/unreadable", "/sends-on", "/stuck"]';
   writeFileSync(join(folder, "try.js"), TRY.replace("{ asked }", "{ asked, inVain }").replace(", asked }", ", asked, inVain }").replace(/\["\/good.*?\]/, pages));
   const { stdout, stderr } = spawnSync(process.execPath, ["try.js"], { cwd: folder, encoding: "utf8" });
   expect(stderr).not.toContain("Error");
-  const each = { "/again": 4, "/itself": 4, "/abroad": 4, "/unreadable": 4, "/good": 4, "/stuck": 4 };
+  const each = { "/again": 4, "/itself": 4, "/mail": 4, "/blocked": 4, "/blank": 4, "/good": 4, "/stuck": 4 };
   // That an address of the site is a file to download, the page does not say.
   expect(JSON.parse(stdout)).toEqual({ problems: [], asked: each, inVain: ["/stuck", "/stuck", "/stuck", "/stuck"] });
 });
