@@ -93,7 +93,7 @@ export function writeTemplates(folder: string, files: Readonly<Record<string, st
 /** A scaffold in a new folder: the common files and, over them, `files`. */
 export function testScaffold(folder: string, files: Readonly<Record<string, string | Buffer>> = {}, more: Partial<Scaffold> = {}): Scaffold {
   const templates = [writeTemplates(join(folder, "common"), COMMON_FILES), writeTemplates(join(folder, "own"), { "public/robots.txt": "", ...files })];
-  return { id: "astro", name: "Test", version: 7, frameworkPackage: "test-framework", runtimes: ["static", "server"], runsAsBuiltOn: [], templates: () => templates, ...more };
+  return { id: "astro", name: "Test", version: 7, frameworkPackage: "test-framework", runtimes: ["static", "server"], runsAsBuiltOn: [], publicFolder: "public", templates: () => templates, ...more };
 }
 
 export const behaving = (behaviour: Behaviour): Record<string, string> => ({ "harness/behaviour.json": JSON.stringify(behaviour) });

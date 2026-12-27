@@ -204,7 +204,7 @@ the hosting. The lists are in `src/stack/hosting.ts` and `src/dependencies/servi
 `tests/fixtures/hosting-and-provider-wordings.yaml`.
 
 The design has two closed values ([ADR-0008](adr/0008-design-system-of-a-project.md)), and no program reads a look out of
-`business.brandContext`. The generator writes `src/design/brand.css` of the project from them.
+`business.brandContext`. The generator writes `src/design/brand.css` and `favicon.svg` of the project from them.
 
 | Field | Content |
 | --- | --- |
@@ -306,18 +306,21 @@ code only as a JSON string and the README only escaped. Three files have another
 and `_eslint.config.js`.
 
 **The look** of a project stands in `src/design/`, the same way for every framework. `tokens.css` (spacing, widths, line
-heights) and `design.css` (styles of plain elements, of a `Prose` text, of the arrow of a list that opens, of a checkbox and of
-a picture in its box) are templates in `common/`. `brand.css` is in no template: `brandCss` writes it for each project from the
+heights, the forms of pictures, the width of a line) and `design.css` (styles of plain elements, of a `Prose` text, of the
+arrow of a list that opens, of a checkbox and of a picture in its box) are templates in `common/`. `brand.css` is in no template: `brandCss` writes it for each project from the
 closed values of `design` in the plan, never from a text of the brief. `CHARACTERS` (`src/generator/design/characters.ts`)
 gives each character its fonts, text sizes, corners and a default main colour; `makePalette` (`palette.ts`) makes the colour
 of each role from the client's main colour or that default. The client's colour is never changed where it fills an area. The
 text on it is white, dark or black, and its shade for borders is darkened only as far as WCAG 2.2 AA asks. `ALWAYS_READABLE`
 names the pairs of colours that are readable for every main colour; a test tries a grid of 4096
 (`PALETTE_STEP=5 npx vitest run tests/project-design.test.ts` tries 140 608). `tests/design.test.ts` of a project holds its
-own files to the same pairs, also after somebody has changed them. The check `design` of the harness ([ADR-0007](adr/0007-minimal-quality-harness.md))
-reads the built pages and the catalogue of the components, and refuses a visual value that comes from neither `tokens.css`
-nor `brand.css`. The digest of a scaffold covers `brand.css` too, so a change of the palette or of a character needs a new
-`version` of all three. A template folder is not a project by itself: only the generator adds `brand.css`, which
+own files to the same pairs, also after somebody has changed them. The check `design` of the harness
+([ADR-0007](adr/0007-minimal-quality-harness.md)) reads the built pages and the catalogue of the components, and refuses
+every visual value that comes from neither `tokens.css` nor `brand.css`. The favicon is in no template either: `faviconSvg`
+writes it into the folder of the files that are served as they are (`publicFolder` of the scaffold), in the shade of the main
+colour with the same contrast on light and dark browser tabs (`shadeForTabs`), about 2.8:1, which is as much as one colour can
+have on both. The digest of a scaffold covers `brand.css` and the favicon too, so a change of the palette or of a character
+needs a new `version` of all three. A template folder is not a project by itself: only the generator adds `brand.css`, which
 `design.css` imports.
 
 **The components** stand in `src/components/` of a project (SvelteKit: `src/lib/components/`): 17 of them, with the same
@@ -338,9 +341,11 @@ SvelteKit and Next.js the menu when the page changes, and what a form with every
 filled in early, sent or reset, or gets other values or options.
 
 **No other server** is needed for the checks `responsive` and `design`: the browser refuses what a page asks one for. Only
-a redirect from the site itself is followed. For a page that is no error, as a site can need a map or a film. For the
-catalogue `responsive` reports each such address once, also one that only the `<head>` or the styles of the start page bring,
-but not what a state such as hover asks for. The policy of the catalogue refuses scripts before they are asked for, so a foreign
+a redirect from the site itself is followed. For a page that is no error, as a site can need a map or a film. In the styles of
+a page it is one: `design` reports each address of another server in a rule or a `style` attribute, also for a state such as
+hover, a font or print. The site's own address counts as such when a page names it in `<link rel="canonical">`. For the
+catalogue `responsive` reports each address that is asked for once, also one that only the `<head>` or the styles of the start
+page bring. The policy of the catalogue refuses scripts before they are asked for, so a foreign
 script is not reported. That policy does not reach into a frame with a page of the site: there a foreign script is refused only
 when it is asked for, and goes unreported, as does what loads late.
 

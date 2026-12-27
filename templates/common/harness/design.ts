@@ -5,13 +5,16 @@
  * got there: a class, a <style>, a CSS module, an attribute or a script. A value that is needed once is declared in the design
  * system, too. Each of its values is called a token. After the pages it reads the catalogue of the components (catalogue.ts), so
  * that a component or a look that no page shows is held to the same.
+ * No rule or style may name a file of another server either, not even for a state such as hover or for print. The site itself
+ * is none, nor is the address that one of its pages gives it in <link rel="canonical">.
  *
- * These values are always allowed: 0, 1, 1px, 1em and 100%; for boxes, grids and places also whole numbers (columns, ratios,
- * layers), simple shares such as 50% or a third, and turns by a multiple of 15 or 36 degrees; 50% for a round corner; and the
- * place of an element in a list, when a delay counts with it: calc(var(--i) * var(--a-token)). Rules for print and for forced
- * colours are free, and so are the colours of a mask, the sides and the contrast of a text for screen readers only, the accent of
- * a control that nobody sees, the widths of Tailwind's class "container", a value for older browsers that the same selector
- * replaces in an @supports, and the curve of fade() and slide() of Astro, with their times as long as the site sets none.
+ * These values are always allowed: 0, 1, 1em and 100%; for boxes, grids and places also whole numbers (columns, layers), simple
+ * shares such as 50% or a third, and turns by a multiple of 15 or 36 degrees; 50% for a round corner; and the place of an element
+ * in a list, when a delay counts with it: calc(var(--i) * var(--a-token)). Rules for print and for forced colours are free, and so
+ * are the colours of a mask, the sides, the contrast and the 1px of a text for screen readers only, the accent of a control that
+ * nobody sees, the widths of Tailwind's class "container", what Tailwind's reset gives a plain element, a value for older browsers
+ * that the same selector replaces in an @supports, and the curve of fade() and slide() of Astro, with their times as long as the
+ * site sets none.
  * A token with color(display-p3 ...) behind one with color-mix() is reported, because there the build keeps only its colour for
  * older browsers, and every visitor sees that one. Write it with oklch().
  * It holds to the same what a CMS or Markdown writes into a text: its classes, its colours and columns set to the left or right.
@@ -24,18 +27,20 @@
  * holds nothing but text, without a doctype.
  * It does not judge: whether a token of the right kind is the right one; sides inside a position, an origin or a gradient; the
  * width and height that an attribute gives a picture or a frame, as they also keep its place free while it loads; outdated
- * attributes other than color, bgcolor and align; a variable that only another page declares; the geometry of a drawing, with its
- * stroke-width and the opacity of its fills and strokes; the classes in a shadow root and in a <noscript>; what an opacity takes
- * from the contrast of a text; the contrast of a text on a picture, on a layer with an opacity or one that a ::before or ::after
- * paints, in a table with a ground in a column, in a state such as hover, in an SVG, in ::before or ::after, in a shadow root, or
- * anywhere but in the middle of its first line; a box that is disabled, whose edge or tick is a shadow, an outline, a gradient, a letter
- * or another element, or whose edge stands in its ::before or ::after; the tick of a box that is not ticked on the page; and a ticked
+ * attributes other than color, bgcolor and align; a variable that only another page declares; the geometry of a drawing in an SVG,
+ * with its stroke-width and the opacity of its fills and strokes, and in CSS, where the arrow of a list and the tick of a checkbox
+ * are drawn with simple turns and shares; the classes in a shadow root and in a <noscript>; what an opacity takes from the
+ * contrast of a text; the contrast of a text on a picture, on a layer with an opacity or one that a ::before or ::after paints,
+ * in a table with a ground in a column, in a state such as hover, in an SVG, in ::before or ::after, in a shadow root, or anywhere
+ * but in the middle of its first line; a box that is disabled, whose edge or tick is a shadow, an outline, a gradient, a letter or
+ * another element, or whose edge stands in its ::before or ::after; the tick of a box that is not ticked on the page; and a ticked
  * box that has none.
  */
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import type { BrowserContext } from "playwright-core";
 import { serveCatalogue } from "./catalogue.ts";
+import { readStylesheet } from "./links.ts";
 import { askPage, launch, openPage } from "./responsive.ts";
 
 const DESIGN = ["src/design/tokens.css", "src/design/brand.css"];
@@ -53,11 +58,13 @@ interface Given {
 /** What one page says. */
 interface Answer {
   findings: string[];
-  /** The names of the variables that it declares. */
+  /** The names of the variables that it declares, and the address that it gives the site. */
   declared: string[];
-  /** Findings that hold only when no other page declares the variable either. */
+  /** Findings that hold only when no other page declares the variable, or the address, either. */
   undeclared: [name: string, finding: string][];
 }
+/** The declarations of a rule or an element that name files, and what the addresses in them are relative to. */
+type Style = [where: string, css: string, base: string];
 
 /** Opens every page once, and then the catalogue of the components. Returns a line for each finding, with the first page that shows it. */
 export async function checkDesign(origin: string, pages: readonly string[], withCatalogue = false): Promise<string[]> {
@@ -101,8 +108,8 @@ async function inspectPage(context: BrowserContext, url: string, given: Given): 
   });
   try {
     await openPage(tab, url);
-    const answer = await askPage(tab, () => tab.evaluate(inspect, given));
-    return { ...answer, findings: [...missing, ...answer.findings] };
+    const { styles, ...answer } = await askPage(tab, () => tab.evaluate(inspect, given));
+    return { ...answer, findings: [...missing, ...answer.findings], undeclared: [...answer.undeclared, ...listForeign(styles, new URL(url).origin)] };
   } catch (error) {
     return { findings: [`the page :: could not be read (${String(error).split("\n")[0]})`], declared: [], undeclared: [] };
   } finally {
@@ -110,10 +117,20 @@ async function inspectPage(context: BrowserContext, url: string, given: Given): 
   }
 }
 
+/** The files of other servers that these styles name. "#id" is a part of the page, whatever the base is. */
+function listForeign(styles: readonly Style[], origin: string): Answer["undeclared"] {
+  return styles.flatMap(([where, css, base]) =>
+    readStylesheet(css)
+      .flatMap((address) => (address.startsWith("#") ? [] : (URL.parse(address, base) ?? [])))
+      .filter((address) => /^https?:$/.test(address.protocol) && address.origin !== origin)
+      .map((address): [string, string] => [address.origin, `${where} asks another server for ${address.href} :: keep the file in the project and write its address without a server`]),
+  );
+}
+
 /** Runs in the page. */
-async function inspect({ tokens, reset, transitions }: Given): Promise<Answer> {
+async function inspect({ tokens, reset, transitions }: Given): Promise<Answer & { styles: Style[] }> {
   // Such as the proof for a search engine that the site is yours. It is no page for visitors.
-  if (!document.doctype && !document.querySelector("body *, link, style")) return { findings: [], declared: [], undeclared: [] };
+  if (!document.doctype && !document.querySelector("body *, link, style")) return { findings: [], declared: [], undeclared: [], styles: [] };
   // The framework may take over the page after it has loaded.
   await new Promise((done) => requestIdleCallback(done, { timeout: 1000 }));
 
@@ -133,6 +150,7 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer> {
   }
   const found = new Set<string>();
   const undeclared: Answer["undeclared"] = [];
+  const styles: Style[] = [];
   let declarations: Declaration[] = [];
   const classes = new Set<string>();
   const known = new Set(tokens.map(([name]) => name));
@@ -154,10 +172,11 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer> {
       if (!SHARES.test(unit) && !breakpoints.has(length)) found.add(`${kind} ${condition} :: ${length} is no breakpoint of the design system; use the value of a --breakpoint-* or --container-* token, or declare one in src/design/`);
     }
   };
+  /** The box of a text for screen readers only, such as the one with which a framework announces a new page: nothing of it is seen. */
+  const isCutOff = (style: CSSStyleDeclaration): boolean => style.getPropertyValue("clip").startsWith("rect(0") || style.getPropertyValue("clip-path") === "inset(50%)";
   /** The parts of a shorthand, such as margin, stand in the order top, right, bottom, left; those of the corners begin at the top left. */
   const isSided = (style: CSSStyleDeclaration, property: string, value: string): boolean => {
-    // A text for screen readers only, such as the one with which a framework announces a new page, has no side to be seen on.
-    if (style.getPropertyValue("clip").startsWith("rect(0")) return false;
+    if (isCutOff(style)) return false;
     if (/^(?:text-align|float|clear|justify-(?:content|items|self))$/.test(property)) return /^(?:left|right)$/.test(value);
     const twin = property.replace(/^(?!--)(.*-)?(left|right)\b(?!-style)/, (_, start = "", side: string) => start + (side === "left" ? "right" : "left"));
     // The middle is the middle from both sides.
@@ -171,7 +190,7 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer> {
     const text = style.cssText.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""').replace(/url\([^)]*\)/g, "url()").replace(/\s+/g, " ");
     for (const declaration of text.split(";")) {
       const [, property, value = ""] = /^\s*([\w-]+)\s*:\s*(.*?)\s*(?:!important\s*)?$/s.exec(declaration) ?? [];
-      if (property === undefined) continue;
+      if (property === undefined || (/^-?1px$/.test(value) && isCutOff(style))) continue;
       // The page transitions of Astro name their animations astroFadeIn, astroSlideToLeft and the like.
       if (style.getPropertyValue("animation-name").startsWith("astro") && /^[, ]*$/.test(transitions.reduce((rest, own) => rest.replaceAll(own, ""), value))) continue;
       declarations.push({ where, property, value, raw: style.getPropertyValue(property), base, sided: isSided(style, property, value), important: style.getPropertyPriority(property) !== "", list });
@@ -183,9 +202,14 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer> {
     const [name] = /^@(?!media|supports|layer|container|scope|starting-style)[\w-]+ [\w-]+/.exec(rule.cssText) ?? [];
     return name ?? (rule.parentRule ? nameOf(rule.parentRule) : "");
   };
-  /** Of rules for elsewhere, such as paper, only the names of the classes count. */
+  const readFiles = ({ cssText }: CSSStyleDeclaration, where: string, base = document.baseURI): void => {
+    if (/url\(|image-set\(/i.test(cssText)) styles.push([where, cssText, base]);
+  };
+  /** Of rules for elsewhere, such as paper, only the names of the classes and the files count. */
   const readRules = (rules: CSSRuleList, base = false, elsewhere = false): void => {
     for (const rule of rules) {
+      // "@font-face" and "@page" have no name of their own.
+      if ("style" in rule) readFiles(rule.style as CSSStyleDeclaration, nameOf(rule) || (/^@[\w-]+/.exec(rule.cssText)?.[0] ?? ""), rule.parentStyleSheet?.href ?? undefined);
       if (rule instanceof CSSFontFaceRule || rule instanceof CSSPageRule) continue;
       // The start value of a variable. That of a token is never seen, as the page gives it its own.
       if (rule instanceof CSSPropertyRule && !known.has(rule.name)) {
@@ -231,7 +255,10 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer> {
     for (const sheet of [...root.styleSheets, ...root.adoptedStyleSheets]) readSheet(sheet, sheet.href ?? "<style>");
     for (const element of root.querySelectorAll<HTMLElement | SVGElement>("*")) {
       const tag = `<${element.localName}>`;
-      if (element.hasAttribute("style")) readStyle(element.style, `${tag} style`);
+      if (element.hasAttribute("style")) {
+        readStyle(element.style, `${tag} style`);
+        readFiles(element.style, `${tag} style`);
+      }
       if (element.hasAttribute("media")) readCondition(`${tag} media`, element.getAttribute("media") ?? "");
       // With scripts, as here, it holds nothing but text.
       if (element.localName === "noscript") readTree(new DOMParser().parseFromString(element.textContent ?? "", "text/html"));
@@ -283,6 +310,7 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer> {
     [/^--font-weight-/, /^font(?:-weight)?$/],
     [/^--font-(?!weight-)/, /^font(?:-family)?$/],
     [/^--radius-/, /radius$|^clip-path$/],
+    [/^--aspect-/, /^aspect-ratio$/],
     [/^--(?:spacing|container|breakpoint)-/, /^(?!font|letter-|outline(?!-offset)|border(?!-spacing)|.*(?:color|fill|stroke|opacity|scale))/],
   ];
   const FREE_WORDS = /^(?:transparent|currentcolor|inherit|initial|unset|revert|revert-layer)$/i;
@@ -319,8 +347,9 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer> {
       const [before, behind] = [text.slice(0, index), text.slice(index + number.length)];
       const isFactor = isProduct || (text.includes("var(") && (/(?:\*|\(.*var\([^()]*\) ?\/) ?$/.test(before) || /^ ?\*/.test(behind)));
       const isScaled = endsIn(SCALED) || /\b(?:scale|matrix)\w*\([^()]*$/i.test(before);
+      if (endsIn(/^aspect-ratio$/)) return number;
       // Tailwind writes "fully round" as a size beyond 1e6.
-      if (size === 0 || (size === 1 && /^(?:px|em)?$/.test(unit)) || (size === 100 && unit === "%") || size > 1e6) continue;
+      if (size === 0 || (size === 1 && /^(?:em)?$/.test(unit)) || (size === 100 && unit === "%") || size > 1e6) continue;
       if (size === 50 && unit === "%" && ends.every((end) => /radius$/.test(end))) continue;
       if (isScaled || !SHARES.test(unit) || (isFactor && unit === "")) return number;
       if (/^(?:fr)?$/.test(unit) ? !Number.isInteger(size) : !isSimple(size, unit) && !endsIn(/position/)) return number;
@@ -392,7 +421,7 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer> {
   };
   for (const [name, value] of tokens) explain(name, value);
   /** What the tokens themselves are made of, such as a font that Next.js loads: it writes its name in a variable, and in a class. */
-  const parts = new Set(tokens.flatMap(([, value]) => namesIn(value)));
+  const parts = new Set(tokens.flatMap(([, value]) => namesIn(value)).filter((name) => !known.has(name)));
   const adopted = declarations.filter(({ property }) => parts.has(property)).map(({ raw }) => raw);
   for (const declaration of declarations) {
     const { where, property, value, raw, base, sided } = declaration;
@@ -571,5 +600,6 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer> {
     if (isField || text) readText(element, tag, style, isField ? boxOfField : boxOfText);
     if (isField && element.getAttribute("placeholder")) readText(element, `${tag}::placeholder`, getComputedStyle(element, "::placeholder"), boxOfField);
   }
-  return { findings: [...found], declared: [...declared].filter((name) => name.startsWith("--")), undeclared };
+  const own = [...document.querySelectorAll<HTMLLinkElement>("link[rel=canonical]")].map(({ href }) => URL.parse(href)?.origin ?? "");
+  return { findings: [...found], declared: [...[...declared].filter((name) => name.startsWith("--")), ...own], undeclared, styles };
 }

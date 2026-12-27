@@ -1,6 +1,6 @@
 <!-- What a site may do. The check has to say nothing about it. -->
-<div class="grid grid-cols-3 gap-4"><p class="col-span-2">x</p><p class="aspect-3/2 w-fit">x</p></div>
-<div class="grid grid-cols-[1fr_2fr] gap-px">x</div>
+<div class="grid grid-cols-3 gap-4"><p class="col-span-2">x</p><p class="aspect-photo w-fit">x</p></div>
+<div class="grid grid-cols-[1fr_2fr] gap-(--border-width-thin)">x</div>
 <div class="-mx-4 z-10 translate-y-1/2 rotate-45 order-2">x</div>
 <div class="absolute left-1/2 -translate-x-1/2 top-0">x</div>
 <div class="absolute inset-0 -z-10"></div>
@@ -10,7 +10,7 @@
 <div class="flex -space-x-2"><p class="w-1/3">x</p><p class="basis-1/2 grow">x</p></div>
 <div class="transition hover:bg-surface-muted focus-visible:outline-primary min-h-dvh max-h-[90vh] md:grid-cols-2">x</div>
 <div class="duration-(--transition-duration-quick) ease-soft animate-appear opacity-(--opacity-dim) tracking-wide">x</div>
-<div class="aspect-photo bg-tinted inset-shadow-deep leading-loose blur-soft"></div>
+<div class="aspect-auto bg-tinted inset-shadow-deep leading-loose blur-soft"></div>
 <div class="bg-linear-to-r from-primary via-surface to-surface-muted">x</div>
 <div class="mt-[calc(var(--spacing-4)*-1)] h-[calc(100dvh-var(--spacing-12))]">x</div>
 <div class="bg-vivid shadow-vivid text-shadow-mixed"></div><div class="shadow-mixed inset-shadow-mixed"></div><div class="drop-shadow-mixed"></div>
@@ -34,7 +34,8 @@
 <table><tr class="relative bg-ink text-surface after:absolute after:inset-0"><td>x</td></tr></table>
 <div class="outline-offset-(--spacing-1) border-spacing-2 text-hero bg-fade [clip-path:var(--clip-path-tag)]"></div>
 <p class="good-outline" style="--good-width: var(--text-decoration-thickness-strong)">x</p>
-<div class="ring-1 ring-line ring-offset-1 ring-offset-surface inset-ring-1 inset-ring-line"></div>
+<div class="ring ring-line ring-offset-(length:--border-width-thin) ring-offset-surface inset-ring-(length:--border-width-thin) inset-ring-line"></div>
+<div class="outline outline-line border border-line underline decoration-(length:--border-width-thin) h-(--border-width-thin)"></div>
 <div class="good-rules">x</div>
 <div class="good-by-hand good-words"><i class="good-start"></i></div>
 <div class="good-scope"><b class="good-limit 2nd świat">x</b></div>
@@ -54,8 +55,8 @@
 <svg viewBox="0 0 10 10" aria-hidden="true" class="hidden"><symbol id="star"><path d="M0 0h9v9z"></path><line x2="9" stroke="currentColor"></line></symbol><symbol id="dot"><circle r="3" fill="currentColor"></circle></symbol><defs><path id="arc" d="M0 0h9v9"></path><marker id="tip"><path fill="context-stroke" d="M0 0h9v9z"></path></marker></defs></svg>
 <svg viewBox="0 0 10 10" aria-hidden="true" class="size-6 fill-primary"><use href="#star"></use><use href="#arc" class="fill-ink"></use><line x2="9" class="fill-none stroke-line"></line></svg>
 <svg viewBox="0 0 10 10" aria-hidden="true" class="size-6"><use href="#dot" class="size-6"></use><line x2="9" class="stroke-line"></line></svg>
-<iframe title="x" src="about:blank" class="aspect-4/3 w-full border-0"></iframe>
-<video class="aspect-4/3" controls muted></video>
+<iframe title="x" src="about:blank" class="aspect-photo w-full border-0"></iframe>
+<video class="aspect-photo" controls muted></video>
 <video controls muted><source src="/favicon.svg" type="video/webm" /><track src="/favicon.svg" kind="captions" /><p>x</p></video><audio controls><a href="/">x</a></audio>
 <progress aria-label="x" class="accent-primary"><span>x</span></progress><meter aria-label="x" value="0.5">x</meter>
 <ul class="contains-task-list"><li class="task-list-item"><input type="checkbox" aria-label="x" disabled />x</li></ul>
@@ -65,7 +66,7 @@
   <textarea name="t" aria-label="t" class="border border-field">x</textarea><select name="s" aria-label="s"><option>1</option></select>
   <input type="checkbox" name="c" aria-label="c" class="accent-primary" /><input type="radio" name="r" aria-label="r" class="appearance-none border border-field size-4" />
   <input type="checkbox" name="w" aria-label="w" class="size-6 appearance-none border border-field before:block before:size-2 before:bg-line" /><input type="checkbox" name="x" aria-label="x" checked class="size-6 appearance-none border border-line bg-ink before:block before:size-2 before:bg-surface" />
-  <input type="checkbox" name="y" aria-label="y" disabled class="size-6 appearance-none border border-line" /><input type="radio" name="z" aria-label="z" class="size-6 appearance-none ring-1 ring-field" />
+  <input type="checkbox" name="y" aria-label="y" disabled class="size-6 appearance-none border border-line" /><input type="radio" name="z" aria-label="z" class="size-6 appearance-none ring ring-field" />
   <input type="checkbox" name="k" aria-label="k" class="size-6 appearance-none bg-surface-muted outline outline-field" /><input type="checkbox" name="l" aria-label="l" checked class="size-6 appearance-none bg-ink after:hidden after:bg-ink" />
   <input type="checkbox" name="m" aria-label="m" class="size-6 appearance-none before:block before:size-full before:border before:border-field" /><input type="checkbox" name="p" aria-label="p" class="size-6 appearance-none border-b border-field" />
   <div class="relative bg-surface-muted"><span class="absolute size-6 border border-field bg-surface"></span><input type="checkbox" name="q" aria-label="q" class="relative size-6 appearance-none" /></div>
@@ -81,5 +82,6 @@
 <div class="table"><div class="table-row-group bg-ink text-surface"><div class="table-row"><p class="table-cell">x</p></div></div></div>
 <blockquote>x</blockquote><pre>x</pre><fieldset><legend>x</legend></fieldset>
 <details><summary>x</summary>x</details><dialog class="bg-surface text-ink backdrop:bg-ink">x</dialog><div popover class="border-line bg-surface text-ink">x</div>
+<link rel="canonical" href="https://planted.example/planted/" />
 <link rel="stylesheet" href="/print.css" media="print" />
 <link rel="stylesheet" href="/print.css" disabled />

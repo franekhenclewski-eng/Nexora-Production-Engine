@@ -520,7 +520,7 @@ describe("a project that is not good is not made", RUNS, () => {
     const result = await generate(bakery, optionsFor({ _gitignore: "node_modules/\n/.harness/\n" }));
     expect(result).toMatchObject({ status: "failed", problem: { code: "secrets-not-ignored" }, secrets: { ignored: false }, checks: [] });
     const hiding = await generate(bakery, optionsFor({ _gitignore: "node_modules/\n.env\npublic/\n" }));
-    expect(hiding).toMatchObject({ status: "failed", problem: { code: "files-ignored", details: ["public/robots.txt"] }, checks: [] });
+    expect(hiding).toMatchObject({ status: "failed", problem: { code: "files-ignored", details: ["public/favicon.svg", "public/robots.txt"] }, checks: [] });
     expectNoProject();
   });
 
@@ -646,7 +646,7 @@ describe("a dry run", () => {
       if (plan.readiness === "blocked") expect(result.status, file).toBe("blocked");
       else {
         expect(result, file).toMatchObject({ status: "would-generate", problem: null, destination: { path: join(base, "never-made", plan.project.slug), created: false }, secrets: null });
-        expect(result.files).toEqual(expect.arrayContaining(["package.json", "src/design/brand.css", "src/site.ts", METADATA_FILE]));
+        expect(result.files).toEqual(expect.arrayContaining(["package.json", "public/favicon.svg", "src/design/brand.css", "src/site.ts", METADATA_FILE]));
       }
       const { character, primaryColor } = plan.design;
       if (plan.readiness === "blocked") expect(result.design, file).toBeNull();
@@ -674,7 +674,7 @@ describe("nexora generate", RUNS, () => {
     expect(code).toBe(EXIT_OK);
     const result = GenerationResultSchema.parse(JSON.parse(stdout));
     expect(result.destination).toEqual({ path: join(root, SLUG), created: true });
-    expect(stderr).toMatch(/^Writing 15 files \.\.\.\nInstalling the packages \.\.\.\nChecking the project: .* \.\.\.\n$/);
+    expect(stderr).toMatch(/^Writing 16 files \.\.\.\nInstalling the packages \.\.\.\nChecking the project: .* \.\.\.\n$/);
     expect(listeners()).toBe(before);
   });
 

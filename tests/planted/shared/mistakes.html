@@ -30,11 +30,18 @@
 <i class="[--mine:0.4] opacity-(--mine)"></i>
 <!-- A class of Tailwind that needs no token -->
 <i class="border-3"></i>
+<i class="border-1"></i>
+<i class="ring-1"></i>
+<i class="inset-ring"></i>
+<i class="gap-px"></i>
+<i class="aspect-3/2"></i>
+<i class="aspect-[1.85]"></i>
 <i class="opacity-45"></i>
 <i class="duration-2000"></i>
 <i class="brightness-125"></i>
 <!-- In a state, and at a width -->
 <i class="hover:p-[19px]"></i>
+<i class="hover:bg-[url(https://example.com/class.png)]"></i>
 <i class="min-[713px]:p-4"></i>
 <i class="@min-[333px]:p-4"></i>
 <!-- A token of another kind, one of another value, and none at all -->
@@ -100,6 +107,7 @@
 <!-- Attributes -->
 <i style="padding: 21px"></i>
 <i style="background: url(/favicon.svg) orchid"></i>
+<i style="mask-image: url(https://example.com/style.svg)"></i>
 <i class="in-stylesheet"></i>
 <svg viewBox="0 0 9 9" class="size-4" aria-hidden="true"><path fill="#fe0506" stroke="tomato" d="M0 0h9v9z"></path></svg>
 <svg viewBox="0 0 9 9" class="size-4" aria-hidden="true"><text font-size="13" font-weight="650" letter-spacing="3" opacity="0.45"></text></svg>
@@ -125,7 +133,8 @@
     // As a framework that takes over the page when the browser has time.
     requestIdleCallback(() => (get("by-class").className = "text-red-600"));
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync("#by-sheet { color: navy }");
+    // The second is no mistake: the site itself, written in full.
+    sheet.replaceSync(`#by-sheet { color: navy } .good-origin { background-image: url("${location.origin}/favicon.svg") }`);
     document.adoptedStyleSheets.push(sheet);
     get("by-animation").animate([{ color: "purple" }, { color: "purple" }], 1e9);
     get("by-shadow").attachShadow({ mode: "open" }).innerHTML = "<style>i { margin: 22px }</style>";

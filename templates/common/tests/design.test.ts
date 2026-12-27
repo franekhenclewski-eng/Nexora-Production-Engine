@@ -31,8 +31,10 @@ const FORMS: [name: RegExp, ...forms: RegExp[]][] = [
   [/--line-height$/, /^[12](?:\.\d+)?$/],
   [/^text-underline-offset-/, /^\d+(?:\.\d+)?em$/],
   [/^(?:text|spacing)-/, SIZE, FLUID],
-  [/^(?:container|breakpoint|radius|border-width)-/, SIZE],
-  [/^outline-width-/, /^\d+px$/],
+  [/^(?:container|breakpoint|radius)-/, SIZE],
+  [/^(?:border|outline)-width-/, /^\d+px$/, SIZE],
+  [/^default-\w+-width$/, /^var\(--border-width-\w+\)$/],
+  [/^aspect-/, /^\d+ \/ \d+$/],
   [/^grid-template-columns-/, /^repeat\(.+\)$/],
 ];
 

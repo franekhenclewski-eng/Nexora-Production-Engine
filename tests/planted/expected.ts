@@ -10,6 +10,7 @@ const WIDTH = "is no breakpoint";
 const TEXT = "too low to read";
 const BOX = "too low to see";
 const BROWSER = "the browser chooses it";
+const FOREIGN = "keep the file in the project";
 
 /**
  * What the check has to report about the planted mistakes, each exactly once, and nothing else: a part of what stands before
@@ -27,6 +28,7 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   [".w-[calc(var(--spacing-4)*7)] ", VALUE],
   ["<i> style { --rows: 9 }", VALUE],
   ["<i> style { --pixels: 372 }", VALUE],
+  [".w-[calc(var(--pixels)*1px)] ", "1px is not"],
   ["<i> style { --parts: 7 }", VALUE],
   [".w-[372px] ", VALUE],
   [".w-[37%] ", VALUE],
@@ -48,12 +50,18 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   [".[--mine:0.4] ", VALUE],
   // Classes that need no token
   [".border-3 ", VALUE],
+  ...["border-1", "ring-1", "inset-ring", "gap-px"].map((name) => [`.${name} `, "1px is not"] as const),
+  [".after:h-px::after ", "1px is not"],
+  [".after:w-px::after ", "1px is not"],
+  [".aspect-3/2 ", VALUE],
+  [".aspect-[1.85] ", VALUE],
   [".opacity-45 ", VALUE],
   [".duration-2000 { --tw-duration: ", VALUE],
   [".duration-2000 { transition-duration: ", VALUE],
   [".brightness-125 ", VALUE],
   // In a state, and at a width
   [".hover:p-[19px]:hover ", VALUE],
+  [".hover:bg-[url(https://example.com/class.png)]:hover asks another server for https://example.com/class.png", FOREIGN],
   ["713px", WIDTH],
   ["333px", WIDTH],
   // Tokens
@@ -118,6 +126,7 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   // Attributes
   ["<i> style { padding: 21px }", VALUE],
   ["<i> style { background: url() orchid }", VALUE],
+  ["<i> style asks another server for https://example.com/style.svg", FOREIGN],
   ["<path> { fill: #fe0506 }", VALUE],
   ["<path> { stroke: tomato }", VALUE],
   ["<text> { font-size: 13 }", VALUE],
@@ -195,6 +204,15 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   [".in-sides-of-lines { border-block-end-width: thick }", VALUE],
   [".in-sides-of-lines { outline-width: medium }", VALUE],
   [".in-sides-of-lines { column-rule-width: thin }", VALUE],
+  [".in-state:hover asks another server for https://example.com/state.png", FOREIGN],
+  [".in-set asks another server for https://example.com/set.png", FOREIGN],
+  [".in-file asks another server for http://example.com/file.png", FOREIGN],
+  ["@font-face asks another server for https://example.com/font.woff2", FOREIGN],
+  [".in-foreign-print asks another server for https://example.com/print.png", FOREIGN],
+  [".in-forms { aspect-ratio: ", VALUE],
+  ["&:hover { aspect-ratio: ", VALUE],
+  ...["border-block-end", "outline-width", "column-rule", "text-decoration-thickness", "box-shadow"].map((property) => [`.in-thin-lines { ${property}: `, "1px is not"] as const),
+  [".in-small-box { width: ", "1px is not"],
   ...["hsl", "hwb", "lab", "lch", "color"].map((notation) => [`.in-notations { --${notation}: `, `${notation}() is not`] as const),
   ...["text-decoration", "column-rule", "text-emphasis", "filter", "list-style-image"].map((property) => [`.in-colours { ${property}: `, "red is not"] as const),
   ["(min-width: 715px)", WIDTH],

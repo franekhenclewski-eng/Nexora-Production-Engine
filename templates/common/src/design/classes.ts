@@ -90,7 +90,7 @@ export const prose = "prose";
 const picture = "cropped rounded-card";
 export const figure = {
   root: "flex flex-col gap-3",
-  wide: `${picture} aspect-3/2`,
+  wide: `${picture} aspect-wide`,
   square: `${picture} aspect-square`,
   caption: "text-sm",
 };

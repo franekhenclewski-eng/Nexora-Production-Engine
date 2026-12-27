@@ -1,4 +1,4 @@
-/* The scale every site shares: spacing, widths, line heights. What makes this site look like itself is in brand.css. */
+/* The scale every site shares: spacing, widths, line heights, forms, lines. What makes this site look like itself is in brand.css. */
 @theme {
   /* Tailwind's own theme is removed first, with its colours, sizes, corners and shadows: a class that takes its value from there does nothing. */
   --*: initial;
@@ -40,6 +40,15 @@
   --grid-template-columns-cards: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
   --breakpoint-md: 48rem;
 
+  /* The forms of a picture. */
+  --aspect-wide: 3 / 2;
+  --aspect-square: 1 / 1;
+
+  /* Every line, also with the classes border, outline and ring, for which Tailwind otherwise writes 1px. */
+  --border-width-thin: 1px;
+  --default-border-width: var(--border-width-thin);
+  --default-outline-width: var(--border-width-thin);
+  --default-ring-width: var(--border-width-thin);
   --border-width-mark: 0.25rem;
   /* The roundest corner of a checkbox: a rounder one would look like a radio button. */
   --radius-tick: 0.25rem;

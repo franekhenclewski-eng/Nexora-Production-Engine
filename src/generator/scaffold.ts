@@ -23,6 +23,8 @@ export interface Scaffold {
    * Next.js. For the others of them the adapter has to be exchanged.
    */
   runsAsBuiltOn: readonly string[];
+  /** The folder of the files that a project serves as they are. */
+  publicFolder: string;
   /** Folders with the template files; a file of a later folder replaces that of an earlier one. */
   templates(runtime: SiteRuntime): readonly string[];
 }
@@ -40,6 +42,7 @@ export const SCAFFOLDS: readonly Scaffold[] = [
     frameworkPackage: "astro",
     runtimes: ["static", "server"],
     runsAsBuiltOn: [],
+    publicFolder: "public",
     templates: templates("astro"),
   },
   {
@@ -50,6 +53,7 @@ export const SCAFFOLDS: readonly Scaffold[] = [
     runtimes: ["static", "server"],
     // Both take the project as it is and add their own adapter when they build it (Netlify: its documentation, 2026-12-23).
     runsAsBuiltOn: ["vercel", "netlify"],
+    publicFolder: "public",
     templates: templates("next-js"),
   },
   {
@@ -59,6 +63,7 @@ export const SCAFFOLDS: readonly Scaffold[] = [
     frameworkPackage: "@sveltejs/kit",
     runtimes: ["static", "server"],
     runsAsBuiltOn: [],
+    publicFolder: "static",
     templates: templates("sveltekit"),
   },
 ];

@@ -3,6 +3,7 @@
 @import "/print.css" print;
 @import "https://example.com/imported.css";
 @import "/no-such-import.css";
+@namespace planted url("http://www.w3.org/2000/svg");
 
 .in-hover:hover {
   font-family: "Comic Sans MS";
@@ -169,6 +170,44 @@ section {
   outline-width: medium;
   column-rule-width: thin;
 }
+/* What asks another server, or would only in this state, on paper or with this font. */
+.in-state:hover {
+  background-image: url("https://example.com/state.png");
+}
+.in-set {
+  background-image: image-set("https://example.com/set.png" 1x, url(/favicon.svg) 2x);
+}
+.in-file {
+  --file: url(//example.com/file.png);
+}
+@font-face {
+  font-family: Foreign;
+  src: local("Foreign"), url("https://example.com/font.woff2") format("woff2");
+}
+@media print {
+  .in-foreign-print {
+    list-style-image: url("https://example.com/print.png");
+  }
+}
+.in-forms {
+  aspect-ratio: 1;
+  &:hover {
+    aspect-ratio: auto 16 / 9;
+  }
+}
+.in-thin-lines {
+  border-block-end: 1px solid var(--color-line);
+  outline-width: 1px;
+  column-rule: 1px dotted var(--color-line);
+  text-decoration-thickness: 1px;
+  box-shadow: 0 0 0 1px var(--color-line);
+}
+/* Not cut off, so it can be seen. */
+.in-small-box {
+  position: absolute;
+  width: 1px;
+  clip-path: inset(10%);
+}
 .in-notations {
   --hsl: hsl(0 100% 50%);
   --hwb: hwb(0 0% 0%);
@@ -186,6 +225,19 @@ section {
 }
 
 /* And what is no mistake. */
+/* Files of the site, also with the address that good.html gives it, and what is no file of another server. */
+.good-addresses:hover {
+  background-image: url("https://planted.example/picture.png"), url("/favicon.svg"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E");
+  filter: url(#good-filter);
+  content: "url(https://example.com/text.png)";
+}
+.good-for-readers {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  clip: rect(0, 0, 0, 0);
+}
 html {
   scroll-behavior: smooth;
 }

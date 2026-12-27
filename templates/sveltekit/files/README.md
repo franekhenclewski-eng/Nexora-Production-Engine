@@ -51,7 +51,9 @@ installed Chrome or Edge. Without any browser they fail. A page that a server ma
 another page leads to it.
 
 Both checks refuse what a page asks another server for; only a redirect from the site itself to one is followed. A page may
-ask for something, such as a map or a film; the check then sees the page without it. The catalogue of the components may not:
+ask for something, such as a map or a film; the check then sees the page without it. Its styles may not: `design` reports each
+address of another server in them, also one that only a state such as hover, a font or paper needs. An address of the site
+itself may be written in full once a page names it in `<link rel="canonical">`. The catalogue of the components may not either:
 a picture, background, font, stylesheet or frame that it asks another server for is an error, with its address. That includes
 what the `<head>` and the styles of the start page bring, as the catalogue is shown in them. No script of the catalogue runs,
 so one from another server is not reported there. Of a frame with a page of the site, the check reports neither the scripts
@@ -79,13 +81,15 @@ path is not supported.
 ## The look
 
 The colours, fonts, larger text sizes and corners of this site stand in `src/design/brand.css`: change them there. The
-spacing, widths and line heights are in `tokens.css`, the styles of plain elements, of a `Prose` text, of the arrow of a
-list that opens, of a checkbox and of a picture in its box in `design.css`. Pages are built from the components (below).
+spacing, widths, line heights, the forms of pictures and the width of a line are in `tokens.css`, the styles of plain
+elements, of a `Prose` text, of the arrow of a list that opens, of a checkbox and of a picture in its box in `design.css`.
+`static/favicon.svg` is a dot in the shade of the main colour that is seen on light and dark tabs alike. It does not change
+with `brand.css`; replace it by a sign of the client. Pages are built from the components (below).
 Where none fits, they use the names of these values and hold none:
 `bg-primary text-on-primary` is the main colour with the text on it, `py-section` the space above and below a section.
 Each such value has a name, for example `--spacing-4`; the messages of the check call it a token, and all of them together
 the design system. Tailwind's own colours, text sizes, distances, corners and shadows are removed, so a class such as
-`bg-red-500` or `p-7` does nothing. A class that brings its own value, such as `border-8`, `underline-offset-4` or
+`bg-red-500` or `p-7` does nothing. A class that brings its own value, such as `border-8`, `aspect-3/2`, `gap-px` or
 `p-[7px]`, still works, but a change in `src/design/` does not reach it. `npm run verify` reports both. Declare a value
 that is missing in `brand.css` or `tokens.css`, even when only one place needs it, and mark an element that only a script
 looks for with a `data-` attribute instead of a class. A new colour, or a value of a new kind such as a duration, also needs
