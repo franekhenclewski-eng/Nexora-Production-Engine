@@ -504,8 +504,8 @@ const ITEMS = '[{ href: "/trial/a/#form", label: "A" }, { href: "/trial/b/", lab
 const OPTIONS = '[{ value: "a", label: "A" }, { value: "b", label: "B" }, { value: "b", label: "B" }, { value: "c", label: "C" }]';
 /**
  * Pages to try in a browser, which the tests of a project do not: two pages below one header, on the first a form with the four
- * kinds of fields, and in Next.js a picture that fills its box. Where the framework runs code in the browser, the first page
- * marks itself once that has taken over. The header is not told which page it stands on. The card on the second page gets the
+ * kinds of fields, and in Next.js a picture that fills its box. The first page marks itself once its code in the browser has
+ * taken over. The header is not told which page it stands on. The card on the second page gets the
  * title that the README gives as its example of a soft hyphen.
  */
 const TRIAL_PAGES: Record<string, Record<string, string>> = {
@@ -543,6 +543,10 @@ import Trial from "../../layouts/Trial.astro";
     <Checkbox name="checkbox">L</Checkbox>
   </form>
 </Trial>
+<script>
+  // After the code of the components, which stands above it.
+  document.body.dataset.ready = "true";
+</script>
 `,
     "src/pages/trial/b.astro": `---
 import Card from "../../components/Card.astro";
@@ -719,8 +723,9 @@ export default function Page() {
 const FIRST = "input,two words;textarea,\\ntwo words;select,b;checkbox,yes";
 const TYPED = "input,a;textarea,a;select,a";
 const EMPTY = "input,;textarea,;select,a";
-/** The part of the trial with scripts that only one framework has, and what it reports. */
-const TRIALS: Record<string, { steps: string; report: string[] }> = {
+/** The part of the trial with scripts that only one framework has, and what it reports; and whether a link to another page loads a new document. */
+const TRIALS: Record<string, { steps: string; report: string[]; link: "same document" | "loaded anew" }> = {
+  astro: { steps: "", report: [], link: "loaded anew" },
   sveltekit: {
     steps: `
 const reset = () => tab.evaluate(() => document.forms[0].reset());
@@ -748,6 +753,7 @@ await tab.selectOption("select", "c");
 await tab.click("#more");
 say(await held());`,
     report: [FIRST, FIRST, "0", TYPED, TYPED, "input,three;textarea,three;select,c", TYPED, EMPTY, EMPTY, "input,;textarea,;select,c"],
+    link: "same document",
   },
   "next-js": {
     steps: `
@@ -812,9 +818,10 @@ say(await held());`,
       "0", "input,text 1;textarea,own;select,a;checkbox,yes",
       "text 1,/text/1,a,yes;text 1,/text/1,a,yes", "text 2,/text/2,a;text 2,/text/2,a", "own,own,a,yes;own,own,a,yes", "++++++++", "0", "textarea,own;empty,", "textarea,own and more;empty,",
     ],
+    link: "same document",
   },
 };
-const tryPages = (steps: string | undefined): string => `
+const tryPages = (steps: string): string => `
 import { checkLinks } from "./harness/links.ts";
 import { launch } from "./harness/responsive.ts";
 import { startSite } from "./harness/site.ts";
@@ -840,7 +847,7 @@ try {
   await plain.click('header nav a:text-is("B")');
   await plain.waitForURL(origin + "/trial/b/");
   say(await texts());
-  say((await plain.textContent("h2")).includes("\\u00ad") ? "soft hyphen" : "no soft hyphen");${steps === undefined ? "" : `
+  say((await plain.textContent("h2")).includes("\\u00ad") ? "soft hyphen" : "no soft hyphen");
   const tab = await (await launch()).newPage({ viewport: { width: 360, height: 900 } });
   tab.on("pageerror", (error) => say(String(error)));
   const held = () => tab.evaluate(() => [...new FormData(document.forms[0])].join(";").replaceAll("\\n", "\\\\n"));
@@ -870,7 +877,7 @@ try {
   await tab.click('header nav a:text-is("B")');
   await tab.waitForSelector("h1:text-is('b')");
   say(await tab.evaluate(() => (window.stays ? "same document" : "loaded anew")));
-  say(await menu());`}
+  say(await menu());
   say((await checkLinks(site)).problems.map(({ to, problem }) => to + " " + problem).join());
 } catch (error) {
   say(String(error));
@@ -883,6 +890,7 @@ const WITHOUT_SCRIPTS = ["start page", "S,N,M,L,L,L,L", "S,N,M,A,B,C,L,L,L,L", "
 /** What a browser makes of the components, without scripts and with the code of the framework. */
 function checkInBrowser(project: string, framework: string): string[] {
   const trial = TRIALS[framework];
+  if (trial === undefined) return [`example-projects.ts knows no trial in a browser for ${framework}`];
   const example = /`(title=[^`]+)`/.exec(readFileSync(join(project, "README.md"), "utf8"))?.[1];
   if (example === undefined) return ["the README has no example of a soft hyphen for a component"];
   for (const [file, content] of Object.entries(TRIAL_PAGES[framework] ?? {})) {
@@ -895,8 +903,8 @@ function checkInBrowser(project: string, framework: string): string[] {
   }
   const built = run("npm", ["run", "build"], project);
   if (built.status !== 0) return [`the pages for the browser cannot be built:\n${lastLines(built.output)}`];
-  const { stdout, output } = run(process.execPath, ["--input-type=module", "--eval", tryPages(trial?.steps)], project);
-  const expected = JSON.stringify([...WITHOUT_SCRIPTS, ...(trial ? ["open", "closed", ...trial.report, "A,B,C", "same document", "closed"] : []), ""]);
+  const { stdout, output } = run(process.execPath, ["--input-type=module", "--eval", tryPages(trial.steps)], project);
+  const expected = JSON.stringify([...WITHOUT_SCRIPTS, "open", "closed", ...trial.report, "A,B,C", trial.link, "closed", ""]);
   return stdout.trim().split("\n").at(-1) === expected ? [] : [`the browser did not report exactly this:\n${expected}\nbut:\n${lastLines(output)}`];
 }
 

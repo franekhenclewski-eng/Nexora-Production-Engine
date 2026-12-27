@@ -38,7 +38,7 @@ export const SCAFFOLDS: readonly Scaffold[] = [
   {
     id: "astro",
     name: "Astro",
-    version: 5,
+    version: 6,
     frameworkPackage: "astro",
     runtimes: ["static", "server"],
     runsAsBuiltOn: [],

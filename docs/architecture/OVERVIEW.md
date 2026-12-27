@@ -358,8 +358,9 @@ from the components. `npm run check:projects` plants mistakes in the components 
 exactly those reported, and the types have to refuse a class, a style and the browser's names of a first value. It also
 builds pages of its own and tries in a browser what no unit test runs: in every framework that without scripts the
 header, the labels and the heading of the page show their texts, the menu opens, a link leads on and the start page of
-the project shows its heading, and for SvelteKit and Next.js the menu when the page changes, and what a form with every
-kind of field holds when it is filled in early, sent or reset, or gets other values or options.
+the project shows its heading, that a link of the menu closes it, also one to a part of the same page, and for
+SvelteKit and Next.js what a form with every kind of field holds when it is filled in early, sent or reset, or gets other
+values or options.
 
 **No other server** is needed for the checks `responsive` and `design`: the browser refuses what a page asks one for. A
 WebSocket of a page is closed at once. Only a redirect from the site itself is followed, and what a Worker asks for can
