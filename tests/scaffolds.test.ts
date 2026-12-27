@@ -306,10 +306,10 @@ describe("what else names the scaffolds", () => {
 
   // The elements that a component writes, and other pictures. PLAIN holds what is plain HTML in a page, too.
   // A class on any other element would rebuild a component, such as Section, Grid or Text.
-  const OWN = /(<(?:a|article|button|details|figcaption|figure|footer|h[1-6]|header|img|input|label|option|picture|section|select|style|summary|svg|textarea|video)\b|\b(?:class(?:Name|:[\w-]+)?|style)=[^\s>]*)/;
+  const OWN = /(<(?:a|article|button|details|figcaption|figure|footer|h[1-6]|header|img|input|label|option|picture|section|select|style|summary|svelte:element|svg|textarea|video)\b|\b(?:(?:class|style):[\w-]+|(?:class(?:Name)?|style)=)[^\s>]*)/;
   const PLAIN = ["bdi", "div", "li", "main", "nav", "p", "span", "ul"];
-  /** What Astro and Svelte read themselves: the place of the content, the code of a component and <svelte:window>. */
-  const SYNTAX = ["script", "slot", "svelte"];
+  /** What Astro and Svelte read themselves: the code of a component and the place of its content. */
+  const SYNTAX = ["script", "slot"];
   // Read first and passed over: a comment, and the one element that carries the frame.
   const FRAME = /\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|<(?:body|main)\b[^>]*>|<div class="[^"]*">(?=\s*%sveltekit\.body%\s*<\/div>)/;
   const TOKEN = new RegExp(`${FRAME.source}|${OWN.source}`, "g");
@@ -330,14 +330,19 @@ describe("what else names the scaffolds", () => {
     expect(own('<main><div class="px-4"><p className={text}><ul class:list={all}><li style="margin: 0"><a href="/">')).toEqual(['class="px-4"', "className={text}", "class:list={all}", 'style="margin:', "<a"]);
     // In SvelteKit the class of <body> stands on the element that holds the page.
     expect(own('<div class="grow">%sveltekit.body%</div>')).toEqual([]);
+    expect(own('<p class:lead style:margin="0"><svelte:element this="h1">')).toEqual(["class:lead", 'style:margin="0"', "<svelte:element"]);
     expect(own('<div class="grow"><h1>%sveltekit.body%</h1></div><style is:global>p { margin: 0 }</style>')).toEqual(['class="grow"', "<h1", "<style"]);
   });
 
   it("GF-0214 every element that a component writes is looked for in the pages, or is plain HTML", () => {
     const written = SCAFFOLDS.flatMap((scaffold) => filesOf(scaffold).filter((path) => COMPONENT.test(path) && /\.(?:astro|tsx|svelte)$/.test(path))).flatMap((path) =>
-      [...read(path).matchAll(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|(?<!\w)<([a-z][a-z0-9]*)/g)].flatMap(([, element]) => element ?? []),
+      [...read(path).matchAll(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|(?<!\w)<(?!svelte:)([a-z][a-z0-9]*)/g)].flatMap(([, element]) => element ?? []),
     );
-    expect(written).toEqual(expect.arrayContaining(["a", "label", "nav"]));
+    // An element that a property chooses: the values of `as`, and one heading for each level.
+    const props = read("templates/common/src/design/props.ts");
+    const values = (type: RegExp): string[] => [...props.matchAll(type)].flatMap(([, union = ""]) => union.match(/[\w-]+/g) ?? []);
+    written.push(...values(/(?:\bas\?:|\btype Group =) ("[^;]+);/g), ...values(/\btype Level = ([^;]+);/g).map((level) => `h${level}`));
+    expect(written).toEqual(expect.arrayContaining(["a", "label", "nav", "section", "footer", "div", "ul", "h1", "h4"]));
     expect([...new Set(written)].filter((element) => ![...PLAIN, ...SYNTAX].includes(element) && own(`<${element}>`).length === 0)).toEqual([]);
     expect(own("<nav><form><label>Name</label><select><option>A</option></select></form></nav>")).toEqual(["<label", "<select", "<option"]);
   });

@@ -6308,7 +6308,7 @@
       "lastSeenAt": "2026-12-27",
       "rootCauseCategory": "test-infrastructure",
       "severityLevel": "medium",
-      "resolution": "The test now also looks for the label, option, summary and caption that components write, and a new test compares its list with the elements that the components of the three frameworks really write, so the list cannot fall behind. A nav, a form and an aside stay allowed: no component stands for them. The frame itself has a nav around the links to the other languages.",
+      "resolution": "The test now also looks for the label, option, summary and caption that components write, and a new test compares its list with the elements that the components of the three frameworks write by name, the values of their property as and the levels of a heading, so a new one of these must be added to it. A nav, a form and an aside stay allowed: no component stands for them. The frame itself has a nav around the links to the other languages.",
       "evidence": [
         "test:tests/scaffolds.test.ts › GF-0214 every element that a component writes is looked for in the pages, or is plain HTML",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/40#discussion_r5066887062"
