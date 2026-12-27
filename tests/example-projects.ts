@@ -14,7 +14,7 @@ import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirS
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseArgs } from "node:util";
+import { parseArgs, stripVTControlCharacters } from "node:util";
 import type { ProjectBrief } from "../src/brief/schema.js";
 import { EXIT_BLOCKED, EXIT_OK } from "../src/cli.js";
 import { GenerationResultSchema, PROJECT_CHECKS } from "../src/generator/result.js";
@@ -293,11 +293,53 @@ function checkCatalogue(project: string, framework: string): string[] {
 const ITEMS = '[{ href: "/trial/a/", label: "A" }, { href: "/trial/b/", label: "B" }, { href: "/trial/b/", label: "C" }]';
 const OPTIONS = '[{ value: "a", label: "A" }, { value: "b", label: "B" }, { value: "b", label: "B" }, { value: "c", label: "C" }]';
 /**
- * Pages for the frameworks that run code in the browser, which the tests of a project do not: two pages below one header, on
- * the first a form whose fields have a first value, and in Next.js a picture that fills its box. The first page marks itself
- * once its code has taken over. The header is not told which page it stands on.
+ * Pages to try in a browser, which the tests of a project do not: two pages below one header, on the first a form with the four
+ * kinds of fields, and in Next.js a picture that fills its box. Where the framework runs code in the browser, the first page
+ * marks itself once that has taken over. The header is not told which page it stands on.
  */
 const TRIAL_PAGES: Record<string, Record<string, string>> = {
+  astro: {
+    "src/layouts/Trial.astro": `---
+import Header from "../components/Header.astro";
+import "../design/design.css";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta name="viewport" content="width=device-width" />
+    <title>T</title>
+  </head>
+  <body>
+    <Header name="N" home="/" navigation={{ label: "L", menu: "M", skip: "S", items: ${ITEMS} }} />
+    <main id="main"><slot /></main>
+  </body>
+</html>
+`,
+    "src/pages/trial/a.astro": `---
+import Checkbox from "../../components/Checkbox.astro";
+import Input from "../../components/Input.astro";
+import Select from "../../components/Select.astro";
+import Textarea from "../../components/Textarea.astro";
+import Trial from "../../layouts/Trial.astro";
+---
+
+<Trial>
+  <form>
+    <Input name="input" label="L" />
+    <Textarea name="textarea" label="L" />
+    <Select name="select" label="L" options={${OPTIONS}} />
+    <Checkbox name="checkbox">L</Checkbox>
+  </form>
+</Trial>
+`,
+    "src/pages/trial/b.astro": `---
+import Trial from "../../layouts/Trial.astro";
+---
+
+<Trial><h1>b</h1></Trial>
+`,
+  },
   sveltekit: {
     "src/routes/trial/+layout.svelte": `<script lang="ts">
   import Header from "#lib/components/Header.svelte";
@@ -330,15 +372,6 @@ const TRIAL_PAGES: Record<string, Record<string, string>> = {
 </form>
 `,
     "src/routes/trial/b/+page.svelte": "<h1>b</h1>\n",
-    // The names of the browser for a first value, which the components have under their own names. Two mistakes for the types.
-    "src/routes/trial/Wrong.svelte": `<script lang="ts">
-  import Checkbox from "#lib/components/Checkbox.svelte";
-  import Input from "#lib/components/Input.svelte";
-</script>
-
-<Input name="input" label="L" defaultValue="x" />
-<Checkbox name="checkbox" defaultChecked>L</Checkbox>
-`,
   },
   "next-js": {
     "src/app/trial/layout.tsx": `import type { ReactNode } from "react";
@@ -358,31 +391,37 @@ export default function Layout({ children }: { children: ReactNode }) {
     "src/app/trial/a/page.tsx": `"use client";
 import Image from "next/image";
 import { useActionState, useEffect, useState } from "react";
+import { Checkbox } from "../../../components/checkbox.tsx";
 import { Figure } from "../../../components/figure.tsx";
 import { Input } from "../../../components/input.tsx";
+import { Link } from "../../../components/link.tsx";
 import { Select } from "../../../components/select.tsx";
+import { Textarea } from "../../../components/textarea.tsx";
 
 const options = ${OPTIONS};
-interface Sent { times: number; text?: string; choice?: string }
+interface Sent { times: number; text?: string; choice?: string; checked?: boolean }
 /** Gives back what was sent, as after an error, unless the text is good. */
 const answer = ({ times }: Sent, data: FormData): Sent =>
-  data.get("text") === "good" ? { times: times + 1 } : { times: times + 1, text: String(data.get("text")), choice: String(data.get("select")) };
+  data.get("text") === "good" ? { times: times + 1 } : { times: times + 1, text: String(data.get("text")), choice: String(data.get("select")), checked: data.has("checkbox") };
 export default function Page() {
   const [shown, show] = useState(options);
   const [kept, keep] = useState("a");
-  const [sent, send] = useActionState(answer, { times: 0, choice: "b" });
+  const [sent, send] = useActionState(answer, { times: 0, choice: "b", checked: true });
   useEffect(() => void (document.body.dataset.ready = "true"), []);
   return (
     <>
       <Figure><Image fill src="/favicon.svg" alt="" /></Figure>
       <form action={send} data-times={sent.times}>
         <Input name="text" label="L" value={sent.text} />
+        <Textarea name="area" label="L" value={sent.text} />
         <Select name="select" label="L" options={shown} value={sent.choice} />
+        <Checkbox name="checkbox" value="yes" checked={sent.checked}>L</Checkbox>
         <button id="send">send</button>
         <button type="button" id="more" onClick={() => show([{ value: "new", label: "New" }, ...shown.toReversed()])}>more</button>
         <button type="button" id="fewer" onClick={() => show(options.slice(-1))}>fewer</button>
       </form>
       <Select name="kept" label="L" options={options} value={kept} onChange={({ target }) => keep(target.value)} />
+      <Link id="language" href="/trial/b/" hrefLang="en">L</Link>
     </>
   );
 }
@@ -394,7 +433,7 @@ export default function Page() {
 const FIRST = "input,two words;textarea,\\ntwo words;select,b;checkbox,yes";
 const TYPED = "input,a;textarea,a;select,a";
 const EMPTY = "input,;textarea,;select,a";
-/** The part of the trial that only one framework has, and what it reports. */
+/** The part of the trial with scripts that only one framework has, and what it reports. */
 const TRIALS: Record<string, { steps: string; report: string[] }> = {
   sveltekit: {
     steps: `
@@ -430,7 +469,10 @@ say(await tab.evaluate(() => {
   const [own, box] = ["figure img", "figure > div"].map((name) => document.querySelector(name).getBoundingClientRect());
   return ["x", "y", "width", "height"].every((side) => Math.abs(own[side] - box[side]) <= 1) ? "filled" : "not filled";
 }));
-await early(() => tab.selectOption("[name=select]", "a"));
+await early(async () => {
+  await tab.selectOption("[name=select]", "a");
+  await tab.uncheck("[name=checkbox]");
+});
 let times = 0;
 const send = async (text) => {
   await tab.fill("[name=text]", text);
@@ -440,6 +482,7 @@ const send = async (text) => {
 };
 await send("bad");
 await tab.selectOption("[name=select]", "c");
+await tab.check("[name=checkbox]");
 await send("bad");
 await send("worse");
 await send("good");
@@ -450,11 +493,21 @@ await tab.click("#fewer");
 say((await tab.locator("[name=select] option").allTextContents()).join());
 await tab.focus("[name=kept]");
 await tab.selectOption("[name=kept]", "c");
-say(await tab.evaluate(() => document.activeElement.name + " " + document.activeElement.value));`,
-    report: ["filled", "0", "text,;select,a", "text,bad;select,a", "text,bad;select,c", "text,worse;select,c", "text,;select,a", "text,;select,c", "C", "kept c"],
+say(await tab.evaluate(() => document.activeElement.name + " " + document.activeElement.value));
+// A link to another language, although this page has the same layout.
+await tab.evaluate(() => (window.stays = true));
+await tab.click("#language");
+await tab.waitForSelector("h1:text-is('b')");
+say(await tab.evaluate(() => (window.stays ? "same document" : "loaded anew")));
+await tab.goto(origin + "/trial/a/");
+await tab.waitForSelector("[data-ready]");`,
+    report: [
+      ...["filled", "0", "text,;area,;select,a", "text,bad;area,bad;select,a", "text,bad;area,bad;select,c;checkbox,yes", "text,worse;area,worse;select,c;checkbox,yes"],
+      ...["text,;area,;select,a", "text,;area,;select,c", "C", "kept c", "loaded anew"],
+    ],
   },
 };
-const tryPages = (steps: string): string => `
+const tryPages = (steps: string | undefined): string => `
 import { checkLinks } from "./harness/links.ts";
 import { launch } from "./harness/responsive.ts";
 import { startSite } from "./harness/site.ts";
@@ -463,6 +516,19 @@ const say = (line) => report.push(line);
 try {
   const site = await startSite();
   const { origin } = site;
+  // Without scripts the page shows all its texts, the menu opens, and its links lead on.
+  const plain = await (await launch()).newPage({ viewport: { width: 360, height: 900 }, javaScriptEnabled: false });
+  const texts = () => plain.evaluate(() =>
+    [...document.querySelectorAll("header:has(nav) :is(a, summary), form label, h1")]
+      .filter((element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+      .map((element) => element.textContent).join());
+  await plain.goto(origin + "/trial/a/");
+  say(await texts());
+  await plain.click("header summary");
+  say(await texts());
+  await plain.click('header nav a:text-is("B")');
+  await plain.waitForURL(origin + "/trial/b/");
+  say(await texts());${steps === undefined ? "" : `
   const tab = await (await launch()).newPage({ viewport: { width: 360, height: 900 } });
   tab.on("pageerror", (error) => say(String(error)));
   const held = () => tab.evaluate(() => [...new FormData(document.forms[0])].join(";").replaceAll("\\n", "\\\\n"));
@@ -486,29 +552,98 @@ try {
   await tab.click("header summary");
   await tab.click('header nav a:text-is("B")');
   await tab.waitForSelector("h1:text-is('b')");
-  say(await tab.evaluate(() => [window.stays ? "same document" : "loaded anew", document.querySelector("header details").open ? "open" : "closed"].join()));
+  say(await tab.evaluate(() => [window.stays ? "same document" : "loaded anew", document.querySelector("header details").open ? "open" : "closed"].join()));`}
   say((await checkLinks(site)).problems.map(({ to, problem }) => to + " " + problem).join());
 } catch (error) {
   say(String(error));
 }
 console.log(JSON.stringify(report));
 process.exit();`;
+/** The name of the site, the button of the menu and its entries, and the fields; the link past the menu is there for a screen reader. */
+const WITHOUT_SCRIPTS = ["S,N,M,L,L,L,L", "S,N,M,A,B,C,L,L,L,L", "S,N,M,b"];
 
-/** What the browser makes of the components with the code of the framework. */
+/** What a browser makes of the components, without scripts and with the code of the framework. */
 function checkInBrowser(project: string, framework: string): string[] {
-  const { steps, report } = TRIALS[framework] ?? { steps: "", report: [] };
+  const trial = TRIALS[framework];
   for (const [file, content] of Object.entries(TRIAL_PAGES[framework] ?? {})) {
     mkdirSync(dirname(join(project, file)), { recursive: true });
     writeFileSync(join(project, file), content);
   }
   const built = run("npm", ["run", "build"], project);
   if (built.status !== 0) return [`the pages for the browser cannot be built:\n${lastLines(built.output)}`];
-  const { stdout, output } = run(process.execPath, ["--input-type=module", "--eval", tryPages(steps)], project);
-  const expected = JSON.stringify([...report, "A,B,C", "same document,closed", ""]);
-  const problems = stdout.trim().split("\n").at(-1) === expected ? [] : [`the browser did not report exactly this:\n${expected}\nbut:\n${lastLines(output)}`];
-  if (framework !== "sveltekit") return problems;
-  const types = run("npm", ["run", "types"], project).output;
-  return / 2 errors .* 1 files?/i.test(types) ? problems : [...problems, `the types did not find exactly the two planted mistakes:\n${lastLines(types)}`];
+  const { stdout, output } = run(process.execPath, ["--input-type=module", "--eval", tryPages(trial?.steps)], project);
+  const expected = JSON.stringify([...WITHOUT_SCRIPTS, ...(trial ? [...trial.report, "A,B,C", "same document,closed"] : []), ""]);
+  return stdout.trim().split("\n").at(-1) === expected ? [] : [`the browser did not report exactly this:\n${expected}\nbut:\n${lastLines(output)}`];
+}
+
+/**
+ * What no component takes: a class, a style, and the names of the browser for a first value, which the components have under
+ * names of their own. A file for each framework, with one mistake for the types in a line.
+ */
+const MISUSES: Record<string, { file: string; start: string; lines: Record<string, string>; end: string }> = {
+  astro: {
+    file: "src/Wrong.astro",
+    start: `---
+import Button from "./components/Button.astro";
+import Checkbox from "./components/Checkbox.astro";
+import Input from "./components/Input.astro";
+---
+`,
+    lines: {
+      class: '<Button class="x">T</Button>',
+      "class:list": '<Button class:list={["x"]}>T</Button>',
+      style: '<Button style="color: red">T</Button>',
+      defaultValue: '<Input name="input" label="L" defaultValue="x" />',
+      defaultChecked: '<Checkbox name="checkbox" defaultChecked>L</Checkbox>',
+    },
+    end: "",
+  },
+  "next-js": {
+    file: "src/wrong.tsx",
+    start: `import { Button } from "./components/button.tsx";
+import { Checkbox } from "./components/checkbox.tsx";
+import { Input } from "./components/input.tsx";
+export const wrong = [
+`,
+    lines: {
+      className: '<Button key="1" className="x">T</Button>,',
+      style: '<Button key="2" style={{ color: "red" }}>T</Button>,',
+      defaultValue: '<Input key="3" name="input" label="L" defaultValue="x" />,',
+      defaultChecked: '<Checkbox key="4" name="checkbox" defaultChecked>L</Checkbox>,',
+    },
+    end: "];\n",
+  },
+  sveltekit: {
+    file: "src/Wrong.svelte",
+    start: `<script lang="ts">
+  import Button from "#lib/components/Button.svelte";
+  import Checkbox from "#lib/components/Checkbox.svelte";
+  import Input from "#lib/components/Input.svelte";
+</script>
+`,
+    lines: {
+      class: '<Button class="x">T</Button>',
+      style: '<Button style="color: red">T</Button>',
+      defaultValue: '<Input name="input" label="L" defaultValue="x" />',
+      defaultChecked: '<Checkbox name="checkbox" defaultChecked>L</Checkbox>',
+    },
+    end: "",
+  },
+};
+
+/** Whether the types of a project refuse exactly what no component takes. Leaves the project as it was. */
+function checkTypes(project: string, framework: string): string[] {
+  const misuse = MISUSES[framework];
+  if (misuse === undefined) return [`example-projects.ts knows no misuse of the components of ${framework}`];
+  const { file, start, lines, end } = misuse;
+  writeFileSync(join(project, file), `${start}${Object.values(lines).join("\n")}\n${end}`);
+  const output = stripVTControlCharacters(run("npm", ["run", "types"], project).output);
+  rmSync(join(project, file));
+  // Each error begins with its place, as "src/wrong.tsx(5,17)", "/whole/path/src/Wrong.svelte:5:9" or "src/Wrong.svelte" 5:9.
+  const places = [...output.matchAll(/(?<!\S)(\S+\.\w+)(?:[(:]|" )(\d+)[,:](\d+)/g)].map(([, path = "", line, column]) => `${path.endsWith(file) ? file : path}:${line}:${column}`);
+  const first = start.split("\n").length;
+  const expected = Object.entries(lines).map(([name, line], index) => `${file}:${first + index}:${line.indexOf(name) + 1}`);
+  return places.sort().join() === expected.sort().join() ? [] : [`the types did not refuse exactly ${Object.keys(lines).join(", ")} (${expected.join(", ")}):\n${lastLines(output)}`];
 }
 
 /**
@@ -539,7 +674,7 @@ function checkClone(project: string, clone: string, variant: string): string[] {
   const framework = variant.split(" ")[0] ?? "";
   const wrong = checkCatalogue(clone, framework);
   if (wrong.length > 0) return wrong.map((problem) => `in a clone, ${problem}`);
-  const misbehaving = TRIALS[framework] === undefined ? [] : checkInBrowser(clone, framework);
+  const misbehaving = [...checkTypes(clone, framework), ...checkInBrowser(clone, framework)];
   if (misbehaving.length > 0) return misbehaving.map((problem) => `in a clone, ${problem}`);
   if (variant === "astro static") {
     mkdirSync(join(clone, "dist/client"));

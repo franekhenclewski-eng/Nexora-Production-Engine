@@ -7,7 +7,8 @@ export function Checkbox({ name, id, hint, error, checked, children, ...rest }: 
   const parts = fieldParts({ name, id, hint, error }, rest);
   return (
     <div className={field.choice}>
-      <input {...parts.control} type="checkbox" defaultChecked={checked} className={field.checkbox} />
+      {/* Without the "false", React would leave a box ticked at first that is no longer to be. */}
+      <input {...parts.control} type="checkbox" defaultChecked={checked ?? false} className={field.checkbox} />
       <div className={field.root}>
         <label htmlFor={parts.control.id}>{children}</label>
         {hint && <p id={parts.hint} className={text.note}>{hint}</p>}

@@ -97,7 +97,7 @@ Build pages from the components in `src/components/`: `Header`, `Section`, `Stac
 each one takes stands in `src/design/props.ts`; the other attributes of its element pass through, except for a class or a
 style. How they look is in `src/design/classes.ts`. They have no text of their own and work without a script in the
 browser. Where there is one, `next/link` opens a link between two pages below the same `layout.tsx` without loading the
-whole page.
+whole page, unless a `Link` has `hrefLang`: another language is another document.
 
 `npm run verify` draws every component in every look into `.harness/catalogue/`, one picture for each language and width,
 such as `en-360.png`, and `en-360-open.png` with the menu of a phone open. The pictures are for people, for example a
