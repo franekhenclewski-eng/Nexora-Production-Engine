@@ -12,7 +12,7 @@ export function Textarea({ name, id, label, hint, error, value, rows = 5, ref, .
   return (
     <Field label={label} hint={hint} error={error} parts={parts}>
       {/* As the browser keeps them. A form sends "\r\n", which React would lose at the start. */}
-      <textarea {...parts.control} ref={useFirstValue(parts.control.id, ref)} rows={rows} defaultValue={value?.replace(/\r\n?/g, "\n")} className={field.control} />
+      <textarea {...parts.control} ref={useFirstValue(ref)} rows={rows} defaultValue={value?.replace(/\r\n?/g, "\n")} className={field.control} />
     </Field>
   );
 }

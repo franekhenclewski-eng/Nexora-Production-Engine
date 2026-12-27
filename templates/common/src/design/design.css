@@ -56,7 +56,8 @@
   &::-webkit-details-marker {
     display: none;
   }
-  [dir="rtl"] &:not([dir="ltr"]),
+  /* Not for a part of such a page that is written from left to right. */
+  [dir="rtl"] &:not([dir="ltr"], [dir="rtl"] [dir="ltr"] *),
   &[dir="rtl"] {
     background-position:
       left var(--spacing-4) center,

@@ -7,4 +7,4 @@
 </script>
 
 <!-- Svelte would write true and false as words, and so as the name of the file. -->
-<a {...rest} {href} download={download === true ? "" : download || undefined} class={look ? button[look] : link}>{@render children?.()}</a>
+<a {...rest} {href} download={typeof download === "string" ? download : download ? "" : undefined} class={look ? button[look] : link}>{@render children?.()}</a>

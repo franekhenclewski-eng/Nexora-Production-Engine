@@ -17,6 +17,7 @@ const contract: [part: Exclude<Part, string>, html: string][] = [
   [["Link", { href: "https://example.com/", look: "primary", rel: "external" }, ["T"]], `<a class="button.primary" href="https://example.com/" rel="external">T</a>`],
   [["Link", { href: "/a.pdf", download: true }, ["T"]], `<a class="link" download="" href="/a.pdf">T</a>`],
   [["Link", { href: "/a.pdf", download: "b.pdf" }, ["T"]], `<a class="link" download="b.pdf" href="/a.pdf">T</a>`],
+  [["Link", { href: "/a.pdf", download: "" }, ["T"]], `<a class="link" download="" href="/a.pdf">T</a>`],
   [["Link", { href: "/a/", download: false }, ["T"]], `<a class="link" href="/a/">T</a>`],
   [["Heading", { level: 1 }, ["T"]], `<h1 class="heading.1">T</h1>`],
   [["Heading", { level: 2, id: "a" }, ["T"]], `<h2 class="heading.2" id="a">T</h2>`],

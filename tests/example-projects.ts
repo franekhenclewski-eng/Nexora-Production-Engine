@@ -159,7 +159,8 @@ const COMPONENTS: Record<string, { button: string; header: string; wide: string;
 
 /**
  * Measures the catalogue of the components alone, on the site as it was built, and whether each box of a picture has the form
- * that its class gives it and the picture fills it.
+ * that its class gives it and the picture fills it. The arrow of a list stands on the side that its text keeps free, also in a
+ * part of the page with another direction.
  */
 const MEASURE_CATALOGUE = `
 import { serveCatalogue } from "./harness/catalogue.ts";
@@ -178,6 +179,12 @@ for (const address of await serveCatalogue(context, origin, [])) {
     return !(Math.abs(box.width / box.height - width / height) < 0.02) || ["x", "y", "width", "height"].some((side) => Math.abs(own[side] - box[side]) > 1);
   }).length);
   if (uncut > 0) problems.push(address + " has pictures that are not cut to their form: " + uncut);
+  const covered = await tab.evaluate(() => ["", "ltr", "rtl"].flatMap((dir) => [...document.querySelectorAll("select")].filter((list) => {
+    if (dir !== "") list.parentElement.dir = dir;
+    const { paddingLeft, paddingRight, backgroundPositionX } = getComputedStyle(list);
+    return parseFloat(paddingRight) > parseFloat(paddingLeft) !== backgroundPositionX.includes("100%");
+  })).length);
+  if (covered > 0) problems.push(address + " has lists whose arrow lies on the text: " + covered);
 }
 // Without the examples in brackets, and without how much is too wide.
 console.log(problems.map((problem) => problem.split(" (")[0].replace(/\\d+ px too/, "too")).join());
@@ -288,8 +295,8 @@ function checkCatalogue(project: string, framework: string): string[] {
   }
 }
 
-/** Two entries of the menu, and two of a list, have the same address or value. */
-const ITEMS = '[{ href: "/trial/a/", label: "A" }, { href: "/trial/b/", label: "B" }, { href: "/trial/b/", label: "C" }]';
+/** Two entries of the menu, and two of a list, have the same address or value. The first leads to a part of the first page. */
+const ITEMS = '[{ href: "/trial/a/#form", label: "A" }, { href: "/trial/b/", label: "B" }, { href: "/trial/b/", label: "C" }]';
 const OPTIONS = '[{ value: "a", label: "A" }, { value: "b", label: "B" }, { value: "b", label: "B" }, { value: "c", label: "C" }]';
 /**
  * Pages for the frameworks that run code in the browser, which the tests of a project do not: two pages below one header, on
@@ -318,7 +325,7 @@ const TRIAL_PAGES: Record<string, Record<string, string>> = {
   onMount(() => void (document.body.dataset.ready = "true"));
 </script>
 
-<form>
+<form id="form">
   <Input name="input" label="L" value={given.text?.trim()} />
   <Textarea name="textarea" label="L" value={given.text} />
   <Select name="select" label="L" value={given.choice} {options} />
@@ -375,7 +382,7 @@ export default function Page() {
   return (
     <>
       <Figure><Image fill src="/favicon.svg" alt="" /></Figure>
-      <form action={send} data-times={sent.times}>
+      <form id="form" action={send} data-times={sent.times}>
         <Input name="text" label="L" value={sent.text} />
         <Textarea name="area" label="L" value={sent.text} />
         <Select name="select" label="L" options={shown} value={sent.choice} />
@@ -416,6 +423,31 @@ export default function Page() {
       <button type="button" className="more" onClick={() => setMore(true)}>more</button>
     </form>
   ));
+}
+`,
+    // A form next to something that waits: while React takes the page over, and again for something new.
+    "src/app/trial/again/page.tsx": `"use client";
+import { Suspense, use, useEffect, useState } from "react";
+import { Textarea } from "../../../components/textarea.tsx";
+
+const wait = () => new Promise<void>((done) => setTimeout(done, 300));
+const first = typeof window === "undefined" ? Promise.resolve() : wait();
+function Late({ next }: { next: Promise<void> | undefined }) {
+  use(next ?? first);
+  useEffect(() => void (document.body.dataset.ready = next ? "again" : "true"), [next]);
+  return null;
+}
+export default function Page() {
+  const [next, setNext] = useState<Promise<void>>();
+  return (
+    <Suspense fallback="...">
+      <form>
+        <Textarea name="textarea" label="L" value="text" />
+        <button type="button" onClick={() => setNext(wait())}>again</button>
+      </form>
+      <Late next={next} />
+    </Suspense>
+  );
 }
 `,
     "src/app/trial/b/page.tsx": "export default function Page() {\n  return <h1>b</h1>;\n}\n",
@@ -462,9 +494,6 @@ say(await tab.evaluate(() => {
   return ["x", "y", "width", "height"].every((side) => Math.abs(own[side] - box[side]) <= 1) ? "filled" : "not filled";
 }));
 await early(() => tab.selectOption("[name=select]", "a"));
-await tab.click("header summary");
-await tab.click('header nav a:text-is("A")');
-say(await tab.evaluate(() => (document.querySelector("header details").open ? "open" : "closed")));
 let times = 0;
 const send = async (text) => {
   await tab.fill("[name=text]", text);
@@ -496,10 +525,15 @@ say(await both());
 for (const name of ["input", "textarea"]) for (const place of [0, 1]) await tab.fill("[name=" + name + "] >> nth=" + place, "own");
 await tab.click(".next >> nth=0");
 say(await both());
-say(await tab.evaluate(() => document.body.dataset.refs));`,
-    report: ["filled", "0", "text,;area,;select,a", "closed", ...["text,bad;area,bad;select,a", "text,bad;area,bad;select,c", "text,worse;area,worse;select,c", "text,;area,;select,a", "text,;area,;select,c"], "C", "kept c",
+say(await tab.evaluate(() => document.body.dataset.refs));
+await early(() => tab.fill("[name=textarea]", "own"), "/trial/again/");
+await tab.fill("[name=textarea]", "own and more");
+await tab.click("form button");
+await tab.waitForSelector('[data-ready="again"]');
+say(await held());`,
+    report: ["filled", "0", "text,;area,;select,a", ...["text,bad;area,bad;select,a", "text,bad;area,bad;select,c", "text,worse;area,worse;select,c", "text,;area,;select,a", "text,;area,;select,c"], "C", "kept c",
       "0", "input,text 1;textarea,own;select,a;checkbox,yes",
-      "text 1,/text/1,a,yes;text 1,/text/1,a,yes", "text 2,/text/2,a;text 2,/text/2,a", "own,own,a,yes;own,own,a,yes", "++++++++"],
+      "text 1,/text/1,a,yes;text 1,/text/1,a,yes", "text 2,/text/2,a;text 2,/text/2,a", "own,own,a,yes;own,own,a,yes", "++++++++", "0", "textarea,own", "textarea,own and more"],
   },
 };
 const tryPages = (steps: string): string => `
@@ -528,13 +562,19 @@ try {
   };
   await tab.goto(origin + "/trial/a/");
   await tab.waitForSelector("[data-ready]");
+  const menu = () => tab.evaluate(() => (document.querySelector("header details").open ? "open" : "closed"));
+  await tab.click("header summary");
+  say(await menu());
+  await tab.click('header nav a:text-is("A")');
+  say(await menu());
   ${steps}
   say((await tab.locator("header nav li").allTextContents()).join());
   await tab.evaluate(() => (window.stays = true));
   await tab.click("header summary");
   await tab.click('header nav a:text-is("B")');
   await tab.waitForSelector("h1:text-is('b')");
-  say(await tab.evaluate(() => [window.stays ? "same document" : "loaded anew", document.querySelector("header details").open ? "open" : "closed"].join()));
+  say(await tab.evaluate(() => (window.stays ? "same document" : "loaded anew")));
+  say(await menu());
   say((await checkLinks(site)).problems.map(({ to, problem }) => to + " " + problem).join());
 } catch (error) {
   say(String(error));
@@ -552,7 +592,7 @@ function checkInBrowser(project: string, framework: string): string[] {
   const built = run("npm", ["run", "build"], project);
   if (built.status !== 0) return [`the pages for the browser cannot be built:\n${lastLines(built.output)}`];
   const { stdout, output } = run(process.execPath, ["--input-type=module", "--eval", tryPages(steps)], project);
-  const expected = JSON.stringify([...report, "A,B,C", "same document,closed", ""]);
+  const expected = JSON.stringify(["open", "closed", ...report, "A,B,C", "same document", "closed", ""]);
   const problems = stdout.trim().split("\n").at(-1) === expected ? [] : [`the browser did not report exactly this:\n${expected}\nbut:\n${lastLines(output)}`];
   if (framework !== "sveltekit") return problems;
   const types = run("npm", ["run", "types"], project).output;

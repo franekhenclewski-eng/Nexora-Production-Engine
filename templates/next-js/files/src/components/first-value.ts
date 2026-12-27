@@ -2,30 +2,32 @@ import { type Ref, useImperativeHandle, useLayoutEffect, useRef, useState, useSy
 import { type Control, showFirstValue } from "../design/field.ts";
 
 const never = () => () => {};
-/** The text in a field of the page as the server sent it, before React takes the page over; undefined for a field made later. */
-function useTextBefore(id: string): string | undefined {
-  const takesOver = useSyncExternalStore(never, () => false, () => true);
-  const [before] = useState(() => {
-    // Neither on the server.
-    if (!takesOver || typeof document === "undefined") return undefined;
-    const control = document.getElementById(id);
-    return control instanceof HTMLTextAreaElement ? control.value : undefined;
-  });
-  return before;
+/** What a visitor typed before the code of the page arrived. */
+const typedEarly = new WeakMap<object, string>();
+/** A field that React has written its first value into is left out: React can come to a page more than once. */
+function noteTyped(): void {
+  if (typeof document === "undefined") return;
+  for (const area of document.querySelectorAll("textarea")) if (area.value !== area.defaultValue) typedEarly.set(area, area.value);
 }
 
 /**
  * React takes the first value of a field for one that a visitor has typed, and shows no later one. With this ref the field does.
  * And React writes the first value into a <textarea> once more when it takes the page over: what stood there comes back.
  */
-export function useFirstValue<Element extends Control>(id: string, ref: Ref<Element> | undefined): Ref<Element> {
+export function useFirstValue<Element extends Control>(ref: Ref<Element> | undefined): Ref<Element> {
   const own = useRef<Element>(null);
   const shown = useRef<string | boolean>(undefined);
-  const typed = useTextBefore(id);
+  const isNew = useRef(true);
+  const takesOver = useSyncExternalStore(never, () => false, () => true);
+  // While React renders, because it writes before any effect runs.
+  useState(() => takesOver && noteTyped());
   useImperativeHandle(ref, () => own.current as Element, []);
   useLayoutEffect(() => {
-    if (own.current && typed !== undefined) own.current.value = typed;
-  }, [typed]);
+    const typed = own.current && typedEarly.get(own.current);
+    // An effect also runs again when a <Suspense> or <Activity> around the field shows it again.
+    if (own.current && isNew.current && typeof typed === "string") own.current.value = typed;
+    isNew.current = false;
+  }, []);
   useLayoutEffect(() => {
     if (own.current) shown.current = showFirstValue(own.current, shown.current);
   });
