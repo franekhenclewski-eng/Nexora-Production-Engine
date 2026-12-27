@@ -1,13 +1,21 @@
 ---
 import { figure } from "../design/classes.ts";
+import { missingPicture, pictureAttributes } from "../design/picture.ts";
 import type { FigureProps } from "../design/props.ts";
 import type { Native } from "./native.ts";
 
 type Props = Native<"figure", FigureProps>;
-const { caption, shape = "wide", ...rest } = Astro.props;
+const { caption, shape = "wide", image, eager, missing, ...rest } = Astro.props;
+const note = missing && !image && missingPicture(missing);
 ---
 
 <figure {...rest} class={figure.root}>
-  <div class={figure[shape]}><slot /></div>
+  {
+    note ? (
+      <div class={figure.missing[shape]} data-missing-asset={note.id}>{note.text}</div>
+    ) : (
+      <div class={figure[shape]}>{image ? <img {...pictureAttributes(image, eager)} /> : <slot />}</div>
+    )
+  }
   {caption && <figcaption class={figure.caption}>{caption}</figcaption>}
 </figure>

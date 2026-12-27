@@ -138,7 +138,7 @@ come with Part III. The matrix of the example plans, the limitations and the ver
 
 **Part II** (design system and components) gave every generated project its look. The plan holds the design of the site, and each
 project takes its colours, fonts, larger text sizes and corners from a file made for it, and the rest of its values from one that all
-projects share. It has 17 components, the same in each framework, held by one contract test and shown in a catalogue; its frame, start
+projects share. It came with 17 components, the same in each framework, held by one contract test and shown in a catalogue; its frame, start
 pages and 404 pages are built from them. The check `design` holds the pages and the components to the design system in every project.
 At its end trial briefs of many trades and formats were planned: 17 defects were corrected, and 13 points have their place in
 the roadmap ([§1.6](roadmap/stage-2/PART-II.md#16-industries-and-formats-assessed-at-the-end-of-the-part)). A plan now also
@@ -148,7 +148,10 @@ the [final engineering report](roadmap/stage-2/PART-II.md#3-final-engineering-re
 
 **Part III** (pages and website implementation) is in progress. It is assessed, and the assessment was compared with the branch that
 holds the closing corrections of Part II, before they were on `main`: nothing in the plan of the work changed. The feature rules are split into ten modules (NX-AUD-078), and the 13
-drafts of new example briefs stand in `tests/draft-briefs.ts`. The list of pages in the plan comes next. The
+drafts of new example briefs stand in `tests/draft-briefs.ts`. The components for the first pages are built (P4): pictures with a
+required text or the statement that they are decoration, a box for a missing picture, a compact grid and one with a side column,
+rows for prices and hours, badges, questions with their answers and large numbers; the components are now 20. No page uses
+them yet. The list of pages in the plan comes next. The
 [document](roadmap/stage-2/PART-III.md) of the Part has the decisions, the sequence of pull requests, the completion criteria and the
 28 defects that the assessment found (NX-AUD-167 to NX-AUD-194): one is fixed (188), and each of the other 27 has its pull request in
 the sequence. The first five decisions are in

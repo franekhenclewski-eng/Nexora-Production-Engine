@@ -10,8 +10,12 @@ export type Look = "primary" | "secondary";
 export type Tone = "plain" | "muted" | "brand";
 export type Level = 1 | 2 | 3 | 4;
 export type Gap = "tight" | "normal";
-/** As many as fit, or two of the same width on a wide screen. */
-export type Columns = "cards" | "halves";
+/**
+ * "cards" are as many as fit, and "halves" two of the same width on a wide screen. "compact" is for small things, such as products:
+ * two on a phone, and never more than four. "side" has a narrow first column, for a filter or the pages of a part, which stands above
+ * the rest on a phone.
+ */
+export type Columns = "cards" | "halves" | "compact" | "side";
 export type Group = "div" | "ul";
 
 export interface ButtonProps {
@@ -52,6 +56,26 @@ export interface CardProps {
   level: Level;
   /** With an address, the whole card leads there. */
   href?: string;
+  /** "compact" has a smaller title and less room around its text, for a card in a compact grid. */
+  size?: "normal" | "compact";
+}
+
+/** Names with a value each: prices, a menu, opening hours. A group of them has a Heading before it. Without any, nothing is written. */
+export interface RowsProps {
+  items: readonly {
+    label: string;
+    value: string;
+    /** Below the two, such as what a dish is made of. */
+    note?: string;
+  }[];
+}
+
+/**
+ * A question that opens its answer, without a script. Several stand in a Stack. The title is no heading, so the outline of the page
+ * does not hold it. With the same "name", only one of several is open at a time.
+ */
+export interface AccordionProps {
+  title: string;
 }
 
 export interface NoticeProps {
@@ -120,12 +144,39 @@ export interface HeaderProps {
 }
 
 export interface TextProps {
-  /** "lead" opens a page; "note" is a date, a price for comparison or the size of a file. */
-  look?: "body" | "lead" | "note";
+  /**
+   * "lead" opens a page; "note" is a date, a price for comparison or the size of a file. "figure" is a result in numbers, with a
+   * "note" that says what it counts; only the client knows such a number.
+   */
+  look?: "body" | "lead" | "note" | "figure";
 }
 
+/** A picture file. Its width and height, in pixels, keep its place free while it loads. */
+export type Picture = { src: string; width: number; height: number } & (
+  | {
+      /** What it shows, for those who do not see it. */
+      alt: string;
+      decorative?: false;
+    }
+  | {
+      alt?: undefined;
+      /** It shows nothing that the text does not say, so a screen reader passes it over. */
+      decorative: true;
+    }
+);
+
+/** Its picture is "image", or its content where a CMS or the framework writes the element. */
 export interface FigureProps {
   caption?: string;
+  image?: Picture;
+  /** The first large picture of a page is loaded at once, every other one when the visitor comes near. */
+  eager?: boolean;
+  /**
+   * Stands in place of a picture that the page needs and does not have yet: its id, and a text that says what has to be shown. An
+   * "image" counts more, but the content does not, because no framework can say whether that will show anything: leave this out as
+   * soon as the content holds the picture.
+   */
+  missing?: { id: string; text: string };
   /**
    * The form its picture is cut to, so that pictures in a row are alike. "whole" cuts nothing off, as for a work of art, a plan,
    * a poster or a cover; that picture needs its width and height.

@@ -309,7 +309,7 @@ describe("what else names the scaffolds", () => {
   // sees here, handed on together, and a link or a picture taken from the framework itself. This is a search in the text, which knows
   // the usual ways to write these: it misses, for one, an element whose name stands in a variable, and attributes handed on
   // after a comparison in the same tag.
-  const OWN = /(<(?:a|article|button|details|enhanced:img|figcaption|figure|footer|h[1-6]|header|img|input|label|option|picture|section|select|style|summary|svelte:element|svg|textarea|video)\b|<[a-z](?:=>|[^<>])*\{\s*\.\.\.|\b(?:(?:class|style):[\w-]+|(?:class(?:Name)?|style)\s*=\s*)[^\s>]*|\{\s*(?:class(?:Name)?|style)\s*\}|["'](?:next\/(?:link|image)|astro:assets)["'])/;
+  const OWN = /(<(?:a|article|button|dd|details|dl|dt|enhanced:img|figcaption|figure|footer|h[1-6]|header|img|input|label|option|picture|section|select|style|summary|svelte:element|svg|textarea|video)\b|<[a-z](?:=>|[^<>])*\{\s*\.\.\.|\b(?:(?:class|style):[\w-]+|(?:class(?:Name)?|style)\s*=\s*)[^\s>]*|\{\s*(?:class(?:Name)?|style)\s*\}|["'](?:next\/(?:link|image)|astro:assets)["'])/;
   const PLAIN = ["bdi", "div", "li", "main", "nav", "p", "span", "ul"];
   /** What Astro and Svelte read themselves: the code of a component and the place of its content. */
   const SYNTAX = ["script", "slot"];

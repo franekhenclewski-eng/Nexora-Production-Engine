@@ -110,19 +110,34 @@ a line in `tests/design.test.ts`.
 `npm test` names the two colours when a text or the edge of a control is no longer readable on its ground (WCAG 2.2 AA). The
 fonts are those a computer or phone already has, so the site looks a little different from one device to another.
 
-A heading breaks a word of 15 letters or more with a hyphen, where the browser knows the language of the page. Chrome does
-not know Polish, for example, and breaks a word that is wider than the screen at any letter. Say in such a word where it may
-break: with `&shy;` between two tags, as in `<h2>Odpowiedzial&shy;ność</h2>`, and with `\u00ad` in a string of the code, as in
-`title={"Odpowiedzial\u00adność"}` for a component. Nobody sees it anywhere else.
+A heading breaks a word of 15 letters or more with a hyphen, and a badge or the title of a compact card one of 10, where
+the browser knows the language of the page. Chrome does not know Polish, for example, and breaks a word that is wider than
+its line at any letter. Say in such a word where it may break: with `&shy;` between two tags, as in
+`<h2>Odpowiedzial&shy;ność</h2>`, and with `\u00ad` in a string of the code, as in `title={"Odpowiedzial\u00adność"}` for
+a component. Nobody sees it anywhere else.
 
 ## Components
 
-Build pages from the components in `src/components/`: `Header`, `Section`, `Stack`, `Cluster`, `Grid`, `Heading`, `Text`,
-`Link`, `Button`, `Card`, `Figure`, `Prose` (a text from a CMS or a file), `Notice`, `Input`, `Textarea`, `Select` and
-`Checkbox`. The start page, for example, imports one with `import Button from "../../components/Button.astro"`. What each
-one takes stands in `src/design/props.ts`; the other attributes of its element pass through, except for a class or a
-style, and `Header` takes no others. How they look is in `src/design/classes.ts`. They have no text of their own and work without a script in the
-browser.
+Build pages from the components in `src/components/`: `Header`, `Section`, `Stack`, `Cluster`, `Grid`, `Heading`,
+`Text`, `Link`, `Button`, `Badge`, `Card`, `Figure`, `Rows` (prices, opening hours), `Accordion` (questions and
+answers), `Prose` (a text from a CMS or a file), `Notice`, `Input`, `Textarea`, `Select` and `Checkbox`. The start page,
+for example, imports one with `import Button from "../../components/Button.astro"`. What each one takes stands in
+`src/design/props.ts`; the other attributes of its element pass through, except for a class or a style, and `Header`
+takes no others. How they look is in `src/design/classes.ts`. They have no text of their own and work without a script
+in the browser.
+
+**A picture** stands in a `Figure`, with a text for those who do not see it, and with its own width and height in pixels, so
+that the page does not jump while it loads:
+
+```
+<Figure image={{ src: "/oven.jpg", alt: "The oven of the bakery", width: 1200, height: 675 }} />
+```
+
+One that only decorates says so with `decorative: true` instead of `alt`. The types refuse one that has neither, and the
+build, or a page that a server writes, stops at an empty address or text and at a missing size. The first large picture of a
+page gets `eager`; every other one loads when the visitor comes near. Where a picture is not there yet,
+`missing={{ id: "oven", text: "Picture of the oven" }}` keeps its place with a box that nobody takes for a picture. It
+stands in place of a picture between the tags of the `Figure`, too, so take it out when that one is there.
 
 Astro writes colours, classes and `left` or `right` into the HTML of a Markdown file, and `npm run verify` reports them. For
 such a file in a `Prose`:
@@ -133,7 +148,7 @@ such a file in a `Prose`:
   `.contains-task-list` and `.task-list-item`, and one that gives the boxes in it an `accent-color`.
 
 `npm run verify` draws every component in every look into `.harness/catalogue/`, one picture for each language and width,
-such as `en-360.png`, and `en-360-open.png` with the menu of a phone open. The pictures are for people, for example a
+such as `en-360.png`, and `en-360-open.png` with the menu and every closed answer open. The pictures are for people, for example a
 client who has to approve the look. They are no part of the site. Names of months stand for the texts: Node.js has them in
 nearly every language, so that nothing is made up, and joined together they make the long words that show whether a text
 leaves its box. There is always a language written from right to left.

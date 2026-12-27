@@ -427,9 +427,12 @@ as much as one colour can have on both. The digest of a scaffold covers `brand.c
 the palette or of a character needs a new `version` of all three. A template folder is not a project by itself: only the
 generator adds `brand.css`, which `design.css` imports.
 
-**The components** stand in `src/components/` of a project (SvelteKit: `src/lib/components/`): 17 of them, with the same
+**The components** stand in `src/components/` of a project (SvelteKit: `src/lib/components/`): 20 of them, with the same
 names, properties and HTML in each framework, and `Field`, the inner frame of `Input`, `Textarea` and `Select`. What they share is in
-`common/`: classes (`src/design/classes.ts`), properties (`props.ts`) and what the fields have in common (`field.ts`).
+`common/`: classes (`src/design/classes.ts`), properties (`props.ts`), what the fields have in common (`field.ts`) and the
+attributes of a picture (`picture.ts`), which stops the build at a picture without an address or a size, or without a text
+that does not say that it is decoration. A picture that the page does not have yet is a box with a text and `data-missing-asset`,
+never an `<img>`; one without an id or a text stops the build, too.
 `tests/components.test.ts` gives the expected HTML of each one, with the names of its looks, and holds the components on
 disk, in this contract and in `tests/catalogue.ts` to the same set; only `tests/render.ts` differs per framework. The
 test writes the catalogue, every component in every look, to `.harness/catalogue/`. There the check `responsive` shows
@@ -438,8 +441,8 @@ visible and no text or field to be cut off by its box, and keeps the pictures; n
 Every page gets a tab of its own at each width, which is closed after it. The check `design` reads the catalogue, too,
 so a look that no page uses is held to the design system as well. The frame, the start pages and the 404 pages are built
 from the components. `npm run check:projects` plants mistakes in the components of a clone of each variant and wants
-exactly those reported, and the types have to refuse a class, a style and the browser's names of a first value. It also
-builds pages of its own and tries in a browser what no unit test runs: in every framework that without scripts the
+exactly those reported, and the types have to refuse a class, a style, the browser's names of a first value and a picture
+without a text. It also builds pages of its own and tries in a browser what no unit test runs: in every framework that without scripts the
 header, the labels and the heading of the page show their texts, the menu opens, a link leads on and the start page of
 the project shows its heading, that a link of the menu closes it, also one to a part of the same page, and for
 SvelteKit and Next.js what a form with every kind of field holds when it is filled in early, sent or reset, or gets other

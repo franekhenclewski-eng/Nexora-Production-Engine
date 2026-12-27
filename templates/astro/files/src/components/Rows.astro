@@ -1,0 +1,24 @@
+---
+import { rows } from "../design/classes.ts";
+import type { RowsProps } from "../design/props.ts";
+import type { Native } from "./native.ts";
+
+type Props = Native<"dl", RowsProps>;
+const { items, ...rest } = Astro.props;
+---
+
+{
+  items.length > 0 && (
+    <dl {...rest} class={rows.root}>
+      {
+        items.map(({ label, value, note }) => (
+          <div class={rows.row}>
+            <dt class={rows.label}>{label}</dt>
+            <dd>{value}</dd>
+            {note && <dd class={rows.note}>{note}</dd>}
+          </div>
+        ))
+      }
+    </dl>
+  )
+}
