@@ -84,8 +84,8 @@ describe("checkLinks", () => {
   });
 
   it("finds an address that runs code, however it is written, but no picture, file or form of React", async () => {
-    const written = ["javascript:alert(1)", " JavaScript:alert(1)", "java&#9;script&#58;alert(1)", "&#1;javascript:alert(1)", "VBScript:x", "data:text/html,<script>alert(1)</script>", "DATA:Text/HTML;base64,eA=="];
-    const fine = `<img src="data:image/svg+xml,x"><a href="data:text/csv,a;b" download>x</a><a href="mailto:a@example.org">x</a><a href="tel:+48123">x</a>`;
+    const written = ["javascript:alert(1)", " JavaScript:alert(1)", "java&#9;script&#58;alert(1)", "&#1;javascript:alert(1)", "VBScript:x", "data:text/html,<script>alert(1)</script>", "DATA:Text/HTML;base64,eA==", "data: text/html ,x", "data:application/xhtml+xml,x", "data:text/xml,x"];
+    const fine = `<img src="data:image/svg+xml,x"><a href="data:text/csv,a;b" download>x</a><a href="data:text/html-sandboxed,x">x</a><a href="mailto:a@example.org">x</a><a href="tel:+48123">x</a>`;
     const forReact = `<form action="javascript:throw new Error(&#x27;React form unexpectedly submitted.&#x27;)"></form>`;
     const { problems } = await check({ "/": `${written.map((href) => `<a href="${href}">x</a>`).join("")}${fine}${forReact}` });
     expect(problems).toHaveLength(written.length);

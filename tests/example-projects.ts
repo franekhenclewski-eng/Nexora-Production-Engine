@@ -387,6 +387,29 @@ export default function Page() {
   );
 }
 `,
+    // A first value that changes while the page stays, without a form that is sent: in the page as it was loaded, and in one part
+    // that only the browser makes.
+    "src/app/trial/first/page.tsx": `"use client";
+import { useEffect, useState } from "react";
+import { Checkbox } from "../../../components/checkbox.tsx";
+import { Input } from "../../../components/input.tsx";
+import { Textarea } from "../../../components/textarea.tsx";
+
+export default function Page() {
+  const [count, setCount] = useState(1);
+  const [more, setMore] = useState(false);
+  useEffect(() => void (document.body.dataset.ready = "true"), []);
+  return [true, more].map((shown, index) => shown && (
+    <form key={index}>
+      <Input name="input" label="L" value={"text " + count} />
+      <Textarea name="textarea" label="L" value={"\\ntext\\r\\n" + count} />
+      <Checkbox name="checkbox" value="yes" checked={count % 2 === 1}>L</Checkbox>
+      <button type="button" className="next" onClick={() => setCount(count + 1)}>next</button>
+      <button type="button" className="more" onClick={() => setMore(true)}>more</button>
+    </form>
+  ));
+}
+`,
     "src/app/trial/b/page.tsx": "export default function Page() {\n  return <h1>b</h1>;\n}\n",
   },
 };
@@ -450,8 +473,19 @@ await tab.click("#fewer");
 say((await tab.locator("[name=select] option").allTextContents()).join());
 await tab.focus("[name=kept]");
 await tab.selectOption("[name=kept]", "c");
-say(await tab.evaluate(() => document.activeElement.name + " " + document.activeElement.value));`,
-    report: ["filled", "0", ...["text,;area,;select,a", "text,bad;area,bad;select,a", "text,bad;area,bad;select,c", "text,worse;area,worse;select,c", "text,;area,;select,a", "text,;area,;select,c"], "C", "kept c"],
+say(await tab.evaluate(() => document.activeElement.name + " " + document.activeElement.value));
+await tab.goto(origin + "/trial/first/");
+await tab.waitForSelector("[data-ready]");
+await tab.click(".more");
+const both = () => tab.evaluate(() => [...document.forms].map((form) => [...new FormData(form)].map(([, value]) => value.replaceAll(/\\r?\\n/g, "/")).join()).join(";"));
+say(await both());
+await tab.click(".next >> nth=0");
+say(await both());
+for (const name of ["input", "textarea"]) for (const place of [0, 1]) await tab.fill("[name=" + name + "] >> nth=" + place, "own");
+await tab.click(".next >> nth=0");
+say(await both());`,
+    report: ["filled", "0", ...["text,;area,;select,a", "text,bad;area,bad;select,a", "text,bad;area,bad;select,c", "text,worse;area,worse;select,c", "text,;area,;select,a", "text,;area,;select,c"], "C", "kept c",
+      "text 1,/text/1,yes;text 1,/text/1,yes", "text 2,/text/2;text 2,/text/2", "own,own,yes;own,own,yes"],
   },
 };
 const tryPages = (steps: string): string => `

@@ -48,8 +48,11 @@ export const MAX_ADDRESSES = 5000;
 /** Browsers give up after 20. */
 const MAX_REDIRECTS = 20;
 const TIMEOUT_S = 30;
-/** What a browser would run, or once did, instead of opening a page. Other data: addresses are pictures and files, and are fine. */
-const CODE = /^(?:javascript|vbscript):|^data:text\/html\b/i;
+/**
+ * What a browser would run, or once did, instead of opening a page: also a page in the address itself, even one to download, which
+ * belongs in a file. An SVG can run code in a frame too, but is left out, as it is a usual picture.
+ */
+const CODE = /^(?:javascript|vbscript):|^data:\s*(?:text\/html|application\/xhtml\+xml|(?:text|application)\/xml)\s*[;,]/i;
 /** What React writes for a form that only its code can send. It is no link. */
 const FORM_OF_REACT = "javascript:throw new Error('React form unexpectedly submitted.')";
 

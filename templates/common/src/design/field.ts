@@ -21,6 +21,17 @@ export function fieldParts<Rest extends Said>({ name, id = name, hint, error }: 
   };
 }
 
+export type Control = HTMLInputElement | HTMLTextAreaElement;
+/** Shows the first value of a field where the one before it still stands, and nothing that a visitor has typed. Returns it. */
+export function showFirstValue(control: Control, before: string | boolean | undefined): string | boolean {
+  if (control.type === "checkbox" && "checked" in control) {
+    if (control.checked === before) control.checked = control.defaultChecked;
+    return control.defaultChecked;
+  }
+  if (control.value === before && before !== control.defaultValue) control.value = control.defaultValue;
+  return control.defaultValue;
+}
+
 /** Tells the options of a list apart, also two with the same value. By its place alone, a choice would move when the list changes. */
 export function optionKeys(options: SelectProps["options"]): string[] {
   const seen = new Map<string, number>();
@@ -33,10 +44,8 @@ export function optionKeys(options: SelectProps["options"]): string[] {
 
 /** Whether a list shows what a reset of the form brings back, and so nothing that a visitor has chosen. */
 export function isUntouched(list: HTMLSelectElement): boolean {
-  if (list.multiple) return [...list.options].every(({ selected, defaultSelected }) => selected === defaultSelected);
   if ([...list.options].some(({ defaultSelected }) => defaultSelected)) return list.selectedOptions[0]?.defaultSelected === true;
-  // A list that opens shows its first option then, one that is always open shows none.
-  return list.selectedIndex === (list.size > 1 ? -1 : 0);
+  return list.selectedIndex === 0;
 }
 
 /** Does with one list what a reset of the form does. */

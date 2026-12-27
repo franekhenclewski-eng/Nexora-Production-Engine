@@ -5378,9 +5378,9 @@
       "lastSeenAt": "2026-12-27",
       "rootCauseCategory": "functional",
       "severityLevel": "medium",
-      "resolution": "isUntouched compares a list with several choices option by option with what a reset brings back.",
+      "resolution": "A list is always one that opens, for one choice: SelectProps now refuses `multiple` and `size`, because `value` holds one choice only, and a list with several could not show or keep its choices in any framework. The branch for such lists is gone.",
       "evidence": [
-        "test:tests/project-fields.test.ts › is untouched while it shows what a reset brings back: several choices, options of the page's own"
+        "test:tests/project-fields.test.ts › is always one that opens, for one choice: its properties refuse the attributes for another kind"
       ]
     },
     {
@@ -5426,7 +5426,7 @@
       "category": "unknown",
       "severity": "p2",
       "blocking": false,
-      "status": "false-positive",
+      "status": "fixed",
       "heads": [
         "0c14615302a4255963857cdaea79f00acddc6ed12d7abe5a9d7cd8e0a92f23cb"
       ],
@@ -5434,9 +5434,10 @@
       "lastSeenAt": "2026-12-27",
       "rootCauseCategory": "functional",
       "severityLevel": "medium",
-      "resolution": "React passes a changed defaultValue on to the element, so an untouched textarea shows the new text. The browser trial of check:projects now has a textarea in Next.js whose text follows `value` over four sends. Typed text is kept on purpose, and the property says so now. Graphify's gate for this review (review_status for PR #36 at 0c14615): advisory, blocking_count 0.",
+      "resolution": "React takes the first value of a field for a typed one, so Input, Textarea and Checkbox in Next.js showed no later one. They now show it while the one before still stands (showFirstValue in design/field.ts, useFirstValue in the component folder), and keep what a visitor has typed. The browser trial of check:projects has a page for it, as loaded and as made by the browser.",
       "evidence": [
-        "doc:templates/common/src/design/props.ts › A later one replaces it too, but never what a visitor has typed or chosen."
+        "test:tests/project-fields.test.ts › shows the new one while it holds the one before",
+        "test:tests/project-fields.test.ts › keeps what a visitor has typed"
       ]
     },
     {

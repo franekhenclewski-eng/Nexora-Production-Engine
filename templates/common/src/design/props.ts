@@ -86,6 +86,9 @@ export interface SelectProps extends FieldProps {
   options: readonly { value: string; label: string }[];
   /** As in InputProps. Without it the list shows its first option. */
   value?: string;
+  /** It is always a list that opens, for one choice. Several choices are several checkboxes. */
+  multiple?: never;
+  size?: never;
 }
 
 /** Its label is its content, because a consent often holds a link. */
