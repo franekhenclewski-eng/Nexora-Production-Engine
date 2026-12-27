@@ -179,8 +179,9 @@ for (const address of await serveCatalogue(context, origin, [])) {
     return !(Math.abs(box.width / box.height - width / height) < 0.02) || ["x", "y", "width", "height"].some((side) => Math.abs(own[side] - box[side]) > 1);
   }).length);
   if (uncut > 0) problems.push(address + " has pictures that are not cut to their form: " + uncut);
-  const covered = await tab.evaluate(() => ["", "ltr", "rtl"].flatMap((dir) => [...document.querySelectorAll("select")].filter((list) => {
-    if (dir !== "") list.parentElement.dir = dir;
+  const covered = await tab.evaluate(() => [["", ""], ["", "ltr"], ["", "rtl"], ["ltr", "rtl"]].flatMap(([outer, inner]) => [...document.querySelectorAll("select")].filter((list) => {
+    list.parentElement.parentElement.dir = outer;
+    list.parentElement.dir = inner;
     const { paddingLeft, paddingRight, backgroundPositionX } = getComputedStyle(list);
     return parseFloat(paddingRight) > parseFloat(paddingLeft) !== backgroundPositionX.includes("100%");
   })).length);
@@ -425,13 +426,15 @@ export default function Page() {
   ));
 }
 `,
-    // A form next to something that waits: while React takes the page over, and again for something new.
+    // A form next to something that waits: while React takes the page over, when the visitor empties a field again, and once more
+    // for something new.
     "src/app/trial/again/page.tsx": `"use client";
 import { Suspense, use, useEffect, useState } from "react";
 import { Textarea } from "../../../components/textarea.tsx";
 
 const wait = () => new Promise<void>((done) => setTimeout(done, 300));
-const first = typeof window === "undefined" ? Promise.resolve() : wait();
+const empty = () => void (document.querySelector<HTMLTextAreaElement>("[name=empty]")!.value = "");
+const first = typeof window === "undefined" ? Promise.resolve() : wait().then(empty);
 function Late({ next }: { next: Promise<void> | undefined }) {
   use(next ?? first);
   useEffect(() => void (document.body.dataset.ready = next ? "again" : "true"), [next]);
@@ -443,6 +446,7 @@ export default function Page() {
     <Suspense fallback="...">
       <form>
         <Textarea name="textarea" label="L" value="text" />
+        <Textarea name="empty" label="L" />
         <button type="button" onClick={() => setNext(wait())}>again</button>
       </form>
       <Late next={next} />
@@ -526,14 +530,16 @@ for (const name of ["input", "textarea"]) for (const place of [0, 1]) await tab.
 await tab.click(".next >> nth=0");
 say(await both());
 say(await tab.evaluate(() => document.body.dataset.refs));
-await early(() => tab.fill("[name=textarea]", "own"), "/trial/again/");
+await early(async () => {
+  for (const name of ["textarea", "empty"]) await tab.fill("[name=" + name + "]", "own");
+}, "/trial/again/");
 await tab.fill("[name=textarea]", "own and more");
 await tab.click("form button");
 await tab.waitForSelector('[data-ready="again"]');
 say(await held());`,
     report: ["filled", "0", "text,;area,;select,a", ...["text,bad;area,bad;select,a", "text,bad;area,bad;select,c", "text,worse;area,worse;select,c", "text,;area,;select,a", "text,;area,;select,c"], "C", "kept c",
       "0", "input,text 1;textarea,own;select,a;checkbox,yes",
-      "text 1,/text/1,a,yes;text 1,/text/1,a,yes", "text 2,/text/2,a;text 2,/text/2,a", "own,own,a,yes;own,own,a,yes", "++++++++", "0", "textarea,own", "textarea,own and more"],
+      "text 1,/text/1,a,yes;text 1,/text/1,a,yes", "text 2,/text/2,a;text 2,/text/2,a", "own,own,a,yes;own,own,a,yes", "++++++++", "0", "textarea,own;empty,", "textarea,own and more;empty,"],
   },
 };
 const tryPages = (steps: string): string => `

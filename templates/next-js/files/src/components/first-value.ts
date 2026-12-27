@@ -4,10 +4,13 @@ import { type Control, showFirstValue } from "../design/field.ts";
 const never = () => () => {};
 /** What a visitor typed before the code of the page arrived. */
 const typedEarly = new WeakMap<object, string>();
-/** A field that React has written its first value into is left out: React can come to a page more than once. */
+/**
+ * React can come to a page more than once: a field that it has written its first value into is left out, and so is one without a
+ * first value, which React leaves alone.
+ */
 function noteTyped(): void {
   if (typeof document === "undefined") return;
-  for (const area of document.querySelectorAll("textarea")) if (area.value !== area.defaultValue) typedEarly.set(area, area.value);
+  for (const area of document.querySelectorAll("textarea")) if (![area.value, ""].includes(area.defaultValue)) typedEarly.set(area, area.value);
 }
 
 /**

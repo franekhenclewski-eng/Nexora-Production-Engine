@@ -56,8 +56,9 @@
   &::-webkit-details-marker {
     display: none;
   }
-  /* Not for a part of such a page that is written from left to right. */
+  /* Not for a part of such a page that is written from left to right, but again for a part of that one. */
   [dir="rtl"] &:not([dir="ltr"], [dir="rtl"] [dir="ltr"] *),
+  [dir="rtl"] [dir="ltr"] [dir="rtl"] &:not([dir="ltr"]),
   &[dir="rtl"] {
     background-position:
       left var(--spacing-4) center,
