@@ -383,11 +383,12 @@ Every stage of work ends with a report to the user — never only at the end of 
 - a change to this policy, a principle, the guard rails or the repository configuration;
 - a stop of one operation because of a critical blocker (§5).
 
-Every report — each stage report and the final report of every task in this repository — is **detailed**, written
-in the user's language, and states: the stage and its outcome (done / partly done / blocked) · what changed and
-why (files, commits, ledger ids `GF-nnnn`, decisions taken and their reasons) · the evidence (each check run and
-its result, with numbers — nothing is claimed without verification) · what was not done or not verified, and
-why · which improvements the assessment of §2.1 led to, or that it found none · the next stage. It always **ends with two closing sections**, in this order, and nothing follows them:
+Every report — each stage report and the final report of every task in this repository — is **detailed**, written in
+the user's language, and states: the stage and its outcome (done / partly done / blocked) · what changed and why
+(files, commits, ledger ids `GF-nnnn`, decisions taken and their reasons) · the evidence (each check run and its
+result, with numbers — nothing is claimed without verification) · what was not done or not verified, and why · which
+improvements the assessment of §2.1 led to, or that it found none · the next stage. It always **ends with two closing
+sections**, in this order, and nothing follows them:
 
 1. **To fix** (in Polish: *Do naprawy*) — every known open defect, limitation, unverified item, residual risk or
    pending dependency, each with where it is and how serious it is. If there is none, say so explicitly.
