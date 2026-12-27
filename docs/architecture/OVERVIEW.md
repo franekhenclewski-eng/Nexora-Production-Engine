@@ -145,15 +145,18 @@ page"), or the function, "member profiles" and "profile członków" among them. 
 chatbot (a plain chatbot is the live chat), a dashboard or the panel or portal of a group of people, a loyalty programme, a
 job board and a widget; an app, a forum, a marketplace, an intranet, a directory or a notice board that stands in a list; and
 legal texts, opening hours, contact details, delivery and returns, and job openings. A part that another feature of the brief
-asks for is not quoted, nor one that belongs to the capability:
+asks for is not quoted (the panel or portal of a customer alone, without reports, when the brief has user accounts, and job
+openings when it has a careers page or a job board, among them), nor one that is refused right behind its name ("Online shop,
+mobile app not needed", "mobile app: no"), nor one that belongs to the capability:
 
 - opening hours beside a contact form, a map or a search, and contact details when the brief has a contact form or a map, or
   beside user accounts, a booking or a search, which show or ask for those of somebody else;
-- delivery and returns when the brief has a shop or payments, or beside user accounts;
+- delivery and returns when the brief has a shop or payments, or beside user accounts, and a product directory beside a shop;
 - a privacy or cookie policy when the site takes personal data: the plan then asks about the policy and drafts it;
 - the dashboard of an analytics service, any dashboard of a content system that is not somebody else's or for reports, and
   the panel with which a blog, a shop or a booking is run, known by its name ("admin", "owner") or by what is done in it
-  ("a dashboard to manage orders"); one for sellers, suppliers or customers, or for sales and reports, is quoted;
+  ("a dashboard to manage orders"); one for sellers, suppliers or customers is quoted, and one for sales and reports too,
+  except beside analytics, where it is mostly the one of the service ("Google Analytics, sales dashboard");
 - a panel or a portal that is the place to log in ("Employee portal with login"): the plan holds the login, not what else
   the portal is to show;
 - the widget of the service that provides the capability.
@@ -168,18 +171,24 @@ apart from what the gaps below ask (`server-need`, `payment-unplanned`), nothing
   with a forum"), and job openings there, except behind "with" beside a blog or a gallery ("Newsletter with vacancies");
 - a legal text behind such a word beside a form, a newsletter, a chat or a search, where it is mostly the consent ("Contact
   form with terms and conditions"), and opening hours behind one beside a newsletter, a booking or a chat;
-- a legal text beside downloads, any of these texts and details beside several languages, and all that a content system is
-  said to be for or to edit ("PDF downloads, terms and conditions", "CMS for our staff, opening hours");
+- a legal text beside downloads, and any of these texts and details, job openings among them, beside several languages or when
+  a content system is said to be for them or to edit them ("PDF downloads, terms and conditions", "CMS for our staff, opening
+  hours"); a job board or another bespoke function there is quoted;
+- a dashboard, a panel, a portal, a loyalty programme or a job board right behind "integrated with", "connected to" and the
+  like, which is a system that is there already ("Online shop integrated with the supplier portal"), unless "a" or "new"
+  stands before it ("Online shop integrated with a loyalty programme");
 - a legal text, or a name in the plural, behind the topic of a blog or a newsletter ("Blog about wine, privacy policy");
 - what stands in brackets or behind a colon or a dash, unless the feature begins with a shop or user accounts ("Newsletter -
   loyalty programme"), and what goes on after a refusal without a comma ("Blog without comments and a job board").
 
 The other way round, a few parts are quoted that nobody wants: a virtual assistant with whom a consultation is booked
-("Booking of consultations with a virtual assistant"), and a kind of work that a gallery shows, named behind "with" without
-its noun ("Portfolio gallery with dashboard, app and website designs").
+("Booking of consultations with a virtual assistant"), a kind of work that a gallery shows, named behind "with" without
+its noun ("Portfolio gallery with dashboard, app and website designs"), and the first of two things that one refusal behind
+them refuses together ("Sklep, kalkulator i aplikacja mobilna niepotrzebne"), because the same words often want the first.
 
 List what is wanted as a feature of its own. A system the feature connects ("integrated with our ERP") is an access
-dependency. A loyalty programme as the feature itself is custom; its rules or a page about it are a standard page.
+dependency; a portal or a loyalty programme that it connects gives none yet, so list that connection as a feature too. A
+loyalty programme as the feature itself is custom; its rules or a page about it are a standard page.
 
 The brief is also read for what the plan leaves out (`src/analysis/unplanned.ts`). These gaps only ask; they add nothing
 to the plan: `unlisted-capabilities` (a shop, payments, user accounts or booking named only in the purpose or goal),
@@ -431,8 +440,9 @@ get through; the WebSockets of one and what a SharedWorker asks for mostly do. F
 can need a map or a film. In the styles of a page it is one: `design` reports each address of another server in a rule
 or a `style` attribute, also for a state such as hover, a font or print. The site's own address counts as such for both
 checks once a page gives it itself in `<link rel="canonical">`, but not that of a stylesheet, which neither can read
-there. A page that sends its visitor on at once with a `<meta>`, as a redirect of Astro does, is no page that a visitor
-sees: both checks wait until the browser has left it, for 10 seconds at most, and read the page behind it. A page whose
+there. A page that sends its visitor on at once with a `<meta>`, as a redirect of Astro with the status 301 does, is
+no page that a visitor sees: both checks wait until the browser has left it, for 10 seconds at most, and read the page
+behind it. Without a status Astro shows its own page for two seconds, and the checks read that one. A page whose
 script sends its visitor to another server at once is not read; when no page is left, or the script
 leads to the same page elsewhere, `design` fails. For the catalogue `responsive` reports each address that is asked for
 once, also one that only the `<head>` or the styles of the start page bring. The policy of the catalogue refuses scripts

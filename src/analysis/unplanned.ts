@@ -368,8 +368,11 @@ const PAGE_NAME =
   /^(?:(?:the|our|company|a|an|nasza?|nasze|strona|podstrona|zakladka|sekcja) )*(?:about(?: us| me| the company)?|our story|who we are|history|mission|team|offer|services|pricing|price lists?|prices|faqs?|doctors|lawyers|trainers|specialists|experts|timetable|schedule|events|menu|testimonials|reviews|case studies|references|portfolio|work|projects|partners|sponsors|clients|awards|careers?|job offers|practice areas|areas of practice|obszary praktyki|o nas|o firmie|o mnie|historia(?: firmy)?|misja|zespol|kadra|oferta|uslugi|cennik|ceny|(?:najczestsze |czeste )?pytania(?: i odpowiedzi)?|lekarze|specjalisci|trenerzy|prawnicy|harmonogram|grafik zajec|plan zajec|wydarzenia|karta dan|opinie(?: klientow)?|referencje|realizacje|partnerzy|sponsorzy|klienci|certyfikaty|nagrody|kariera|praca)(?: (?:pages?|sections?|subpages?))?$/;
 /** Names that are a page even after "with" or "for" ("Contact form for guests, about us"). */
 const CERTAIN_PAGE = /(?:^| )(?:about(?: us| me)|o nas|o firmie|o mnie|faqs?)(?: (?:pages?|sections?))?$|^(?!product )(?:[a-z]+ ){1,2}(?:sub)?pages?$/;
-/** A complement: the list after it may name what the capability is for ("Booking for doctors and trainers"). */
-const COMPLEMENT = /(?<![a-z0-9])(?:for|with|of|by|to|from|in|on|at|per|via|about|search|dla|do|z|ze|na|w|we|od|po|przy|przez|wedlug)(?![a-z0-9])/;
+/** A complement: the list after it may name what the capability is for ("Booking for doctors and trainers"). The Polish "we" is no English one ("we want"). */
+const COMPLEMENT =
+  /(?<![a-z0-9])(?:for|with|of|by|to|from|in|on|at|per|via|about|search|dla|do|z|ze|na|w|we(?!['’]d | (?:also |really )?(?:want|need|would|wish|plan)(?![a-z]))|od|po|przy|przez|wedlug)(?![a-z0-9])/;
+/** True for a text after which a list may go on with a complement; a search at its end is a thing of the list ("Blog, search, pricing"). */
+const opensComplement = (text: string): boolean => COMPLEMENT.test(text.replace(/(?:^| )search$/, ""));
 
 const LIST_SEPARATOR = /[,;&+\n]|(?<=\s)(?:and|i|oraz|plus)(?=\s)/u;
 const PART_SEPARATOR = /[,;:&+()\n]|\s[-–—]\s|(?<=\s)(?:and|i|oraz|plus|with|z|ze|incl\.|including|but|ale)(?=\s)/u;
@@ -417,14 +420,14 @@ function pageParts(feature: NormalizedFeature): string[] {
     const shared = index === 0 && next !== "" && !PAGE_NAME.test(next) && normalizeFeatures([removeTerms(next, BOOKED_WORDS)]).some((part) => part.standardPage);
     if (certain) complement = false;
     if (certain || (!complement && !shared && PAGE_NAME.test(text) && !isNegated(segment))) parts.push(segment);
-    else if (COMPLEMENT.test(text) || /:|\s[-–—]\s/.test(segment)) complement = true;
+    else if (opensComplement(text) || /:|\s[-–—]\s/.test(segment)) complement = true;
   }
   return parts;
 }
 
 /** An assistant that answers by itself. A plain "chatbot" is the live chat, which has a workflow; "wirtualna asystentka" is a trade. */
 const AI_ASSISTANT =
-  /(?<![a-z0-9])(?:(?:ai|gpt|chat ?gpt|artificial intelligence) (?:[a-z]+ )?(?:assistants?|chat ?bots?|chats?|bots?|agents?|advis[eo]rs?|concierges?|receptionists?|stylists?|helpers?)|(?:virtual|shopping) assistants?|voice assistant|assistants? (?:powered by|based on|using) (?:ai|chat ?gpt|artificial intelligence)|(?:ch|cz)at(?: ?bot)?[a-z]{0,4} ai|(?:asystent|agent|doradc|bot|konsultant)[a-z]{0,4} (?:[a-z]+ )?(?:ai|sztucznej inteligencji)|asystent[a-z]{0,4} opart[a-z]* na (?:ai|sztucznej inteligencji)|ai asystent[a-z]*|(?:wirtualn|inteligentn)(?:y|i|ego|emu|ym|ych|ymi) (?:asystent|doradc)[a-z]*)(?![a-z0-9])/;
+  /(?<![a-z0-9])(?:(?:ai|gpt|chat ?gpt|artificial intelligence) (?:[a-z]+ )?(?:assistants?|chat ?bots?|chats?|bots?|agents?|advis[eo]rs?|concierges?|receptionists?|stylists?|helpers?)|(?:virtual|shopping) assistants?|voice assistant|(?:assistant|chat ?bot|chat|bot)s? (?:powered by|based on|using|with) (?:ai|gpt|chat ?gpt|artificial intelligence)|(?:ch|cz)at(?: ?bot)?[a-z]{0,4} ai|chat ?bot[a-z]{0,4} (?:chat ?)?gpt|(?:asystent|agent|doradc|bot|konsultant)[a-z]{0,4} (?:[a-z]+ )?(?:ai|sztucznej inteligencji)|(?:asystent|(?:ch|cz)at(?: ?bot)?|bot)[a-z]{0,4} (?:opart[a-z]* na|z|ze) (?:ai|(?:chat ?)?gpt|sztuczn[a-z]* inteligencj[a-z]*)|ai asystent[a-z]*|(?:wirtualn|inteligentn)(?:y|i|ego|emu|ym|ych|ymi) (?:asystent|doradc)[a-z]*)(?![a-z0-9])/;
 const LOYALTY =
   /(?<![a-z0-9])(?:loyalty (?:(?:and|&) rewards? )?(?:program(?:me)?s?|schemes?|systems?|clubs?|cards?|points)|(?:rewards?|points) (?:program(?:me)?s?|schemes?|systems?|clubs?)|rewards? points|(?:program|klub|system|kart|punkt)[a-z]* (?:lojalnosciow[a-z]*|(?:dla )?stal(?:ego|ych) klient[a-z]*)|program[a-z]* punktow[a-z]*|klub[a-z]{0,3} klient[a-z]*)(?![a-z0-9])/;
 const JOB_BOARD =
@@ -436,27 +439,52 @@ const GROUPS_PL = "klien|uzytkown|czlonk|partner|dostawc|sprzedaw|dealer|agent|i
 const DASHBOARD = new RegExp(
   "(?<![a-z0-9])(?:dashboard(?:s|y|u|em|ow|ami|ach)?|pulpit(?:em)?|" +
     `(?:${GROUPS}|staff|employee|owner|manager|sales|reporting|control) (?:panel|portal)s?(?! (?:discussion|talk|debate))|` +
+    // In the singular, because panels for somebody are goods ("solar panels for residents").
+    `(?<!(?:discussion|expert|solar|wall) )(?:panel|portal) for (?:(?:the|our) )?(?:${GROUPS}|staff|employee|owner|manager)s?(?! (?:discussion|talk|debate))|` +
     `(?:panel|portal)[a-z]{0,3} (?:dla )?(?:${GROUPS_PL}|pracowni|wlascicie|menedzer|raport|zarzadz)[a-z]*|^panel(?:em)?$)(?![a-z0-9])`,
 );
 const FOR_A_GROUP = new RegExp(
   `(?<![a-z0-9])(?:(?:${GROUPS})s? (?:panel|portal|dashboard)|(?:panel|portal|dashboard)[a-z]{0,3} (?:(?:for|dla) )?(?:(?:the|our) )?(?:${GROUPS}|${GROUPS_PL}))`,
 );
+/**
+ * What a customer account shows, unlike the panel of a supplier or a partner. One "for customers and dealers" is for somebody
+ * else too, and other words before "dashboard for" say what it shows ("energy usage dashboard for clients").
+ */
+const CUSTOMER_PANEL = new RegExp(
+  "^(?:(?:[a-z0-9]+ ){0,3}(?:customer|client|user)s? (?:panel|portal|dashboard)|" +
+    "(?:(?:an?|the|our|own|we|also|need|want|simple|separate|online|chcemy|prost[a-z]*|osobn[a-z]*|wlasn[a-z]*) ){0,4}" +
+    "(?:panel|portal|dashboard|pulpit)[a-z]{0,3} (?:(?:for|dla) )?(?:(?:the|our|naszych) )?(?:customer|client|user|klien|uzytkown)[a-z]*(?![a-z,]| (?:and|or|i|oraz|lub|&) ))",
+);
 const WIDGET = /(?<![a-z0-9])wid[gz]et(?:s|y|u|em|ow|ami|ach)?(?![a-z0-9])/;
 /** Things of their own when they stand alone in a list ("Online shop and mobile app"); in the singular, as goods come in the plural. */
 const SEPARATE_THING = /(?<![a-z0-9])(?:app|forum|marketplace|intranet|directory|(?:notice|message) board|aplikacja|tablica ogloszen)(?![a-z0-9])/;
+/** At most two words behind the name, or more of them that say whom or what it is for ("mobile app for our customers"). */
 const ONLY_SEPARATE_THING = new RegExp(
-  `^(?:(?!(?:an?|or|our|web|progressive|via|through|in|for|to|of|the) )[a-z0-9]+ ){0,2}${SEPARATE_THING.source}(?: (?!webow|internetow|progresywn)[a-z]+){0,2}$`,
+  `^(?:(?!(?:an?|or|our|web|progressive|via|through|in|for|to|of|the) )[a-z0-9]+ ){0,2}${SEPARATE_THING.source}` +
+    "(?:(?: (?!webow|internetow|progresywn)[a-z]+){0,2}|(?: (?!webow|internetow|progresywn)[a-z]+)? (?:for|of|dla|na|do)(?: [a-z0-9]+){1,5})$",
 );
+/** The catalogue of a shop by another name. */
+const GOODS_DIRECTORY = /^(?:[a-z]+ )?products? directory$|^directory of (?:(?:all|the|our) ){0,3}products$/;
 /** Bespoke things often named beside a capability. Unlike FUNCTION_NAMES they are topics of a blog too, so where they stand counts. */
 const BESPOKE_NAMES: readonly RegExp[] = [AI_ASSISTANT, LOYALTY, JOB_BOARD, DASHBOARD, WIDGET];
+/** Those that are a system of somebody when the feature is connected to them ("integrated with the supplier portal"). */
+const SYSTEMS: readonly RegExp[] = [LOYALTY, JOB_BOARD, DASHBOARD];
+/** The end of a text that connects what follows "with" or "to" ("Online shop integrated", "synchronizacja stanów"); "w połączeniu z" is "together with". */
+const CONNECTS =
+  /(?<![a-z])(?:(?:integrated|connected|linked|synced|synchroni[sz]ed|zintegrowan[a-z]*|(?:po|pod)laczon[a-z]*|zsynchronizowan[a-z]*)|(?:integration|connection|sync|synchroni[sz]ation|integracj[a-z]*|(?<!(?<![a-z])w )polaczeni[a-z]*|synchronizacj[a-z]*)(?: [a-z]+){0,3})$/;
+const CONNECTED_TO = /(?<![a-z])(?:connected|linked|synced) to(?: (?:the|our))?$/;
+/** Before the name of a system: it is still to be made ("integrated with a loyalty programme", "z nowym programem"). */
+const TO_BE_MADE = /(?<![a-z])(?:an?(?! (?:existing|current)(?![a-z]))|new|now(?:y|a|e|ym|ego|emu|ej))(?![a-z])/;
 /** A site has one of these, whatever it is called. */
 const ONE_OF_A_KIND: readonly RegExp[] = [AGE_CHECK, AI_ASSISTANT, LOYALTY, JOB_BOARD];
 /** A noun behind the name of a bespoke thing makes it a word of something else ("loyalty programme news", "dashboard cameras"). */
 const OTHER_NOUN =
-  /^ (?:news|updates?|members?|holders?|participants?|rules?|terms|info|information|users|cam(?:era)?s?|covers?|mats?|kits?|lights?|stickers?|stands?|templates?|designs?|tips|guides?|articles?|reviews?|makers?|librar(?:y|ies)|courses?|training|workshops?|webinars?|development|software|services?|consult[a-z]*|agenc(?:y|ies)|market|picks|highlights)(?![a-z])/;
+  /^ (?:news|updates?|members?|holders?|participants?|rules?|terms|info|information|users|cam(?:era)?s?|covers?|mats?|kits?|lights?|stickers?|stands?|templates?|designs?|tips|guides?|articles?|reviews?|makers?|librar(?:y|ies)|courses?|training|workshops?|webinars?|development|software|services?|consult[a-z]*|agenc(?:y|ies)|market|picks|highlights|accessor(?:y|ies))(?![a-z])/;
 /** Many of them, in the genitive ("Galeria aplikacji, dashboardów i stron"): what something is about. */
 const OF_MANY = /^(?:dashboard|wid[gz]et|asystent|agent|bot|chatbot|program|klub|system|serwis)ow(?![a-z])/;
-const PLURAL_NAME = /(?:s|(?:dashboard|wid[gz]et)(?:y|ow)|ami|ach)(?: ai)?$|^(?:programy|karty|kluby|panele|portale)(?![a-z])/;
+const PLURAL_NAME = /(?:s|(?:dashboard|wid[gz]et|bot|czat)(?:y|ow)|ami|ach)(?: ai)?$|^(?:programy|karty|kluby|panele|portale)(?![a-z])/;
+/** What an assistant works with, behind its noun ("chatbots powered by AI", "boty oparte na AI"). */
+const WORKS_WITH = / (?:powered by|based on|using|with|opart[a-z]* na|ze?) (?:ai|(?:chat ?)?gpt|artificial intelligence|sztuczn[a-z]* [a-z]+)$/;
 /** Words that make the rest of a feature its topic ("Blog about chatbots, dashboards"). */
 const TOPIC_WORDS = /(?<![a-z])(?:about|on|o|na temat|covering)(?![a-z])/;
 /** Words before a name that only speak of it: "tips on choosing an AI assistant", "poradami, jak wybrać asystenta AI". No bare "-ing": "marketing dashboard". */
@@ -513,6 +541,14 @@ const OPENING_HOURS: PageKind = {
     !has(own, "contact-form", "maps", "search") && (complement === "" || !has(own, "newsletter", "booking", "live-chat")),
 };
 const JOB_OPENINGS = "(?:(?:current|open|latest) )?(?:job (?:openings?|listings?|postings?|vacancies|adverts|ads)|vacancies)";
+/** A blog and a gallery have none of their own; "vacancies" of a booking are its free rooms. */
+const JOBS: PageKind = {
+  name: new RegExp(`^(?:${JOB_OPENINGS}|(?:aktualn[a-z]+ )?(?:ofert(?:y|ami) pracy|ogloszenia(?:mi)? o prace|wakat(?:y|ami)))$`),
+  asked: ({ key, own, complement }) =>
+    (complement === "" || (complement === "with" && has(own, "blog", "gallery"))) && !(key.endsWith("vacancies") && !key.includes("job") && has(own, "booking")),
+};
+/** A careers page, as {@link pieceKey} writes it: it holds the job openings. */
+const CAREERS = /^(?:careers?|jobs|karier[ay]|praca)(?: (?:at|with|in|w|u) .+)?$/;
 /**
  * Texts and details that no workflow of a capability builds. Each is a whole part of a list, in Polish in the nominative or,
  * behind "z", the instrumental: "akceptacja regulaminu" is a field of a form. Bare "RODO" and "GDPR" are a rule to keep, no page.
@@ -544,12 +580,7 @@ const PAGE_KINDS: readonly PageKind[] = [
     asked: ({ own, all, complement, leads }) =>
       !has(all, "e-commerce", "payments") && !has(own, "user-accounts") && complement === "" && !leads,
   },
-  {
-    // A blog and a gallery have none of their own; "vacancies" of a booking are its free rooms.
-    name: new RegExp(`^(?:${JOB_OPENINGS}|(?:aktualn[a-z]+ )?(?:ofert(?:y|ami) pracy|ogloszenia(?:mi)? o prace|wakat(?:y|ami)))$`),
-    asked: ({ key, own, complement }) =>
-      (complement === "" || (complement === "with" && has(own, "blog", "gallery"))) && !(key.endsWith("vacancies") && !key.includes("job") && has(own, "booking")),
-  },
+  JOBS,
 ];
 /** Words of editing, with which a feature says what a content system is for. */
 const EDITS = /(?<![a-z])(?:edit|updat|chang|manag|zmieni|edyt|edycj|aktualiz|zarzadz|modyfik)[a-z]*/;
@@ -564,6 +595,8 @@ const ONE_NAME = new RegExp(
     String.raw`t\s*&\s*cs?|loyalty\s+(?:and|&)\s+rewards?|privacy\s+(?:and|&)\s+cookies?|polityk\p{L}*\s+prywatności\s+i\s+(?:plików\s+)?cookies?`,
     String.raw`address\s+(?:and|&)\s+(?:tele)?phone|adres\s+i\s+(?:numer\s+)?telefonu?`,
     String.raw`(?:portal|serwis|tablic|baz)\p{L}*\s+z\s+(?:ofertami|ogłoszeniami)`,
+    String.raw`(?:assistant|chat\s?bot|chat|bot)s?\s+with\s+(?:ai|(?:chat\s?)?gpt|artificial\s+intelligence)`,
+    String.raw`(?:asystent|(?:ch|cz)at(?:\s?bot)?|bot)\p{L}{0,4}\s+ze?\s+(?:ai|(?:chat\s?)?gpt|sztuczn\p{L}*\s+inteligencj\p{L}*)`,
   ]
     .map((name) => String.raw`(?<!\p{L})(?:${name})(?!\p{L})`)
     .join("|"),
@@ -575,12 +608,54 @@ const PIECE_SEPARATOR = /(\s\/\s|[,;:&+()\n]|\s[-–—]\s|[.!?]\s|(?<=\s)(?:and
 const WITH = /^(?:with|z|ze|incl\.|including)$/;
 const pieceKey = (piece: string): string => normalizeText(piece).replace(/[.!?]+$/, "").replace(/ ?& ?/g, " & ").replace(PAGE_LEAD, "").replace(/ (?:pages?|sections?)$/, "");
 
+/** The text cut at PIECE_SEPARATOR: pieces at the even indexes, the separators between them at the odd ones. */
+const cut = (source: string): string[] =>
+  source
+    .replace(ONE_NAME, (name) => name.replace(/\s+/g, JOINT).replaceAll("&", JOINED_AND))
+    .split(PIECE_SEPARATOR)
+    .map((part) => part.replaceAll(JOINT, " ").replaceAll(JOINED_AND, "&"));
+
 /** A feature in pieces, each with the separator before it. */
 function piecesOf(source: string): { piece: string; separator: string }[] {
-  const split = source.replace(ONE_NAME, (name) => name.replace(/\s+/g, JOINT).replaceAll("&", JOINED_AND)).split(PIECE_SEPARATOR);
-  return split.flatMap((piece, at) =>
-    at % 2 === 0 ? [{ piece: piece.replaceAll(JOINT, " ").replaceAll(JOINED_AND, "&").trim(), separator: (split[at - 1] ?? "").trim() }] : [],
-  );
+  const split = cut(source);
+  return split.flatMap((piece, at) => (at % 2 === 0 ? [{ piece: piece.trim(), separator: (split[at - 1] ?? "").trim() }] : []));
+}
+
+/** The mark at the start of a line in a list: a dash, a dot, a number, or any symbol such as "✓" and the private characters of a word processor. */
+const LIST_MARK = /^[^\S\n]{0,20}(?:(?:[-–—*•·‣→]|[\p{So}\p{Co}]\uFE0F?)\s*|\d{1,2}[.)]\s+)/gmu;
+
+/** The start of a clause that only says that somebody wants what follows ("Online shop, we need a mobile app"). */
+const SAYS_WANTED =
+  /(?<=^|[,;.:!?\n]\s?|\s(?:and|but|i|oraz|ale)\s)(?:(?:we|i)(?:(?:['’]d|\swould)(?:\salso|\sreally)?\slike|(?:\salso|\sreally)?\s(?:want|need))(?:\sto\s(?:have|add))?|(?:chcemy|chcę|chcielibyśmy|chciałbym|chciałabym)(?:\s(?:też|także|również))?(?:\s(?:mieć|dodać))?)\s(?!to\s)/giu;
+
+const NOT_WANTED =
+  "(?:not (?:needed|wanted|required|necessary|planned|yet|now)|unnecessary|nie(?: (?:potrzeba|trzeba|teraz))?|niepotrzebn[a-z]*|zbedn[a-z]*)" +
+  "(?: (?:yet|now|for now|right now|at the moment|na razie|teraz|obecnie))?";
+/** A thing and its refusal ("mobile app not needed"). In "job board where registration is not needed" something else is refused. */
+const REFUSED_THING = new RegExp(`^(?!.* (?:where|that|which|when|if|gdzie|ktor[a-z]*|gdy|jesli) ).+ ${NOT_WANTED}$`);
+/** The refusal alone, as an answer ("mobile app: no"). */
+const ANSWER_NO = new RegExp(`^(?:no|${NOT_WANTED})$`);
+
+/**
+ * A feature without each thing that a refusal right behind it refuses, for {@link withoutRefusals} keeps the thing. Of two joined
+ * by "and" only the second is refused: "cennik i galeria niepotrzebna" wants the first, and a question too many loses no wish.
+ */
+function withoutRefusedThings(source: string): string {
+  const parts = cut(source);
+  const separatorBefore = (at: number): string => (parts[at - 1] ?? "").trim();
+  for (let at = 0; at < parts.length; at += 2) {
+    const text = normalizeText(parts[at] ?? "").replace(/[.!?]+$/, "");
+    const answer = at > 0 && /^[:?(–—-]$/.test(separatorBefore(at)) && ANSWER_NO.test(text);
+    if (!answer && !REFUSED_THING.test(text)) continue;
+    const thing = answer ? at - 2 : at;
+    for (let index = thing; index <= at; index += 2) {
+      parts[index] = "";
+      // The list goes on: neither the "and" around the refused thing nor the ":" before the answer is left.
+      if (index > thing || /^\p{L}/u.test(separatorBefore(index))) parts[index - 1] = ", ";
+    }
+    if (/^\p{L}/u.test(separatorBefore(at + 2))) parts[at + 1] = ", ";
+  }
+  return parts.join("");
 }
 
 /** A bespoke thing in a piece, as the brief writes it. `open`: its description may go on in the next pieces. */
@@ -594,24 +669,25 @@ const DESCRIBED = /(?<![a-z])(?:for|of|to|that|which|where|by|in|on|dla|do|o|w|n
 
 /**
  * The name of a bespoke thing in a piece; undefined when the piece only speaks of it. `topical`: it stands behind words that
- * name a topic, where a name in the plural is one of the topics.
+ * name a topic, where a name in the plural is one of the topics. `connected`: it stands behind "integrated with".
  */
-function bespokeName(piece: string, own: readonly Capability[], topical: boolean): BespokeName | undefined {
+function bespokeName(piece: string, own: readonly Capability[], topical: boolean, connected: boolean): BespokeName | undefined {
   const text = normalizeText(piece).replace(/[.!?]+$/, "");
   for (const pattern of BESPOKE_NAMES) {
     const match = pattern.exec(text);
     if (match === null) continue;
     const [name] = match;
     const before = text.slice(0, match.index).trim();
-    const plural = PLURAL_NAME.test(name);
+    const plural = PLURAL_NAME.test(name.replace(WORKS_WITH, ""));
     const after = text.slice(match.index + name.length);
     if (OTHER_NOUN.test(after) || OF_MANY.test(name) || (plural && topical)) continue;
+    if (SYSTEMS.includes(pattern) && ((connected && !TO_BE_MADE.test(before)) || CONNECTED_TO.test(before))) continue;
     const planned = normalizeFeatures([piece]).some(({ capabilities }) => capabilities.length > 0);
     if (pattern === DASHBOARD || pattern === WIDGET) {
       const group = FOR_A_GROUP.test(text);
       // "Customer dashboard" is an account and "Chat widget" a live chat; in the plural they are goods of a shop, unless they are somebody's.
       if (planned || (plural && !group && has(own, "e-commerce"))) continue;
-      if (pattern === DASHBOARD && has(own, "analytics")) continue;
+      if (pattern === DASHBOARD && !group && has(own, "analytics")) continue;
       if (pattern === DASHBOARD && !group && !REPORTS.test(text)) {
         if (has(own, "cms") || (RUNS_THE_SITE.test(text) && has(own, "blog", "e-commerce", "booking"))) continue;
       }
@@ -635,7 +711,7 @@ function bespokeName(piece: string, own: readonly Capability[], topical: boolean
 }
 
 /** Pages whose name is a group of people, for whom a thing may be ("job board for nurses and doctors"). */
-const PEOPLE_PAGE = /^(?:doctors|lawyers|trainers|specialists|experts|clients|partners|sponsors)$/;
+const PEOPLE_PAGE = /^(?:doctors|lawyers|trainers|specialists|experts|clients|partners|sponsors|staff)$/;
 /** True for a piece that is planned or asked about by itself, so it is no part of the description before it. */
 const isThing = (piece: string): boolean =>
   !PEOPLE_PAGE.test(normalizeText(piece)) &&
@@ -710,7 +786,9 @@ function namedParts(feature: NormalizedFeature, all: readonly Capability[], priv
     const leads = index === 0 && containsTerm(next?.piece ?? "", BOOKED_WORDS);
     // "Intranet with a login" is what the feature is about, not a part beside it.
     const listed = complement === "" && separator !== "(" && !(index === 0 && WITH.test(next?.separator ?? ""));
-    const bespoke = shown || (index === 0 && /^panel(?:em)?$/.test(key)) ? undefined : bespokeName(piece, own, topical || ofTexts);
+    // What "with" follows: "Online shop integrated with ...", "Rezerwacja zgodnie z ...".
+    const lead = WITH.test(separator) ? normalizeText(pieces[index - 1]?.piece ?? "") : "";
+    const bespoke = shown || (index === 0 && /^panel(?:em)?$/.test(key)) ? undefined : bespokeName(piece, own, topical || ofTexts, CONNECTS.test(lead));
     const described = (from: number): string => {
       taken = descriptionEnd(pieces, from);
       return pieces.slice(index + 1, taken + 1).reduce((whole, part) => `${whole}${part.separator === "," ? "" : " "}${part.separator} ${part.piece}`, piece);
@@ -725,14 +803,13 @@ function namedParts(feature: NormalizedFeature, all: readonly Capability[], priv
       else parts.push(bespoke.open ? described(index) : bespoke.text);
     } else if (kind !== undefined) {
       // "Rezerwacja zgodnie z regulaminem" is a condition, and a translation is of a text that there is.
-      const condition = WITH.test(separator) && CONDITION.test(normalizeText(pieces[index - 1]?.piece ?? ""));
-      if (!condition && !edits && !has(own, "multilingual") && kind.asked({ key, own, all, privacy, complement, leads, topical })) {
+      if (!CONDITION.test(lead) && !edits && !has(own, "multilingual") && kind.asked({ key, own, all, privacy, complement, leads, topical })) {
         parts.push(kind === OPENING_HOURS && DESCRIBED.test(key) ? described(index) : piece);
       }
-    } else if (listed && ONLY_SEPARATE_THING.test(key) && normalizeFeatures([piece]).some(({ custom }) => custom)) {
-      parts.push(DESCRIBED.test(key) ? described(index) : piece);
+    } else if (listed && ONLY_SEPARATE_THING.test(key) && normalizeFeatures([piece]).every(({ capabilities }) => capabilities.length === 0)) {
+      if (!has(own, "e-commerce") || !GOODS_DIRECTORY.test(key)) parts.push(DESCRIBED.test(key) ? described(index) : piece);
     }
-    if (COMPLEMENT.test(key.replace(/ search$/, ""))) complement = "other";
+    if (opensComplement(key)) complement = "other";
   }
   return parts.map((part) => part.replace(/^(?:(?:also|as well as|a także|także|też|również)\s+)+/iu, "").replace(/[.!?]+$/, ""));
 }
@@ -742,7 +819,8 @@ function namedParts(feature: NormalizedFeature, all: readonly Capability[], priv
  * feature is delivered by the workflows of its capabilities, which build neither. Parts that another feature
  * asks for are planned there.
  */
-export function featurePartsGap(features: readonly NormalizedFeature[]): RequirementGap | undefined {
+export function featurePartsGap(brief: readonly NormalizedFeature[]): RequirementGap | undefined {
+  const features = brief.map((feature) => ({ ...feature, source: feature.source.replace(LIST_MARK, "").replace(SAYS_WANTED, ""), written: feature.source }));
   const plannedPages = features
     .filter((feature) => feature.standardPage)
     .flatMap((feature) => [feature.source, ...feature.source.split(PART_SEPARATOR)].map(pageKey));
@@ -756,12 +834,14 @@ export function featurePartsGap(features: readonly NormalizedFeature[]): Require
     if (excluded === true || kinds.length === 0) continue;
     const keys = piecesOf(source).map(({ piece }) => pieceKey(piece));
     for (const kind of kinds) if (keys.some((key) => kind.name.test(key))) told.add(kind);
+    if (capabilities.length === 0 && (JOB_BOARD.test(normalizeText(source)) || keys.some((key) => CAREERS.test(key)))) told.add(JOBS);
   }
   const isPlanned = (part: string): boolean => {
     const text = normalizeText(part);
     const key = pageKey(part);
     const kind = PAGE_KINDS.find(({ name }) => name.test(pieceKey(part)));
     if (kind !== undefined && told.has(kind)) return true;
+    if (has(all, "user-accounts") && CUSTOMER_PANEL.test(text) && !REPORTS.test(text)) return true;
     if (key !== "" && plannedPages.some((page) => page === key || page.startsWith(`${key} `))) return true;
     // A function only: "offer" is a page, though "Offer comparison tool" is planned.
     if (namesPageFunction(text) && planned.some((source) => source.includes(text))) return true;
@@ -781,10 +861,11 @@ export function featurePartsGap(features: readonly NormalizedFeature[]): Require
   };
   const found = features
     .filter((feature) => feature.capabilities.length > 0)
-    .map((feature) => {
+    .map(({ written, ...marked }) => {
+      const feature = { ...marked, source: withoutRefusedThings(marked.source) };
       const parts = [...pageParts(feature), ...functionParts(feature), ...namedParts(feature, all, privacy)].map((part) => part.trim().replace(/^(?:an?|the)\s+/i, ""));
       const place = (part: string): number => feature.source.indexOf(part);
-      return { source: feature.source, parts: [...new Set(parts)].filter((part) => !isPlanned(part)).sort((a, b) => place(a) - place(b)) };
+      return { source: written, parts: [...new Set(parts)].filter((part) => !isPlanned(part)).sort((a, b) => place(a) - place(b)) };
     })
     .filter(({ parts }) => parts.length > 0);
   if (found.length === 0) return undefined;
