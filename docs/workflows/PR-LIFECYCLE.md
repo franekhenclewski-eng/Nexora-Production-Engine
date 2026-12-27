@@ -30,7 +30,7 @@ prohibitions are defined **only** in the policy; this file describes *how*.
 
 | Signal | Where |
 | --- | --- |
-| CI (`ci.yml`): lint, typecheck, tests, policy integrity, ledger evidence (`check:ledger`), build, ledger transitions, CLI smoke test, production dependency audit; the separate jobs `node-compatibility` (policy check, tests, build, CLI smoke test and golden plans in a Turkish locale, on Node 22 and 26), `generated-projects` (a project of every example brief, one part per framework) and `dev-audit` (all dependencies, dev included), not required checks, but `npm run merge-pr` refuses a head with any failed check | GitHub Actions |
+| CI (`ci.yml`): lint, typecheck, tests, policy integrity, build, ledger transitions, CLI smoke test, production dependency audit; the separate jobs `ledger-evidence` (`check:ledger`), `node-compatibility` (policy check, tests, build, CLI smoke test and golden plans in a Turkish locale, on Node 22 and 26), `generated-projects` (a project of every example brief, one part per framework) and `dev-audit` (all dependencies, dev included), not required checks, but `npm run merge-pr` refuses a head with any failed check | GitHub Actions |
 | Required status checks / branch protection | PR checks tab / `gh api repos/{owner}/{repo}/commits/{sha}/check-runs` |
 | Graphify review **of the current head SHA** (once it arrives; before a merge, a settled review made for this PR with every finding resolved: of the head, or of an older commit that is an ancestor of the head with only the ledger changed since — otherwise wait for Graphify's review of the head — §8) | Graphify MCP (`review_status`, `graphify_pr_changes`, `graphify_impact`); triage against the ledger (§4a) |
 | Automated and human review comments | `gh api --paginate repos/{owner}/{repo}/pulls/{n}/comments` and `/reviews` |
@@ -47,8 +47,8 @@ positives with justification) and **possible matches** (treat as new), re-verify
 `npm run check:ledger` instead of re-working them, then `--update` to record the review: the merge gate refuses while a
 commit on which Graphify posted a finding, new or known, is missing from the finding's entry (NEXORA-OP-1 §11.4).
 Classify the recurrences the report lists as pending, and
-check the ledger's changes with `npm run check:ledger -- --since origin/main` (a step of its own in CI). Before you
-investigate a defect, `npm run ledger:lookup` finds earlier findings like it. Full procedure: [`docs/quality/GRAPHIFY-LEDGER.md`](../quality/GRAPHIFY-LEDGER.md).
+check the ledger's changes with `npm run check:ledger -- --since origin/main` (a step of its own in CI's `verify`
+job; plain `check:ledger` is the job `ledger-evidence`). Before you investigate a defect, `npm run ledger:lookup` finds earlier findings like it. Full procedure: [`docs/quality/GRAPHIFY-LEDGER.md`](../quality/GRAPHIFY-LEDGER.md).
 
 ## 5. Failure resolution loop
 
@@ -174,7 +174,7 @@ nothing was merged; the log says which.
 
 | Workflow | Trigger | Jobs |
 | --- | --- | --- |
-| `.github/workflows/ci.yml` | push, pull_request | `verify` (Node 24, from `.nvmrc`: policy check, lint, typecheck, test, `check:ledger`, build, ledger transitions (`check:ledger -- --since origin/main`), CLI smoke test, production dependency audit; the required check); `node-compatibility` (Node 22 and 26: policy check, test, build, CLI smoke test, golden plans in a Turkish locale; not required); `generated-projects` (Node 24, one part each for Astro, Next.js and SvelteKit: policy check, a browser, `npm run check:projects`; not required); `dev-audit` (`npm audit --include=dev --audit-level=high` over the lockfile, no install; not required). Every actions/checkout step sets `persist-credentials: false`. |
+| `.github/workflows/ci.yml` | push, pull_request | `verify` (Node 24, from `.nvmrc`: policy check, lint, typecheck, test, build, ledger transitions (`check:ledger -- --since origin/main`), CLI smoke test, production dependency audit; the required check); `ledger-evidence` (Node 24: policy check, `check:ledger` with the full history, at the same time as `verify`; not required, but `check:policy` refuses a `ci.yml` without it); `node-compatibility` (Node 22 and 26: policy check, test, build, CLI smoke test, golden plans in a Turkish locale; not required); `generated-projects` (Node 24, one part each for Astro, Next.js and SvelteKit: policy check, a browser, `npm run check:projects`; not required); `dev-audit` (`npm audit --include=dev --audit-level=high` over the lockfile, no install; not required). Every actions/checkout step sets `persist-credentials: false`. |
 
 Web and Apple pipelines are kept separate: Apple (Xcode/simulator) jobs, if ever needed, go into their own
 workflow on `macos-*` runners and must not block Web validation. Paid runners or external CI services require

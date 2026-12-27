@@ -34,12 +34,14 @@
  *    line by line (built-ins only) and, once node_modules is installed, parsed by the yaml package in a child
  *    process after every other check, which also requires the job to report the check branch protection
  *    requires ("Verify (lint, types, tests, policy, build)"), each check step to have only a name and a run, no
- *    merge key or alias, and a `run: npm run check:ledger` step (GF-0050), and the steps `run: npm run lint`,
- *    `run: npm run typecheck`, `run: npm test` and `run: npm run build`, each with only a name (Part I finding 004),
- *    with lint, typecheck, test, check:ledger, build and `run: npm run check:ledger -- --since origin/main` as one
- *    block right after the second policy check, in that order, no other step before or between them; that reading
- *    also requires the workflow's permissions block and the unfiltered pull_request event, and refuses
- *    pull_request_target;
+ *    merge key or alias (GF-0050), and the steps `run: npm run lint`, `run: npm run typecheck`, `run: npm test` and
+ *    `run: npm run build`, each with only a name (Part I finding 004), with lint, typecheck, test, build and
+ *    `run: npm run check:ledger -- --since origin/main` as one block right after the second policy check, in that
+ *    order, no other step before or between them; that reading also requires the workflow's permissions block and
+ *    the unfiltered pull_request event, and refuses pull_request_target;
+ *  - ci.yml has no job "ledger-evidence", named "Graphify ledger evidence", that starts as the verify job does (the
+ *    same keys, setup steps and policy steps, in both readings), checks out the full history and then runs
+ *    `run: npm run check:ledger`, with only a name, as its last step and with no other step (§11, GF-0050);
  *  - a package.json script that the Verify check or `npm run verify` runs (lint, typecheck, test, check:policy,
  *    check:ledger, build, verify) is not its exact pinned body, or has a pre<name> or post<name> script;
  *  - package.json's name is not the pinned one (a package named after a tool is what the pinned configs import);
@@ -592,6 +594,15 @@ const CI_WORKFLOW = ".github/workflows/ci.yml";
 const VERIFY_JOB = "verify";
 const VERIFY_CHECK = "Verify (lint, types, tests, policy, build)";
 /**
+ * The job that runs the tests the Graphify ledger cites (NEXORA-OP-1 §11): its id in ci.yml, the check name it
+ * reports and its last step. It runs beside the verify job, because it repeats most of the test files `npm test` runs.
+ */
+const LEDGER_JOB = "ledger-evidence";
+const LEDGER_CHECK = "Graphify ledger evidence";
+const LEDGER_RUN = "npm run check:ledger";
+/** The keys these two jobs may set, in both readings: none changes how their steps run or skips the job. */
+const POLICY_JOB_KEYS = ["name", "runs-on", "timeout-minutes", "permissions", "steps"];
+/**
  * The steps that must come right after the second policy check, in this order, with no other step before or between
  * them, each with only a name and this exact run (no if, continue-on-error, env, shell or working-directory), so the
  * required check fails when they fail (the scripts they run are pinned in PINNED_SCRIPTS). A step allowed anywhere
@@ -600,11 +611,11 @@ const VERIFY_CHECK = "Verify (lint, types, tests, policy, build)";
  * 0), and could itself carry an if or continue-on-error (Part I finding 004, review of P19). The last one compares
  * the ledger with main's (Part I P25): without it here, a PR could drop the step together with the ledger entries it
  * would refuse. Other steps (the CLI smoke test, the audit) may follow them: a later step cannot turn a failed step
- * green.
+ * green. The evidence the ledger cites is checked in a job of its own (LEDGER_JOB, ciLedgerJobProblems).
  */
-const VERIFY_BLOCK = ["npm run lint", "npm run typecheck", "npm test", "npm run check:ledger", "npm run build", "npm run check:ledger -- --since origin/main"];
+const VERIFY_BLOCK = ["npm run lint", "npm run typecheck", "npm test", "npm run build", "npm run check:ledger -- --since origin/main"];
 /**
- * The actions the verify job may run before its first policy check, and the only `with` inputs each may get, as
+ * The actions a job may run before its first policy check, and the only `with` inputs each may get, as
  * plain values: none of them chooses which tree is checked out or which code runs (actions/checkout's ref,
  * repository, path, token, ssh-key, ... would make the policy steps check another tree while the job still reports
  * the required check for the PR's head). Each is taken at a version tag (vN, vN.N or vN.N.N), not at a commit
@@ -628,7 +639,7 @@ const REQUIRED_SETUP_INPUTS = new Map([["actions/checkout", ["persist-credential
 const SETUP_ACTION_AT = /^(actions\/(?:checkout|setup-node))@/;
 const SETUP_VERSION_TAG = /^actions\/(?:checkout|setup-node)@v\d+(?:\.\d+){0,2}$/;
 /**
- * Whether a verify-job step is one of the setup steps allowed before the first policy check, from its keys
+ * Whether a step is one of the setup steps allowed before a job's first policy check, from its keys
  * (key → value) and its `with` inputs (input → value, or a problem text when they cannot be read as plain inputs):
  * undefined when it is; null when it does not use actions/checkout or actions/setup-node at all; otherwise the
  * problem, as text, that keeps it from being one.
@@ -719,12 +730,14 @@ else if (!read(CI_WORKFLOW).includes("check:ledger")) errors.push(`${CI_WORKFLOW
 // prepare script would with npm 10, which section 9e refuses in the lockfile); the check again (now over the
 // installed node_modules/.bin); only then anything else.
 // ci.yml is read twice, and both readings must agree that it does so:
-//  - line by line with node: built-ins only (ciVerifySteps, ciPolicyOrderProblems), here: the reading the first,
+//  - line by line with node: built-ins only (ciJobSteps, ciPolicyOrderProblems), here: the reading the first,
 //    pre-install policy step relies on.
 //  - parsed by the yaml package (section 11, ciWorkflowProblems, GF-0050), last of all.
+// Both readings hold the ledger-evidence job to the same start: it runs dependency code after its own install, on a
+// runner of its own, where the verify job's policy steps check nothing.
 if (existsSync(join(root, CI_WORKFLOW))) {
   for (const problem of ciPolicyOrderProblems(read(CI_WORKFLOW))) {
-    errors.push(`${CI_WORKFLOW}: ${problem} — the verify job must start with actions/checkout and actions/setup-node, then "run: node scripts/check-policy.mjs", "run: npm ci --ignore-scripts" and "run: node scripts/check-policy.mjs" again before any other step, because a dependency bin that has run in an earlier step can hide itself (NEXORA-OP-1 §2.5)`);
+    errors.push(`${CI_WORKFLOW}: ${problem} — the verify job must start with actions/checkout and actions/setup-node, then "run: node scripts/check-policy.mjs", "run: npm ci --ignore-scripts" and "run: node scripts/check-policy.mjs" again before any other step, and so must the ${LEDGER_JOB} job, because a dependency bin that has run in an earlier step can hide itself (NEXORA-OP-1 §2.5)`);
   }
 }
 
@@ -741,11 +754,11 @@ function parsedWorkflowProblems() {
   }
   if (parsed.error) return [`${CI_WORKFLOW}: the policy step cannot be checked: ${parsed.error} (NEXORA-OP-1 §2.5)`];
   const problems = [...ciWorkflowProblems(parsed.workflow).map((problem) =>
-    problem.ledger
-      ? `${CI_WORKFLOW} must run npm run check:ledger as its own step "run: npm run check:ledger" in job ${VERIFY_JOB}: ${problem.text} (NEXORA-OP-1 §11)`
-      : problem.verifyBlock
+    problem.verifyBlock
       ? `${CI_WORKFLOW} must run ${VERIFY_BLOCK.map((run) => `"run: ${run}"`).join(", ")} in job ${VERIFY_JOB} (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires) right after the second policy check, in that order, with no other step before or between them and each with only a name, so no step can rewrite the pinned scripts, delete the tests or change how npm runs them once the policy check has passed: as parsed by the yaml package, ${problem.text} (Part I finding 004, NEXORA-OP-1 §2.5)`
       : `${CI_WORKFLOW} must run the policy check as its own step "run: node scripts/check-policy.mjs" in job ${VERIFY_JOB} (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires), unconditionally, in the checkout and with the runner's node, before the install and any npm run, not through npm run, whose PATH starts with node_modules/.bin where a planted sh or node would run in its place: as parsed by the yaml package, ${problem.text} (NEXORA-OP-1 §2.5)`,
+  ), ...ciLedgerJobProblems(parsed.workflow).map((text) =>
+    `${CI_WORKFLOW} must run ${LEDGER_RUN} as its own step "run: ${LEDGER_RUN}" in job ${LEDGER_JOB} (${JSON.stringify(LEDGER_CHECK)}), with only a name, as the last step and the only one after the second policy check, in a job that sets only ${POLICY_JOB_KEYS.join(", ")}, starts as job ${VERIFY_JOB} does and checks out the full history (fetch-depth: 0): as parsed by the yaml package, ${text} (NEXORA-OP-1 §11)`,
   ), ...ciDevAuditProblems(parsed.workflow).map((text) => `${CI_WORKFLOW}: ${text}`)];
   // GitHub runs every workflow file directly in .github/workflows (.yml or .yaml): a job in any of them could
   // report the required check too.
@@ -879,25 +892,96 @@ function parseWorkflow(text) {
   return { workflow: out.workflow };
 }
 
+/** A step of a parsed workflow with only a name and a run whose command passes `test`. */
+function isPlainRun(step, test) {
+  return step !== null && typeof step === "object" && !Array.isArray(step) && Object.keys(step).every((k) => k === "name" || k === "run") && typeof step.run === "string" && test(step.run);
+}
+
+/** Step `i` (from 0) of a parsed job, as text for a message. */
+function describeStep(step, i) {
+  const isMap = step !== null && typeof step === "object" && !Array.isArray(step);
+  return `step ${i + 1} (${isMap ? Object.keys(step).join(", ") || "empty" : JSON.stringify(step)}${isMap && typeof step.run === "string" ? `: run ${JSON.stringify(step.run)}` : ""})`;
+}
+
+/**
+ * What the parsed job `id` (a mapping) lacks of the start that the verify job and the ledger-evidence job share:
+ * read-only permissions, only the keys of POLICY_JOB_KEYS, then the setup steps, the policy check, the install and
+ * the policy check again (see ciWorkflowProblems). `next` is the index of the step after the second policy check,
+ * undefined when the policy steps are not in place: that is one of the problems then.
+ */
+function policyStartProblems(job, id) {
+  const problems = permissionsProblems(job.permissions, `job ${id}`);
+  for (const k of Object.keys(job)) if (!POLICY_JOB_KEYS.includes(k)) problems.push(`job ${id} sets ${k}, which is not one of ${POLICY_JOB_KEYS.join(", ")}`);
+  const steps = Array.isArray(job.steps) ? job.steps : [];
+  if (!Array.isArray(job.steps)) problems.push(`job ${id} has no steps sequence`);
+  const setupProblem = (step, i) => parsedSetupStepProblem(step, `step ${i + 1}`);
+  let k = 0;
+  while (k < steps.length && setupProblem(steps[k], k) === undefined) k++;
+  const setupFault = k < steps.length ? setupProblem(steps[k], k) : null;
+  if (typeof setupFault === "string") problems.push(setupFault);
+  const POLICY_RUN = (run) => run === "node scripts/check-policy.mjs";
+  const required = [
+    [POLICY_RUN, "the first step after actions/checkout and actions/setup-node is not run: node scripts/check-policy.mjs with only a name"],
+    [(run) => /^npm ci --ignore-scripts(?: --no-audit| --no-fund)*$/.test(run), "the step after the first policy check is not the install run: npm ci --ignore-scripts with only a name"],
+    [POLICY_RUN, "the step after the install is not the second run: node scripts/check-policy.mjs with only a name"],
+  ];
+  for (const [test, problem] of required) {
+    if (k >= steps.length || !isPlainRun(steps[k], test)) {
+      problems.push(k < steps.length ? `${problem}: found ${describeStep(steps[k], k)}` : `${problem}: the job has no such step`);
+      return { problems, steps, next: undefined };
+    }
+    k++;
+  }
+  return { problems, steps, next: k };
+}
+
+/**
+ * What keeps the parsed ci.yml from checking the evidence the Graphify ledger cites (NEXORA-OP-1 §11, GF-0050's
+ * variant: a mention in a comment does not count), as problem texts ([] when nothing): the job LEDGER_JOB, named
+ * LEDGER_CHECK, starts as the verify job does (policyStartProblems), checks out the full history, and has one step
+ * more, LEDGER_RUN with only a name, so nothing can skip or excuse the command, or change what it runs, once the
+ * policy check has passed. A shallow checkout has to be refused here: check:ledger only notes there that it did not
+ * check the cited commits, and passes. It holds for every checkout step of the job, because a later one can make the
+ * history shallow again. The job is not a required check: the gated merge refuses a head on which it failed, was
+ * cancelled or has not ended, and this rule, in the required check, a ci.yml without it. The gate does not refuse a
+ * skipped or a missing run by itself, so the keys that could skip the job (if, needs) have to be refused here.
+ */
+function ciLedgerJobProblems(workflow) {
+  const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  const job = isMap(workflow) && isMap(workflow.jobs) ? workflow.jobs[LEDGER_JOB] : undefined;
+  if (!isMap(job)) return [`the workflow has no job ${LEDGER_JOB}`];
+  const { problems, steps, next } = policyStartProblems(job, LEDGER_JOB);
+  if (job.name !== LEDGER_CHECK) problems.unshift(`job ${LEDGER_JOB} is named ${JSON.stringify(job.name)}, not ${JSON.stringify(LEDGER_CHECK)}`);
+  if (next === undefined) return problems;
+  const checkouts = steps.slice(0, next).flatMap((step, i) => (String(step.uses).startsWith("actions/checkout@") ? [[step, i]] : []));
+  if (checkouts.length === 0) problems.push(`job ${LEDGER_JOB} has no actions/checkout step`);
+  for (const [step, i] of checkouts) {
+    if (step.with["fetch-depth"] !== 0) problems.push(`step ${i + 1} (uses ${JSON.stringify(step.uses)}) does not set with: fetch-depth to 0, so the commits the ledger cites would not be checked`);
+  }
+  if (next >= steps.length) problems.push(`job ${LEDGER_JOB} has no step after the second policy check`);
+  else if (!isPlainRun(steps[next], (run) => run === LEDGER_RUN)) problems.push(`the step after the second policy check is not run: ${LEDGER_RUN} with only a name: found ${describeStep(steps[next], next)}`);
+  else if (next + 1 < steps.length) problems.push(`run: ${LEDGER_RUN} is not the last step: found ${describeStep(steps[next + 1], next + 1)} after it`);
+  return problems;
+}
+
 /**
  * What keeps the parsed ci.yml from running the policy check where it counts ([] when nothing), as
- * { text, ledger? }: the required job `verify` (named VERIFY_CHECK; no other job in ci.yml reports or could
+ * { text, verifyBlock? }: the required job `verify` (named VERIFY_CHECK; no other job in ci.yml reports or could
  * report that check, requiredCheckImpostors) starts with
  * actions/checkout and actions/setup-node steps (name, uses, with only; each action at a version tag, and only the
  * `with` inputs SETUP_ACTIONS allows, so none checks out another ref or repository), then the step
  * `run: node scripts/check-policy.mjs`, the install `run: npm ci --ignore-scripts` and the check again, each with
  * a name and a run only, so none has an if, continue-on-error, env, shell, working-directory or any other key that
  * could skip, redirect or change it. The workflow and the job may set only keys that change none of their steps
- * (no env, defaults, if, container, strategy, ...); no key anywhere is a merge key. The job also runs
- * `npm run check:ledger` as such a step (GF-0050's variant: a mention in a comment does not count); and, right
- * after the second policy check, the steps of VERIFY_BLOCK (lint, typecheck, tests, build among them: Part I
- * finding 004) in that order with no other step before or between them, { text, verifyBlock }: the first one that
- * is missing or changed is reported.
+ * (no env, defaults, if, container, strategy, ...); no key anywhere is a merge key. Right after the second policy
+ * check the job runs the steps of VERIFY_BLOCK (lint, typecheck, tests, build among them: Part I finding 004) in
+ * that order with no other step before or between them, { text, verifyBlock }: the first one that is missing or
+ * changed is reported.
  */
 function ciWorkflowProblems(workflow) {
   const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
   const problems = [];
-  const say = (text, ledger = false) => problems.push({ text, ledger });
+  const say = (text) => problems.push({ text });
   const mergeKeys = (v, at) => {
     if (Array.isArray(v)) v.forEach((x, i) => mergeKeys(x, `${at}[${i}]`));
     else if (isMap(v)) {
@@ -912,12 +996,10 @@ function ciWorkflowProblems(workflow) {
   const keysOutside = (map, allowed, where) => {
     for (const k of Object.keys(map)) if (!allowed.includes(k)) say(`${where} sets ${k}, which is not one of ${allowed.join(", ")}`);
   };
-  // The token the Verify run gets: at most contents: read (other scopes only "none"), at the workflow and job level.
+  // The token the Verify run gets: at most contents: read (other scopes only "none"), at the workflow and job level
+  // (policyStartProblems).
   // A PR's own ci.yml asking for write-all, read-all or a write scope is refused (Graphify, PR #2).
-  const readOnlyPermissions = (permissions, where) => {
-    for (const text of permissionsProblems(permissions, where)) say(text);
-  };
-  readOnlyPermissions(workflow.permissions, "the workflow");
+  for (const text of permissionsProblems(workflow.permissions, "the workflow")) say(text);
   if (workflow.permissions === undefined) say("the workflow sets no permissions, so its jobs get the repository's default token: it must set contents: read");
   // The events, as `on` names them: one, a list or a mapping. A pull_request run checks the PR with a read-only
   // token; a pull_request_target run would have the base repository's token and secrets (NX-AUD-098).
@@ -933,58 +1015,31 @@ function ciWorkflowProblems(workflow) {
   if (!isMap(job)) return [...problems, { text: `the workflow has no job ${VERIFY_JOB}` }];
   if (job.name !== VERIFY_CHECK) say(`job ${VERIFY_JOB} is named ${JSON.stringify(job.name)}, not ${JSON.stringify(VERIFY_CHECK)}`);
   for (const text of requiredCheckImpostors(workflow, VERIFY_JOB)) say(text);
-  readOnlyPermissions(job.permissions, `job ${VERIFY_JOB}`);
-  keysOutside(job, ["name", "runs-on", "timeout-minutes", "permissions", "steps"], `job ${VERIFY_JOB}`);
-  const steps = Array.isArray(job.steps) ? job.steps : [];
-  if (!Array.isArray(job.steps)) say(`job ${VERIFY_JOB} has no steps sequence`);
-  const only = (step, allowed) => isMap(step) && Object.keys(step).every((k) => allowed.includes(k));
-  const setupProblem = (step, i) => parsedSetupStepProblem(step, `step ${i + 1}`);
-  const isRun = (step, test) => only(step, ["name", "run"]) && typeof step.run === "string" && test(step.run);
-  const describe = (step, i) => `step ${i + 1} (${isMap(step) ? Object.keys(step).join(", ") || "empty" : JSON.stringify(step)}${isMap(step) && typeof step.run === "string" ? `: run ${JSON.stringify(step.run)}` : ""})`;
-  let k = 0;
-  while (k < steps.length && setupProblem(steps[k], k) === undefined) k++;
-  const setupFault = k < steps.length ? setupProblem(steps[k], k) : null;
-  if (typeof setupFault === "string") say(setupFault);
-  const POLICY_RUN = (run) => run === "node scripts/check-policy.mjs";
-  const required = [
-    [POLICY_RUN, "the first step after actions/checkout and actions/setup-node is not run: node scripts/check-policy.mjs with only a name"],
-    [(run) => /^npm ci --ignore-scripts(?: --no-audit| --no-fund)*$/.test(run), "the step after the first policy check is not the install run: npm ci --ignore-scripts with only a name"],
-    [POLICY_RUN, "the step after the install is not the second run: node scripts/check-policy.mjs with only a name"],
-  ];
-  let policyStepsInOrder = true;
-  for (const [test, problem] of required) {
-    if (k >= steps.length || !isRun(steps[k], test)) {
-      say(k < steps.length ? `${problem}: found ${describe(steps[k], k)}` : `${problem}: the job has no such step`);
-      policyStepsInOrder = false;
-      break;
-    }
-    k++;
-  }
+  const { problems: startProblems, steps, next } = policyStartProblems(job, VERIFY_JOB);
+  for (const text of startProblems) say(text);
   // Right after the second policy check: VERIFY_BLOCK, in that order, no other step before or between them. Read
   // only once the policy steps are in place: when they are not, that is reported above and the check fails already.
-  if (policyStepsInOrder) {
+  if (next !== undefined) {
     for (const [i, want] of VERIFY_BLOCK.entries()) {
-      if (k >= steps.length || !isRun(steps[k], (run) => run === want)) {
-        const found = k < steps.length ? `found ${describe(steps[k], k)}` : "the job has no such step";
+      const k = next + i;
+      if (k >= steps.length || !isPlainRun(steps[k], (run) => run === want)) {
+        const found = k < steps.length ? `found ${describeStep(steps[k], k)}` : "the job has no such step";
         problems.push({ text: `step ${i + 1} of the block after the second policy check is not run: ${want} with only a name: ${found}`, verifyBlock: true });
         break;
       }
-      k++;
     }
   }
-  // Its own rule and message (§11), said also when the block above stops at an earlier step.
-  if (!steps.some((step) => isRun(step, (run) => run === "npm run check:ledger"))) say(`job ${VERIFY_JOB} has no step run: npm run check:ledger with only a name`, true);
   return problems;
 }
 
 /**
- * The steps of the `verify` job of a GitHub Actions workflow in block layout, read line by line, in order:
+ * The steps of the job `id` of a GitHub Actions workflow in block layout, read line by line, in order:
  * { line, keys: Map(key → value), unknown }. A value is the inline text after `key:` plus any more-indented
  * continuation lines (joined with "\n"); a line this reader does not understand (a quoted or repeated key, a
- * flow-style or otherwise unexpected layout) marks the step unknown. null when there is no `jobs:` → `verify:`
+ * flow-style or otherwise unexpected layout) marks the step unknown. null when there is no `jobs:` → `<id>:`
  * → `steps:` sequence in block layout. Unknown structure fails the order check below, so it fails closed.
  */
-function ciVerifySteps(text) {
+function ciJobSteps(text, id) {
   const lines = text.split("\n");
   const indentOf = (l) => /^ */.exec(l)[0].length;
   const isContent = (l) => l.trim() !== "" && !/^\s*#/.test(l);
@@ -1007,10 +1062,10 @@ function ciVerifySteps(text) {
   };
   const jobsAt = lines.findIndex((l) => /^jobs:[ \t]*(?:#.*)?$/.test(l));
   if (jobsAt === -1) return null;
-  const verifyAt = childKey(jobsAt + 1, blockEnd(jobsAt), "verify");
-  if (verifyAt === -1) return null;
-  const jobEnd = blockEnd(verifyAt);
-  const stepsAt = childKey(verifyAt + 1, jobEnd, "steps");
+  const jobAt = childKey(jobsAt + 1, blockEnd(jobsAt), id);
+  if (jobAt === -1) return null;
+  const jobEnd = blockEnd(jobAt);
+  const stepsAt = childKey(jobAt + 1, jobEnd, "steps");
   if (stepsAt === -1) return null;
   // The sequence may sit at the indentation of `steps:` itself, so its end is read from the item indentation.
   let itemIndent = -1;
@@ -1057,14 +1112,13 @@ function ciVerifySteps(text) {
 }
 
 /**
- * What in ci.yml's top level or its verify job's own keys is not a plain, allowed, unrepeated key in block
+ * What in ci.yml's top level or the own keys of the jobs `ids` is not a plain, allowed, unrepeated key in block
  * layout ([] when nothing). Workflow- and job-level `env`, `defaults`, `container`, `if`, `needs`, `strategy`
  * and `continue-on-error` apply to (or skip) every step, the policy check steps included.
  */
-function ciLayoutProblems(text) {
-  // The keys allowed at the top of ci.yml and directly in its verify job: none changes how its steps run.
+function ciLayoutProblems(text, ids) {
+  // The keys allowed at the top of ci.yml (POLICY_JOB_KEYS: directly in these jobs): none changes how its steps run.
   const CI_WORKFLOW_KEYS = ["name", "run-name", "on", "permissions", "concurrency", "jobs"];
-  const CI_VERIFY_JOB_KEYS = ["name", "runs-on", "timeout-minutes", "permissions", "steps"];
   const lines = text.split("\n");
   const indentOf = (l) => /^ */.exec(l)[0].length;
   const isContent = (l) => l.trim() !== "" && !/^\s*#/.test(l);
@@ -1077,7 +1131,7 @@ function ciLayoutProblems(text) {
     for (let i = from; i < to; i++) {
       const l = lines[i];
       if (!isContent(l) || indentOf(l) > indent) continue;
-      // The steps sequence may sit at the indentation of `steps:` itself (ciVerifySteps reads it).
+      // The steps sequence may sit at the indentation of `steps:` itself (ciJobSteps reads it).
       if (last === "steps" && indentOf(l) === indent && /^ *-(?:[ \t]|$)/.test(l)) continue;
       const key = plainKey(l);
       last = key ?? null;
@@ -1102,15 +1156,21 @@ function ciLayoutProblems(text) {
   const firstJob = first(jobsAt + 1, jobsEnd);
   if (firstJob === -1) return problems;
   const jobIndent = indentOf(lines[firstJob]);
-  const verifyAt = lines.findIndex((l, i) => i > jobsAt && i < jobsEnd && indentOf(l) === jobIndent && /^ *verify:[ \t]*(?:#.*)?$/.test(l));
-  if (verifyAt === -1) return problems;
-  const verifyEnd = end(verifyAt);
-  const firstKey = first(verifyAt + 1, verifyEnd);
-  if (firstKey !== -1) checkKeys(verifyAt + 1, verifyEnd, indentOf(lines[firstKey]), CI_VERIFY_JOB_KEYS, "the verify job");
+  for (const id of ids) {
+    const jobAt = lines.findIndex((l, i) => i > jobsAt && i < jobsEnd && indentOf(l) === jobIndent && new RegExp(`^ *${id}:[ \\t]*(?:#.*)?$`).test(l));
+    if (jobAt === -1) continue; // ciPolicyOrderProblems reports a job it does not find
+    const firstKey = first(jobAt + 1, end(jobAt));
+    if (firstKey !== -1) checkKeys(jobAt + 1, end(jobAt), indentOf(lines[firstKey]), POLICY_JOB_KEYS, `the ${id} job`);
+  }
   return problems;
 }
 
-/** What keeps ci.yml from running the policy check before anything can run a planted bin ([] when nothing). */
+/**
+ * What keeps ci.yml from running the policy check before anything can run a planted bin ([] when nothing), in the
+ * verify job and in the ledger-evidence job. What each job runs after its second policy check (VERIFY_BLOCK,
+ * LEDGER_RUN) and the ledger-evidence job's name and fetch-depth are the parsed reading's to check: that step runs
+ * once the packages are installed.
+ */
 function ciPolicyOrderProblems(text) {
   const problems = [];
   // Settings that change how every run step runs (its shell, its directory, code node loads, which node runs)
@@ -1122,11 +1182,18 @@ function ciPolicyOrderProblems(text) {
     }
   }
   // And fail closed on every other spelling (an escaped key, a merge key, a key this reader cannot see): the
-  // workflow and the verify job may have only the keys below, each a plain key in block layout, so neither can
+  // workflow and the two jobs may have only the allowed keys, each a plain key in block layout, so none can
   // set env, defaults, a container, a condition or anything else that applies to the check steps.
-  problems.push(...ciLayoutProblems(text));
-  const steps = ciVerifySteps(text);
-  if (steps === null) return [...problems, "no jobs → verify → steps sequence (block layout) was found"];
+  problems.push(...ciLayoutProblems(text, [VERIFY_JOB, LEDGER_JOB]));
+  problems.push(...ciPolicyStepsProblems(ciJobSteps(text, VERIFY_JOB), VERIFY_JOB));
+  problems.push(...ciPolicyStepsProblems(ciJobSteps(text, LEDGER_JOB), LEDGER_JOB).map((problem) => `in job ${LEDGER_JOB}, ${problem}`));
+  return problems;
+}
+
+/** What in the steps of the job `id`, as ciJobSteps reads them, breaks the order of the policy steps ([] when nothing). */
+function ciPolicyStepsProblems(steps, id) {
+  if (steps === null) return [`no jobs → ${id} → steps sequence (block layout) was found`];
+  const problems = [];
   const only = (step, allowed) => !step.unknown && [...step.keys.keys()].every((k) => allowed.includes(k));
   // A step's `with` as this reader sees it: nothing after `with:` on its line, then one plain `input: value` per
   // line (any nesting or other layout fails closed).
