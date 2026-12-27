@@ -209,16 +209,62 @@ layouts take their visual values only from its design system.
 
 **Scope:**
 
-- Pages, navigation and routing, composed from the layouts and components of Part II.
-- Content and asset placement.
-- Forms, interactive elements and the external integrations that the plan requires, with development secrets only.
-- Multi-page websites of the different website types.
-- New websites and the modernization of existing ones.
+- Pages, navigation and routing, composed from the layouts and components of Part II, for new websites and for the
+  modernization of existing ones.
+- Formats and pages:
+  - Multi-page websites of the different website types, and of the formats within them: event, public institution,
+    school, association or parish, documentation, directory or listings, community, course platform, artist or
+    photographer, private occasion. The plan records the recognised format with its reason; the closed list of website
+    types stays as it is. The format decides the first proposal of pages, navigation and structured data.
+  - Ordinary pages: after the split of the feature rules, a feature that names no action or function is an ordinary page
+    by default, in every industry. One optional question lists all pages read that way.
+  - Pages that the client's position may require (operator's details, privacy, cookies, terms, accessibility statement),
+    each in the list of pages as a draft for the client's legal approval.
+  - Collections of repeated entries (listings, catalogue items, events, timetables, notices, obituaries, episodes,
+    vacancies) as a page type of their own, with a list and a detail page. The plan asks how many entries there are, how
+    often they change, and who edits them or which system supplies them, and chooses a CMS or an import accordingly.
+  - Restricted sites (private, internal, for guests or members): no indexing and no public sitemap, also in the workflows
+    of the plan; a question who may see the site; protection by a server or by a function of the host, never by a static
+    page alone.
+- What visitors can do:
+  - A way to the main outcome on each site. When the outcome is calls, enquiries or visits and no form, booking or shop is
+    planned, the plan asks how visitors get in touch, and assumes a telephone link and an e-mail address on every page.
+  - The kinds of selling that a brief can name, each with its own question, dependency and pages, and not all as a parcel
+    shop: goods, tickets (an external ticketing system by default), food orders, quote baskets, reservation for
+    collection, subscriptions with recurring charges, files delivered after purchase, passes, and several sellers with
+    payouts.
+  - Orders without an online payment (on delivery, on collection, by invoice), which a missing payment provider does not
+    block.
+  - Booking wording read by its action and not by fixed phrases, after the split of the feature rules: "umów", "arrange" or
+    "schedule" with a visit, viewing, drive or consultation, and "zapisy" with an event or class, are booking; a callback
+    request is a form; advice about a visit is a page. The example providers follow the client's trade.
+  - Forms, interactive elements and the external integrations that the plan requires, with development secrets only.
+- Content, assets and languages:
+  - Content and asset placement.
+  - Media that the site does not serve itself (films, audio, live transmissions): a dependency for their hosting that starts
+    from the client's existing channel or a free service embedded with consent, paid streaming only with authorization, and
+    captions or transcripts as part of the content.
+  - Better language detection. A translation from, into or between languages is a service of the client, not a language of
+    the site, unless the feature names the site or a version of it. Where both are possible, the question about languages
+    is important and the further language is not planned.
+- Components and design:
+  - The components that the page types and industries need beyond those of Part II, decided by capability and format and
+    not only by the example briefs: header with logo, action and language switch; table that scrolls inside a named region
+    that can take the focus; compact grid (two columns on a phone); rows for prices, menus and opening hours; radio group
+    and file field; breadcrumbs and pagination; accordion; badge; layout with a side column; figure tile. The contract test
+    and the catalogue of Part II hold them.
+  - The client's own brand material: an optional second colour with its own roles, computed and tested like the first, and a
+    font file with a web licence, served from the site itself. Without a file the plan asks for it, and the fonts of the
+    character stay.
+  - A fixed dark ground as a choice of the design (`design.ground`: light or dark, one per site, no switch), with the same
+    twelve roles computed on it and held by the same contrast tests, for the industries whose brand is dark.
 
-**Delivers:** Complete website implementations of the approved plans.
+**Delivers:** Complete website implementations of the approved plans, the further components in all three frameworks,
+and an example brief for each page type and format that is added.
 
-**Complete when:** Each generated project implements every page and capability that its plan lists. It settles
-exit criterion 2.
+**Complete when:** Each generated project implements every page and capability that its plan lists, each further
+component passes the contract test and stands in the catalogue, and each format of the scope has an example brief whose
+plan names the format and gives a project. It settles exit criterion 2.
 
 #### Part IV — Generated Project Qualification
 
@@ -230,10 +276,16 @@ exit criterion 2.
 - Completeness of each project against its plan.
 - Basic responsive checks: no horizontal overflow at the breakpoints of the responsive-implementation workflow.
 - Regression tests that fail when a change to the engine breaks a generated project.
+- Coverage of the example briefs: every website type and format that Part III serves, and industries with different needs,
+  half of them in Polish. Among them are at least a public institution, an event with tickets, a listings site, a course
+  or community platform, a documentation site and a local trade. Each brief is added in Part III together with the page
+  type it proves; this Part finds and closes what is missing.
 
-**Delivers:** Reproducible evidence for each example brief, and the known limitations of the generated projects.
+**Delivers:** Reproducible evidence for each example brief, a table of the types, formats and industries that the briefs
+cover, and the known limitations of the generated projects.
 
-**Complete when:** All three exit criteria hold together for every example brief. It settles exit criterion 1.
+**Complete when:** The example briefs have the coverage that the scope names, held by a test, and all three exit criteria
+hold together for every one of them. It settles exit criterion 1.
 
 ### Stage III — Autonomous Execution & Quality
 
@@ -251,7 +303,7 @@ where a workflow needs it. It works on generated projects in development; deploy
 2. Every produced website passes its end-to-end tests (Playwright) and its responsive checks at the breakpoints of the
    responsive-implementation workflow, shows no serious or critical accessibility violation (axe), and meets the
    Lighthouse budgets of the workflow catalog (performance at least 90, accessibility at least 95, SEO at least 95),
-   with an evidence report per run.
+   with an evidence report per run. For a restricted site, the check that it cannot be indexed replaces the SEO budget.
 3. A failed check leads to a corrective change and a re-run, and the failure is recorded in the findings registry.
 
 **Depends on:** Stage II (websites to execute and test on); Stage I's findings registry.
@@ -299,7 +351,8 @@ change is attributed to one agent and task, and a test shows that conflicting ch
 
 - Functional and end-to-end tests with Playwright in the browser.
 - Responsive validation and visual regression.
-- Accessibility and SEO checks, and performance measurement and optimization.
+- Accessibility checks, and performance measurement and optimization.
+- SEO checks only for sites meant for search engines; for a restricted site the check is that it cannot be indexed.
 - Audits of existing websites.
 - A quality report for each run.
 
@@ -420,7 +473,7 @@ needs a finding that shows the need for it.
 
 **Scope:**
 
-- Realistic projects of different website types and levels of complexity, from brief to handover.
+- Realistic projects of different website types, industries and levels of complexity, from brief to handover.
 - Assessment of quality and reliability, with the time and cost of each project measured.
 
 **Delivers:** Delivered projects with their evidence, and the list of failures that occurred.
@@ -509,7 +562,7 @@ change to the product direction must be documented with its rationale (§7).
 | 1.4 | 2026-12-22 | Stage I is closed: both of its Parts are complete and its four exit criteria are met, with the evidence in `docs/STATUS.md`. Nothing else changes: the objectives, the exit criteria and the Parts of all stages stay as they are. |
 | 1.5 | 2026-12-23 | Stage II has been assessed and its Part I started, with a document of its own. The assessment confirms the four Parts and changes no objective, exit criterion, scope or dependency. The date on which Stage I closed is corrected to that of the merge that closed it, 2026-12-23 (UTC). |
 | 1.6 | 2026-12-24 | Part I of Stage II is complete, and Part II started on the user's instruction, with a document of its own. Its assessment changes no objective, exit criterion, scope or dependency. |
-| 1.7 | 2026-12-27 | On the user's instruction: the objective names websites of every industry and format, and the assessment at the start and at the end of each Part looks for improvements that this needs, which the agent adds without asking (§1, §2, §4). The exit criteria, scopes and dependencies of the stages are unchanged. |
+| 1.7 | 2026-12-27 | On the user's instruction: the objective names websites of every industry and format, and the assessment at the start and at the end of each Part looks for improvements that this needs, which the agent adds without asking (§1, §2, §4). The first such assessment, at the end of Stage II Part II on the user's instruction, planned trial briefs of many industries and formats. What it found to be a defect is corrected in that Part; what needs new pages, components or planning rules is placed here, because the scopes named website types only and the example briefs show few industries. Stage II Part III is widened by the formats of a site, ordinary and legal pages, collections of entries, further components, the kinds of selling, the way to the main outcome, booking wording, the languages of a translator, restricted sites, media hosted elsewhere, and a second colour, a typeface and a dark ground of the client's brand. Stage II Part IV is widened by the coverage of the example briefs, and both Parts by deliverables and completion conditions that show it. In Stage III, a restricted site is checked for not being indexed in place of the SEO budget (exit criterion 2 and Part III), as it cannot meet both; Stage V Part I names industries. The other exit criteria, the exit criteria that each Part settles and the dependencies are unchanged. |
 
 ## Final Product Vision
 
