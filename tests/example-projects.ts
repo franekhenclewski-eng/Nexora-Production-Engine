@@ -203,8 +203,10 @@ const COMPONENTS: Record<string, { button: string; header: string; wide: string;
  * has two columns on a phone and four on a wide screen, and stays in a box that is narrower than one of them. With the values of every
  * character its large numbers have room up to seven digits, and are torn at no length, and a word of a title or a badge breaks only
  * where its language allows it. Of the fonts only those of this machine are measured. The box of a missing picture has at least the
- * form of its class. An accordion opens and closes with the keyboard, in a page that may run no script, and a closed one has its
- * answer on paper.
+ * form of its class. A caption in a card begins where the title does. In rows, such as opening hours, the name of a day beside
+ * hours in two parts is not torn at any width of a phone, a usual value stands beside it, and an address stays in its row, also
+ * where a box is as wide as its content. An accordion opens and closes with the keyboard, in a page that may run no script, and a
+ * closed one has its answer on paper.
  */
 const MEASURE_CATALOGUE = `
 import { serveCatalogue } from "./harness/catalogue.ts";
@@ -271,6 +273,49 @@ for (const address of await serveCatalogue(context, origin, [])) {
         box.style.width = "100px";
         box.append(document.querySelector("ul.grid-cols-compact").cloneNode(true));
         const fits = box.scrollWidth <= 100;
+        box.remove();
+        return fits;
+      })(),
+      "caption of a card": (() => {
+        const captions = all("article > figure > figcaption");
+        // The place where a line begins in the content of this box.
+        const startOf = (box) => {
+          const { direction, paddingLeft, paddingRight } = getComputedStyle(box);
+          const { left, right } = box.getBoundingClientRect();
+          return direction === "rtl" ? right - parseFloat(paddingRight) : left + parseFloat(paddingLeft);
+        };
+        const looks = new Set(captions.map((caption) => caption.closest("article").className));
+        return looks.size === 2 && captions.every((caption) => Math.abs(startOf(caption) - startOf(caption.closest("article").querySelector("h3"))) < 1);
+      })(),
+      rows: (() => {
+        const list = document.querySelector("main dl:not(.prose *)").cloneNode(true);
+        list.replaceChildren(list.firstElementChild);
+        const box = document.querySelector("main").appendChild(document.createElement("div"));
+        box.append(document.createElement("div"));
+        box.firstChild.append(list);
+        const [label, value] = list.querySelectorAll("dt, dd");
+        // Two lines are not always twice as high: a browser rounds the height of a box.
+        const isWhole = () => label.offsetHeight < 1.5 * parseFloat(getComputedStyle(label).lineHeight);
+        const isBeside = () => value.offsetTop < label.offsetTop + label.offsetHeight;
+        const fits = [
+          ["Понедельник", "8:00–12:00, 14:00–18:00", isWhole],
+          ["Physiotherapie", "8:00–12:00, 14:00–18:00", isWhole],
+          ["Personalizowane", "8:00–16:00 (kasa do 15:30)", isWhole],
+          ["Donnerstag", "9–12 und 14–18 Uhr", isWhole],
+          ["Wednesday", "by appointment only", isWhole],
+          ["Poniedziałek", "8:00–16:00", () => isWhole() && isBeside()],
+          ["biuro.rezerwacje@piekarniapodklosemwarszawa.example", "12 €", () => ["block", "flex"].every((display) => {
+            box.style.display = display;
+            return box.scrollWidth <= box.clientWidth;
+          })],
+        ].every(([name, words, isRight]) => {
+          [label.textContent, value.textContent] = [name, words];
+          // From a card on the narrowest phone on. Each word is torn at a few widths only, and at other ones in another font.
+          return Array.from({ length: 241 }, (_, index) => 240 + index).every((width) => {
+            box.style.width = width + "px";
+            return isRight();
+          });
+        });
         box.remove();
         return fits;
       })(),
@@ -411,7 +456,7 @@ for (const address of await serveCatalogue(context, origin, [])) {
         await tab.setViewportSize({ width, height: 900 });
         const tears = await tab.evaluate(() => {
           // One that is a little wider than its column still stands in the gap beside it.
-          const stands = (number) => number.offsetHeight < 2 * parseFloat(getComputedStyle(number).lineHeight);
+          const stands = (number) => number.offsetHeight < 1.5 * parseFloat(getComputedStyle(number).lineHeight);
           const numbers = [...document.querySelectorAll(".grid-cols-compact .font-heading")].filter((number) => {
             const text = number.textContent;
             const fits = stands(number) && number.scrollWidth < number.clientWidth + 16;

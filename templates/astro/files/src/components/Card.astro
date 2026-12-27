@@ -8,7 +8,7 @@ const { title, level, href, size = "normal", ...rest } = Astro.props;
 const Tag = `h${level}` as const;
 ---
 
-<article {...rest} class={card.root}>
+<article {...rest} class={card.root[size]}>
   <slot name="media" />
   <div class={card.body[size]}>
     <Tag class={size === "compact" ? card.compactTitle : heading[4]}>{href ? <a href={href} class={card.link}>{title}</a> : title}</Tag>

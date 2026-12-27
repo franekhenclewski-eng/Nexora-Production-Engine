@@ -52,6 +52,7 @@ export function siteProblems(plan: ProjectPlan): string[] {
   if (starts !== 1) problems.push(`the site has ${starts} start pages, not one`);
   const prefixes = new Set(languagePrefixes(locales));
   const taken = new Map<string, string>();
+  const lists = pages.filter(({ type }) => type === "collection");
   for (const page of pages) {
     const said = `page "${page.id}"`;
     if (page.versions.map(({ locale }) => locale).join() !== languages) {
@@ -75,6 +76,8 @@ export function siteProblems(plan: ProjectPlan): string[] {
       if (RESERVED_PATHS.includes(first) || (locale === locales[0] && prefixes.has(first))) problems.push(`${where} is reserved`);
       if ((last === ":entry") !== (page.type === "entry")) problems.push(`${where}: only an entry page ends in ":entry", and each one does`);
       if (parent?.type === "collection" && /^\d+$/.test(last)) problems.push(`${where} is that of a further page of the list`);
+      const list = lists.find((one) => one.id !== page.parent && one.versions.some((version) => version.locale === locale && path.startsWith(`${version.path}/`)));
+      if (list !== undefined) problems.push(`${where} lies below the list "${list.id}", which is not above it: it would be that of an entry or of a further page`);
       // Both pages have the languages in one order, or that is a problem of its own.
       const above = parent?.versions[at];
       if (above?.locale === locale && !path.startsWith(`${above.path}/`)) problems.push(`${where} does not lie below that of "${page.parent ?? ""}"`);

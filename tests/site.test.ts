@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { wordingLanguages } from "../src/analysis/locale.js";
+import { readWish } from "../src/analysis/refused-wishes.js";
 import type { ProjectBrief } from "../src/brief/schema.js";
 import { loadBriefFile } from "../src/brief/load.js";
 import { buildPlan, ENGINE_VERSION, readPlan, renderPlanMarkdown } from "../src/index.js";
@@ -94,6 +95,12 @@ const CLASHES: readonly string[][] = [
   ["ข่าว", "ข้าว", "ขาว", "パン", "バン", "दान", "दिन"],
   ["Responsive design", "Languages", "Dark mode"],
   ["404", "Sitemap", "de", "Privacy", "Privacy policy", "Terms", "Regulamin"],
+  // Names of one subject, of which the feature rules mark some as pages and others as bespoke (176).
+  ["Jobs", "Careers", "FAQ", "Questions and answers", "Reviews", "Bewertungen", "Certyfikaty", "Certificates"],
+  ["O nas", "About us", "O nas / About us", "Usługi", "Services", "Cennik", "Prices"],
+  ["Homepage with slider", "Home with slider", "Slider on the homepage", "Reviews on the home page", "Reviews"],
+  ["No contact page", "Opening hours", "Map", "Address", "Phone and address"],
+  ["No shop, only a catalogue", "Catalogue", "Offer, no FAQ", "Offer", "No blog, only our team"],
 ];
 
 describe("ids and addresses", () => {
@@ -187,6 +194,50 @@ describe("what a feature is about", () => {
       ["Kontakt z redakcją", undefined],
       ["Contact lenses", undefined],
       ["Map", undefined],
+      // Also without the word: two kinds of data in any order, or a clear name of one.
+      ["Address and phone number", "contact"],
+      ["Phone and address", "contact"],
+      ["Phone, e-mail, address", "contact"],
+      ["Telefon i adres", "contact"],
+      ["Adres i numer telefonu", "contact"],
+      ["Adresse und Telefon", "contact"],
+      ["Phone number", "contact"],
+      ["Our address", "contact"],
+      ["Numer telefonu", "contact"],
+      ["Adres", "contact"],
+      // With another word it is what a phone shop, a telephone company or a virtual office offers.
+      ["Business phone", undefined],
+      ["Mobile phone", undefined],
+      ["Telefony", undefined],
+      ["Business address", undefined],
+      ["E-mail and phone support", undefined],
+      ["Phone and internet", undefined],
+      // A clear name of the start page and what is on it.
+      ["Homepage with hero image and call to action", "home"],
+      ["Home page with slider", "home"],
+      ["Homepage: hero, services, testimonials", "home"],
+      ["Homepage - hero and offer", "home"],
+      ["Homepage (slider and news)", "home"],
+      ["Our homepage with a short film", "home"],
+      ["Homepage slider", "home"],
+      ["Strona główna ze sliderem", "home"],
+      ["Strona główna: baner, usługi, opinie", "home"],
+      ["Strona startowa z dużym zdjęciem", "home"],
+      ["Startseite mit Slider", "home"],
+      ["Home with slider", "home"],
+      // The bare word is also what an estate agent and a care home offer; and other pages, or a page for somebody else.
+      ["Home with garden", undefined],
+      ["Home: care for the elderly", undefined],
+      ["Home (for sale)", undefined],
+      ["Home page for dealers", undefined],
+      ["Homepage, about us, contact", undefined],
+      ["Homepage design for small companies", undefined],
+      // Names in the two languages of a site.
+      ["O nas / About us", "about"],
+      ["Cennik | Prices", "prices"],
+      ["Zespół (Team)", "team"],
+      ["About us / Services", undefined],
+      ["Team / Building", undefined],
     ];
     expect(named.map(([wording]) => [wording, topicNamed(wording)])).toEqual(named);
   });
@@ -204,6 +255,75 @@ describe("what a feature is about", () => {
     expect(page(plan, "home").sources).toEqual([{ from: "site" }, { from: "feature", feature: 0 }, { from: "feature", feature: 3 }]);
     expect(page(plan, "home").blocks.map(({ id }) => id)).toEqual(["introduction"]);
     expect(page(plan, "calculator").versions).toEqual([{ locale: "en", path: "calculator", title: "Calculator" }]);
+  });
+
+  it("a wish for the start page and what is on it is a source of that page, and no second page in the menu", () => {
+    for (const wish of ["Homepage with hero image and call to action", "Homepage: hero, services, testimonials", "Strona główna ze sliderem", "Slider on the homepage"]) {
+      const plan = planned(brief([wish, "Services"]));
+      expect([wish, ids(plan)]).toEqual([wish, ["home", "services"]]);
+      expect(page(plan, "home").sources).toEqual([{ from: "site" }, { from: "feature", feature: 0 }]);
+    }
+    const landing = planned(brief(["Homepage with hero image", "About us"], { type: "landing-page" }));
+    expect(page(landing, "home").blocks.map(({ id }) => id)).toEqual(["introduction", "about"]);
+    // A known subject keeps its place on the start page, and what only begins like it keeps its page.
+    expect(page(planned(brief(["Reviews on the home page", "Services"])), "home").blocks.map(({ id }) => id)).toEqual(["introduction", "reviews"]);
+    expect(ids(planned(brief(["Home with garden", "Home: care for the elderly"])))).toEqual(["home", "home-with-garden", "home-care-for-the-elderly"]);
+  });
+
+  /** The blocks of the start page without its introduction, the other pages, and the forms. */
+  const start = (features: string[], project?: Partial<ProjectBrief["project"]>): [blocks: string[], pages: string[], forms: string[]] => {
+    const plan = planned(brief(features, project));
+    expect([features, problems(plan)]).toEqual([features, ""]);
+    return [page(plan, "home").blocks.slice(1).map(({ id }) => id), ids(plan).filter((id) => id !== "home" && id !== "privacy"), plan.site.forms.map(({ id }) => id)];
+  };
+  const PL = { locales: ["pl"] };
+
+  it("a wish for the start page gives no second one, whatever it names there", () => {
+    expect(start(["Homepage with contact form", "Services", "Contact"])).toEqual([["contact-form"], ["services", "contact"], ["contact-form"]]);
+    expect(start(["Strona główna z formularzem kontaktowym", "Kontakt"], PL)).toEqual([["contact-form"], ["contact"], ["contact-form"]]);
+    for (const [wish, blocks, forms, project] of [
+      ["Homepage: about us, services, contact", ["contact-form", "about", "services"], ["contact-form"]],
+      ["Strona główna: o nas, usługi, kontakt", ["contact-form", "about", "services"], ["contact-form"], PL],
+      ["Homepage with map and opening hours", ["contact", "map"], []],
+      ["Strona główna z mapą i godzinami otwarcia", ["contact", "map"], [], PL],
+      ["Homepage – video, services and contact", ["contact-form", "services"], ["contact-form"]],
+      ["Map on the home page", ["map"], []],
+      ["Opening hours on the homepage", ["contact"], []],
+      ["Quote form on the homepage", ["quote-form"], ["quote-form"]],
+      ["Formularz wyceny na stronie głównej", ["formularz-wyceny"], ["formularz-wyceny"], PL],
+      ["Startseite mit Kontaktformular", ["contact-form"], ["contact-form"], { locales: ["de"] }],
+    ] as [string, string[], string[], Partial<ProjectBrief["project"]>?][]) {
+      expect([wish, start([wish], project)]).toEqual([wish, [blocks, [], forms]]);
+    }
+    for (const wish of ["Homepage without slider", "Homepage, no slider", "Strona główna bez slidera", "Nasza strona główna", "New homepage", "Modern homepage", "Nowoczesna strona główna"]) {
+      expect([wish, start([wish, "Services"])]).toEqual([wish, [[], ["services"], []]]);
+    }
+    // The start page and others: each has its place.
+    for (const wish of ["Homepage & contact", "Homepage, contact"]) expect([wish, start([wish])]).toEqual([wish, [[], ["contact"], ["contact-form"]]]);
+    expect(start(["Homepage, about us, contact"])).toEqual([[], ["about", "contact"], ["contact-form"]]);
+    expect(start(["Home, about us, services and contact pages"])).toEqual([[], ["about", "services", "contact"], ["contact-form"]]);
+    // A function with pages of its own keeps them.
+    expect(start(["Homepage with booking"])).toEqual([[], ["booking"], []]);
+    expect(start(["Homepage builder"])).toEqual([[], ["homepage-builder"], []]);
+  });
+
+  it("what a wish for the start page lists stands there, and what is not known is asked about", () => {
+    const LANDING = { type: "landing-page" } as const;
+    for (const [wish, blocks, unknown, project] of [
+      ["Homepage: hero, services, testimonials", ["services", "reviews"], "hero", LANDING],
+      ["Homepage: hero, services, testimonials", ["services", "reviews"], "hero"],
+      ["Strona główna: baner, usługi, opinie", ["services", "reviews"], "baner", { ...LANDING, ...PL }],
+      ["Homepage with about us, offer and prices", ["about", "offer", "prices"], undefined],
+      ["Homepage with a loan calculator", ["loan-calculator"], undefined],
+      ["Christmas offer on the front page", [], "Christmas offer"],
+      ["Logos of clients on the homepage", [], "Logos of clients"],
+    ] as [string, string[], string | undefined, Partial<ProjectBrief["project"]>?][]) {
+      expect([wish, start([wish], project)]).toEqual([wish, [blocks, [], []]]);
+      const asked = planned(brief([wish], project)).gaps.find(({ id }) => id === "start-page-parts");
+      expect([wish, asked?.question.match(/"([^"]*)"/)?.[1], asked?.severity]).toEqual([wish, unknown, unknown === undefined ? undefined : "optional"]);
+    }
+    // A page of the same name keeps its own block.
+    expect(start(["Homepage: hero, services, testimonials", "Services"])).toEqual([["services", "reviews"], ["services"], []]);
   });
 
   it("titles are the client's words in the language of the brief only, and known names in Polish, English and German", () => {
@@ -265,8 +385,45 @@ describe("what a feature is about", () => {
     expect(titles(["Pricing", "Price list"], "prices")).toEqual(["Prices"]);
     expect(titles(["Menu with wines"], "menu")).toEqual(["Menu"]);
     expect(titles(["Cennik"], "prices")).toEqual(["Prices"]);
+    // "Our" belongs to the name, but not the words that call it a page.
+    expect(titles(["Our projects"], "portfolio")).toEqual(["Our projects"]);
+    expect(titles(["our staff"], "team")).toEqual(["Our staff"]);
+    expect(titles(["Nasza kadra"], "team", ["pl"])).toEqual(["Nasza kadra"]);
+    expect(titles(["Strona O nas"], "about", ["pl"])).toEqual(["O nas"]);
+    expect(titles(["Zakładka Cennik"], "prices", ["pl"])).toEqual(["Cennik"]);
+    expect(titles(["The team"], "team")).toEqual(["Team"]);
+    expect(titles(["Projects page"], "portfolio")).toEqual(["Projects"]);
+    for (const features of [["Projects", "Our projects"], ["Our projects", "Projects"]]) expect(titles(features, "portfolio")).toEqual(["Projects"]);
+    expect(titles(["Projects", "Our work"], "portfolio")).toEqual(["Our work"]);
+    // The plain name of a list is a name too, so two wishes do not agree on the longer one.
+    for (const [features, id, locale, title] of [
+      [["Blog", "Articles"], "blog", "en", "Blog"],
+      [["News", "News and events"], "news", "en", "News"],
+      [["Aktualności", "Aktualności i ogłoszenia"], "news", "pl", "Aktualności"],
+    ] as const) {
+      for (const order of [[...features], [...features].reverse()]) expect([order, titles(order, id, [locale])]).toEqual([order, [title]]);
+    }
+    expect(titles(["News and events"], "news")).toEqual(["News and events"]);
+    // A name in both languages of the site.
+    expect(titles(["O nas / About us"], "about", ["pl", "en"])).toEqual(["O nas", "About us"]);
+    expect(titles(["Our projects / Realizacje"], "portfolio", ["pl", "en"])).toEqual(["Realizacje", "Our projects"]);
     // The delivery alone promises no returns.
     expect(titles(["Koszty dostawy", "Zwroty i reklamacje"], "delivery", ["pl"])).toEqual(["Koszty dostawy"]);
+  });
+});
+
+describe("titles in lower case", () => {
+  const menu = (features: string[], locale: string): (string | null | undefined)[] =>
+    planned(brief(features, { locales: [locale] })).site.pages.filter(({ navigation }) => navigation === "primary").map(({ versions }) => versions[0]?.title);
+
+  it("get a capital letter like the known names beside them", () => {
+    expect(menu(["cennik", "plan zajęć", "nasi trenerzy", "wynajem sali"], "pl")).toEqual(["Cennik", "Plan zajęć", "Nasi trenerzy", "Wynajem sali"]);
+    expect(menu(["calculator"], "en")).toEqual(["Calculator"]);
+  });
+
+  it("keep a name that begins with a small letter, and the mark that belongs to a question", () => {
+    expect(menu(["eBike rental", "iPhone repair", "Why us?", "how it works!"], "en")).toEqual(["eBike rental", "iPhone repair", "Why us?", "How it works!"]);
+    expect(menu(["Jak zacząć?"], "pl")).toEqual(["Jak zacząć?"]);
   });
 });
 
@@ -287,6 +444,42 @@ describe("one wish, one place", () => {
     const plan = planned(brief(features, { locales: ["pl", "en"] }));
     expect(plan.site.forms.map(({ id }) => id)).toEqual(["contact-form"]);
     expect(ids(plan)).toEqual(["home", "contact", "privacy"]);
+  });
+
+  it("all names of one subject are one block, with a title in each language", () => {
+    const both = planned(brief(["O nas", "About us", "Usługi", "Services", "Cennik", "Prices"], { locales: ["pl", "en"] }));
+    expect(["about", "services", "prices"].map((id) => page(both, id).blocks.map(({ id: one, titles }) => [one, ...titles.map(({ title }) => title)]))).toEqual([
+      [["about", "O nas", "About us"]],
+      [["services", "Usługi", "Services"]],
+      [["prices", "Cennik", "Prices"]],
+    ]);
+    expect(holds(["FAQ", "Frequently asked questions"])).toMatchObject({ faq: ["faq"] });
+    expect(holds(["Reviews", "Testimonials"])).toMatchObject({ reviews: ["reviews"] });
+    expect(page(planned(brief(["Privacy policy", "Terms and privacy policy"])), "privacy").blocks.map(({ id }) => id)).toEqual(["privacy"]);
+    // A wording that says more is a text of its own.
+    expect(holds(["Menu", "Menu with wines"]).menu).toHaveLength(2);
+  });
+
+  it("contact data is one page in any words, and its question speaks of a map only where one is", () => {
+    expect(holds(["Dojazd", "Godziny otwarcia", "Telefon i adres"], { locales: ["pl"] })).toEqual({ home: ["introduction"], contact: ["map", "contact"] });
+    expect(holds(["Address and map"])).toMatchObject({ contact: ["contact", "map"] });
+    const question = (features: string[]): string | undefined => planned(brief(features)).gaps.find(({ id }) => id === "usual-pages")?.question;
+    for (const wish of ["Address", "Address and map", "Phone and address"]) expect([wish, question([wish])]).toEqual([wish, 'Does the site also need "About us"? Such a site usually has this, and the plan does not.']);
+    expect(question(["Map"])).toContain("contact data beside the map");
+    expect(Object.keys(holds(["Business phone", "Business address"]))).toEqual(["home", "business-phone", "business-address"]);
+  });
+
+  it("a refused contact page is not brought back by the hours, the address or the map: they stand on the start page", () => {
+    expect(holds(["No contact page", "Opening hours"])).toEqual({ home: ["introduction", "contact"] });
+    expect(holds(["No contact page", "Map", "Address"])).toEqual({ home: ["introduction", "map", "contact"] });
+    expect(holds(["Bez kontaktu", "Mapa dojazdu"], { locales: ["pl"] })).toEqual({ home: ["introduction", "map"] });
+    expect(holds(["Bez strony kontaktowej", "Godziny otwarcia", "Usługi"], { locales: ["pl"] })).toEqual({ home: ["introduction", "contact"], services: ["services"] });
+    // A form for something else is no wish for contact.
+    expect(holds(["No contact page", "Application form for volunteers", "Map"])).toMatchObject({ home: ["introduction", "map"] });
+    // The client contradicts himself, and another question asks; and a refused form is no refused page.
+    expect(holds(["No contact page", "Contact form", "Map"])).toMatchObject({ contact: ["contact-form", "map"] });
+    expect(planned(brief(["No contact page", "Contact form", "Map"])).gaps.map(({ id }) => id)).toContain("capability-conflict");
+    expect(holds(["No contact form", "Map"])).toMatchObject({ contact: ["map"] });
   });
 
   it("a contact form for somebody else is another one", () => {
@@ -368,6 +561,175 @@ describe("one wish, one place", () => {
     for (const wanted of ["Services without hidden fees", "No-obligation price list", "Nie tylko oferta", "About us", "Offer, no FAQ"]) expect([wanted, onlyRefuses(wanted)]).toEqual([wanted, false]);
     page(plan, "home").sources.push({ from: "feature", feature: 1 });
     expect(problems(plan)).toMatch(/features\.1 is refused/);
+  });
+
+  it("a refusal also counts with where, for how long, or behind its thing", () => {
+    for (const wish of ["No prices on the site", "Brak cennika na stronie", "No testimonials (yet)", "Bez opinii na razie", "There is no FAQ", "Nie ma cennika", "FAQ not needed", "Cennik nie jest potrzebny", "No need for a price list", "Not needed: FAQ", "Niepotrzebne: blog", "No online sales"]) {
+      expect([wish, ids(planned(brief([wish, "Services"])))]).toEqual([wish, ["home", "services"]]);
+    }
+    for (const wish of ["No services in August", "No menu for children", "No returns on sale items"]) expect([wish, ids(planned(brief([wish])))[1]]).not.toEqual([wish, undefined]);
+  });
+
+  /** The plan of one wish: the pages of the menu by id and title, and the question about what stands beside the refusal. */
+  const beside = (wish: string, locale = "en"): { menu: string[]; asked: boolean } => {
+    const plan = planned(brief([wish], { locales: [locale] }));
+    expect([wish, problems(plan), verifyPlan(plan).ok]).toEqual([wish, "", true]);
+    return {
+      menu: plan.site.pages.filter(({ navigation }) => navigation === "primary").map(({ id, versions }) => `${id}: ${versions[0]?.title ?? ""}`),
+      asked: plan.gaps.some(({ id, question }) => id === "refused-features" && question.includes(wish)),
+    };
+  };
+
+  it("a refusal of one page, a list of refusals and a shop that is not there yet refuse only that, and are no title", () => {
+    const LANDING = { type: "landing-page" } as const;
+    for (const [wish, project] of [
+      ...[["Bez filmu na stronie głównej", LANDING], ["Bez slidera na stronie głównej", LANDING], ["No video on the front page", LANDING]],
+      ...[["No form on the contact page"], ["No prices on the services page"]],
+      ...[["Not needed: shop, blog"], ["Niepotrzebne: sklep, blog"], ["Not needed: blog, gallery, newsletter"], ["We don't sell online yet"]],
+    ] as [string, Partial<ProjectBrief["project"]>?][]) {
+      const plan = planned(brief([wish, "Services"], project));
+      expect([wish, problems(plan), ids(plan).filter((id) => id !== "services"), plan.site.everywhere, plan.site.forms]).toEqual([wish, "", ["home"], [], []]);
+      expect(page(plan, "home").blocks.map(({ id }) => id).filter((id) => id !== "services")).toEqual(["introduction"]);
+    }
+    for (const wish of ["We don't sell online; orders by phone", "We don't sell online yet, but you can order by e-mail", "No need for a shop, we sell at markets", "Instead of a shop, a catalogue"]) {
+      expect([wish, beside(wish)]).toEqual([wish, { menu: [], asked: true }]);
+    }
+    // What one page goes without, another one may have.
+    expect(holds(["No prices on the services page", "Prices", "Services"])).toMatchObject({ prices: ["prices"], services: ["services"] });
+    expect(planned(brief(["No form on the contact page", "Contact"])).gaps.map(({ id }) => id)).toContain("capability-conflict");
+  });
+
+  it("a refused bespoke function with another way of doing it is no page, and is asked about", () => {
+    for (const [wish, locale] of [
+      ...[["No app, only by phone"], ["No app, just call us"], ["No delivery, only in the restaurant"], ["No delivery, in-store only"], ["No forum, only e-mail"], ["No quiz, just text"], ["No calculator, we quote by hand"]],
+      ...[["Bez dowozu, tylko na miejscu", "pl"], ["Bez dostawy, tylko w lokalu", "pl"], ["Bez aplikacji, wystarczy strona", "pl"], ["Bez forum, tylko e-mail", "pl"], ["Bez kalkulatora, wyceniamy ręcznie", "pl"]],
+    ] as [string, string?][]) {
+      expect([wish, beside(wish, locale)]).toEqual([wish, { menu: [], asked: true }]);
+      expect([wish, planned(brief([wish])).features[0]]).toEqual([wish, { source: wish, capabilities: [], standardPage: false, custom: false, excluded: true }]);
+    }
+    for (const [wish, menu, locale] of [
+      ["No calculator, but a price list", "prices: Price list"],
+      ["No app, only a blog", "blog: Blog"],
+      ["No app, only a loan calculator", "loan-calculator: Loan calculator"],
+      ["Bez aplikacji, tylko telefon", "contact: Kontakt", "pl"],
+      // A wish of its own beside the refusal.
+      ["No app; baking workshops", "baking-workshops: Baking workshops"],
+    ] as [string, string, string?][]) {
+      expect([wish, beside(wish, locale)]).toEqual([wish, { menu: [menu], asked: false }]);
+    }
+    expect(planned(brief(["No calculator, but a price list"])).features[0]).toMatchObject({ standardPage: true, custom: false });
+  });
+
+  it("a refusal with an alternative is no page, and what stands beside it is asked about", () => {
+    for (const wish of [
+      ...["No online payments, cash only", "No online booking - only by phone", "No shop, only a catalogue", "No shop only a catalogue", "Not a shop, a catalogue", "No price list, prices on request"],
+      ...["No menu online, only PDF", "No contact page, just a phone number in the footer", "We don't want a shop, just a catalogue", "No gallery but a video", "No blog, FAQ or team page"],
+      ...["No online sales, only in the shop", "We don't sell online, only in our store in Leeds"],
+      ...["Bez płatności online, tylko przelew", "Bez sklepu - tylko katalog produktów", "Nie chcemy sklepu, tylko katalog"],
+    ]) {
+      expect([wish, beside(wish)]).toEqual([wish, { menu: [], asked: true }]);
+    }
+  });
+
+  it("an alternative that names a page or a function is planned by its own name", () => {
+    for (const [wish, menu, locale] of [
+      ["No contact form, only phone number", "contact: Contact"],
+      ["No FAQ, only a phone number", "contact: Contact"],
+      ["Bez rezerwacji online, tylko telefon", "contact: Kontakt", "pl"],
+      ["No about us page, but a team page", "team: Team"],
+      ["Bez galerii, tylko opinie klientów", "reviews: Opinie klientów", "pl"],
+      ["No shop, only offer and prices", "offer-and-prices: Offer and prices"],
+      ["No online shop, but gift vouchers", "gift-vouchers: Gift vouchers"],
+      ["Bez cennika, ceny na zapytanie", "ceny-na-zapytanie: Ceny na zapytanie", "pl"],
+      ["Nie chcemy cennika, tylko formularz kontaktowy", "contact: Kontakt", "pl"],
+      ["No careers page; send applications by e-mail", "send-applications-by-e-mail: Send applications by e-mail"],
+      ["No video, only photos", "photos: Photos"],
+      // The refusal behind the page, or in place of another one.
+      ["Offer, no FAQ", "offer: Offer"],
+      ["Team (no photos)", "team: Team"],
+      ["Services without prices", "services: Services"],
+      ["Catalogue instead of a shop", "catalogue: Catalogue"],
+      ["Katalog zamiast sklepu", "katalog: Katalog", "pl"],
+      ["Events instead of news", "events: Events"],
+      ["Bez formularza kontaktowego, ale z numerem telefonu", "contact: Kontakt", "pl"],
+      ["Bez opinii, ale z realizacjami", "portfolio: Realizacje", "pl"],
+      ["Bez FAQ; za to cennik", "prices: Cennik", "pl"],
+      ["Wystarczy numer telefonu, bez formularza", "contact: Kontakt", "pl"],
+      ["A phone number is enough, no form", "contact: Contact"],
+    ] as [string, string, string?][]) {
+      expect([wish, beside(wish, locale)]).toEqual([wish, { menu: [menu], asked: false }]);
+    }
+    expect(beside("We don't want a blog, only a newsletter").menu).toEqual([]);
+    const booking = planned(brief(["No need for an account to book"]));
+    expect(ids(booking)).toEqual(["home", "booking", "privacy"]);
+    expect(booking.gaps.map(({ id }) => id)).not.toContain("accounts-unplanned");
+    // A refused part is not offered again as something that was forgotten.
+    const gaps = planned(brief(["No careers page; send applications by e-mail"])).gaps.map(({ id }) => id);
+    expect(gaps).not.toContain("feature-parts-unplanned");
+    expect(planned(brief(["No about us page, but prices", "Contact"])).gaps.map(({ id }) => id)).not.toContain("usual-pages");
+  });
+
+  it("what only sounds like a refusal keeps the client's words", () => {
+    for (const wish of ["No win no fee", "No waste cooking tips", "Not only weddings", "Not just coffee", "No-obligation price list", "No smoking policy", "Meals without meat", "Services, no hidden fees"]) {
+      expect([wish, beside(wish)]).toEqual([wish, { menu: [expect.stringMatching(`: ${wish}$`)], asked: false }]);
+    }
+    // What no page and no function of a site is, describes the subject, in whatever way it is written.
+    for (const [wish, locale] of [
+      ...[["Menu (no gluten)"], ["Menu, no gluten"], ["Menu without gluten"], ["Events, no tickets needed"], ["Services, no appointment needed"], ["Renting instead of buying"], ["Delivery without contact"]],
+      ...[["Menu, bez mięsa", "pl"], ["Menu (bez glutenu)", "pl"], ["Menu bez mięsa", "pl"], ["Leasing zamiast kupna", "pl"]],
+    ] as [string, string?][]) {
+      expect([wish, beside(wish, locale)]).toEqual([wish, { menu: [expect.stringContaining(`: ${wish}`)], asked: false }]);
+      expect([wish, readWish(wish).wanted]).toEqual([wish, wish]);
+    }
+    for (const [wish, wanted] of [["Rooms, no booking", "Rooms"], ["Menu, no prices", "Menu"], ["Menu (bez cen)", "Menu"], ["Team without photos", "Team"]]) expect([wish, readWish(wish ?? "").wanted]).toEqual([wish, wanted]);
+    expect(beside("Zbędne kilogramy", "pl").menu).toEqual(["zbedne-kilogramy: Zbędne kilogramy"]);
+    expect(beside("Brak barier - oferta dla niepełnosprawnych", "pl").menu).toEqual([expect.stringMatching(/: Brak barier - oferta dla niepełnosprawnych$/)]);
+    expect(readWish("We don't want an app, only for doctors").wanted).toBe("We don't want an app, only for doctors");
+  });
+
+  it("contact without a form has the contact data and no form", () => {
+    for (const wish of [
+      ...["Contact but no form", "Contact, no form", "Contact without a form", "Contact by phone only, no form", "Phone instead of a contact form", "Kontakt bez formularza", "Telefon zamiast formularza"],
+      ...["Contact, but no form", "Contact, but without a form", "Contact page, but no form", "Contact, no forms please", "Contact, we don't want a form", "Contact, no form and no map", "Contact, form not needed", "Contact: 0123 456 789, no form"],
+      ...["Kontakt, ale bez formularza", "Kontakt, lecz bez formularza", "Kontakt - ale bez formularza", "Kontakt (ale bez formularza)", "Kontakt, nie chcemy formularza", "Kontakt, bez formularza i mapy", "Kontakt bez mapy i formularza", "Kontakt: 123 456 789, bez formularza"],
+    ]) {
+      const plan = planned(brief([wish]));
+      expect([wish, page(plan, "contact").blocks.map(({ kind }) => kind), plan.site.forms]).toEqual([wish, ["contact"], []]);
+    }
+    for (const wish of ["Contact page with map, no form", "Contact without a form, with a map"]) expect([wish, holds([wish])]).toMatchObject([wish, { contact: ["contact", "map"] }]);
+    for (const wish of ["Contact the team, no form", "Contact in German, no form"]) expect([wish, planned(brief([wish])).site.forms]).toEqual([wish, []]);
+    // One form that is refused leaves the other one.
+    expect(planned(brief(["Application form, no contact form"])).site.forms.map(({ id }) => id)).toEqual(["application-form"]);
+    for (const wish of ["Contact", "Contact form, no newsletter", "Contact form without file upload", "Contact, no booking form", "Contact form, no long forms", "Contact, no newsletter and contact form"]) expect([wish, planned(brief([wish])).site.forms.map(({ id }) => id)]).toEqual([wish, ["contact-form"]]);
+  });
+
+  it("what stands in place of the contact form is a wish of its own, and there is no form", () => {
+    for (const [wish, held, same] of [
+      ["Prices instead of a contact form", { prices: ["prices"] }, "Prices"],
+      ["FAQ instead of a contact form", { faq: ["faq"] }, "FAQ"],
+      ["Reviews instead of a contact form", { reviews: ["reviews"] }, "Reviews"],
+      ["Cennik zamiast formularza kontaktowego", { prices: ["prices"] }, "Cennik"],
+      ["FAQ zamiast formularza kontaktowego", { faq: ["faq"] }, "FAQ"],
+      ["Calculator instead of a contact form", { calculator: ["calculator"] }, "Calculator"],
+      ["Newsletter instead of a contact form", { home: ["introduction", "newsletter"] }, "Newsletter"],
+      ["Live chat instead of a contact form", { home: ["introduction"] }, "Live chat"],
+    ] as [string, Record<string, string[]>, string][]) {
+      for (const features of [[wish], [wish, same]]) {
+        expect([features, holds(features)]).toEqual([features, { home: ["introduction"], ...held }]);
+        expect([features, planned(brief(features)).site.forms.map(({ id }) => id).filter((id) => id !== "newsletter")]).toEqual([features, []]);
+      }
+    }
+    expect(planned(brief(["Live chat instead of a contact form"])).site.everywhere.map(({ id }) => id)).toEqual(["live-chat"]);
+  });
+
+  it("what the whole site goes without is no page", () => {
+    for (const wish of ["No animations", "No stock photos", "No cookies", "No animations or pop-ups", "Bez animacji", "Bez zdjęć stockowych", "Bez reklam", "No app, only a website", "No Polish, only English", "Tylko po polsku, bez angielskiego"]) {
+      const plan = planned(brief([wish, "Services"]));
+      expect([wish, ids(plan), plan.site.everywhere.length]).toEqual([wish, ["home", "services"], 1]);
+    }
+    // A language school offers them.
+    expect(ids(planned(brief(["English", "German for beginners"])))).toEqual(["home", "english", "german-for-beginners"]);
+    for (const other of ["No sugar cakes", "Animations for children", "Cookies", "Bez glutenu"]) expect([other, isAboutWholeSite(other)]).toEqual([other, false]);
   });
 });
 
@@ -482,6 +844,13 @@ describe("readPlan refuses a site", () => {
       (p) => void Object.assign(page(p, "booking"), { parent: "blog", navigation: "none", versions: ["en", "de"].map((locale) => ({ locale, path: "blog/2", title: null })) }),
       /that of a further page of the list/,
     ],
+    [
+      "with a page at the address of a further page of a list that is not above it",
+      "en-outdoor",
+      (p) => void ["en", "de"].forEach((locale) => move(p, "booking", locale, "blog/2")),
+      /"blog\/2" \(de\) lies below the list "blog", which is not above it/,
+    ],
+    ["with a page at the address of an entry of a list that is not above it", "en-outdoor", (p) => move(p, "booking", "de", "blog/foo"), /"blog\/foo" \(de\) lies below the list "blog"/],
     // Blocks and forms
     ["with a block id twice on a page", "pl-bakery", (p) => void (block(p, "contact", 1).id = "map"), /page "contact": block "map" occurs more than once/],
     ["with a block id twice on every page", "en-outdoor", (p) => void p.site.everywhere.push(...p.site.everywhere.slice(0, 1)), /block for every page "live-chat" occurs more than once/],
@@ -570,6 +939,28 @@ describe("the section Pages of the report", () => {
     expect(report).toContain("`/services/`, `/de/leistungen/`, `/uk/services/`, `/fr/services/`, and 2 more");
     expect(report).toContain("- The client gives the title, which is not known in every language, of Home (`home`), Price of a trip (`price-of-a-trip`), Services (`services`).");
     expect(report).toContain("- The address comes from the words of the feature and changes with them: Price of a trip (`price-of-a-trip`).");
+  });
+
+  it("names the titles of blocks that are not settled, each with its page", () => {
+    const report = section(planned(brief(["Guided tour booking for the groups", "School booking with a teacher"], { locales: ["en", "de"] })));
+    expect(report).toContain(
+      "- The client gives the title, which is not known in every language, of booking `guided-tour-booking-for-the-groups` on Booking (`booking`), booking `school-booking-with-a-teacher` on Booking (`booking`).",
+    );
+    // The introduction has no title on any site, and a block that is called as its page is named with it.
+    expect(section(planned(brief(["Services"], { locales: ["en", "de"] })))).not.toContain("The client gives the title");
+    const same = section(planned(brief(["Price of a trip"], { locales: ["en", "de"] })));
+    expect(same).toContain("of Price of a trip (`price-of-a-trip`).");
+  });
+
+  it("shows on a site of one page what its sections are called, and when the header has no room for all", () => {
+    const wishes = ["Loan calculator for the family", "About us", "Pricing", "Team", "Reviews", "Partners", "FAQ"];
+    const landing = (features: string[]): string => section(planned(brief(features, { type: "landing-page", locales: ["en", "de"] })));
+    const report = landing(wishes);
+    expect(report).toContain('custom `loan-calculator-for-the-family` "Loan calculator for the family", text `about` "About us"');
+    expect(report).toContain("- The client gives the title, which is not known in every language, of custom `loan-calculator-for-the-family` on Home (`home`).");
+    expect(report).not.toContain("The header has room");
+    expect(landing([...wishes, "Blog"])).toContain("- The header has room for 7 entries, and the site has 8 sections and pages for it: not all of them can stand there.");
+    expect(section(planned(brief(["About us"])))).not.toContain('text `about` "About us"');
   });
 
   it("shows the client's words as words, not as Markdown", () => {

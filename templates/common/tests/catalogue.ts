@@ -52,7 +52,7 @@ export function catalogue(locale: string): Part[] {
         ["Section", {}, [["Stack", {}, [
           ["Heading", { level: 2 }, [short]],
           ["Grid", { as: "ul" }, [
-            ["li", {}, [["Card", { title: short, level: 3, href: "#" }, [["Text", {}, [long]], ["Text", { look: "note" }, [second]]], [["Figure", {}, [picture]]]]]],
+            ["li", {}, [["Card", { title: short, level: 3, href: "#" }, [["Text", {}, [long]], ["Text", { look: "note" }, [second]]], [["Figure", { caption: long }, [picture]]]]]],
             ["li", {}, [["Card", { title: long, level: 3, href: "#" }, [["Text", { look: "note" }, [third]]], [["Figure", { shape: "square" }, [["picture", {}, [tall]]]]]]]],
             ["li", {}, [["Card", { title: word, level: 3 }, [["Text", {}, [word]]]]]],
             ["li", {}, [["Card", { title: third, level: 3 }, [["Text", {}, [long]]], [["Figure", { shape: "tall" }, [picture]]]]]],
@@ -64,7 +64,7 @@ export function catalogue(locale: string): Part[] {
           ["Grid", { as: "ul", columns: "compact" }, [
             ["li", {}, [["Card", { title: second, level: 3, href: "#", size: "compact" }, [["Badge", {}, [short]], ["Text", { look: "note" }, [price(12)]]], [["Figure", { shape: "square", image: { ...image(), alt: short }, eager: true }]]]]],
             ["li", {}, [["Card", { title: `${third} ${short}`, level: 3, href: "#", size: "compact" }, [["Text", { look: "note" }, [price(1234.5)]]], [["Figure", { shape: "square", missing: { id: "square", text: second } }]]]]],
-            ["li", {}, [["Card", { title: word, level: 3, size: "compact" }, [["Badge", {}, [word]]], [["Figure", { shape: "square", image: { ...image(6, 4.5), decorative: true } }]]]]],
+            ["li", {}, [["Card", { title: word, level: 3, size: "compact" }, [["Badge", {}, [word]]], [["Figure", { shape: "square", image: { ...image(6, 4.5), decorative: true }, caption: word }]]]]],
             ["li", {}, [["Card", { title: short, level: 3, size: "compact" }, [["Text", { look: "note" }, [long]]]]]],
             ["li", {}, [["Card", { title: third, level: 3, size: "compact" }, [["Badge", {}, [second]]], [["Figure", { shape: "square", missing: { id: "long", text: long } }]]]]],
           ]],

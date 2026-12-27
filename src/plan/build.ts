@@ -4,7 +4,7 @@ import { designDirection } from "../analysis/design.js";
 import { collectCapabilities, normalizeFeatures } from "../analysis/features.js";
 import { analyzeGaps, constraintCapabilities, hostingConflictGap, sortGaps } from "../analysis/gaps.js";
 import { resolveLocales, wordingLanguages } from "../analysis/locale.js";
-import { planSite, sitePageGaps } from "../analysis/pages.js";
+import { planSite, settleRefusals, sitePageGaps } from "../analysis/pages.js";
 import { buildProfile } from "../analysis/profile.js";
 import { mustUseGap } from "../analysis/unplanned.js";
 import { validateBrief, type ProjectBrief } from "../brief/schema.js";
@@ -72,7 +72,7 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
     throw new Error(`Invalid planning date "${options.today}": expected an ISO date (YYYY-MM-DD).`);
   }
   const brief = validated.brief;
-  const features = normalizeFeatures(brief.features);
+  const features = settleRefusals(normalizeFeatures(brief.features));
   const capabilities = collectCapabilities(features);
   const classification = classifyProject(brief, capabilities);
   const { locales } = resolveLocales(brief, capabilities, features);
