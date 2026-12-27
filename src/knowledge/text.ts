@@ -96,7 +96,7 @@ const ORDINARY_USES: ReadonlyMap<string, OtherUse> = new Map<string, OtherUse>([
   ["artykul*", { rest: "ac|(?:y|ow)? (?:agd|rtv|biurow|spozywcz|papiernicz|gospodarst[a-z]* domow|higieniczn|sanitarn|pierwszej potrzeby)" }],
   ["wpis*", { rest: "ow[eya](?![a-z])|ow(?:ego|ych|ym|emu)|a(?:c(?!h)|n|l|w)|yw|uj|z|[a-z]* (?:na liste zabyt|do (?:rejestr|ewidencj|ksieg(?![a-z]* gosci)|krs|ceidg))" }],
   // Contact: what touches, not whom to reach.
-  ["contact*", { rest: "less|able| (?:lens|adhesive|glue|grill|dermatitis|juggling|improv)| sports?(?: (?:gym|training|injur|class|gear)|(?![a-z ]))" }],
+  ["contact*", { rest: "less|able| (?:lens|adhesive|glue|grill|dermatitis|juggling|improv)| sports?(?: (?:gym|training|injur|class|gear|lesson|tournament|competition|(?:photos?|today)(?![a-z ])|for (?:kids|children|teen|women|men|adults|beginners|everyone|all)(?![a-z]))|(?![a-z ]))" }],
   ["kontakt*", { rest: "ron|or|(?<!(?:informacje|dane) kontakt)ow(?:(?:e|ego|ym) zoo|(?:e|y|ych) (?:sport|zapal))|(?<=(?:sport|sport[yu]|sportow|klej|kleje|grill|grille) kontakt)ow" }],
   // Accounts, chat, languages: the circus, the hide of a photographer, the multi-core processor.
   ["konto*", { rest: "r|tek" }],
