@@ -17,11 +17,19 @@ export interface AccessWish {
   sure: boolean;
   /** Whether it says so by a refusal ("No access without a login"): then it refuses no login. */
   byRefusal: boolean;
+  /** Whether it refuses accounts or a login beside the door ("Members only, no accounts"). */
+  noAccount?: true;
+  /** Whether it is about the time before the launch only ("On a password until we open"). */
+  forNow?: true;
+  /** Whether it leaves something open that nobody can tell from the rest yet ("Everything except the home page is for members only"). */
+  excepting?: true;
 }
 
 const words = (body: string, flags = ""): RegExp => new RegExp(`(?<![a-z0-9])(?:${body})(?![a-z0-9])`, flags);
 const everywhere = (body: string): RegExp => words(body, "g");
 const wordsOf = (source: string): string => normalizeText(source).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+/** The words with a comma where a clause ends, so that a refusal does not reach into the next one. */
+const clausesOf = (source: string): string => normalizeText(source).replace(/[,;:.!?()|]+/g, " , ").replace(/[^\p{L}\p{N},]+/gu, " ").trim();
 const squeezed = (text: string): string => text.replace(/ {2,}/g, " ").trim();
 
 // --- who ------------------------------------------------------------------------------------------------------------------
@@ -30,29 +38,49 @@ const squeezed = (text: string): string => text.replace(/ {2,}/g, " ").trim();
 const ONE_BY_ONE =
   "employees?|staff|personnel|team members?|members?|dealers?|wholesalers?|resellers?|distributors?|suppliers?|contractors?|franchisees?|partners?|investors?|shareholders?|trustees?|" +
   "subscribers?|residents?|tenants?|clients?|customers?|patients?|students?|pupils?|trainees?|volunteers?|teachers?|drivers?|doctors?|nurses?|healthcare professionals?|" +
+  "authori[sz]ed(?: users?| persons?| people)?|alumni|alumnus|owners?|the board|" +
   "(?:logged|signed) in(?: users?| visitors?)?|registered(?: users?| visitors?| members?)?|" +
   "pracowni\\w*|personelu|zalogi|zespolu|czlonk\\w*|klubowicz\\w*|dealer\\w*|hurtowni\\w*|kontrahent\\w*|dostawc\\w*|podwykonawc\\w*|franczyzobiorc\\w*|partner\\w*|inwestor\\w*|" +
   "akcjonariusz\\w*|udzialowc\\w*|wspolnik\\w*|zalogowan\\w*|zarejestrowan\\w*(?: uzytkownik\\w*)?|mieszkanc\\w*|lokator\\w*|najemc\\w*|klient\\w*|pacjent\\w*|uczni\\w*|" +
-  "student\\w*|kursant\\w*|wolontariusz\\w*|nauczyciel\\w*|kierowc\\w*|lekarz\\w*|abonent\\w*|dzialkowc\\w*";
+  "student\\w*|kursant\\w*|wolontariusz\\w*|nauczyciel\\w*|kierowc\\w*|lekarz\\w*|abonent\\w*|dzialkowc\\w*|upowaznion\\w*|uprawnion\\w*|absolwent\\w*|wlasciciel\\w*|zarzad(?:u|em|owi|zie)?";
 const TOGETHER =
-  "guests?|family|families|friends|relatives|grandparents|loved ones|parents?|invited(?: people| guests| ones)?|invitees?|attendees?|participants?|" +
+  "guests?|family|families|friends|relatives|grandparents|loved ones|parents?|invited(?: people| guests| ones)?|(?:people|those|guests) (?:who |whom |that )?we invite|invitees?|attendees?|participants?|" +
   "gosc\\w*|rodzin\\w*|dziadk\\w*|bliskich|krewnych|przyjaciol|znajomych|rodzic\\w*|zaproszon\\w*|uczestnik\\w*";
 const GROUP = `(?:${ONE_BY_ONE}|${TOGETHER})`;
 const NAMES_ONE_BY_ONE = words(ONE_BY_ONE);
 /** "Family members" are the family. */
 const FAMILY_MEMBERS = everywhere("family members?|members of (?:the |our )?family|czlonk\\w* (?:naszej |najblizszej )?rodziny");
 
+// --- what ---------------------------------------------------------------------------------------------------------------
+
+/** Things that a website holds and a place does not. */
+const HELD =
+  "galer\\w*|gallery|galleries|albums?|album\\w*|photos?|pictures?|zdjec\\w*|foto\\w*|documents?|documentation|dokument\\w*|papers|data ?sheets?|files?|plik\\w*|materials?|material\\w*|downloads?|pobrani\\w*|minutes|protokol\\w*|" +
+  "price ?lists?|cennik\\w*|podstron\\w*|zakladk\\w*|aktualnosc\\w*|articles?|artykul\\w*|recordings?|nagra\\w*|video\\w*|wideo|film\\w*|directory|reports?|raport\\w*|announcements?|ogloszen\\w*|" +
+  "komunikat\\w*|knowledge base|baz\\w* wiedzy|uchwal\\w*|resolutions?|procedur\\w*|procedures?|instrukcj\\w*|manuals?|blog|pages?|rotas?";
+/** Things that may as well be at the place itself: a zone, a menu, a timetable. */
+const MAY_BE_HELD =
+  "prices?|cen|ceny|section|sekcj\\w*|area|zone|stref\\w*|czesc|part|news|forum|spis\\w*|list|lista|calendar|kalendarz\\w*|form|formularz\\w*|shop|sklep\\w*|catalogue|katalog\\w*|menu|schedule|grafik\\w*|" +
+  "plan\\w*|wynik\\w*|results";
+/** What is private or not public when a sentence says so of it; a private area, part or menu may as well be at the place itself. */
+const SHOWN_THING = `${HELD}|prices?|cen|ceny|news|forum|lista|list|calendar|kalendarz\\w*|shop|sklep\\w*|catalogue|katalog\\w*|wynik\\w*|results|everything|wszystko`;
+const SITE_NAME = "(?:web ?)?site|website|stron\\w*|witryn\\w*|serwis\\w*|portal\\w*|platform\\w*";
+
 // --- how ------------------------------------------------------------------------------------------------------------------
 
-const SITE_PART = "stron\\w*|witryn\\w*|galeri\\w*|album\\w*|dokument\\w*|sekcj\\w*|podstron\\w*|cennik\\w*|stref\\w*|forum|materialy|zdjecia|pliki|calosc";
+const SITE_PART = "site|stron\\w*|witryn\\w*|galeri\\w*|album\\w*|dokument\\w*|sekcj\\w*|podstron\\w*|cennik\\w*|stref\\w*|forum|materialy|zdjecia|pliki|calosc";
 /** A password, a PIN or a code that opens something. */
 const KEY = words(
-  "(?:password|pin|code) protected|na (?:kod|pin)|passcode|pin code|access code|(?:with|behind|by|for) (?:\\w+ ){0,2}?password|" +
+  "(?:password|pin|code) protect(?:ed|s)?|protected (?:by|with) (?:an? |the )?(?:pin|code)|na (?:kod|pin)|passcode|pin code|access codes?|(?:with|behind|by|for) (?:\\w+ ){0,2}?password|" +
+    "codes? from (?:the |your |an )?invitation|kod\\w* z zaproszeni\\w*|zabezpiecz\\w* (?:\\w+ ){0,3}?haslem|" +
     "password (?:for|to (?:see|view|open|enter|access)|needed|required|only|protection)|(?:requires?|needs?|knows?|knowing|enter\\w*|has|have) (?:a |the )?password|" +
     "chronion\\w* haslem|zabezpieczon\\w* haslem|(?:z|za) haslem|(?:dostep\\w*|wejsci\\w*|otwieran\\w*|widoczn\\w*|logowani\\w*) (?:\\w+ ){0,2}?(?:haslem|na haslo|kodem)|" +
     `(?:${SITE_PART}) (?:\\w+ ){0,2}?na haslo|po (?:podaniu|wpisaniu) hasla|` +
     "haslo (?:dla (?:gosci|rodzin\\w*|klient\\w*|rodzic\\w*|uczestnik\\w*)|dostepu|do (?:strony|galerii|witryny))|kod(?:em)? dostepu|kodu dostepu|pinem",
 );
+/** "Gallery with a PIN"; a map has pins of another kind. */
+const PIN = words("(?:with|by|behind|using) (?:an? |the |one )?pins?(?! codes?)|z pinem");
+const PIN_ON_MAP = words("maps?|map[aeyi]|badges?|przypink\\w*");
 /** The password of an account, unless the site itself is named with it. */
 const LOGIN = words("log ?in|login\\w*|logow\\w*|sign in");
 const LOGIN_TO_SITE = words("site|stron\\w*|galler\\w*|galeri\\w*");
@@ -65,26 +93,82 @@ const NO_KEY = everywhere(
   "(?:reset\\w*|recover\\w*|chang\\w*|forg[oe]t\\w*|lost|manag\\w*) (?:(?:of|the|your|a) ){0,3}passwords?|passwords? (?:reset\\w*|recovery|manager\\w*|change\\w*|hint)|" +
     "(?:reset\\w*|odzyskiwani\\w*|zmian\\w*|przypomn\\w*|przypomin\\w*) hasl\\w*|(?:no|without|without an?|without any|no need for|no need for a|bez|bez koniecznosci podawania) (?:passwords?|hasla|kodu dostepu)",
 );
+/** What speaks of passwords without a door: a lesson about them, a game, the trade of a host. */
+const ABOUT_KEYS = words(
+  "tutorials?|how to|guides?|poradnik\\w*|blog (?:article|post)|hosting|contests?|konkurs\\w*|krzyzow\\w*|crosswords?|escape rooms?|quests?|wordpress\\w*|excel",
+);
+/** Names a lesson, unless it is about what belongs to it ("Course materials password protected"). */
+const LESSON = words("courses?|kurs|kursy|szkoleni\\w*|workshops?|warsztaty|webinar\\w*|lessons?");
 /** A test version behind a password says nothing about the site that is published. */
 const BEFORE_LAUNCH = words(
   "test version|staging|preview version|before (?:the )?(?:launch|publication|going live)|until (?:the )?launch|wersj\\w* (?:testow\\w*|robocz\\w*)|" +
     "przed (?:publikacja|startem|uruchomieniem)|do czasu (?:publikacji|startu|uruchomienia)",
 );
 
+/** What goes on after the launch as well. */
+const ALSO_AFTER = words("also|as well|too|and after|rowniez|takze|i po|oraz po|a takze");
+const MONTH = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|stycz|lut|marc|kwie|maj|czerw|lip|sierp|wrze|pazdz|listop|grud";
+/** A door for some time only: what is published afterwards is open. "Hidden until login" has no end. */
+const FOR_NOW = words(
+  `until(?! (?:\\w+ ){0,3}?(?:log|logs|logged|login|sign|signs|signed|signing|logging)(?![a-z]))|till|while (?:we|it|the site) (?:build|is being built|are building)|(?:during|under) construction|preview of|(?:then|afterwards|later) (?:open|public)|` +
+    `for now|temporar\\w*|w budowie|(?:podczas|w trakcie|na czas) (?:budowy|prac|tworzenia)|do (?:czasu|momentu|otwarcia|startu|premiery|uruchomienia|publikacji|konca)|do \\d{1,2} (?:${MONTH})\\w*|` +
+    "(?:potem|pozniej|nastepnie) (?:publiczn\\w*|otwart\\w*)|na razie|tymczasow\\w*|podglad\\w* (?:strony|witryny)",
+);
+
 const ONLY = "only|exclusively|solely|just|tylko|wylacznie|jedynie";
 /** What may stand between "only" and "for", so that "Only local produce for our guests" is about the produce. */
-const OPEN_TO = "available|accessible|access|reachable|open|visible|viewable|intended|meant|and|exclusively|i|oraz|wylacznie|dostepn\\w*|widoczn\\w*|otwart\\w*|przeznaczon\\w*|do uzytku";
+const OPEN_TO = "be|seen|shown|displayed|shared|used|read|viewed|opened|byc|jest|sa|available|accessible|access|reachable|open|visible|viewable|intended|meant|and|exclusively|i|oraz|wylacznie|dostepn\\w*|widoczn\\w*|otwart\\w*|przeznaczon\\w*|do uzytku";
 const LIMITED_TO = "(?:restricted|limited|reserved)(?: access)? (?:to|for)|(?:zastrzezon\\w*|zarezerwowan\\w*) (?:tylko |wylacznie )?dla";
 const ONLY_FOR = words(
   `(?:(?:${ONLY}) (?:(?:${OPEN_TO}) ){0,3}(?:for|to|by|dla)|${LIMITED_TO}) (?:\\w+ ){0,3}?${GROUP}|` +
-    `(?:${ONLY}) (?:\\w+ ){0,2}?${GROUP} (?:\\w+ ){0,4}?(?:can|may|should|see|have access|has access|widz\\w*|moga|maja dostep|ma dostep)|` +
-    `(?:for|dla) (?:\\w+ ){0,2}?${GROUP} (?:only|exclusively|tylko|wylacznie)|` +
-    "(?:members?|staff|employees?|guests?|clients?|customers?|family|dealers?|residents?|parents?|partners?|investors?|patients?|subscribers?|invitation) only|" +
-    "(?:tylko|wylacznie) (?:z|za|na) zaproszeni\\w*",
+    `(?:${ONLY}) (?:\\w+ ){0,2}?${GROUP} (?:\\w+ ){0,4}?(?:can|may|should|see|shown|have access|has access|widz\\w*|moga|maja dostep|ma dostep)|` +
+    `(?:for|dla) (?:\\w+ ){0,2}?${GROUP} (?:(?:of|from|z|ze) (?:\\w+ ){1,3}?)?(?:only|exclusively|tylko|wylacznie)|` +
+    `(?:widz\\w*|zobacz\\w*|oglada\\w*|(?:ma|maja) dostep|dostep (?:ma|maja)) (?:tylko|wylacznie|jedynie) (?:\\w+ ){0,2}?${GROUP}|` +
+    "(?:members?|staff|employees?|guests?|clients?|customers?|family|dealers?|residents?|parents?|partners?|investors?|patients?|subscribers?|alumni|owners?|authori[sz]ed (?:users?|persons?|people)|invitation|invite) only|" +
+    `(?:${ONLY}) (?:by|on|with|through) (?:an? |the |our )?invit\\w*|(?:tylko|wylacznie) (?:z|za|na) zaproszeni\\w*`,
 );
+/** "Only our employees", and nothing else: who the site is for, or what it is about ("Only authorised dealers"). */
+const ONLY_PEOPLE = new RegExp(`^(?:only|exclusively|tylko|wylacznie|jedynie) (?:[a-z]+ ){0,2}?${GROUP}$`);
+/** Closes a site or a document, and says of a medicine how it is taken. */
+const INTERNAL_USE = words("internal use(?: only)?|(?:do )?uzytku wewnetrznego");
+/** "Each couple sees only their own gallery": one password for all would show it to the others. */
+const OWN_ONLY = words(
+  `(?:sees?|views?|opens?|access to|widzi|widza|(?:ma|maja) dostep do) (?:${ONLY}) (?:their|his|her|its|swoj\\w*|wlasn\\w*)|(?:${ONLY}) (?:see|sees|view|open|access) (?:their|his|her|its)`,
+);
+/** Who changes the site, and who is shown on it: neither says who may see it. */
+const EDITS_ONLY = words(
+  `(?:edit(?:ing|s)?|publishing|changing|updating|edycj\\w*|edytowani\\w*|publikowani\\w*|zmienianie) (?:\\w+ ){0,3}?(?:${ONLY}) (?:for|by|to|dla|przez)|` +
+    `(?:edited|published|changed|updated|maintained|edytowan\\w*|publikowan\\w*|zmienian\\w*|aktualizowan\\w*) (?:${ONLY}) (?:by|przez)|` +
+    `(?:${ONLY}) (?:\\w+ ){0,2}?${GROUP} (?:\\w+ ){0,2}?(?:edit|publish|change|update|maintain|edytowac|edytuj\\w*|publikowac|publikuj\\w*|zmieniac|zmieniaj\\w*|aktualizowac|aktualizuj\\w*)`,
+);
+const SHOWN_ONLY = words(`(?:${ONLY}) (?:\\w+ ){0,3}?${GROUP} (?:\\w+ ){0,3}?(?:shown|appear|presented|pokazan\\w*|pokazywan\\w*|przedstawi\\w*)(?=$| (?:on|in|here|there|na|w|tu)(?![a-z]))`);
+const SEES = words("sees?|seen|view|viewed|read|open|visit|widz\\w*|zobacz\\w*|czyta\\w*|oglada\\w*|przeglada\\w*");
 /** "Visible to parents" without "only" may just say whom it is for. */
 const SHOWN_TO = words(`(?:visible|widoczn\\w*|dostepn\\w*) (?:\\w+ ){0,2}?(?:to|for|dla) (?:\\w+ ){0,2}?${GROUP}`);
 const FOR_ALL = words("all|every\\w*|any\\w*|wszystk\\w*|kazd\\w*|disab\\w*|niepelnosprawn\\w*|wheelchair|wozk\\w*|wcag|always|zawsze|24|free of charge");
+const LOG_IN = "log ?in|logging in|sign ?in|signing in";
+/** A door that each person opens with a login. It counts beside the site or a thing on it: "Comments after logging in" closes no page. */
+const LOGIN_DOOR = words(
+  `(?:behind|after|until) (?:an? |the |one )?(?:\\w+ )?(?:${LOG_IN}|login wall)|(?:requir\\w*|needs?) (?:an? |the |users to |visitors to |people to |you to )?(?:${LOG_IN}|account)|` +
+    `(?:must|have to|has to|need to|needs to|should) (?:first )?(?:(?:log|sign) in|be (?:logged|signed) in) (?:first |before|to (?:see|view|open|access|read|enter|visit|download)(?![a-z]))|` +
+    `(?:log|logs|sign|signs) in to (?:see|view|open|access|read|download|enter|visit)|(?:${LOG_IN}) (?:only|(?:is )?(?:required|needed))|` +
+    "wymaga\\w* (?:logowania|zalogowania|konta)|(?:po|za) (?:za)?logowani(?:u|em)|(?:za)?log(?:owac|uj\\w*)(?: sie)? (?:\\w+ )?(?:zeby|aby|by) (?:\\w+ )?(?:zobaczyc|widziec|obejrzec|przeczytac|pobrac|wejsc|otworzyc)",
+);
+/** The login of a function on an open page. */
+const LOGIN_TO_ACT = words(
+  "(?:comment(?:s|ing)?|komentarz\\w*|komentowani\\w*|order(?:s|ing)?|zamowieni\\w*|zamawiani\\w*|bookings?|rezerwacj\\w*|reviews?|opini\\w*|ratings?|purchases?|zakup\\w*|posting) (?:\\w+ )?(?:after|behind|requir\\w*|po|za|wymaga\\w*)",
+);
+/** A login beside the site or a thing on it, in words that no rule reads. */
+const LOGIN_WORD = words(`${LOG_IN}|logins?|log(?:s|ged) in|sign(?:s|ed) in|logow\\w*|zalogow\\w*|loguj\\w*`);
+/** The place where one signs in, and the way: no part of the site that somebody would close. */
+const LOGIN_PLACE = everywhere(
+  `(?:${LOG_IN}|admin) (?:pages?|forms?|screens?|buttons?|panels?|boxes|box|area)|(?:stron\\w*|formularz\\w*|przycisk\\w*|ekran\\w*|panel\\w*) logowania|logowani\\w* (?:do|przez) (?:panel\\w*|cms|google|facebook\\w*)`,
+);
+/** "Job board, login not needed". */
+const NO_LOGIN = everywhere(
+  `(?:not|never|[a-z]{2,6}n t) (?:(?:requir\\w*|needs?|have|has|want|ask|to|an?|the|for|any|users|visitors|be) ){0,5}(?:${LOG_IN}|logged in)|nie (?:trzeba|musza|musi|musisz|potrzeba) (?:sie )?(?:za)?logowac|` +
+    `(?:no|without|bez|nie wymaga\\w*) (?:\\w+ )?(?:${LOG_IN}|logowani\\w*|zalogowani\\w*)|(?:${LOG_IN}|logowanie) (?:(?:is|jest) )?(?:not|nie) (?:needed|required|necessary|wymagan\\w*|potrzebn\\w*)|(?:${LOG_IN}) (?:optional|unnecessary)`,
+);
 /** Whoever is logged in: no other wording speaks of the site itself so plainly. */
 const LOGGED_IN = words("(?:logged|signed) in|after (?:logging|signing) in|after log ?in|zalogowan\\w*|po zalogowaniu");
 /** "Prices visible after logging in". */
@@ -104,24 +188,30 @@ const LINK = words(
 const NET = "(?:intranet|extranet|ekstranet)(?!(?:s|ow)(?![a-z]))\\w*";
 const ZONE = words(
   `${NET}|(?:wewnetrzn\\w*|pracownicz\\w*) (?:portal\\w*|stron\\w*|serwis\\w*|witryn\\w*|baz\\w* wiedzy)|(?:portal\\w*|stref\\w*|panel\\w*|serwis\\w*) (?:pracowni\\w*|wewnetrzn\\w*)|` +
-    "internal (?:site|website|web ?site|portal|area|pages?|knowledge base|documents?)|(?:employee|staff) (?:portal|area|zone|site|website|intranet)|data room",
+    "internal (?:site|website|web ?site|portal|area|pages?(?! (?:anchors?|templates?|links?|linking|navigation|layouts?|banners?|design))|knowledge base|documents?)|(?:employee|staff) (?:portal|area|zone|site|website|intranet)|data room",
 );
 const ZONE_IS_SITE = /^(?:(?:our|the|an|company|corporate|nasz|firmowy|a) ){0,2}(?:(?:intranet|extranet|ekstranet)(?![a-z])|internal (?:site|website|portal)(?![a-z])|wewnetrzn\w* (?:portal|strona|serwis)(?![a-z]))/;
 /** The door of another system. */
 const LINK_TO_ZONE = words(
   "(?:link\\w*|odnosnik\\w*|przycisk\\w*|button|przejsci\\w*) (?:\\w+ ){0,3}?(?:do|to|for) (?:\\w+ ){0,3}?(?:intranet\\w*|extranet\\w*|ekstranet\\w*|portal\\w*|strefy|panelu|area|site|website)",
 );
-/** An intranet as a trade: what a software house builds for others. */
+/** The zones that a software house sells; "internal pages" and "data room" are too common for that. */
+const ZONE_NAME = `(?:${NET}|portal\\w* (?:pracowni\\w*|wewnetrzn\\w*)|(?:employee|staff) portals?)`;
+/** An intranet as a trade, what a software house builds for others, and one that is there already and stays. */
 const ZONE_ELSEWHERE = words(
-  "(?:intranet|extranet) (?:solutions?|software|consulting|vendors?)|(?:intranet|extranet|ekstranet)(?:s|ow|y|ach|ami)",
+  "(?:intranet|extranet|ekstranet)(?:s|ow|y|ach|ami)|" +
+    `(?:offers?|ofert\\w*|services?|uslug\\w*|case stud(?:y|ies)|portfolio|realizacj\\w*|wdroz\\w*|wdraz\\w*|we (?:build|make|sell|develop|implement|create|design)|develop\\w*|sprzeda\\w*|tworzymy|budujemy|projektujemy|products?|produkt\\w*|` +
+    `consulting|solutions?|training|szkoleni\\w*|articles? (?:on|about)|poradnik\\w*|guides?|already have|mamy(?: juz)?|istniejac\\w*|existing|integrat\\w*|integracj\\w*) (?:\\w+ ){0,3}?${ZONE_NAME}|` +
+    `${ZONE_NAME} (?:(?:and|or|i|lub|oraz) \\w+ )?(?:\\w+ )?(?:products?|produkt\\w*|demo|modules?|modul|development|services?|solutions?|software|consulting|vendors?|implementations?|design|integrations?|migrations?|for sale|stays|remains|unchanged|zostaje|pozostaje|bez zmian)|` +
+    `${ZONE_NAME} (?:for|dla) (?:\\w+ )?(?:clinics|hospitals|schools|companies|businesses|firms|organi[sz]ations|offices|firm|przedsiebiorstw|szkol|szpitali|klinik|gmin|urzedow)`,
 );
 
 const HIDDEN = "private|hidden|secret|closed|locked|unlisted";
 /** What may stand between "private" and "gallery"; a "private school website" is that of a private school. */
 const KIND_OF_PAGE = "family|clients?|customers?|guests?|members?|wedding|photo|picture|online|own|our|wholesale|dealers?|trade|password protected";
 const CLOSED = words(
-  `(?:${HIDDEN}) (?:(?:${KIND_OF_PAGE}) ){0,2}(?:site|website|pages?|galler(?:y|ies)|albums?|price lists?|section|link|photos|area for \\w+)|` +
-    "(?:prywatn|ukryt|tajn|zamkniet)\\w* (?:(?:rodzinn\\w*|slubn\\w*|internetow\\w*|hurtow\\w*|klienck\\w*) )?(?:stron|witryn|galeri|album|cennik|sekcj|podstron|link|zdjeci)\\w*|" +
+  `(?:${HIDDEN}) (?:(?:${KIND_OF_PAGE}) ){0,2}(?:site|website|pages?|galler(?:y|ies)|albums?|price lists?|prices|section|link|photos|area for \\w+)|` +
+    "(?:prywatn|ukryt|tajn|zamkniet)\\w* (?:(?:rodzinn\\w*|slubn\\w*|internetow\\w*|hurtow\\w*|klienck\\w*) )?(?:stron|witryn|serwis|portal|platform|galeri|album|cennik|sekcj|podstron|link|zdjeci)\\w*|" +
     "(?:strona|witryna|galeria|podstrona|sekcja|cennik) (?:prywatn[ay]|ukryt[ay]|tajn[ay]|zamkniet[ay])",
 );
 const CLOSED_ELSEWHERE = words(
@@ -130,13 +220,23 @@ const CLOSED_ELSEWHERE = words(
 );
 
 const PUBLIC_THING = "stron\\w*|witryn\\w*|galeri\\w*|album\\w*|zdjeci\\w*";
+/** What the refusal of publicity stands beside, and how a sentence says that something is so. */
+const NOT_THING = `(?:${SHOWN_THING}|${PUBLIC_THING})`;
+const BE = "is|are|to be|must be|should be|will be|shall be|has to be|have to be|needs? to be|stays?";
+const BYC = "(?:ma|maja|powinn\\w*|musi|musza|moze|moga) byc|jest|sa|bedzie|beda";
+/** People from outside; "języki obce" are languages. */
+const STRANGERS = "strangers|outsiders|the public|the outside|unauthori[sz]ed(?: people| persons?| users?)?|(?<!jezyk\\w{0,4} )obc(?:y|ych|ym)|(?:osob\\w* )?(?:postronn\\w*|niepowolan\\w*|nieupowaznion\\w*|nieuprawnion\\w*|z zewnatrz)";
 /** Says it by a refusal: "not public", "Nikt obcy nie może wejść". */
 const NOT_PUBLIC = words(
-  "(?:site|website|page|everything|photos?|gallery|albums?) (?:is |are |to be |must be |should be |stays? |has to be )?(?:private|not public)(?=$| (?:and|but|please))|" +
+  `(?:site|website|page|everything|photos?|gallery|albums?) (?:(?:${BE}) )?(?:private|not public)(?=$| (?:and|but|please))|(?:${SHOWN_THING}) (?:${BE}) private(?=$| (?:and|but|please))|` +
     "(?:make|keep) (?:(?:the|this|our|whole) ){0,3}(?:site|website|page|everything|photos|gallery) private|" +
     "not (?:to )?(?:be )?(?:made )?public(?! (?:holidays?|transport|sector|procurement|money|funds?))|not (?:be )?open to (?:the )?(?:public|every(?:one|body))|" +
     `(?:${PUBLIC_THING}) (?:ma byc |maja byc |jest |sa |powinn\\w* byc )?(?:prywatn[aey]|niepubliczn\\w*)(?=$| (?:i|a|ale|na))|` +
-    `(?:${PUBLIC_THING}) (?:(?:ma|maja|powinn\\w*|moze|moga|jest|sa) )?nie (?:(?:ma|maja|powinn\\w*|moze|moga|jest|sa|byc) ){0,2}publiczn\\w*|` +
+    `(?:${SHOWN_THING}) (?:${BYC}) (?:prywatn[aey]|niepubliczn\\w*)(?=$| (?:i|a|ale|na))|` +
+    `${NOT_THING} (?:\\w+ ){0,2}?nie (?:(?:ma|maja|powinn\\w*|moze|moga|jest|sa|byc) ){0,2}publiczn\\w*|` +
+    `not (?:be )?(?:seen|visible|accessible|available|shown|open|viewed) (?:to|by|for) (?:\\w+ )?(?:${STRANGERS})|(?:do not|don t|never|not) (?:let|allow|show) (?:\\w+ ){0,3}?(?:${STRANGERS})|hide (?:\\w+ ){1,4}?from (?:\\w+ )?(?:${STRANGERS})|` +
+    "(?:do not|don t|never) make (?:\\w+ ){0,3}?public|nie (?:udostepnia|pokazywa|publikowa)\\w* (?:\\w+ ){0,3}?publicznie|nie upubliczniac|" +
+    `nie(?:dostepn|widoczn)\\w* (?:\\w+ )?(?:dla|przez) (?:\\w+ )?(?:${STRANGERS})|z zewnatrz (?:\\w+ )?niedostepn\\w*|nie (?:pokazywac|udostepniac) (?:\\w+ ){0,3}?(?:${STRANGERS})|` +
     `(?:nie chcemy|nie chce|do not want|don t want) (?:\\w+ ){0,4}?(?:${PUBLIC_THING}|sites?|website|pages?|gallery|photos?|albums?) (?:\\w+ ){0,2}?(?:public|publiczn\\w*)(?! (?:holidays?|transport|sector))|` +
     "(?:nobody|no one|no strangers|nikt obcy|nikt z zewnatrz|nikt poza|nobody else|strangers (?:must not|should not|cannot|can t)|obcy nie) (?:\\w+ ){0,5}?(?:see|enter|open|widz\\w*|zobacz\\w*|wejsc|wejdzie)",
 );
@@ -150,7 +250,7 @@ const LOCKED = words(
 const LOCKED_BY_LOGIN = words(LOGINS);
 const LOCKED_BY_KEY = words(KEYS);
 
-// --- what -----------------------------------------------------------------------------------------------------------------
+// --- the whole site or a part ---------------------------------------------------------------------------------------------
 
 const OCCASION = "wedding|slub\\w*|wesel\\w*|jubilee|jubileusz\\w*|birthday|urodzin\\w*|party|anniversary|baptism|chrzcin\\w*|chrzest|komuni\\w*|funeral|memorial";
 /** Words that say nothing beside the door: what is left when they are taken out is what it stands before. */
@@ -163,93 +263,187 @@ const FILLER =
   "widz\\w*|zobacz\\w*|wej\\w*|mozna|moga|osob\\w*|podani\\w*|wpisani\\w*|zalogowaniu|prywatn\\w*|ukryt\\w*|tajn\\w*|zamkniet\\w*|wewnetrzn\\w*|link\\w*|stron\\w*|witryn\\w*|serwis\\w*|portal\\w*|" +
   "internetow\\w*|www|intranet\\w*|extranet\\w*|ekstranet\\w*|firm\\w*|nasz\\w*|sieci|kto|ktorzy|znaja|zna|goscie|" +
   "public|publiczn\\w*|not|no|bez|brak|make|keep|must|should|strangers?|nikt|obcy|moze|powinn\\w*|nie|zewnatrz|poza|oprocz|unless|except|pin|code|niepubliczn\\w*|izb\\w*|wspolnot\\w*|klub\\w*|invitations?|zaproszeni\\w*|want|don t|chcemy|zeby|aby|byla|" +
-  "stowarzyszeni\\w*|fundacj\\w*|szpital\\w*|szkol\\w*|przedszkol\\w*|biur\\w*|zarzad\\w*|associations?|hospital|clubs?|school|office|board|reachable|haslo|hasla|kodu?|please|prosze|prosimy|strictly";
+  "stowarzyszeni\\w*|fundacj\\w*|szpital\\w*|szkol(?:a|y|e|o|ach|om)?|szkoln\\w*|przedszkol\\w*|biur\\w*|zarzad\\w*|associations?|hospital|clubs?|school|office|board|reachable|haslo|hasla|kodu?|please|prosze|prosimy|strictly|" +
+  "require|needs?|shall|will|being|first|before|they|them|we|you|us|seeing|anything|something|use|used|uses|protect|protects|codes?|pins?|invites?|every(?:one|body)|building|platform\\w*|any|" +
+  "entry|entrance|wstep\\w*|that|which|ktor\\w*|musi|musza|bedzie|wymaga\\w*|zalogowania|logowani\\w*|zaloguj\\w*|logowac|zalogowac|trzeba|sie|by|wszystk\\w*|zabezpiecz\\w*|uzytku|uzytkownik\\w*|mieszkan|domow|lokali|but|ale|lecz|konta?|accounts?|obc(?:ych|ym)|" +
+  "postronn\\w*|niepowolan\\w*|outsiders|unauthori[sz]ed|allow|let|show|shown";
 const BESIDE_NOTHING = everywhere(`${GROUP}|${OCCASION}|${FILLER}|\\d+`);
 
-/** Things that a website holds and a place does not. */
-const HELD =
-  "galer\\w*|gallery|galleries|albums?|album\\w*|photos?|pictures?|zdjec\\w*|foto\\w*|documents?|documentation|dokument\\w*|papers|data ?sheets?|files?|plik\\w*|materials?|material\\w*|downloads?|pobrani\\w*|minutes|protokol\\w*|" +
-  "price ?lists?|cennik\\w*|podstron\\w*|zakladk\\w*|aktualnosc\\w*|articles?|artykul\\w*|recordings?|nagra\\w*|video\\w*|wideo|film\\w*|directory|reports?|raport\\w*|announcements?|ogloszen\\w*|" +
-  "komunikat\\w*|knowledge base|baz\\w* wiedzy|uchwal\\w*|resolutions?|procedur\\w*|procedures?|instrukcj\\w*|manuals?|blog|pages?|rotas?";
-/** Things that may as well be at the place itself: a zone, a menu, a timetable. */
-const MAY_BE_HELD =
-  "prices?|cen|ceny|section|sekcj\\w*|area|zone|stref\\w*|czesc|part|news|forum|spis\\w*|list|lista|calendar|kalendarz\\w*|form|formularz\\w*|shop|sklep\\w*|catalogue|katalog\\w*|menu|schedule|grafik\\w*|" +
-  "plan\\w*|wynik\\w*|results";
 const WEB_THING = words(`${HELD}|${MAY_BE_HELD}`);
 const HELD_THING = words(HELD);
 const AT_THE_PLACE = words(
   "hotel\\w*|spa|basen\\w*|pools?|parking\\w*|saun\\w*|silowni\\w*|gym|plac\\w* zabaw|playground|beach|plaz\\w*|restaura\\w*|lounge|bar|taras\\w*|ogrod\\w*|garden|garage|" +
-    "rabat\\w*|znizk\\w*|discount\\w*|promocj\\w*|special|specjaln\\w*|deals?|lower|nizsz\\w*|free|darmow\\w*|bezplatn\\w*|gratis",
+    "rabat\\w*|znizk\\w*|discount\\w*|promocj\\w*|menu|trails?|szlak\\w*|roads?|routes?|caves?|jaskin\\w*|special|specjaln\\w*|deals?|lower|nizsz\\w*|free|darmow\\w*|bezplatn\\w*|gratis",
 );
 /** The site named with the door before it: whatever else it says, the whole site is meant. */
 const SITE_FIRST = words(
-  `(?:site|website|strona|witryna|portal) (?:(?:${OCCASION}|internetow\\w*|www|is|are|be|to|should|must|will|jest|ma|byc|powinna|bedzie|visible|available|accessible|open|dostepn\\w*|widoczn\\w*|` +
+  `(?:site|website|strona|witryna|portal) (?:(?:${OCCASION}|internetow\\w*|www|is|are|be|to|should|must|will|jest|ma|musi|moze|has|needs|shall|can|may|byc|powinna|bedzie|visible|available|accessible|open|dostepn\\w*|widoczn\\w*|` +
     "otwart\\w*|for|the|our|dla|cala|calkowicie|w calosci|fully|members|staff|employees|clients|family|guests|rodziny|gosci|czlonkow|klientow|pracownikow) ){0,5}" +
     `(?:${ONLY}|password protected|behind (?:a |one )?password|with (?:a |one )?password|chronion\\w* haslem|zabezpieczon\\w* haslem|na haslo|z haslem|za haslem)|` +
     `password protected (?:(?:${OCCASION}|family|private) ){0,2}(?:site|website)|(?:private|prywatna) (?:(?:${OCCASION}|family|rodzinna|internetowa) ){0,2}(?:site|website|strona|witryna)`,
 );
+/** "Closed website for the residents of the Lipowa estate": the site is closed, whatever else is said of the people. */
+const CLOSED_SITE = words(`^(?:closed|private|zamkniet\\w*|prywatn\\w*) (?:${SITE_NAME}) (?:for|dla)`);
+/** All pages are the site, and no part of it. */
+const ALL_PAGES = everywhere("(?:all|every|each|wszystki\\w*|kazd\\w*) (?:(?:the|of|our|its|nasze|naszych) ){0,2}(?:web ?pages?|pages?|subpages?|podstron\\w*|stron(?:y|a)?)");
+/** What is left when something is taken out: "the rest only for members", "everything except the home page". */
+const REST = "rest(?! (?:areas?|rooms?|zones?|days?|homes?|stops?|and))|remainder|(?<!(?:nobody|no one|anyone|anybody|someone) )else|reszt\\w*|pozostal\\w*";
+const REST_CLOSED = words(`(?:${REST}) (?:\\w+ ){0,4}?(?:${ONLY}|password|haslo|haslem|login|zalogowani\\w*|private|prywatn\\w*|closed|zamkniet\\w*)`);
+const REST_OPEN = words(`(?:everything|all|site|website|wszystko|calosc|strona|${REST}) (?:\\w+ ){0,3}?(?:public|open|publiczn\\w*|otwart\\w*|jawn\\w*|ogolnodostepn\\w*|for every\\w*|for all|dla wszystkich)`);
+const EXCEPT = words("except|apart from|other than|excluding|oprocz|poza|z wyjatkiem|za wyjatkiem");
+const WHOLE = words("whole (?:site|website)|entire (?:site|website)|everything|site|website|cal[aey]j?|calosc|wszystk\\w*|stron[aey]|witryn\\w*");
 const PART_OF_SITE = words("parts?|sections?|areas?|zones?|pages?|subpages?|corner|rest|except|czesc\\w*|sekcj\\w*|podstron\\w*|zakladk\\w*|reszta|oprocz|poza");
 
-/** Words that can mean a closed door: a wording with them that no rule reads is asked about, never passed over. */
+/** Places on a site that are often for some people only, and the words that say so. */
+const DOOR_PLACE = "portals?|areas?|zones?|section|stref\\w*|portal\\w*|sekcj\\w*";
+const LIMITED = "restricted|limited|protected|secured?|ograniczon\\w*|chronion\\w*|zastrzezon\\w*|kontrolowan\\w*";
 const DOUBT_THING = `(?:${HELD}|${MAY_BE_HELD}|groups?|grup\\w*|site|website|stron\\w*|witryn\\w*|serwis\\w*|case stud(?:y|ies)|information|informacj\\w*)`;
+/** Words that can mean a closed door: a wording with them that no rule reads is asked about, never passed over. */
 const DOUBT = words(
   "passwords?|haslo|hasla|haslem|(?:access|entry|entrance) (?:with|by) (?:a |the )?(?:code|pin)|(?:dostep|wejscie) (?:\\w+ )?(?:po podaniu |na )?(?:kodu?|kodem|pinu?)|niepubliczn\\w*|non public|portal (?:mieszkan\\w*|pracowni\\w*|rodzic\\w*|czlonk\\w*)|" +
+    `(?:${DOOR_PLACE}) (?:(?:for|dla) )?(?:(?:the|our|naszych) )?(?:${ONE_BY_ONE})|(?:${ONE_BY_ONE}) (?:portal|area|zone)|(?:portal|area|zone) (?:\\w+ ){1,2}?(?:for|dla) (?:\\w+ )?(?:${ONE_BY_ONE})|` +
+    `(?:${LIMITED}) (?:access|dostep\\w*|areas?|zones?|sections?|stref\\w*|sekcj\\w*|contents?|tresc\\w*|site|website|stron\\w*)|(?:access|dostep\\w*|stref\\w*|tresc\\w*) (?:(?:is|jest) )?(?:${LIMITED})|` +
+    `(?:secur\\w*|bezpieczn\\w*|confidential|poufn\\w*) (?:\\w+ )?(?:${HELD})|` +
+    `(?:${HELD}) (?:\\w+ ){0,5}?(?:${STRANGERS}|(?:with|z) (?:\\w+ )?(?:codes?|kod(?:em|ami)))|(?:${STRANGERS}) (?:\\w+ ){0,5}?(?:${HELD})|` +
+    `(?:not|nie|never) (?:\\w+ ){0,4}?(?:public|publiczn\\w*)(?! (?:holidays?|transport|sector|procurement|money|funds?)) (?:\\w+ ){0,3}?(?:${HELD})|(?:${HELD}) (?:\\w+ ){0,4}?(?:not|nie|never) (?:\\w+ ){0,4}?(?:public|publiczn\\w*)|` +
     `(?:${HELD}) (?:\\w+ ){0,3}?(?:(?:for|dla) (?:(?:our|the|naszych) )?(?:employees|staff|members|pracownikow|personelu|czlonkow)|(?:for|dla) (?:\\w+ ){1,2}?(?:only|exclusively|tylko|wylacznie)|(?:only|exclusively|tylko|wylacznie) (?:for|dla))|` +
     `(?:private|secret|hidden|internal|closed|restricted|confidential|prywatn(?!osc)\\w*|tajn\\w*|ukryt\\w*|wewnetrzn\\w*|zamkniet\\w*|zastrzezon\\w*|poufn\\w*) ${DOUBT_THING}|` +
     `${DOUBT_THING} (?:prywatn[aey]|tajn[aey]|ukryt[aey]|wewnetrzn[aey]|zamkniet[aey]|zastrzezon[aey]|poufn[aey])`,
 );
+/** "Not everybody should see the site", "Strona nie dla każdego". */
+const NOT_FOR_ALL = words(
+  `(?:not|nie) (?:every(?:one|body)|all|kazd\\w*|wszyscy) (?:\\w+ ){0,3}?(?:see|enter|widz\\w*|zobacz\\w*|wejsc)|(?:${SITE_NAME}) (?:(?:is|jest) )?(?:not|nie) (?:for|dla) (?:every(?:one|body)|all|kazdego|wszystkich)|(?:${SITE_NAME}) (?:\\w+ ){1,3}?(?:prywatn[ay]|private)$`,
+);
+/** "Only for" somebody, and nothing else: nobody says so of a public page. Age and sex are no door. */
+const FOR_SOMEBODY_ONLY = /^(?:(?:access|entry|dostep|wstep|site|website|strona|is|jest|open|available|dostepn\w*) ){0,4}(?:only|exclusively|strictly|tylko|wylacznie|jedynie) (?:for|dla) (?!(?:all|every|wszystk|adult|doros|pelnolet|osob pelnolet|wom[ae]n|men|man|kobiet|mezczyzn|kids|child|dzieci|senior|order|zamowien|\d))[a-z]+(?: [a-z]+){0,2}$/;
 const NO_DOUBT = words(
-  "private (?:messages?|area hire|art gallery|collection|lessons?|tuition)|prywatn\\w* (?:wiadomosc\\w*|galeri\\w* sztuki|kolekcj\\w*|lekcj\\w*)|" +
+  "wheelchair\\w*|disab\\w*|niepelnosprawn\\w*|private (?:messages?|area hire|art gallery|collection|lessons?|tuition)|prywatn\\w* (?:wiadomosc\\w*|galeri\\w* sztuki|kolekcj\\w*|lekcj\\w*)|" +
     "(?:schowek|drzwi|medycyn\\w*|audyt\\w*) wewnetrzn\\w*|internal (?:medicine|doors?|audits?)|closed (?:on|for|during)|zamkniet\\w* (?:w|we|od|do)|" +
-    "nasze haslo|rabat na haslo|pod haslem|krzyzow\\w*|hasl[oa] (?:reklamow\\w*|przewodni\\w*|dnia|kampanii|firmy|roku)|(?:for|dla) (?:all|every\\w*|wszystkich)",
+    "nasze haslo|rabat na haslo|pod haslem|krzyzow\\w*|hasl[oa] (?:reklamow\\w*|przewodni\\w*|dnia|kampanii|firmy|roku)|(?:for|dla) (?:all|every\\w*|wszystkich)|" +
+    "(?:integrat\\w*|integracj\\w*|zintegrow\\w*|connected|synced|polaczen\\w*|polaczon\\w*) (?:\\w+ ){0,3}?(?:portals?|portal\\w*|areas?|stref\\w*)|" +
+    "(?:protected|chronion\\w*) (?:areas?|obszar\\w*) (?:of|nature|landscape|species|przyrody|krajobrazu)|(?:qr|kod\\w* qr|source|postal|postcode|discount|promo\\w*) codes?|internal pages? (?:anchors?|templates?|links?|linking|navigation|layouts?|banners?|design)",
+);
+
+/** What may stand between a refusal and the door that it refuses: "must not be", "nie powinna być". */
+const NOT_A =
+  "be|is|are|to|have|has|need|needs|want|wants|should|must|will|get|a|an|any|the|our|it|this|site|website|page|just|byc|jest|sa|ma|maja|moze|moga|powinn\\w*|musi|musza|bedzie|beda|chce|chcemy|zadn\\w*|tej|calej|cala|stron\\w*|" +
+  "witryn\\w*|zeby|aby|byla|byl|bylo|byly";
+/** A door that the client refuses: "The website must not be password protected", "Strona nie jest tylko dla członków", "To nie jest intranet". */
+const OPEN_DOOR = everywhere(
+  `(?:not|never|nothing|nie|nic|[a-z]{2,6}n t) (?:(?:${NOT_A}) ){0,6}(?:` +
+    `(?:password|pin|code) protect\\w*|(?:behind |with |by )?(?:an? |any |the )?(?:passwords?|login)(?: protect\\w*)?|(?:chronion\\w*|zabezpieczon\\w*|zabezpieczac) (?:zadnym )?hasl\\w*|(?:na|za|pod|z) (?:hasl\\w*|logowaniem)|hasl\\w*|logowania|zalogowania|` +
+    `(?:(?:${OPEN_TO}) ){0,2}(?:${ONLY}|restricted|limited|reserved) (?:(?:${OPEN_TO}) ){0,2}(?:for|to|by|dla) (?:\\w+ ){0,2}?${GROUP}|(?:(?:for|dla) (?:\\w+ ){0,2}?${GROUP}|members?|staff|employees?|clients?|customers?|guests?|invitation|login) (?:${ONLY})(?! (?:for|to|by|dla|our|${GROUP}))|` +
+    `private|hidden|closed|locked|secret|prywatn\\w*|ukryt\\w*|tajn\\w*|zamkniet\\w*|(?:(?:internal|company|firmow\\w*|nasz\\w*|wewnetrzn\\w*) )?(?:${NET}|portal\\w*|serwis\\w* wewnetrzn\\w*))`,
 );
 
 /** Hidden from a search engine is not closed to people. */
 const HIDDEN_FROM_SEARCH = everywhere("(?:hidden|closed|locked|unlisted|ukryt\\w*|zamkniet\\w*|niedostepn\\w*) (?:from|for|to|przed|dla|w|on|in) (?:the |all |wszystkimi )?(?:search engines?|google|bing|wyszukiwar\\w*)");
 
+/** A refusal of accounts for everybody; "No accounts for clients" is one for some, and who does without registration may be given an account. */
+const NO_ACCOUNT = words(
+  "(?:no|without|bez|no need for|nie (?:chcemy|chce|potrzebujemy|trzeba)|(?:not|[a-z]{2,6}n t) (?:want|need)) (?:(?:any|an|a|user|member|customer|individual|zadnych|osobnych|indywidualnych) ){0,2}" +
+    "(?:accounts?|log ?ins?|logging in|sign ?ins?|kont|konta|logowania|zakladania kont)(?! (?:pages?|forms?|buttons?|for|dla|of|klient\\w*|uzytkownik\\w*))",
+);
+/** Names an account, or a place that needs one. */
+const ACCOUNT_WORD = words(`accounts?|kont\\w*|log ?ins?|logged in|signed in|sign ?in|logow\\w*|zalogow\\w*|registered|zarejestrowan\\w*|areas?|zones?|stref\\w*|panel\\w*|portal\\w*|${NET}`);
+/** What a login may stand before although the place itself has it as well. */
+const SHOWN_BY_LOGIN = words("prices?|cen|ceny|shop|sklep\\w*|news|forum|catalogue|katalog\\w*|wynik\\w*|results|list|lista");
+const NAMES_SITE = words(SITE_NAME);
+const PUBLIC_SITE = words("(?:web ?)?site|website|stron\\w*|witryn\\w*|serwis\\w*");
+/** "Forum closed" refuses a forum, but an area that is closed is one for some people. */
+const CLOSED_AREA = words("^(?:stref\\w*|sekcj\\w*|areas?|zones?|sections?) (?:closed|zamkniet\\w*)$");
+const FOR_WHOM = words(`for|dla|${GROUP}`);
+const ONLY_WORD = words(ONLY);
+
 /** What a wording leaves beside the door, the people and the words around them. */
 const besideDoor = (text: string): string => squeezed(text.replace(BESIDE_NOTHING, " "));
 
+/** The wording without what only looks like a door, and with one name for the whole site. */
+const settled = (said: string): string =>
+  squeezed(said.replace(FAMILY_MEMBERS, "family").replace(NO_KEY, " ").replace(NOT_ONLY, " ").replace(ALL_PAGES, "site"));
+
 /** `rest`: the text to tell the whole site from a part by, without what the wording refuses beside the door ("Not public, no shop"). */
 function read(said: string, rest = said): AccessWish | undefined {
-  const text = squeezed(said.replace(FAMILY_MEMBERS, "family").replace(NO_KEY, " ").replace(NOT_ONLY, " "));
-  if (BEFORE_LAUNCH.test(said) || LOGGED_IN_OR_NOT.test(text)) return undefined;
+  const text = settled(said);
+  if (LOGGED_IN_OR_NOT.test(text) || SHOWN_ONLY.test(text) || (EDITS_ONLY.test(text) && !SEES.test(text))) return undefined;
+  const beforeLaunch = BEFORE_LAUNCH.test(said);
+  const goesOn = beforeLaunch && (ZONE.test(text) || ALSO_AFTER.test(text));
+  if (beforeLaunch && !goesOn) return undefined;
+
+  const beside = besideDoor(settled(rest));
+  const besideLogin = text.replace(LOGIN_PLACE, " ").replace(NO_LOGIN, " ");
   const elsewhere = CLOSED_ELSEWHERE.test(text);
   const locked = LOCKED.test(said);
-  const key = (locked && LOCKED_BY_KEY.test(said)) || (KEY.test(text) && !KEY_OF_SOMETHING_ELSE.test(text) && !(LOGIN.test(text) && !LOGIN_TO_SITE.test(text)));
-  const login = (locked && !key && LOCKED_BY_LOGIN.test(said)) || AFTER_LOGIN.test(text) || (LOGGED_IN.test(text) && SHOWN_TO.test(text));
+  const pin = PIN.test(text) && !PIN_ON_MAP.test(text);
+  const key = (locked && LOCKED_BY_KEY.test(said)) || ((pin || KEY.test(text)) && !KEY_OF_SOMETHING_ELSE.test(text) && !(LOGIN.test(text) && !LOGIN_TO_SITE.test(text)));
+  const loginDoor = LOGIN_DOOR.test(besideLogin) && !LOGIN_TO_ACT.test(besideLogin) && (beside === "" || HELD_THING.test(beside) || SHOWN_BY_LOGIN.test(beside));
+  const login = (locked && !key && LOCKED_BY_LOGIN.test(said)) || AFTER_LOGIN.test(text) || loginDoor || (LOGGED_IN.test(text) && SHOWN_TO.test(text));
   const elsewhereZone = ZONE_ELSEWHERE.test(text);
   const linked = LINK_TO_ZONE.test(text);
   const zone = !elsewhereZone && !linked && ZONE.test(text);
   const network = NETWORK.test(text);
-  const only = ONLY_FOR.test(text) || network;
+  const ownOnly = OWN_ONLY.test(text) && WEB_THING.test(text);
+  const internal = INTERNAL_USE.test(text);
+  const only = ONLY_FOR.test(text) || network || ownOnly || internal;
   const closed = !elsewhere && (CLOSED.test(text) || LINK.test(text));
   const hushed = NOT_PUBLIC.test(text);
   const byRefusal = hushed || locked;
   if (!key && !zone && !only && !closed && !byRefusal && !login) {
     const shown = SHOWN_TO.test(text) && !FOR_ALL.test(text);
-    const doubt = DOUBT.test(text) && !NO_DOUBT.test(text) && !elsewhere && !LOGIN.test(text) && !KEY_OF_SOMETHING_ELSE.test(text);
-    return !linked && (shown || elsewhereZone || doubt) ? { door: "guests", scope: "part", sure: false, byRefusal } : undefined;
+    const doubt = (DOUBT.test(text) || ONLY_PEOPLE.test(text) || FOR_SOMEBODY_ONLY.test(text)) && !NO_DOUBT.test(text) && !elsewhere && !KEY_OF_SOMETHING_ELSE.test(text);
+    const notForAll = NOT_FOR_ALL.test(text);
+    const mayBeClosed = notForAll || (LOGIN_WORD.test(text) ? LOGIN_WORD.test(besideLogin) && (NAMES_SITE.test(besideLogin) || HELD_THING.test(besideLogin)) : doubt);
+    return !linked && (shown || elsewhereZone || mayBeClosed) ? { door: "guests", scope: "part", sure: false, byRefusal: notForAll } : undefined;
   }
-  const site = besideDoor(rest) === "" || (!PART_OF_SITE.test(text) && ((zone && ZONE_IS_SITE.test(text)) || SITE_FIRST.test(text)));
-  const sure = key || zone || closed || site || locked || login || LOGGED_IN.test(text) || HELD_THING.test(text) || (WEB_THING.test(text) && !AT_THE_PLACE.test(text));
+  const atThePlace = AT_THE_PLACE.test(text);
   // "Private client galleries" says whose galleries they are, "Client-only galleries" who may see them.
-  const oneByOne = zone || login || network || (!key && (only || byRefusal || !closed) && NAMES_ONE_BY_ONE.test(text));
-  return { door: oneByOne ? "accounts" : "guests", scope: site ? "site" : "part", sure, byRefusal };
+  const oneByOne = zone || login || network || ownOnly || internal || (!key && (only || byRefusal || !closed) && NAMES_ONE_BY_ONE.test(text));
+  const door: Door = oneByOne ? "accounts" : "guests";
+  if (!locked && !atThePlace && (REST_CLOSED.test(text) || (EXCEPT.test(text) && WHOLE.test(text) && !REST_OPEN.test(text)))) return { door, scope: "site", sure: true, byRefusal, excepting: true };
+
+  const site = beside === "" || (!PART_OF_SITE.test(text) && ((zone && ZONE_IS_SITE.test(text)) || SITE_FIRST.test(text) || (CLOSED_SITE.test(text) && !WEB_THING.test(beside))));
+  const forNow = FOR_NOW.test(text);
+  const aboutKeys = key && !only && (ABOUT_KEYS.test(text) || (LESSON.test(text) && !HELD_THING.test(text)));
+  // "Private website of an author" says whose it is, "Private website for our class" who may see it.
+  const personal = closed && site && beside !== "" && !key && !only && !zone && !byRefusal && !login && !FOR_WHOM.test(text);
+  const plain = key || zone || (closed && !atThePlace) || site || locked || login || LOGGED_IN.test(text) || HELD_THING.test(text) || (WEB_THING.test(text) && !atThePlace);
+  const sure = plain && !goesOn && !forNow && !aboutKeys && !personal;
+  return { door, scope: site ? "site" : "part", sure, byRefusal, ...(forNow ? { forNow } : {}) };
 }
 
 /** Who may see the site or a part of it, as far as the wording says so; undefined when it is about something else. */
 export function accessOf(source: string): AccessWish | undefined {
-  const said = wordsOf(source).replace(HIDDEN_FROM_SEARCH, " ");
-  const wanted = wordsOf(withoutRefusals(source)).replace(HIDDEN_FROM_SEARCH, " ");
+  const normal = normalizeText(source);
+  const text = squeezed(wordsOf(normal).replace(HIDDEN_FROM_SEARCH, " "));
+  const said = squeezed(squeezed(clausesOf(normal).replace(OPEN_DOOR, " ").replaceAll(",", " ")).replace(HIDDEN_FROM_SEARCH, " "));
+  // One password needs no account. "No access without a login" asks for one.
+  const noAccount = !LOCKED.test(text) && NO_ACCOUNT.test(text);
+  const asGuests: Partial<AccessWish> = noAccount ? { door: "guests", noAccount } : {};
+  if (said !== text) {
+    // A door that is refused closes nothing, and what else the wording closes is not the whole site ("We don't want a login, members only" closes it).
+    const other = read(said);
+    return other && { ...other, ...asGuests, sure: other.sure && (noAccount || other.scope === "part") };
+  }
+  const wanted = squeezed(wordsOf(withoutRefusals(source)).replace(HIDDEN_FROM_SEARCH, " "));
   const whole = read(said, wanted);
-  if (whole === undefined) return undefined;
+  if (whole === undefined || CLOSED_AREA.test(said)) return whole;
   // "Contact form, no intranet" refuses the closed door; "not public" is one.
   const found = whole.byRefusal || wanted === said ? whole : read(wanted);
+  if (found === undefined) return undefined;
   // "No accounts for clients, only for employees" limits what it refuses. "Only for employees, no newsletter" closes the site.
-  const limitsRefusal = found?.scope === "site" && !found.byRefusal && !said.startsWith(wanted) && !KEY.test(wanted) && !ZONE.test(wanted) && !namesSite(wanted);
-  return found && { ...found, sure: found.sure && !limitsRefusal };
+  const limitsRefusal = found.scope === "site" && !found.byRefusal && !noAccount && !said.startsWith(wanted) && !KEY.test(wanted) && !ZONE.test(wanted) && !namesSite(wanted);
+  return { ...found, ...asGuests, sure: found.sure && !limitsRefusal };
 }
+
+/** Whether a wording says "only", or names something on the site: then an account alone does not close what it means. A portal is where the account is. */
+export function namesWhatIsClosed(source: string): boolean {
+  const text = wordsOf(source);
+  return ONLY_WORD.test(text) || HELD_THING.test(text) || PUBLIC_SITE.test(text);
+}
+/** Whether a wording says that something is for some people only. */
+export const saysOnly = (source: string): boolean => ONLY_WORD.test(wordsOf(source));
+/** Whether a wording asks for accounts by a word of its own: "Members only" just names the people. */
+export const namesAccount = (source: string): boolean => ACCOUNT_WORD.test(wordsOf(source));
 
 /** A sentence about a thing that another wish asks for: "The gallery must not be public", "Galeria ma być na hasło". */
 const ABOUT_ANOTHER = words(
@@ -326,20 +520,40 @@ const BESIDE_SEARCH = everywhere(
     "disable|block|keep|kept|leave|hide|out|off|away|robots|txt|meta|byla|byly|want|nie|never|don t|shouldn t|can t|mustn t|tag|entirely|completely|calkowicie|wszystkich",
 );
 
+/** "Do not block search engines", "Strona nie może być zablokowana dla wyszukiwarek": the refusal of a refusal leaves nothing out. */
+const NOT_HIDDEN = everywhere(
+  `(?:nie|not|never|cannot|[a-z]{2,6}n t) (?:(?:${MAY}|must|should|can|will|please|site|website|strona|strony|jest|sa|byla|trzeba|wolno) ){0,5}` +
+    "(?:block|disabl|hide|hidden|exclud|zablok|blok|wylacz|ukry|wyklucz|niewidoczn|niedostepn|invisible|unlisted)\\w*",
+);
+/** The site's own search and sign-in: a page of the site, not the search engines and not the whole site. */
+const OWN_PAGE = words(
+  "(?:site|internal|on ?site|website) search|search pages?|search results? pages?|wyszukiwarka(?! (?:google|bing))|(?:log ?in|sign ?in|account|results?) pages?|stron\\w* (?:logowania|wyszukiwania|wynikow|konta)|" +
+    "(?<!(?:in|from|of|on|google|bing|engines?) (?:(?:the|any|all|its|google) )?)search results?(?! (?:of|in|on|from) )|(?<!(?:w|we|z|ze|google) )wynik\\w* wyszukiwani\\w*(?! (?:google|w ))",
+);
+const REFUSES = everywhere(
+  "nie|not|never|no|cannot|[a-z]{2,6}n t|without|bez|nobody|nikt|noindex\\w*|(?:block|disabl|hide|hidden|exclud|zablok|blok|wylacz|ukry|wyklucz|niewidoczn|niedostepn|invisible|unlisted)\\w*|out|off|away",
+);
+const MAX_PLAIN_WORDS = 12;
+/** Whether a wording keeps the search engines away in short words with one refusal in them: any other may mean the opposite, and nobody would see the mistake. */
+export function leavesOutPlainly(source: string): boolean {
+  const text = wordsOf(source);
+  return (text.match(REFUSES) ?? []).length === 1 && text.split(" ").length <= MAX_PLAIN_WORDS;
+}
+
 /** Whether search engines are to leave out the whole site or only what is named; undefined when the wording does not say so. */
 export function leftOutOfSearch(source: string): "site" | "part" | undefined {
-  const text = squeezed(wordsOf(source.replace(/['’]/g, " ")).replace(GOOGLE_PRODUCTS, " "));
+  const text = squeezed(clausesOf(source.replace(/['’]/g, " ")).replace(GOOGLE_PRODUCTS, " ").replace(NOT_HIDDEN, " ").replaceAll(",", " "));
   if (!LEAVES_OUT.some((pattern) => pattern.test(text)) || NOT_LEFT_OUT.test(text)) return undefined;
   if (TODAY.test(text) && !WISHED.test(text)) return undefined;
   if (!NO_INDEX.test(text) && SITE_SEARCH.test(text) && !OUTSIDE_SEARCH.test(text)) return undefined;
-  return besideDoor(squeezed(text.replace(BESIDE_SEARCH, " "))) === "" ? "site" : "part";
+  return !OWN_PAGE.test(text) && besideDoor(squeezed(text.replace(BESIDE_SEARCH, " "))) === "" ? "site" : "part";
 }
 export const refusesIndexing = (source: string): boolean => leftOutOfSearch(source) === "site";
 
-const OWN_SEARCH = words("search(?! (?:engines?|results?|console))|wyszukiwarka|wyszukiwani\\w*|szukaj|szukani\\w*");
+const OWN_SEARCH = words("search(?! (?:engines?|results?(?! pages?)|console))|wyszukiwarka|wyszukiwani\\w*|szukaj|szukani\\w*");
 /** Whether the wording asks for a search on the site beside what it says about the search engines. */
 export const namesOwnSearch = (source: string): boolean => OWN_SEARCH.test(wordsOf(source));
-const SITE_WORD = words("(?:web ?)?sites?|websites?|webpage|web|online|everything|stron\\w*|witryn\\w*|serwis\\w*|portal\\w*|intranet\\w*|extranet\\w*|ekstranet\\w*");
+const SITE_WORD = words("(?:web ?)?sites?|websites?|webpage|web|online|everything|stron\\w*|witryn\\w*|serwis\\w*|portal\\w*|platform\\w*|intranet\\w*|extranet\\w*|ekstranet\\w*");
 /** Whether a sentence speaks of a site at all: "The club is for members only" is about the club. */
 export const namesSite = (source: string): boolean => SITE_WORD.test(wordsOf(source));
 

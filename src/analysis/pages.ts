@@ -54,7 +54,7 @@ import {
 import { normalizeText } from "../knowledge/text.js";
 import type { BlockKind, Capability, NormalizedFeature, PageAccess, PageType, PlannedBlock, PlannedPage, PlannedSite, ProjectProfile, RequirementGap, SiteSource } from "../types.js";
 import { isAboutAnother, saysWhoMaySee, type Door } from "./access-wording.js";
-import { asksGuests, namesMoreThanAccount, namesMoreThanSite, statesIndexing, stricter, type SiteAccess } from "./access.js";
+import { asksGuests, leavesSomethingOpen, namesMoreThanAccount, namesMoreThanSite, statesIndexing, stricter, type SiteAccess } from "./access.js";
 import { asksForFunction, normalizeFeatures, siteLanguages } from "./features.js";
 import { wantedInAnother } from "./languages.js";
 import { wordingLanguages, type WordingLanguage } from "./locale.js";
@@ -517,7 +517,8 @@ export function planSite({ profile, features, wording, dependencies, systems, ac
     const door = access.parts.get(feature.source);
     if (door !== undefined) return enclose(feature, position, door);
     if (access.closing.has(feature.source)) {
-      for (const capability of feature.capabilities) deliver(capability, sources, index, feature.capabilities);
+      // What the wording leaves open is the usual page, and none that is named after the whole wording ("... except the contact page").
+      for (const capability of feature.capabilities) deliver(capability, sources, leavesSomethingOpen(feature) ? null : index, feature.capabilities);
       // Where each person signs in, a wish for one password is met by that.
       if (access.site === "accounts") block(page({ topic: "sign-in" }, sources).blocks, "sign-in", "user-accounts", sources, { subject: { topic: "sign-in" } });
       if (feature.custom || namesMoreThanSite(feature)) {

@@ -14,5 +14,6 @@ export function plainWording(source: string): string {
   const thing = withoutWishWords(said);
   // "We want a calculator" is about a "Calculator".
   const named = thing === said ? said : thing.replace(/^(?:an?|the|some) /, "").replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
-  return named.replace(/[\s.,;:]+$/, "");
+  // Read from the first mark of a row only, so a long row of commas is read once.
+  return named.replace(/(?<![\s.,;:])[\s.,;:]+$/, "");
 }

@@ -226,9 +226,12 @@ topics of trades with rules of their own that the plan asks nothing about, which
 with it.
 
 `site-access` asks who may see the site as soon as a wish, the purpose or the notes close something, and names what is closed and how. One
-password for all (`guests`) is planned unless the words speak of accounts, staff, members and the like (`accounts`). What only may close something
-("Parking for hotel guests only", "Lounge area only for members") closes nothing: it is planned open and asked about. Where the question names a
-feature, `accounts-unplanned` and `content-pages` do not name it again.
+password for all (`guests`) is planned unless the words speak of accounts, a login, staff, members and the like (`accounts`); it also stands in
+place of accounts that the brief refuses ("Members only, no accounts"). What only may close something ("Parking for hotel guests only", "Portal
+for dealers", "On a password until we open") closes nothing: it is planned open and asked about, and so is what the audience or the goal says. A
+door that the client refuses ("The website must not be password protected") closes nothing either. "Everything except the home page for members
+only" closes everything and asks which pages stay open. A wording that keeps the search engines away with two refusals in it may mean the
+opposite, so it is followed and asked about. Where the question names a feature, `accounts-unplanned` and `content-pages` do not name it again.
 
 Two more gaps of `src/analysis/gaps.ts` ask about what the engine only assumes: `industry-requirements` (the topics that the
 client has to confirm because of the trade, without saying what a law asks) and `design-character` (which character was
