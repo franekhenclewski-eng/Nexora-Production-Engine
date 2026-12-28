@@ -6,6 +6,17 @@ import { textDirection } from "../src/locales.ts";
 import { catalogue, namesIn, type Part, sampleLocales } from "./catalogue.ts";
 import { emptyFigures, names, render } from "./render.ts";
 
+const pagesOf = (count: number) => Array.from({ length: count }, (_, index) => ({ href: `/${index + 1}/`, label: String(index + 1) }));
+/** The markup of the pages that are written here, with the current one in brackets, and P and N for the page before and the next. */
+const paginationOf = (shown: string, current: number): string => {
+  const entries = shown.split(" ").filter((entry) => !/[PN]/.test(entry)).map((entry) => {
+    const [page] = /\d+/.exec(entry) ?? [];
+    return page === undefined ? `<li aria-hidden="true" class="pagination.gap">…</li>` : `<li><a ${entry === page ? "" : 'aria-current="page" '}class="pagination.page" href="/${page}/">${page}</a></li>`;
+  });
+  const step = (sign: string, place: number, rel: string): string => (shown.includes(sign) ? `<a class="button.secondary" href="/${place}/" rel="${rel}">${sign}</a>` : "");
+  return `<nav aria-label="L" class="pagination.root"><ul class="pagination.pages" role="list">${entries.join("")}</ul><div class="pagination.steps">${step("P", current - 1, "prev")}${step("N", current + 1, "next")}</div></nav>`;
+};
+
 /**
  * What every component writes: the same file, and so the same markup, for every framework of NEXORA. In place of a class
  * stands its name in src/design/classes.ts.
@@ -75,6 +86,80 @@ const contract: [part: Exclude<Part, string>, html: string][] = [
     `<dl class="rows.root"><div class="rows.row"><dt class="rows.label">L</dt><dd>V</dd></div>` +
       `<div class="rows.row"><dt class="rows.label">L</dt><dd>W</dd><dd class="rows.note">N</dd></div></dl>`,
   ],
+  [["Table", { caption: "C", columns: [{ label: "A" }], rows: [] }], ""],
+  [
+    // The look of a column comes from its cells: B holds a sentence.
+    ["Table", { caption: "C", columns: [{ label: "A" }, { label: "B" }, { label: "N", number: true }], rows: [["a", "W".repeat(41), "1"], [{ text: "a", href: "/a/" }, " ", ""]], empty: "E", id: "i" }],
+    `<div aria-label="C" class="table.root.few" id="i" role="region" tabindex="0"><table class="table.grid"><caption class="table.caption"><span class="table.title">C</span></caption>` +
+      `<thead><tr><th class="table.head.text" scope="col">A</th><th class="table.head.long" scope="col">B</th><th class="table.head.number" scope="col">N</th></tr></thead><tbody>` +
+      `<tr class="table.row"><th class="table.name.text" scope="row">a</th><td class="table.cell.long">${"W".repeat(41)}</td><td class="table.cell.number">1</td></tr>` +
+      `<tr class="table.row"><th class="table.name.text" scope="row"><a class="link" href="/a/">a</a></th><td class="table.cell.long"><span class="table.empty">E</span></td><td class="table.cell.number"><span class="table.empty">E</span></td></tr>` +
+      `</tbody></table></div>`,
+  ],
+  [
+    ["Table", { caption: "C", columns: [{ label: "N", number: true }, { label: "A", names: true }], rows: [["1", "a"]] }],
+    `<div aria-label="C" class="table.root.few" role="region" tabindex="0"><table class="table.grid"><caption class="table.caption"><span class="table.title">C</span></caption>` +
+      `<thead><tr><th class="table.head.number" scope="col">N</th><th class="table.head.text" scope="col">A</th></tr></thead>` +
+      `<tbody><tr class="table.row"><td class="table.cell.number">1</td><th class="table.name.text" scope="row">a</th></tr></tbody></table></div>`,
+  ],
+  [
+    ["Table", { caption: "C", columns: [{ label: "N", number: true }], rows: [["1"]] }],
+    `<div aria-label="C" class="table.root.few" role="region" tabindex="0"><table class="table.grid"><caption class="table.caption"><span class="table.title">C</span></caption>` +
+      `<thead><tr><th class="table.head.number" scope="col">N</th></tr></thead><tbody><tr class="table.row"><th class="table.name.number" scope="row">1</th></tr></tbody></table></div>`,
+  ],
+  [
+    ["Table", { caption: "C", columns: ["A", "B", "D", "E"].map((label) => ({ label })), rows: [["a", "b", "d", "e"]] }],
+    `<div aria-label="C" class="table.root.many" role="region" tabindex="0"><table class="table.grid"><caption class="table.caption"><span class="table.title">C</span></caption>` +
+      `<thead><tr>${["A", "B", "D", "E"].map((label) => `<th class="table.head.text" scope="col">${label}</th>`).join("")}</tr></thead>` +
+      `<tbody><tr class="table.row"><th class="table.name.text" scope="row">a</th>${["b", "d", "e"].map((text) => `<td class="table.cell.text">${text}</td>`).join("")}</tr></tbody></table></div>`,
+  ],
+  // Ten letters without a space are a name, and eleven a sentence, also as the name of a row or a column.
+  [
+    ["Table", { caption: "C", columns: [{ label: "曜日" }, { label: "講座" }], rows: [["あ".repeat(10), "あ".repeat(11)]] }],
+    `<div aria-label="C" class="table.root.few" role="region" tabindex="0"><table class="table.grid"><caption class="table.caption"><span class="table.title">C</span></caption>` +
+      `<thead><tr><th class="table.head.text" scope="col">曜日</th><th class="table.head.long" scope="col">講座</th></tr></thead>` +
+      `<tbody><tr class="table.row"><th class="table.name.text" scope="row">${"あ".repeat(10)}</th><td class="table.cell.long">${"あ".repeat(11)}</td></tr></tbody></table></div>`,
+  ],
+  [
+    ["Table", { caption: "C", columns: [{ label: "展".repeat(11) }], rows: [["春"]] }],
+    `<div aria-label="C" class="table.root.few" role="region" tabindex="0"><table class="table.grid"><caption class="table.caption"><span class="table.title">C</span></caption>` +
+      `<thead><tr><th class="table.head.long" scope="col">${"展".repeat(11)}</th></tr></thead><tbody><tr class="table.row"><th class="table.name.long" scope="row">春</th></tr></tbody></table></div>`,
+  ],
+  // The name and five amounts take 12 and 5 times 12 letters of a sheet, which has 72. With one letter more in an amount they do not fit.
+  ...(["number", "crowded"] as const).map((look): [Exclude<Part, string>, string] => {
+    const amounts = [...Array.from({ length: 4 }, () => "1 250,00 zł"), look === "number" ? "1 250,00 zł" : "12 250,00 zł"];
+    return [
+      ["Table", { caption: "C", columns: [{ label: "A" }, ...amounts.map(() => ({ label: "N", number: true }))], rows: [["a", ...amounts]] }],
+      `<div aria-label="C" class="table.root.many" role="region" tabindex="0"><table class="table.grid"><caption class="table.caption"><span class="table.title">C</span></caption>` +
+        `<thead><tr><th class="table.head.text" scope="col">A</th>${amounts.map(() => `<th class="table.head.number" scope="col">N</th>`).join("")}</tr></thead>` +
+        `<tbody><tr class="table.row"><th class="table.name.text" scope="row">a</th>${amounts.map((amount) => `<td class="table.cell.${look}">${amount}</td>`).join("")}</tr></tbody></table></div>`,
+    ];
+  }),
+  [
+    ["Table", { caption: "C", columns: [{ label: "N", number: true }], rows: [["1".repeat(72)]] }],
+    `<div aria-label="C" class="table.root.few" role="region" tabindex="0"><table class="table.grid"><caption class="table.caption"><span class="table.title">C</span></caption>` +
+      `<thead><tr><th class="table.head.number" scope="col">N</th></tr></thead><tbody><tr class="table.row"><th class="table.name.crowded" scope="row">${"1".repeat(72)}</th></tr></tbody></table></div>`,
+  ],
+  [["Breadcrumbs", { label: "L", items: [], current: "C" }], ""],
+  [
+    ["Breadcrumbs", { label: "L", items: [{ href: "/", label: "A" }, { href: "/b/", label: "B" }], current: "C" }],
+    `<nav aria-label="L"><ol class="breadcrumbs.items" role="list"><li class="breadcrumbs.item"><a class="link" href="/">A</a></li><li class="breadcrumbs.item"><a class="link" href="/b/">B</a></li>` +
+      `<li class="breadcrumbs.item"><span aria-current="page" class="breadcrumbs.current">C</span></li></ol></nav>`,
+  ],
+  ...[0, 1].map((count): [Exclude<Part, string>, string] => [["Pagination", { label: "L", pages: pagesOf(count), current: 1, previous: "P", next: "N" }], ""]),
+  ...(
+    [
+      [1, 2, "[1] 2 N"],
+      [2, 2, "P 1 [2]"],
+      [1, 9, "[1] 2 … 9 N"],
+      // A gap for one page alone would take as much room as the page.
+      [4, 9, "P 1 2 3 [4] 5 … 9 N"],
+      [5, 9, "P 1 … 4 [5] 6 … 9 N"],
+      [6, 9, "P 1 … 5 [6] 7 8 9 N"],
+      [9, 9, "P 1 … 8 [9]"],
+      [500, 1000, "P 1 … 499 [500] 501 … 1000 N"],
+    ] as const
+  ).map(([current, count, shown]): [Exclude<Part, string>, string] => [["Pagination", { label: "L", pages: pagesOf(count), current, previous: "P", next: "N" }], paginationOf(shown, current)]),
   [["Accordion", { title: "T" }, [["p", {}, ["B"]]]], `<details class="accordion.root"><summary class="accordion.title">T</summary><div class="accordion.body"><p>B</p></div></details>`],
   [["Accordion", { title: "T", open: true, name: "n" }, ["B"]], `<details class="accordion.root" name="n" open><summary class="accordion.title">T</summary><div class="accordion.body">B</div></details>`],
   [["Notice", {}, ["T"]], `<div class="notices.info">T</div>`],
@@ -117,11 +202,60 @@ const contract: [part: Exclude<Part, string>, html: string][] = [
   [
     ["Checkbox", { name: "n", id: "i", required: true, hint: "H", error: "E" }, ["T"]],
     `<div class="field.choice"><input aria-describedby="i-error i-hint" aria-invalid="true" class="field.checkbox" id="i" name="n" required type="checkbox">` +
-      `<div class="field.root"><label for="i">T</label><p class="text.note" id="i-hint">H</p><p class="field.error" id="i-error">E</p></div></div>`,
+      `<div class="field.root"><label class="field.choiceLabel" for="i">T</label><p class="text.note" id="i-hint">H</p><p class="field.error" id="i-error">E</p></div></div>`,
   ],
   [
     ["Checkbox", { name: "n", checked: true }, ["T"]],
-    `<div class="field.choice"><input checked class="field.checkbox" id="n" name="n" type="checkbox"><div class="field.root"><label for="n">T</label></div></div>`,
+    `<div class="field.choice"><input checked class="field.checkbox" id="n" name="n" type="checkbox"><div class="field.root"><label class="field.choiceLabel" for="n">T</label></div></div>`,
+  ],
+  [
+    ["FileField", { name: "n", label: "L", limits: "M", multiple: false }],
+    `<div class="field.root"><label class="field.label" for="n">L</label><p class="text.note" id="n-limits">M</p><input aria-describedby="n-limits" class="field.file" id="n" name="n" type="file"></div>`,
+  ],
+  [
+    ["FileField", { name: "n", id: "i", label: "L", hint: "H", limits: "M", error: "E", accept: ".pdf,image/*", multiple: true, required: true }],
+    `<div class="field.root"><label class="field.label" for="i">L</label><p class="text.note" id="i-hint">H</p><p class="text.note" id="i-limits">M</p>` +
+      `<input accept=".pdf,image/*" aria-describedby="i-error i-hint i-limits" aria-invalid="true" class="field.file" id="i" multiple name="n" required type="file"><p class="field.error" id="i-error">E</p></div>`,
+  ],
+  [
+    ["Choices", { name: "n", label: "L", options: [{ value: "a", label: "A" }, { value: "b", label: "B" }], value: "b" }],
+    `<fieldset class="choices.root" id="n" role="radiogroup"><legend class="field.label">L</legend><div class="choices.list">` +
+      `<div class="field.choice"><input class="choices.radio" id="n-choice-1" name="n" type="radio" value="a"><div class="field.root"><label class="field.choiceLabel" for="n-choice-1">A</label></div></div>` +
+      `<div class="field.choice"><input checked class="choices.radio" id="n-choice-2" name="n" type="radio" value="b"><div class="field.root"><label class="field.choiceLabel" for="n-choice-2">B</label></div></div></div></fieldset>`,
+  ],
+  [
+    [
+      "Choices",
+      {
+        ...{ name: "a  b", label: "L", hint: "H", error: "E", look: "row", required: true, disabled: true, value: "o" },
+        options: [{ value: "a", label: "A", hint: "I", disabled: true }],
+        free: { value: "o", label: "O", field: { name: "m", label: "M", type: "number", min: 1, value: "5" } },
+      },
+    ],
+    `<fieldset aria-describedby="a-b-error a-b-hint" aria-invalid="true" class="choices.root" disabled id="a-b" role="radiogroup"><legend class="field.label">L</legend><p class="text.note" id="a-b-hint">H</p><div class="choices.row">` +
+      `<div class="field.choice"><input aria-describedby="a-b-choice-1-hint" class="choices.radio" disabled id="a-b-choice-1" name="a  b" required type="radio" value="a">` +
+      `<div class="field.root"><label class="field.choiceLabel" for="a-b-choice-1">A</label><p class="text.note" id="a-b-choice-1-hint">I</p></div></div>` +
+      `<div class="choices.free"><input checked class="choices.radio" id="a-b-choice-2" name="a  b" required type="radio" value="o"><div class="choices.field"><label class="field.choiceLabel" for="a-b-choice-2">O</label>` +
+      `<div class="field.root"><label class="field.label" for="m">M</label><input class="field.control" id="m" min="1" name="m" type="number" value="5"></div></div></div></div><p class="field.error" id="a-b-error">E</p></fieldset>`,
+  ],
+  [
+    // Two with one value: a group of radio buttons has one choice.
+    ["Choices", { name: "n", label: "L", options: [{ value: "a", label: "A" }, { value: "a", label: "B" }], value: "a" }],
+    `<fieldset class="choices.root" id="n" role="radiogroup"><legend class="field.label">L</legend><div class="choices.list">` +
+      `<div class="field.choice"><input checked class="choices.radio" id="n-choice-1" name="n" type="radio" value="a"><div class="field.root"><label class="field.choiceLabel" for="n-choice-1">A</label></div></div>` +
+      `<div class="field.choice"><input class="choices.radio" id="n-choice-2" name="n" type="radio" value="a"><div class="field.root"><label class="field.choiceLabel" for="n-choice-2">B</label></div></div></div></fieldset>`,
+  ],
+  [
+    // A group of checkboxes cannot be wrong for a screen reader, so each box is.
+    ["Choices", { name: "n", id: "i", label: "L", error: "E", multiple: true, options: [{ value: "a", label: "A" }, { value: "b", label: "B" }, { value: "c", label: "C" }], value: ["a", "c"] }],
+    `<fieldset aria-describedby="i-error" class="choices.root" id="i"><legend class="field.label">L</legend><div class="choices.list">` +
+      ["a", "b", "c"]
+        .map((value, index) => {
+          const own = `i-choice-${index + 1}`;
+          return `<div class="field.choice"><input aria-invalid="true" ${value === "b" ? "" : "checked "}class="field.checkbox" id="${own}" name="n" type="checkbox" value="${value}"><div class="field.root"><label class="field.choiceLabel" for="${own}">${value.toUpperCase()}</label></div></div>`;
+        })
+        .join("") +
+      `</div><p class="field.error" id="i-error">E</p></fieldset>`,
   ],
   [
     ["Header", { name: "N", home: "/" }],
@@ -151,6 +285,9 @@ const texts: [name: string, write: (text: string) => Part][] = [
   ["the text of a picture", (alt) => ["Figure", { image: { src: "/a.jpg", alt, width: 4, height: 3 } }]],
   ["the text for a missing picture", (text) => ["Figure", { missing: { id: "a", text } }]],
   ["rows", (text) => ["Rows", { items: [{ label: text, value: text, note: text }] }]],
+  ["a table", (text) => ["Table", { caption: text, columns: [{ label: text }, { label: "B" }, { label: "C" }], rows: [[text, { text, href: "/a/" }, ""]], empty: text }]],
+  ["breadcrumbs", (text) => ["Breadcrumbs", { label: text, items: [{ href: "/", label: text }], current: text }]],
+  ["a pagination", (text) => ["Pagination", { label: text, pages: ["/a/", "/b/", "/c/"].map((href) => ({ href, label: text })), current: 2, previous: text, next: text }]],
   ["the title of an accordion", (title) => ["Accordion", { title }]],
   ["the name of the site", (name) => ["Header", { name, home: "/" }]],
   ["a navigation", (text) => ["Header", { name: "N", home: "/", navigation: { label: text, menu: text, skip: text, items: [{ href: "/a/", label: text }] } }]],
@@ -158,6 +295,8 @@ const texts: [name: string, write: (text: string) => Part][] = [
   ["a textarea", (text) => ["Textarea", { name: "n", label: text, value: text }]],
   ["a select", (text) => ["Select", { name: "n", label: "L", options: [{ value: text, label: text }] }]],
   ["a checkbox", (text) => ["Checkbox", { name: "n", hint: text, error: text }, [text]]],
+  ["a field for files", (text) => ["FileField", { name: "n", label: text, hint: text, limits: text, error: text }]],
+  ["choices", (text) => ["Choices", { name: "n", label: text, hint: text, error: text, options: [{ value: text, label: text, hint: text }], free: { value: `other ${text}`, label: text, field: { name: "m", label: text } } }]],
 ];
 
 const escaped = (text: string): string => text.replaceAll("<", "&lt;");
@@ -188,17 +327,29 @@ it.each(contract)("%j", async (part, html) => {
   expect(normal(await render([part]))).toBe(normal(html));
 });
 
-it.each<[name: string, props?: object, children?: Part[]]>([["Input"], ["Textarea"], ["Select", { options: [] }], ["Checkbox", {}, ["T"]]])(
+it.each<[name: string, props?: object, children?: Part[]]>([["Input"], ["Textarea"], ["Select", { options: [] }], ["Checkbox", {}, ["T"]], ["FileField", { limits: "M" }]])(
   "%s: what a page says about the control is added to the hint, and an error counts more",
   async (name, props, children) => {
     const said = async (given: object): Promise<string[]> => {
       const html = normal(await render([[name, { name: "n", label: "L", ...props, ...given }, children]]));
-      return [...html.matchAll(/ (aria-[^>]*?) class="field\.(?:control|select|checkbox)"/g)].map(([, attributes = ""]) => attributes);
+      return [...html.matchAll(/ (aria-[^>]*?) class="field\.(?:control|select|checkbox|file)"/g)].map(([, attributes = ""]) => attributes);
     };
-    expect(await said({ "aria-describedby": "x", "aria-invalid": "true" })).toEqual(['aria-describedby="x" aria-invalid="true"']);
-    expect(await said({ "aria-describedby": "x", "aria-invalid": false, hint: "H", error: "E" })).toEqual(['aria-describedby="n-error n-hint x" aria-invalid="true"']);
+    // Only a field for files says its limits, too.
+    const limits = name === "FileField" ? "n-limits " : "";
+    expect(await said({ "aria-describedby": "x", "aria-invalid": "true" })).toEqual([`aria-describedby="${limits}x" aria-invalid="true"`]);
+    expect(await said({ "aria-describedby": "x", "aria-invalid": false, hint: "H", error: "E" })).toEqual([`aria-describedby="n-error n-hint ${limits}x" aria-invalid="true"`]);
   },
 );
+
+it("Choices: what a page says about the group is added to the hint, and an error counts more", async () => {
+  const said = async (given: object): Promise<string[]> => {
+    const html = normal(await render([["Choices", { name: "n", label: "L", options: [{ value: "a", label: "A" }], ...given }]]));
+    return [...html.matchAll(/<(?:fieldset|input) (aria-.*?) class=/g)].map(([, attributes = ""]) => attributes);
+  };
+  expect(await said({ "aria-describedby": "x", "aria-invalid": "true" })).toEqual(['aria-describedby="x" aria-invalid="true"']);
+  expect(await said({ "aria-describedby": "x", "aria-invalid": false, hint: "H", error: "E" })).toEqual(['aria-describedby="n-error n-hint x" aria-invalid="true"']);
+  expect(await said({ "aria-describedby": "x", hint: "H", error: "E", multiple: true })).toEqual(['aria-describedby="n-error n-hint x"', 'aria-invalid="true"']);
+});
 
 it.each(texts)("%s stays a text", async (_, write) => {
   const plain = normal(await render([write("WORD")]));
@@ -233,6 +384,38 @@ it.each<[what: string, missing: object]>([["without a text", { id: "a" }], ["wit
   },
 );
 
+const grid = { caption: "C", columns: [{ label: "A" }, { label: "B" }], rows: [["a", "b"]] };
+it.each<[what: string, table: object, reason: string]>([
+  ["without a caption", { caption: " " }, 'needs a text that says what it shows, as "caption"'],
+  ["with a column without a label", { columns: [{ label: "A" }, { label: "" }] }, 'The table "C" needs a label for column 2'],
+  ["with a cell too few", { rows: [["a", "b"], ["a"]] }, 'The table "C" has 2 columns, but row 2 has 1'],
+  ["with a row without a name", { rows: [["", "b"]], empty: "E" }, 'The table "C" has no name for row 1, in the column "A"'],
+  ["without a caption, also without rows", { caption: " ", rows: [] }, 'needs a text that says what it shows, as "caption"'],
+  ["with two columns that name the rows", { columns: [{ label: "A", names: true }, { label: "B", names: true }] }, 'The table "C" has more than one column that names the rows'],
+  ["with a link without an address", { rows: [["a", { text: "b", href: " " }]] }, 'The table "C" has a link without an address in row 1, in the column "B"'],
+  ["with an empty cell that nobody explains", { rows: [["a", " "]] }, 'The table "C" has nothing in row 1, in the column "B"'],
+])("a table %s is refused", async (_, given, reason) => {
+  await expect(render([["Table", { ...grid, ...given }]])).rejects.toThrow(reason);
+});
+
+it.each([[0, 3], [4, 3], [2, 1], [0, 1], [2, 0]])("the page %d of %d is refused", async (current, count) => {
+  await expect(render([["Pagination", { label: "L", pages: pagesOf(count), current, previous: "P", next: "N" }]])).rejects.toThrow(`has ${count} pages, and none in place ${current}`);
+});
+
+it.each<[what: string, free: object, reason: string]>([
+  ["with the value of another choice", { value: "a" }, 'The free choice of "n n" has the value "a" of another one'],
+  ["whose field has the name of the group", { field: { name: "n n", id: "i", label: "M" } }, 'The free choice of "n n" has a field with the name of the group'],
+  ["whose field gets the id of the group from its name", { field: { name: "n-n", label: "M" } }, 'has a field with the id "n-n" of the group'],
+  ["whose field is given the id of the group", { field: { name: "m", id: "n-n", label: "M" } }, 'has a field with the id "n-n" of the group'],
+])("a free choice %s is refused", async (_, given, reason) => {
+  const free = { value: "o", label: "O", field: { name: "m", label: "M" }, ...given };
+  await expect(render([["Choices", { name: "n n", label: "L", options: [{ value: "a", label: "A" }], free }]])).rejects.toThrow(reason);
+});
+
+it("a field for files that does not say what it takes is refused", async () => {
+  await expect(render([["FileField", { name: "n", label: "L", limits: " " }]])).rejects.toThrow('The field for files "n" needs a text that says what it takes, as "limits"');
+});
+
 it.each<[what: string, props: Record<string, unknown>]>([["without properties", {}], ["whose image is null", { image: null }], ["whose image is undefined", { image: undefined }], ["with a caption alone", { caption: "C" }]])(
   "a Figure %s is refused",
   async (_, props) => {
@@ -252,12 +435,13 @@ it("fields of the same name on one page have ids of their own", async () => {
     ["Textarea", { ...given, id: "b" }],
     ["Select", { ...given, id: "c", options: [] }],
     ["Checkbox", { name: "n", hint: "H", error: "E", id: "d" }, ["L"]],
+    ["FileField", { ...given, id: "e", limits: "M" }],
   ]);
   const values = (attribute: string): string[] => [...html.matchAll(new RegExp(` ${attribute}="([^"]*)"`, "g"))].flatMap(([, value = ""]) => value.split(" "));
   const ids = values("id").sort();
-  expect(ids).toHaveLength(15);
-  expect(new Set(ids).size).toBe(15);
-  // Each control has a label, a hint and an error, and none of another one.
+  expect(ids).toHaveLength(19);
+  expect(new Set(ids).size).toBe(19);
+  // Each control has a label, a hint and an error, the one for files also its limits, and none of another one.
   expect([...values("for"), ...values("aria-describedby")].sort()).toEqual(ids);
 });
 

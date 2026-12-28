@@ -159,7 +159,8 @@ the pages that a control or a payment will open (search, basket, checkout, resul
 the built pages with the plan yet; that is the check `pages` (P7).
 The components for the first pages are built (P4): pictures with a
 required text or the statement that they are decoration, a box for a missing picture, a compact grid and one with a side column,
-rows for prices and hours, badges, questions with their answers and large numbers; the components are now 20. These new ones stand in the
+rows for prices and hours, badges, questions with their answers and large numbers. The second set is built, too (P15): tables, groups of
+choices, a field for files, breadcrumbs and pagination; the components are now 25. These new ones stand in the
 catalogue only, because no block has content yet. The
 [document](roadmap/stage-2/PART-III.md) of the Part has the decisions, the sequence of pull requests, the completion criteria and the
 28 defects that the assessment found (NX-AUD-167 to NX-AUD-194): five are fixed (168, 169, 170, 188 and 193), and each of the other 23, like the five that reviews of the first steps added (195 to 199), has its pull request in

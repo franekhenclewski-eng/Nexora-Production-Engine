@@ -35,6 +35,7 @@ export function catalogue(locale: string): Part[] {
   const items = months.slice(0, 5).map((label, index) => ({ label, href: `#${index}` }));
   const options = months.map((label, index) => ({ label, value: String(index) }));
   const price = (value: number): string => new Intl.NumberFormat(locale, { style: "currency", currency: "EUR" }).format(value);
+  const digits = (value: number): string => new Intl.NumberFormat(locale).format(value);
   const clock = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "numeric", timeZone: "UTC" });
   const hours = (from: number, to: number): string => clock.formatRange(Date.UTC(2026, 0, 1, from), Date.UTC(2026, 0, 1, to, 30));
 
@@ -86,6 +87,27 @@ export function catalogue(locale: string): Part[] {
               ["Grid", { columns: "compact" }, [7, 98.5, 1250, 1250000].map((value, index): Part => ["Stack", { gap: "tight" }, [["Text", { look: "figure" }, [new Intl.NumberFormat(locale).format(value)]], ["Text", { look: "note" }, [months[index] ?? ""]]]])],
             ]],
           ]],
+          ["Breadcrumbs", { label: short, items: items.slice(0, 2), current: long }],
+          // Wider than a phone, then one whose numbers are wider than a sheet of paper, and then two that fit a phone.
+          ["Table", {
+            caption: long,
+            columns: [{ label: second }, ...months.slice(0, 6).map((label) => ({ label, number: true })), { label: third }],
+            rows: [
+              [short, ...[1, 1250, 7, 98.5, 12].map(digits), "", second],
+              [{ text: `${second} ${third}`, href: "#" }, ...[20, 3, 1250000, 4, 5, 6].map(digits), { text: long, href: "#" }],
+              [word, "", ...[2, 3, 4, 5, 6].map(digits), ""],
+            ],
+            empty: third,
+          }],
+          ["Table", {
+            caption: second,
+            columns: [{ label: short, number: true }, ...months.map((label) => ({ label, number: true }))],
+            rows: [2025, 2026].map((year) => [String(year), ...months.map((_, index) => price(1250000 + index))]),
+          }],
+          ["Table", { caption: short, columns: [{ label: second, number: true }, { label: third, number: true }], rows: [[digits(36), digits(23.5)], [digits(37), digits(24)]] }],
+          ["Table", { caption: third, columns: [{ label: short }, { label: second, names: true }], rows: [[hours(9, 17), second], [hours(10, 14), { text: third, href: "#" }]] }],
+          ["Pagination", { label: second, pages: Array.from({ length: 40 }, (_, index) => ({ href: `#${index}`, label: digits(index + 1) })), current: 20, previous: short, next: second }],
+          ["Pagination", { label: third, pages: [2026, 2025].map((year) => ({ href: `#${year}`, label: String(year) })), current: 1, previous: short, next: word }],
           ["Grid", {}, [
             ["Figure", { caption: long, missing: { id: "wide", text: long } }],
             ["Figure", { shape: "tall", missing: { id: "tall", text: word } }],
@@ -108,6 +130,17 @@ export function catalogue(locale: string): Part[] {
             ["Checkbox", { name: "open" }, [second]],
             ["Checkbox", { name: "chosen", checked: true }, [short]],
             ["Checkbox", { name: "fixed", checked: true, disabled: true }, [third]],
+            ["Choices", { name: "one", label: long, hint: second, options: [...options.slice(0, 2), { value: "long", label: long, hint: long }, { value: "taken", label: word, disabled: true }], value: "0" }],
+            ["Choices", {
+              ...{ name: "amount", label: short, error: long, look: "row", value: "free" },
+              options: [10, 25, 50, 1250].map((value) => ({ value: String(value), label: price(value) })),
+              free: { value: "free", label: third, field: { name: "free", label: second, type: "number", min: 1 } },
+            }],
+            ["Choices", { name: "several", label: second, multiple: true, look: "row", options: options.slice(0, 5), value: ["1", "3"] }],
+            ["Choices", { name: "done", label: third, disabled: true, options: options.slice(0, 2), value: "1" }],
+            ["FileField", { name: "file", label: short, limits: long }],
+            ["FileField", { name: "files", label: word, hint: second, limits: long, error: third, multiple: true, accept: ".pdf" }],
+            ["FileField", { name: "no-file", label: third, limits: second, disabled: true }],
             ["Cluster", {}, [["Button", {}, [short]], ["Button", { look: "secondary" }, [second]], ["Button", { disabled: true }, [third]], ["Link", { href: "#", look: "primary" }, [word]]]],
           ]],
         ]]]],
@@ -141,7 +174,12 @@ export function catalogue(locale: string): Part[] {
       [["Stack", {}, [
         ["Grid", { columns: "halves" }, [
           ["Rows", { items: [{ label: short, value: hours(9, 17), note: second }, { label: second, value: hours(10, 14) }] }],
-          ["Stack", {}, [["Accordion", { title: third }, [long]], ["Badge", {}, [short]], ["Figure", { shape: "whole", missing: { id: "footer", text: second } }]]],
+          ["Stack", {}, [
+            ["Breadcrumbs", { label: second, items: items.slice(0, 1), current: third }],
+            ["Pagination", { label: short, pages: items, current: 2, previous: second, next: third }],
+            ["Table", { caption: second, columns: [{ label: short }, { label: third, number: true }], rows: [[second, digits(12)], [third, ""]], empty: short }],
+            ["Accordion", { title: third }, [long]], ["Badge", {}, [short]], ["Figure", { shape: "whole", missing: { id: "footer", text: second } }],
+          ]],
         ]],
         ["Cluster", { as: "ul" }, items.map(({ href, label }, index): Part => ["li", {}, [["Link", { href, ...(index === 0 ? { "aria-current": "page" } : {}) }, [label]]]])],
       ]]],

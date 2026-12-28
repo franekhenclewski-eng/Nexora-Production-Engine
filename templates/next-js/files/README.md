@@ -114,7 +114,7 @@ and its blocks. Header, footer, language switch, titles and the page for unknown
 
 The colours, fonts, larger text sizes and corners of this site stand in `src/design/brand.css`: change them there. The
 spacing, widths, line heights, the forms of pictures and the width of a line are in `tokens.css`, the styles of plain
-elements, of a `Prose` text, of the arrow of a list that opens, of a checkbox and of a picture in its box in `design.css`.
+elements, of a `Prose` text, of the arrow of a list that opens, of a checkbox and a radio button, of a table on paper and of a picture in its box in `design.css`.
 `public/favicon.svg` is a dot in the shade of the main colour that is seen on light and dark tabs alike. It does not change
 with `brand.css`; replace it by a sign of the client. Pages are built from the components (below).
 Where none fits, they use the names of these values and hold none:
@@ -140,7 +140,8 @@ a component. Nobody sees it anywhere else.
 
 Build pages from the components in `src/components/`: `Header`, `Section`, `Stack`, `Cluster`, `Grid`, `Heading`,
 `Text`, `Link`, `Button`, `Badge`, `Card`, `Figure`, `Rows` (prices, opening hours), `Accordion` (questions and
-answers), `Prose` (a text from a CMS or a file), `Notice`, `Input`, `Textarea`, `Select` and `Checkbox`. A page in
+answers), `Table`, `Breadcrumbs`, `Pagination`, `Prose` (a text from a CMS or a file), `Notice`, `Input`, `Textarea`,
+`Select`, `Choices` (radio buttons or checkboxes), `FileField` and `Checkbox`. A page in
 `src/app/prices/` imports one with `import { Button } from "../../components/button.tsx"`. What each one takes stands in
 `src/design/props.ts`; the other attributes of its element pass through, except for a class or a style, and `Header`
 takes no others. How they look is in `src/design/classes.ts`. They have no text of their own and work without a script
@@ -160,6 +161,26 @@ given nothing, or only what a condition leaves when it does not hold (`{photo &&
 gets `eager`; every other one loads when the visitor comes near. Where a picture is not there yet, `missing={{ id: "oven", text: "Picture of the oven" }}` keeps its place with a box that
 nobody takes for a picture. It stands in place of a picture between the tags of the `Figure`, too, so take it out when
 that one is there.
+
+**Tables, choices and files.** Their texts are all yours:
+
+- `Table` is for facts in rows and columns, such as times, sizes or prices. A name stands above each column and at the start of
+  each row; mark the column that names the rows with `names` if it is not the first. `number: true` puts the digits of a column below each
+  other. An empty cell shows the text of `empty`, such as "closed", because nobody can tell nothing from something forgotten;
+  the build, or a page that a server writes, stops at a cell without either. Wider than its place, the table scrolls in its own box, which
+  the keyboard can reach. On paper nothing scrolls: there a long word of a table with many columns can break at any letter. A number does so
+  only where a row of them is wider than an upright sheet of A4, such as amounts for twelve months: give those in thousands, or in two tables.
+- `Choices` shows all answers to one question: one of them, or with `multiple` as many as the visitor likes. `free` adds a last choice with a
+  field of its own, such as another amount; give that field a name of its own, too. No script ties the two together, so whoever reads
+  the form has to ask again when the field and the choice do not agree. A closed choice (`disabled`) is struck through, unless it is the
+  chosen one: say why in its `hint`.
+- `FileField` lets a visitor choose files and sends nothing. Its form needs `method="post"`, `enctype="multipart/form-data"` and an address that
+  takes files, and that address has to check the kind, the size and the number again: `accept` is only a proposal to the browser. The
+  browser writes the button in its own language.
+
+**Ways through the site.** `Breadcrumbs` gets the pages above and the title of the page itself. `Pagination` gets the address of every
+page of a list and the place of the current one, and shows the first, the last and those beside it. Answer an address behind the last
+page as not found: the component stops there.
 
 `npm run verify` draws every component in every look into `.harness/catalogue/`, one picture for each language and width,
 such as `en-360.png`, and `en-360-open.png` with the menu and every closed answer open. The pictures are for people, for example a

@@ -104,10 +104,11 @@ describe("the looks of the components", async () => {
   const roles = Object.keys(makePalette({ primary: "#000000", tint: 0 }));
   /** Whatever a component stands on that has no ground of its own. A section of the look "brand" has a test of its own below. */
   const PAGE = ["surface", "surface-muted"];
+  const TABLE_LINES = ["root.few", "root.many", "head.text", "head.long", "head.number", "row"].map((look) => `table.${look}`);
   /** Lines that nobody needs to see: around a disabled control (WCAG 2.2, 1.4.11, leaves it out), and for decoration. */
   const NEED_NONE = [
-    ...["button.primary", "button.secondary", "field.control", "field.select"].map((look) => `${look}: disabled:border-line`),
-    ...["card.root.normal", "card.root.compact", "header.root", "header.item", "rows.root", "rows.row"].map((look) => `${look}: border-line`),
+    ...["button.primary", "button.secondary", "field.control", "field.select", "field.file"].map((look) => `${look}: disabled:border-line`),
+    ...["card.root.normal", "card.root.compact", "header.root", "header.item", "rows.root", "rows.row", ...TABLE_LINES].map((look) => `${look}: border-line`),
   ];
 
   const looksOf = (value: unknown, name = ""): [name: string, look: string][] =>
@@ -148,15 +149,16 @@ describe("the looks of the components", async () => {
 
   it("use on a section of the look \"brand\" no such pair either, except for the edge of what a text on its own ground makes known", () => {
     // What props.ts keeps off such a section, or puts in a card there, and what stands above every section.
-    const elsewhere = /^(?:button\.primary|text\.note|field\..*|header\..*)$/;
+    const elsewhere = /^(?:button\.primary|text\.note|field\..*|choices\..*|header\..*)$/;
     const found = looksOf({ ...classes })
       .filter(([name]) => !elsewhere.test(name))
       .flatMap(([name, look]) => unlisted(look, ["primary"]).map((css) => `${name}: ${css}`));
     // For many colours most of these edges have less than 3:1 there. WCAG 2.2, 1.4.11, asks for no edge where the text says what it is.
     const edges = [
       ...["border-field", "hover:border-ink", "disabled:border-line"].map((css) => `button.secondary: ${css}`),
-      ...["card.root.normal", "card.root.compact", "rows.root", "rows.row"].map((look) => `${look}: border-line`),
+      ...["card.root.normal", "card.root.compact", "rows.root", "rows.row", ...TABLE_LINES].map((look) => `${look}: border-line`),
       ...["accordion.root", "badge", ...["wide", "square", "tall", "whole"].map((shape) => `figure.missing.${shape}`)].map((look) => `${look}: border-field`),
+      ...["border-field", "aria-[current]:border-primary-edge"].map((css) => `pagination.page: ${css}`),
       ...["info: border-field", "success: border-success", "error: border-danger"].map((css) => `notices.${css}`),
     ];
     expect(found.sort()).toEqual(edges.sort());
@@ -168,6 +170,8 @@ describe("the looks of the components", async () => {
     ["field.control", ["border", "border-field"]],
     ["field.select", ["border", "border-field"]],
     ["field.checkbox", ["tick", "border", "border-field", "checked:border-primary-edge", "checked:text-on-primary", "aria-invalid:border-danger", "disabled:border-field", "disabled:bg-surface-muted", "disabled:text-ink-muted"]],
+    ["field.file", ["border", "border-field", "file:border", "file:border-field"]],
+    ["choices.radio", ["dot", "border", "border-field", "checked:border-primary-edge", "checked:text-on-primary", "in-aria-invalid:border-danger", "disabled:border-field", "disabled:bg-surface-muted", "disabled:text-ink-muted"]],
     ["header.button", ["border", "border-field"]],
   ])("show the edge of a control, or its tick: %s", (name, edge) => {
     expect(new Map(looksOf({ ...classes })).get(name)?.split(" ")).toEqual(expect.arrayContaining(edge));

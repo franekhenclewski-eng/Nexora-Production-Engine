@@ -1,0 +1,17 @@
+---
+import { field, text } from "../design/classes.ts";
+import { fileParts } from "../design/field.ts";
+import type { FileFieldProps } from "../design/props.ts";
+import Field from "./Field.astro";
+import type { Native } from "./native.ts";
+
+type Props = Native<"input", FileFieldProps>;
+const { name, id, label, hint, limits, error, multiple, ...rest } = Astro.props;
+const parts = fileParts({ name, id, hint, limits, error }, rest);
+---
+
+<Field {label} {hint} {error} {parts}>
+  <p id={parts.limits} class={text.note}>{limits}</p>
+  {/* Astro would write true and false as words, and a browser takes both for true. */}
+  <input {...parts.control} type="file" multiple={multiple ? "" : undefined} class={field.file} />
+</Field>

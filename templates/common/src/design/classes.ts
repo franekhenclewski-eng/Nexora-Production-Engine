@@ -27,7 +27,8 @@ const width = "mx-auto w-full max-w-page px-gutter";
 export const section = {
   plain: "bg-surface text-ink",
   muted: "bg-surface-muted text-ink",
-  brand: "bg-primary text-on-primary",
+  // Browsers leave the ground out on paper, and what is light on it would hardly be seen there, or not at all.
+  brand: "bg-primary text-on-primary print:bg-surface print:text-ink",
   inner: { section: `${width} py-section`, footer: `${width} py-8` },
 };
 export const stack: Record<Gap, string> = {
@@ -81,6 +82,42 @@ export const rows = {
   note: "basis-full text-sm",
 };
 
+/**
+ * The cells of a table by what their column holds. Chinese and Japanese may break between any two letters, and would, in a column as
+ * narrow as one of them, so on a screen a name stays whole; a sentence gets a column with room for it. A number is never torn, except
+ * on paper in a table that is wider than the sheet ("crowded"): otherwise its last columns would be lost.
+ */
+const inset = "px-3 py-2 print:px-1";
+// Numbers are written from left to right in every language, so their last digits stand on the right in each.
+const digits = `${inset} text-end rtl:text-start align-top tabular-nums not-print:break-keep`;
+const cell = {
+  text: `${inset} text-start align-top not-print:break-keep`,
+  long: `${inset} text-start align-top`,
+  number: `${digits} whitespace-nowrap`,
+  crowded: `${digits} not-print:whitespace-nowrap`,
+};
+const column = `${inset} border-b border-line bg-surface-muted align-bottom text-ink`;
+export const table = {
+  // On paper nothing scrolls: there the columns share the width, and words may break.
+  root: {
+    // As wide as a text: in few columns that are far apart, the eye would lose the row.
+    few: "table-box w-full max-w-prose rounded-card border border-line bg-surface text-ink",
+    many: "table-box w-full rounded-card border border-line bg-surface text-ink",
+  },
+  grid: "table-on-paper w-full text-sm wrap-break-word md:text-base print:text-sm print:wrap-anywhere",
+  caption: "text-start",
+  title: "table-caption-in-view px-3 pt-3 pb-2 font-bold print:px-1",
+  head: {
+    text: `${column} text-start not-print:break-keep`,
+    long: `${column} text-start not-print:min-w-sentence`,
+    number: `${column} text-end rtl:text-start not-print:break-keep`,
+  },
+  row: "border-b border-line last:border-b-0 print:break-inside-avoid",
+  name: { text: `${cell.text} font-bold`, long: `${cell.long} font-bold`, number: `${cell.number} font-bold`, crowded: `${cell.crowded} font-bold` },
+  cell,
+  empty: "bg-surface whitespace-normal text-ink-muted",
+};
+
 export const accordion = {
   root: "max-w-prose rounded-control border border-field bg-surface text-ink open-on-paper",
   title: "chevron cursor-pointer rounded-control py-3 ps-4 pe-12 font-bold underline-offset-link hover:underline",
@@ -94,10 +131,43 @@ export const field = {
   error: "text-sm font-bold text-danger",
   control,
   select: `${control} chevron pe-12`,
-  choice: "flex items-start gap-3",
+  // The words on its button are those of the browser. They can be longer than a phone is wide in a large size.
+  file: `my-1 min-h-control w-full rounded-control border border-field bg-surface p-2 text-ink file:me-3 file:cursor-pointer file:rounded-control file:border file:border-field file:bg-surface-muted file:px-3 file:py-2 file:font-bold file:text-ink aria-invalid:border-danger disabled:file:cursor-auto disabled:file:text-ink-muted ${disabled}`,
+  choice: "group flex items-start gap-3",
+  // One that is closed looks so at its words, too: the fill of the small box is hardly seen. What is chosen there still counts.
+  choiceLabel: "group-has-[>:disabled]:text-ink-muted group-has-[>:disabled:not(:checked)]:line-through",
   // Its edge stays visible when it is disabled: no text in it says that it is there.
   checkbox:
     "tick size-6 shrink-0 border border-field bg-surface text-ink checked:border-primary-edge checked:bg-primary checked:text-on-primary aria-invalid:border-danger disabled:border-field disabled:bg-surface-muted disabled:text-ink-muted",
+};
+
+export const choices = {
+  root: "flex min-w-0 flex-col gap-1",
+  list: "my-1 flex flex-col gap-3",
+  row: "my-1 flex flex-wrap gap-x-6 gap-y-3",
+  // As field.checkbox, and round. An error is said of the whole group.
+  radio:
+    "dot size-6 shrink-0 rounded-full border border-field bg-surface text-ink checked:border-primary-edge checked:bg-primary checked:text-on-primary in-aria-invalid:border-danger disabled:border-field disabled:bg-surface-muted disabled:text-ink-muted",
+  // The one with a field takes a line of its own, also among those in a row.
+  free: "group flex basis-full items-start gap-3",
+  field: "flex min-w-0 grow flex-col gap-2",
+};
+
+export const breadcrumbs = {
+  items: "flex flex-wrap gap-x-2 gap-y-1 text-sm",
+  // An arrow that points on, in the direction of the text, and that no screen reader reads.
+  item: "before:me-2 before:inline-block before:size-2 before:rotate-45 before:border-e before:border-t first:before:hidden rtl:before:-rotate-45",
+  current: "py-1 font-bold",
+};
+
+export const pagination = {
+  root: "flex flex-wrap items-center justify-between gap-4",
+  pages: "flex flex-wrap gap-1",
+  // Seven page numbers, which is the most, stand in one line on the narrowest phone, so there they are not as wide as they are high.
+  // Labels of four digits each, such as years, take two lines there. On paper the ground is left out, and with it the light text.
+  page: "flex min-h-control min-w-8 items-center justify-center rounded-control border border-field bg-surface px-2 text-ink hover:underline aria-[current]:border-primary-edge aria-[current]:bg-primary aria-[current]:font-bold aria-[current]:text-on-primary md:min-w-control forced-colors:aria-[current]:border-mark print:aria-[current]:bg-surface print:aria-[current]:text-ink",
+  gap: "flex items-center px-1",
+  steps: "flex flex-wrap gap-2",
 };
 
 export const header = {

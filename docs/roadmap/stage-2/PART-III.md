@@ -71,7 +71,7 @@ The phases are those of the assignment.
 | A | Assessment and architecture | P1 | Assessed; recorded in P1 |
 | B | Page model and generation contract | P2, P3, P5, P9, P12, P17, P25 | In progress: the feature rules are split (P2), and the plan lists the pages (P3) |
 | C | Routes, navigation, error pages | P6a, P6b, P10, P11 | In progress: addresses, languages and navigation (P6a), data file, routes, renderers and the page for unknown addresses (P6b). Open: the new `Header` (P10), the page for a request that fails in Next.js and Astro (P11) |
-| D | Content and composition, languages | P4, P5, P6a, P11, P15 | In progress: the components for the first pages (P4), the words of the interface (P6a) |
+| D | Content and composition, languages | P4, P5, P6a, P11, P15 | In progress: the components for the first pages (P4) and the second set of them (P15), the words of the interface (P6a) |
 | E | Assets | P13, P14, P24 | Planned |
 | F | Forms and interactive functions | P18, P19a | Planned |
 | G | Integrations | P19b, P20, P22b, P22c, P23b | Planned |
@@ -189,7 +189,7 @@ merge.
 | P12 | Ordinary pages and legal pages | P9 | F | Planned |
 | P13 | Policy check for content folders | P11 | G | Planned |
 | P14 | Client content and files | P10, P13 | G | Planned |
-| P15 | Second set of components | P4 | E | Planned |
+| P15 | Second set of components | P4 | E | In progress |
 | P16 | Formats and collections | P11, P12, P15 | F | Planned |
 | P17 | Way to the main outcome and contact data | P10, P14, P16 | I | Planned |
 | P18 | Forms | P16 | H | Planned |
@@ -348,6 +348,19 @@ ones would be about 97 px wide at 768 px. On paper a closed `Accordion` shows it
 title has the size of the text, and it and a badge break from 10 letters on. A long Polish word such as "Personalizowane" still breaks
 at any letter at 320 px in Chrome, which does not know Polish, unless it has a soft hyphen. A large number is never torn. With forced
 colours every list that opens, also the select and the menu of Part II, shows the arrow of the browser.
+
+P15 built `Table`, `Choices`, `FileField`, `Breadcrumbs` and `Pagination`. None needs a script. What they leave to a page or to a later step:
+
+- `Table` has one row of column names and no merged cells, and it neither sorts nor filters. A cell is a text or a link. A table with
+  merged cells still comes from a CMS or a file, through `Prose`. On paper a long word of a table with many columns can break at any
+  letter, and so can a number where a row of them is wider than a sheet, or the last columns would be lost. The build counts letters for that, for an
+  upright sheet of A4: in a narrower place on paper a table of large numbers can still run over its edge.
+- `Choices` does not tie its free field to the choice beside it, and a browser knows no "at least one" of several checkboxes. The code that
+  reads a form has to check both (P18).
+- `FileField` only lets a visitor choose. The address that takes the files, and its checks of kind, size and number, belong to the form contract
+  (P18), whose row names no files yet. The browser writes the words on the button, in its own language and not in that of the site.
+- `Pagination` gets every address from the page, so a list of many thousand pages hands over as many entries. Which address a page has is
+  decided with the collections (P16).
 
 | Component | Needed by |
 | --- | --- |

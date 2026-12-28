@@ -8,6 +8,17 @@
 @import "./tokens.css";
 @import "./brand.css";
 
+/* A part that is written from right to left, and not one from left to right inside it, but again a part of that one from right to left.
+   Tailwind's own "rtl" also holds for the one from left to right. ":dir(rtl)" would say it all, but for older browsers a build makes a
+   list of languages of it, which leaves out what the page says itself with "dir". */
+@custom-variant rtl {
+  [dir="rtl"] &:not([dir="ltr"], [dir="rtl"] [dir="ltr"] *),
+  [dir="rtl"] [dir="ltr"] [dir="rtl"] &:not([dir="ltr"]),
+  &[dir="rtl"] {
+    @slot;
+  }
+}
+
 @layer base {
   html {
     color-scheme: light;
@@ -81,10 +92,7 @@
       display: revert;
     }
   }
-  /* Not for a part of such a page that is written from left to right, but again for a part of that one. */
-  [dir="rtl"] &:not([dir="ltr"], [dir="rtl"] [dir="ltr"] *),
-  [dir="rtl"] [dir="ltr"] [dir="rtl"] &:not([dir="ltr"]),
-  &[dir="rtl"] {
+  @variant rtl {
     background-position:
       left var(--spacing-4) center,
       left calc(var(--spacing-4) + var(--spacing-chevron)) center;
@@ -136,6 +144,27 @@
   }
 }
 
+/* A radio button with a dot in the colour of its text, drawn for the same reasons and in the same way. */
+@utility dot {
+  appearance: none;
+  print-color-adjust: exact;
+
+  &:checked::before {
+    content: "";
+    display: block;
+    height: 100%;
+    background-color: currentcolor;
+    clip-path: circle(25%);
+  }
+  @media (forced-colors: active) {
+    appearance: auto;
+
+    &:checked::before {
+      content: none;
+    }
+  }
+}
+
 /* A picture in the form of its box, also in a <picture> or a link, and one that is placed over its box, as next/image does with
    "fill". The box holds nothing but that picture. It cuts nothing off itself, or the ring of a link with the focus would not be
    seen. In a column, such as that of a figure, it would grow with a tall picture if it had no least height of its own. */
@@ -173,6 +202,71 @@
   }
   iframe {
     aspect-ratio: var(--aspect-film);
+  }
+}
+
+/* A table in the box that it scrolls in, and its caption, which stays where it is meanwhile, as wide as the box. */
+@utility table-box {
+  container-type: inline-size;
+
+  @media screen {
+    overflow-x: auto;
+  }
+}
+@utility table-caption-in-view {
+  position: sticky;
+  inset-inline-start: 0;
+  display: block;
+  width: 100cqi;
+}
+
+/* The widths of a table on paper, in a box that is a container. */
+@utility table-on-paper {
+  /* Nothing scrolls on paper. There up to eight columns keep room for a short word and up to thirteen for a number, but never more
+     than their share of the text, so that no table runs under what stands beside it. Below a cell that stands over several rows,
+     the first cell of a row is in another column. */
+  @media print {
+    :is(th, td):not(:first-child) {
+      min-width: 0;
+    }
+    &:not(:has(tr > :nth-child(14)), :has(table), table table) {
+      :is(th, td) {
+        min-width: min(var(--spacing-8) + var(--spacing-2), 100cqi / 14);
+      }
+      &:not(:has(tr > [rowspan]:not([rowspan="1"]):first-child)) tr > :first-child {
+        min-width: min(var(--spacing-12) + var(--spacing-8), 100cqi * 2 / 14);
+      }
+    }
+    &:not(:has(tr > :nth-child(11)), :has(table), table table) {
+      :is(th, td) {
+        min-width: min(var(--spacing-8) + var(--spacing-2), 100cqi / 12);
+      }
+      &:not(:has(tr > [rowspan]:not([rowspan="1"]):first-child)) tr > :first-child {
+        min-width: min(var(--spacing-12) + var(--spacing-8), 100cqi * 2 / 12);
+      }
+    }
+    &:not(:has(tr > :nth-child(9)), :has(table), table table) {
+      :is(th, td) {
+        min-width: min(var(--spacing-12), 100cqi / 11);
+      }
+      &:not(:has(tr > [rowspan]:not([rowspan="1"]):first-child)) tr > :first-child {
+        min-width: min(var(--container-cell), 100cqi * 3 / 11);
+      }
+      tr > [rowspan]:not([rowspan="1"]):first-child {
+        min-width: min(var(--container-cell), 100cqi * 2 / 11);
+      }
+    }
+    &:not(:has(tr > :nth-child(6), [colspan]:not([colspan="1"])), :has(table), table table) {
+      :is(th, td) {
+        min-width: min(var(--spacing-12), 100cqi / 8);
+      }
+      &:not(:has(tr > [rowspan]:not([rowspan="1"]):first-child)) tr > :first-child {
+        min-width: min(var(--container-cell), 100cqi * 3 / 8);
+      }
+      tr > [rowspan]:not([rowspan="1"]):first-child {
+        min-width: min(var(--container-cell), 100cqi * 2 / 8);
+      }
+    }
   }
 }
 
@@ -341,52 +435,7 @@
         padding-inline-end: var(--spacing-2);
       }
     }
-    /* Nothing scrolls on paper. There up to eight columns keep room for a short word and up to thirteen for a number, but never more
-       than their share of the text, so that no table runs under what stands beside it. Below a cell that stands over several rows,
-       the first cell of a row is in another column. */
-    @media print {
-      :is(th, td):not(:first-child) {
-        min-width: 0;
-      }
-      &:not(:has(tr > :nth-child(14)), :has(table), table table) {
-        :is(th, td) {
-          min-width: min(var(--spacing-8) + var(--spacing-2), 100cqi / 14);
-        }
-        &:not(:has(tr > [rowspan]:not([rowspan="1"]):first-child)) tr > :first-child {
-          min-width: min(var(--spacing-12) + var(--spacing-8), 100cqi * 2 / 14);
-        }
-      }
-      &:not(:has(tr > :nth-child(11)), :has(table), table table) {
-        :is(th, td) {
-          min-width: min(var(--spacing-8) + var(--spacing-2), 100cqi / 12);
-        }
-        &:not(:has(tr > [rowspan]:not([rowspan="1"]):first-child)) tr > :first-child {
-          min-width: min(var(--spacing-12) + var(--spacing-8), 100cqi * 2 / 12);
-        }
-      }
-      &:not(:has(tr > :nth-child(9)), :has(table), table table) {
-        :is(th, td) {
-          min-width: min(var(--spacing-12), 100cqi / 11);
-        }
-        &:not(:has(tr > [rowspan]:not([rowspan="1"]):first-child)) tr > :first-child {
-          min-width: min(var(--container-cell), 100cqi * 3 / 11);
-        }
-        tr > [rowspan]:not([rowspan="1"]):first-child {
-          min-width: min(var(--container-cell), 100cqi * 2 / 11);
-        }
-      }
-      &:not(:has(tr > :nth-child(6), [colspan]:not([colspan="1"])), :has(table), table table) {
-        :is(th, td) {
-          min-width: min(var(--spacing-12), 100cqi / 8);
-        }
-        &:not(:has(tr > [rowspan]:not([rowspan="1"]):first-child)) tr > :first-child {
-          min-width: min(var(--container-cell), 100cqi * 3 / 8);
-        }
-        tr > [rowspan]:not([rowspan="1"]):first-child {
-          min-width: min(var(--container-cell), 100cqi * 2 / 8);
-        }
-      }
-    }
+    @apply table-on-paper;
   }
   /* In a row of things, such a text is as wide as it can be and not as its content. */
   &:has(tr > :nth-child(3), tr > [colspan]:not([colspan="1"])) {

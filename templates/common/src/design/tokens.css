@@ -35,6 +35,8 @@
 
   /* The least width of the first column of a table, and of both when it has two: a name such as that of a weekday does not break. */
   --container-cell: 7.5rem;
+  /* The least width of a column of a Table that holds whole sentences, which would otherwise be as narrow as its longest word. */
+  --container-sentence: 12rem;
   --container-prose: 42rem;
   --container-page: 72rem;
   --grid-template-columns-cards: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));

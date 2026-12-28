@@ -448,12 +448,14 @@ as much as one colour can have on both. The digest of a scaffold covers `brand.c
 the palette or of a character needs a new `version` of all three. A template folder is not a project by itself: only the
 generator adds `brand.css`, which `design.css` imports.
 
-**The components** stand in `src/components/` of a project (SvelteKit: `src/lib/components/`): 20 of them, with the same
-names, properties and HTML in each framework, and `Field`, the inner frame of `Input`, `Textarea` and `Select`. What they share is in
+**The components** stand in `src/components/` of a project (SvelteKit: `src/lib/components/`): 25 of them, with the same
+names, properties and HTML in each framework, and `Field`, the inner frame of `Input`, `Textarea`, `Select` and `FileField`. What they share is in
 `common/`: classes (`src/design/classes.ts`), properties (`props.ts`), what the fields have in common (`field.ts`) and the
 attributes of a picture (`picture.ts`), which stops the build at a picture without an address or a size, or without a text
 that does not say that it is decoration. A picture that the page does not have yet is a box with a text and `data-missing-asset`,
-never an `<img>`; one without an id or a text stops the build, too.
+never an `<img>`; one without an id or a text stops the build, too. `table.ts` stops it at a table without a caption, a name of a column
+or row, a text for its empty cells or the address of a link, `pagination.ts` at a page that the list does not have, and `field.ts` at a field for files that does not
+say what it takes and at a free choice that has the value of another one, or a field with the name or id of the group.
 `tests/components.test.ts` gives the expected HTML of each one, with the names of its looks, and holds the components on
 disk, in this contract and in `tests/catalogue.ts` to the same set; only `tests/render.ts` differs per framework. The
 test writes the catalogue, every component in every look, to `.harness/catalogue/`. There the check `responsive` shows
@@ -463,10 +465,10 @@ Every page gets a tab of its own at each width, which is closed after it. The ch
 so a look that no page uses is held to the design system as well. The frame, the pages and the page for unknown addresses are built
 from the components. `npm run check:projects` plants mistakes in the components of a clone of each variant and wants
 exactly those reported, and the types have to refuse a class, a style, the browser's names of a first value and a picture
-without a text. It also builds pages of its own and tries in a browser what no unit test runs: in every framework that without scripts the
+without a text, a group of checkboxes that has to be answered and a file that the page chooses. It also builds pages of its own and tries in a browser what no unit test runs: in every framework that without scripts the
 header, the labels and the heading of the page show their texts, the menu opens, a link leads on and the start page of
 the project shows its heading, that a link of the menu closes it, also one to a part of the same page, and for
-SvelteKit and Next.js what a form with every kind of field holds when it is filled in early, sent or reset, or gets other
+SvelteKit and Next.js what a form with every kind of field that has a first value holds when it is filled in early, sent or reset, or gets other
 values or options.
 
 **The pages** are data ([ADR-0009](adr/0009-pages-of-a-generated-project.md), decision 3). `structureFile` (`src/generator/structure.ts`) writes the `site` of
