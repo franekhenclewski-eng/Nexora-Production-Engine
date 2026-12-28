@@ -42,10 +42,15 @@ export const grid: Record<Columns, string> = {
   side: "grid grid-cols-1 gap-8 md:grid-cols-side md:gap-12",
 };
 
+// The picture has the outer corners of the card. The card cuts nothing off, or the ring of a link with the focus would not be seen.
+// The box of a missing picture has a line of its own, which stays only below it.
+const cardRoot = "relative flex h-full flex-col rounded-card border border-line bg-surface text-ink [&>figure>*]:rounded-b-none [&>figure>*]:border-x-0 [&>figure>*]:border-t-0";
 export const card = {
-  // The picture has the outer corners of the card. The card cuts nothing off, or the ring of a link with the focus would not be seen.
-  // The box of a missing picture has a line of its own, which stays only below it.
-  root: "relative flex h-full flex-col rounded-card border border-line bg-surface text-ink [&>figure>*]:rounded-b-none [&>figure>*]:border-x-0 [&>figure>*]:border-t-0",
+  // The picture reaches the edge of the card, and its caption begins where the title does.
+  root: {
+    normal: `${cardRoot} [&>figure>figcaption]:px-6`,
+    compact: `${cardRoot} [&>figure>figcaption]:px-2`,
+  },
   body: {
     normal: "flex grow flex-col gap-2 p-6",
     compact: "flex grow flex-col gap-2 p-2",
@@ -67,10 +72,11 @@ export const notices: Record<"info" | "success" | "error", string> = {
 export const badge = "narrow-words inline-block w-fit rounded-control border border-field bg-surface px-2 text-sm font-bold text-ink";
 
 export const rows = {
-  root: "max-w-prose border-t border-line",
-  // A value that leaves the label less than a third of the row goes below it.
+  // A grid of one column asks for no least width, so that a long word in a label does not widen what the rows stand in.
+  root: "grid max-w-prose grid-cols-1 border-t border-line",
+  // A value that leaves the label less than a third of the row, or less than its longest word, goes below it.
   row: "flex flex-wrap items-baseline gap-x-6 gap-y-1 border-b border-line py-3",
-  label: "grow basis-1/3 font-bold",
+  label: "max-w-full grow basis-1/3 font-bold wrap-break-word",
   // In the colour of the other text, so that it is readable on a coloured section, too.
   note: "basis-full text-sm",
 };

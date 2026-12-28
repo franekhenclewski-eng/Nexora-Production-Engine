@@ -3597,23 +3597,24 @@ describe("guard-git: decisions made in this process are the hook process's decis
 });
 
 describe("check:policy guard-rail section", () => {
-  /** Copies the repository (without dependencies and history), edits its settings and removes the copy again. */
+  // One copy of the repository (without dependencies and history) for all of them: to delete one takes seconds on a busy disk.
+  let copy = "";
+  beforeAll(() => {
+    copy = mkdtempSync(join(tmpdir(), "nexora-policy-"));
+    cpSync(ROOT, copy, {
+      recursive: true,
+      filter: (src) => !/[\\/](node_modules|\.git|dist|coverage|out)$/.test(src),
+    });
+  }, 30_000);
+  afterAll(() => rmSync(copy, { recursive: true, force: true }), 60_000);
+
+  /** Runs the check on the copy with the edited settings of the repository; nothing of an earlier edit is left. */
   function runPolicyWith(edit: (settings: Record<string, unknown>) => void): { status: number | null; output: string } {
-    const dir = mkdtempSync(join(tmpdir(), "nexora-policy-"));
-    try {
-      cpSync(ROOT, dir, {
-        recursive: true,
-        filter: (src) => !/[\\/](node_modules|\.git|dist|coverage|out)$/.test(src),
-      });
-      const settingsPath = join(dir, ".claude/settings.json");
-      const settings = JSON.parse(readFileSync(settingsPath, "utf8")) as Record<string, unknown>;
-      edit(settings);
-      writeFileSync(settingsPath, JSON.stringify(settings, null, 2));
-      const result = spawnSync(process.execPath, [POLICY_SCRIPT, dir], { encoding: "utf8" });
-      return { status: result.status, output: result.stdout + result.stderr };
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    const settings = JSON.parse(readFileSync(join(ROOT, ".claude/settings.json"), "utf8")) as Record<string, unknown>;
+    edit(settings);
+    writeFileSync(join(copy, ".claude/settings.json"), JSON.stringify(settings, null, 2));
+    const result = spawnSync(process.execPath, [POLICY_SCRIPT, copy], { encoding: "utf8" });
+    return { status: result.status, output: result.stdout + result.stderr };
   }
 
   it("passes on an unmodified copy", () => {

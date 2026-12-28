@@ -75,6 +75,18 @@ describe("planning time", () => {
     expect(many).toBeLessThan(8 * few + 300);
   });
 
+  it.each([
+    ["the same page again and again", () => "faq, "],
+    ["pages and functions", () => "services, prices, contact form, map, gallery and calculator, "],
+    ["forms that all differ", (index: number, at: number) => `quote form for w${index}x${at}, `],
+  ])("grows with the number of wishes for the start page that list %s", { timeout: 120_000 }, (_, listed) => {
+    // Each part of such a list was compared with those of all other lists: 200 features took 90 s.
+    const lists = (count: number): ProjectBrief => brief(Array.from({ length: count }, (_, index) => `Homepage: r${index}, ${Array.from({ length: 400 }, (_, at) => listed(index, at)).join("").slice(0, 1900)}`));
+    planningTime(lists(10));
+    const [few, many] = bestTimes(lists(20), lists(80));
+    expect(many).toBeLessThan(8 * few + 300);
+  });
+
   it("grows with the length of the notes", { timeout: 60_000 }, () => {
     const notes = (length: number): ProjectBrief => brief(WANTED, { notes: text(MIXED, ", ", length, 0) });
     planningTime(notes(5000));
@@ -92,6 +104,16 @@ describe("planning time", () => {
     const [short, long] = bestTimes(notes(5000), notes(20_000));
     // Four times the text. When each mark or word had the row read again, it took nine times as long and more.
     expect(long).toBeLessThan(6 * short + 50);
+  });
+
+  it.each([
+    ["a place", `No prices${" on website".repeat(170)} x`],
+    ["spaces behind the word that gives it up", `Zamiast${" ".repeat(1900)}x`],
+  ])("a refusal with a long row of %s is read at once", { timeout: 20_000 }, (_, feature) => {
+    const twenty = (text: string): ProjectBrief => brief(Array.from({ length: 20 }, (_, index) => `${text}${index}`));
+    const [ordinary, long] = bestTimes(twenty("No prices on the website "), twenty(feature));
+    // Each further " on website" doubled the time: 30 of them took half a minute, and the row of spaces eleven seconds.
+    expect(long).toBeLessThan(20 * ordinary + 500);
   });
 
   it("the largest list of ordinary features is planned within five seconds", () => {

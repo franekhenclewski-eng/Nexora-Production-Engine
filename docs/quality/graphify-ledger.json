@@ -6655,14 +6655,14 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "The result is wanted: a quote that is ordered in any clause keeps its form, also after a purchase (\"Kup części online. Zamów wycenę montażu\" needs the shop and the form). The function has one caller, which adds the contact form to a shop that was already found and takes nothing away, and it asks ordersQuote beside it. Only the comment promised the first item of the whole text; it now says what is read. Graphify's gate for this review (review_status for PR #44 at 22943cf): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/regressions-classification.test.ts › Kup części online. Zamów wycenę montażu -> contact-form+e-commerce+payments",
         "test:tests/regressions-classification.test.ts › Buy parts online. Order a quote -> contact-form+e-commerce+payments",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/44#discussion_r5068449776"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0227",
@@ -6685,15 +6685,15 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "Correct, and not only for this word: a comparison of all stems with a Polish and an English dictionary, and trials with the wording of many trades, found more of them (\"Błogi relaks\" was a blog, \"Checkout time\" a shop, \"Zbiórka harcerska\" payments). ORDINARY_USES, the table that already kept the ordinary words apart from the names of products, now also names the other words and phrases of a stem, so every rule that uses the keyword reads them the same way.",
       "evidence": [
         "test:tests/every-industry-features.test.ts › Drużyna koszykówki is no e-commerce",
         "test:tests/every-industry-features.test.ts › Treningi koszykarskie dla dzieci is no e-commerce",
         "test:tests/every-industry-features.test.ts › Dodawanie do koszyka stays e-commerce",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/44#discussion_r5068449786"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0228",
@@ -6716,13 +6716,189 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "low",
       "resolution": "No caller reads the order or counts the indexes: selling.ts takes the smallest one, the distance between any two, or whether there is one, and booking.ts asks whether any one or the index 0 is among them. A sort would change no result. The comment of the function now says that the indexes are not in the order of the text and may repeat. Graphify's gate for this review (review_status for PR #44 at 22943cf): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/regressions-classification.test.ts › Kup online lub zamów wycenę -> contact-form+e-commerce+payments",
         "doc:src/analysis/features/words.ts › so not in the order of the text, and an index may stand twice",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/44#discussion_r5068449791"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0229",
+      "title": "\"contact sports\" is excluded only at the end of the text, so \"contact sports today\" still matches",
+      "aliases": [],
+      "graphifyKeys": [
+        "29967cdc9cb2e0f06540f1dca17e09b6a9901981d2ff2ce9687958e5aa9bc4fa"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/44#discussion_r5068608217"
+      ],
+      "file": "src/knowledge/text.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "ea16460ccc4526b2cdb6d683024290978f7b1e867f5c6fc027fe105830c517f3"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "resolution": "The pattern named only some words that may follow the sport. It now also names a lesson, a tournament, a competition, photos, \"today\" and those whom the sport is for. It stays a list on purpose and does not take every following word, because \"Contact sports department\" or \"Contact sports club\" asks whom to reach, and a lost contact form is seen by nobody (the principle above ORDINARY_USES).",
+      "evidence": [
+        "test:tests/every-industry-features.test.ts › Contact sports today is no contact-form",
+        "test:tests/every-industry-features.test.ts › Contact sports for kids is no contact-form",
+        "test:tests/every-industry-features.test.ts › Contact sports department stays contact-form",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/44#discussion_r5068608217"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0230",
+      "title": "Locales written as `PL` or `pl_PL` get no page titles and fall back to English addresses",
+      "aliases": [],
+      "graphifyKeys": [
+        "ae51801a03a1f7dd429a5b0677db91208f3d10ea23c596bb9fffb944cc196331"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/45#discussion_r5069365698"
+      ],
+      "file": "src/knowledge/pages.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "1fa1f884e0e64d0ac7bc2fa3ac795b8e06d4d7e215bee773c07855f32c7fbda0"
+      ],
+      "firstSeenAt": "2026-12-28",
+      "lastSeenAt": "2026-12-28",
+      "resolution": "No such locale reaches the function. The brief turns a language tag into its canonical form (\"PL\" becomes \"pl\") and refuses one with an underscore, and buildPlan checks a brief that did not come through the reader in the same way. A test now plans a brief with \"PL\" and gets the Polish title and address, and sees \"pl_PL\" refused. languagePrefixes lowercases for another reason: the canonical form of a region is in capitals (\"en-GB\"), and an address is not. Graphify's gate for this review (review_status for PR #45 at 1fa1f88): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/site.test.ts › a language in capitals gives the pages of that language, and one with an underscore is refused by the brief",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/45#discussion_r5069365698"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0231",
+      "title": "Existing `ProjectPlan` object literals no longer type-check",
+      "aliases": [],
+      "graphifyKeys": [
+        "0a042510638061967418a412ea0fc12033ed868ba65a576eb6961cb1c8932940"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/45#discussion_r5069365709"
+      ],
+      "file": "src/types.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "1fa1f884e0e64d0ac7bc2fa3ac795b8e06d4d7e215bee773c07855f32c7fbda0"
+      ],
+      "firstSeenAt": "2026-12-28",
+      "lastSeenAt": "2026-12-28",
+      "resolution": "Intended (ADR-0009). A plan is made by buildPlan and belongs to the version of the engine that made it: this change raises it to 0.3.0, and a plan of 0.2.0 is refused with the advice to plan the brief again. An optional field would let a plan without its pages through, which is the defect that the field prevents. Nothing in the repository writes a plan by hand. Graphify's gate for this review (review_status for PR #45 at 1fa1f88): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/site.test.ts › is refused with its version before a missing field (170)",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/45#discussion_r5069365709"
+      ],
+      "rootCauseCategory": "architectural",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0232",
+      "title": "Whitespace-only Figure content is treated as a picture",
+      "aliases": [],
+      "graphifyKeys": [
+        "caf0e5bee5426bcedec5c2bb2f00fc0d825a8f5aaf1aa5a856a9cbb0029c2cd7"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/45#discussion_r5069365715"
+      ],
+      "file": "templates/sveltekit/files/src/lib/components/Figure.svelte",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "1fa1f884e0e64d0ac7bc2fa3ac795b8e06d4d7e215bee773c07855f32c7fbda0"
+      ],
+      "firstSeenAt": "2026-12-28",
+      "lastSeenAt": "2026-12-28",
+      "resolution": "Svelte hands on no children for white space. Compiled with its version 5.63.0, a Figure with one space, with line breaks or with a comment between its tags gets no \"children\" at all, so the build stops as it does for a Figure that was given nothing. Only a condition that does not hold cannot be told from a picture; the README of the project names that and what to write instead. Graphify's gate for this review (review_status for PR #45 at 1fa1f88): advisory, blocking_count 0.",
+      "evidence": [
+        "doc:templates/sveltekit/files/README.md › Svelte cannot say whether what stands between the tags will show anything",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/45#discussion_r5069365715"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0233",
+      "title": "Pages that merely lead into a loop are reported as lying below themselves",
+      "aliases": [],
+      "graphifyKeys": [
+        "1ca93a37bf7c3234441dd8f8b1502bee2b45362df0a30301bb2248f0821c490c"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/45#discussion_r5069365720"
+      ],
+      "file": "src/plan/site.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p3",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "1fa1f884e0e64d0ac7bc2fa3ac795b8e06d4d7e215bee773c07855f32c7fbda0"
+      ],
+      "firstSeenAt": "2026-12-28",
+      "lastSeenAt": "2026-12-28",
+      "resolution": "circular named every page on a way that ended in a loop. It now names only those that the loop goes through; the plan is refused as before, because a loop has at least one of them.",
+      "evidence": [
+        "test:tests/site.test.ts › with parents that go round, and names no page that only lies below them",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/45#discussion_r5069365720"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0234",
+      "title": "Absolute 2-second planning-time check for a long refusal row runs once and can fail on a loaded machine",
+      "aliases": [],
+      "graphifyKeys": [
+        "88fe665864ff729781ca1ad13f413e68495b031e831e52493ee99258cfdadaa0"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/45#discussion_r5069465085"
+      ],
+      "file": "tests/planning-time.test.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "0ce6329db3a7c75900e25c021b063aa2083decfb570d5e60a4dc630c44138bad"
+      ],
+      "firstSeenAt": "2026-12-28",
+      "lastSeenAt": "2026-12-28",
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "medium",
+      "resolution": "The time of one run was held against two seconds. The test now takes the best of three runs in turns with twenty ordinary refusals and holds one against the other, as the tests beside it do. On the old rules the row of spaces takes about eleven seconds and fails it.",
+      "evidence": [
+        "test:tests/planning-time.test.ts › a refusal with a long row of spaces behind the word that gives it up is read at once",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/45#discussion_r5069465085"
       ]
     }
   ]

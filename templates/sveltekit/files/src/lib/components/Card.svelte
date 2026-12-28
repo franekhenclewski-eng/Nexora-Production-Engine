@@ -7,7 +7,7 @@
   const { title, level, href, size = "normal", media, children, ...rest }: Native<"article", CardProps & { media?: Snippet }> = $props();
 </script>
 
-<article {...rest} class={card.root}>
+<article {...rest} class={card.root[size]}>
   {@render media?.()}
   <div class={card.body[size]}>
     <svelte:element this={`h${level}`} class={size === "compact" ? card.compactTitle : heading[4]}>
