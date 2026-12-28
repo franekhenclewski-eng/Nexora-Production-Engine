@@ -43,6 +43,9 @@ const SHARED_BY_FEW = 4;
 const LEAST_OWN = 4;
 /** A script that more languages than this have proves none of them. */
 const SHARED_BY_SCRIPT = 2;
+/** Whether other languages that are like `language` are spoken in the region of the audience: Catalan, Galician and Basque in Spain. */
+const hasNeighbours = ({ audience }: ProjectBrief, language: string): boolean =>
+  language === "es" && (audience.regions ?? []).some((region) => containsTerm(normalizeText(region), ["spain", "espana", "hiszpani*", "es"]));
 /** So many words tell a language from one that shares most of its words. */
 const LEAST_APART = 2;
 
@@ -240,9 +243,9 @@ export function briefLanguage(brief: ProjectBrief): BriefLanguage {
   const settled = near.includes("en") || JOINS_ENGLISH.test(normalizeText(purpose));
   const purposeAlone = language === "en" && (restsOnPurpose(own, settled, inOrder) || isToldElsewhere(brief, settled ? LEAST_WISHED : 1));
   const unknown = new Set([purpose, ...own].flatMap(unknownWords)).size;
-  // A language that is like this one may be spoken in the same region (Catalan in Spain), so the region only makes the doubt smaller.
+  // The region proves its language, but for one where people speak others that are like it: there it only makes the doubt smaller.
   const forEach = near.includes(language) || !isThird(language) ? UNKNOWN_FOR_EACH : 1;
-  const mostUnknown = language !== "en" && !(language === "pl" && near.includes(language)) && unknown > forEach * telling.length;
+  const mostUnknown = language !== "en" && !(near.includes(language) && !hasNeighbours(brief, language)) && unknown > forEach * telling.length;
   return { language, rivals, ...(thin && { only: sign.word }), ...(purposeAlone && { purposeAlone }), ...(mostUnknown && { mostUnknown }) };
 }
 
@@ -522,8 +525,7 @@ export function languagesAside(brief: ProjectBrief, features: readonly Normalize
   const planned = new Set(locales.map(languageOf));
   const work = languagesOfWork(brief, features, planned);
   const { language } = briefLanguage(brief);
-  const prose = [brief.project.purpose, brief.goals.primaryOutcome, brief.audience.primary, ...(brief.notes === undefined ? [] : [brief.notes])];
-  const open = isTranslator(brief) ? [] : [...openLanguageWishes(ofSite, planned, language), ...openLanguageSentences(prose, planned, language)].map(({ source, languages }) =>
+  const open = isTranslator(brief) ? [] : [...openLanguageWishes(ofSite, planned, language), ...openLanguageSentences(brief, planned, language)].map(({ source, languages }) =>
     languages.length > 0 ? `${quoted(source)} may ask for ${nameLanguages(languages)}, which the site does not have` : `${quoted(source)} may ask for a site in several languages`,
   );
   const all = [...work, ...open];

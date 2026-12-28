@@ -310,21 +310,43 @@ export const namesLanguage = (text: string): boolean => text.split(" ").some((wo
 /** What Polish texts shorten the names of languages to. */
 const SHORT_NAMES: Readonly<Record<string, string>> = { ang: "angielsk", niem: "niemieck", ukr: "ukraińsk", franc: "francusk", hiszp: "hiszpańsk", "wł": "włosk", ros: "rosyjsk" };
 const SHORT = `(${Object.keys(SHORT_NAMES).join("|")})`;
-const IN_SHORT = /(?<!\p{L})(w\s)?(?:j|jęz|jez)\.\s?(\p{L}+)(\.?)/giu;
+/** "J." with a capital is a first name ("Biuro przy ul. J. Polskiego"), and an English name of a language behind it a surname ("Photos by J. English"). */
+const IN_SHORT = /(?<!\p{L})([Ww]\s)?(?:j|[Jj][eę]z)\.\s?(\p{Ll}+)(\.?)/gu;
+const POLISH_NAME = /[sc]k(?:i|iego|im|iemu)$/;
 const BY_SHORT = new RegExp(`(?<!\\p{L})po ${SHORT}\\.`, "giu");
-const ALONE_SHORT = new RegExp(`(?<=[\\s([/,])${SHORT}(?:\\.(?=\\s?(?:[)\\]/,]|i\\s|$))|(?=[)\\]]))`, "giu");
-/** A wish with the names of languages written out, so that no full stop cuts it: "Oferta w jęz. ang." is one "w języku angielskim". */
-export function withLanguagesWritten(source: string): string {
+/** Alone "wł." is mostly "włączone" or "właściciel". */
+const ALONE_SHORT = new RegExp(`(?<=[\\s([/,])(${Object.keys(SHORT_NAMES).filter((short) => short !== "wł").join("|")})(?:\\.(?=\\s?(?:[)\\]/,]|i\\s|$))|(?=[)\\]]))`, "giu");
+/** `changed`: takes each name as it is written out, and as the client wrote it. */
+function writeLanguagesOut(source: string, changed: (long: string, short: string) => void): string {
   if (!/[.)\]]/.test(source)) return source;
   const stem = (short: string): string | undefined => SHORT_NAMES[short.toLowerCase()];
+  const write = (whole: string, long: string): string => {
+    changed(long, whole);
+    return long;
+  };
   return source
     .replace(IN_SHORT, (whole, within: string | undefined, name: string, dot: string) => {
       const long = stem(name);
-      if (long === undefined && tagOf(normalizeText(name)) === undefined) return whole;
-      return `${within === undefined ? "języka" : "w języku"} ${long === undefined ? `${name}${dot}` : `${long}${within === undefined ? "iego" : "im"}`}`;
+      const plain = normalizeText(name);
+      if (long === undefined && !(POLISH_NAME.test(plain) && tagOf(plain) !== undefined)) return whole;
+      return write(whole, `${within === undefined ? "języka" : `${within}języku`} ${long === undefined ? `${name}${dot}` : `${long}${within === undefined ? "iego" : "im"}`}`);
     })
-    .replace(BY_SHORT, (whole, name: string) => (stem(name) === undefined ? whole : `po ${stem(name) ?? ""}u`))
-    .replace(ALONE_SHORT, (whole, name: string) => (stem(name) === undefined ? whole : `${stem(name) ?? ""}i`));
+    .replace(BY_SHORT, (whole, name: string) => (stem(name) === undefined ? whole : write(whole, `po ${stem(name) ?? ""}u`)))
+    .replace(ALONE_SHORT, (whole, name: string) => (stem(name) === undefined ? whole : write(whole, `${stem(name) ?? ""}i`)));
+}
+/**
+ * A wish with the names of languages written out, so that no full stop cuts it: "Oferta w jęz. ang." is one "w języku angielskim".
+ * Only to read a language: a title keeps the words of the client (inWordsOf).
+ */
+export const withLanguagesWritten = (source: string): string => writeLanguagesOut(source, () => undefined);
+/** A part of a wish that was read with the languages written out, in the words of the `source` again. */
+export function inWordsOf(source: string, part: string): string {
+  let said = part;
+  writeLanguagesOut(source, (long, short) => {
+    // Without the words before it ("Chcemy jęz. ang. na stronie") a part begins with a capital.
+    said = said.replaceAll(long, () => short).replace(new RegExp(`^${long}`, "iu"), () => short.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase()));
+  });
+  return said;
 }
 
 const EN_LANGUAGE_LIST = `${EN_LANGUAGE}(?: (?:and |& )?(?:in )?${EN_LANGUAGE})*`;
