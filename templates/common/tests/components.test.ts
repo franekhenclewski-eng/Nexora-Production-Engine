@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import * as classes from "../src/design/classes.ts";
 import { textDirection } from "../src/locales.ts";
 import { catalogue, namesIn, type Part, sampleLocales } from "./catalogue.ts";
-import { names, render } from "./render.ts";
+import { emptyFigures, names, render } from "./render.ts";
 
 /**
  * What every component writes: the same file, and so the same markup, for every framework of NEXORA. In place of a class
@@ -30,11 +30,13 @@ const contract: [part: Exclude<Part, string>, html: string][] = [
   [["Stack", { as: "ul", gap: "tight" }, [["li", {}, ["T"]]]], `<ul class="stack.tight" role="list"><li>T</li></ul>`],
   [["Stack", { as: "ul", role: "group" }, [["li", {}, ["T"]]]], `<ul class="stack.normal" role="group"><li>T</li></ul>`],
   [["Grid", { as: "ul" }, [["li", {}, ["T"]]]], `<ul class="grid.cards" role="list"><li>T</li></ul>`],
-  [["Grid", { columns: "halves" }, ["T"]], `<div class="grid.halves">T</div>`],
+  ...["halves", "compact", "side"].map((columns): [Exclude<Part, string>, string] => [["Grid", { columns }, ["T"]], `<div class="grid.${columns}">T</div>`]),
   [["Cluster", { as: "ul" }, [["li", {}, ["T"]]]], `<ul class="cluster" role="list"><li>T</li></ul>`],
   [["Text", {}, ["T"]], `<p class="text.body">T</p>`],
   [["Text", { look: "lead" }, ["T"]], `<p class="text.lead">T</p>`],
   [["Text", { look: "note" }, ["T"]], `<p class="text.note">T</p>`],
+  [["Text", { look: "figure" }, ["T"]], `<p class="text.figure">T</p>`],
+  [["Badge", { id: "a" }, ["T"]], `<span class="badge" id="a">T</span>`],
   [["Prose", {}, [["h2", {}, ["T"]]]], `<div class="prose"><h2>T</h2></div>`],
   [["Figure", { caption: "C" }, [["b", {}, ["T"]]]], `<figure class="figure.root"><div class="figure.wide"><b>T</b></div><figcaption class="figure.caption">C</figcaption></figure>`],
   ...["square", "tall", "whole"].map((shape): [Exclude<Part, string>, string] => [
@@ -42,13 +44,39 @@ const contract: [part: Exclude<Part, string>, html: string][] = [
     `<figure class="figure.root"><div class="figure.${shape}">T</div></figure>`,
   ]),
   [
+    ["Figure", { image: { src: "/a.jpg", alt: "A", width: 4, height: 3 } }],
+    `<figure class="figure.root"><div class="figure.wide"><img alt="A" height="3" loading="lazy" src="/a.jpg" width="4"></div></figure>`,
+  ],
+  [
+    // A picture that is there counts more than the note that it is missing.
+    ["Figure", { image: { src: "/a.jpg", decorative: true, width: 4, height: 3 }, eager: true, shape: "whole", caption: "C", missing: { id: "a", text: "T" } }],
+    `<figure class="figure.root"><div class="figure.whole"><img alt="" height="3" loading="eager" src="/a.jpg" width="4"></div><figcaption class="figure.caption">C</figcaption></figure>`,
+  ],
+  [["Figure", { missing: { id: "a", text: "T" }, caption: "C" }], `<figure class="figure.root"><div class="figure.missing.wide" data-missing-asset="a">T</div><figcaption class="figure.caption">C</figcaption></figure>`],
+  // It cannot know what its content will show, so the note replaces that.
+  [["Figure", { missing: { id: "a", text: "T" } }, [["b", {}, ["B"]]]], `<figure class="figure.root"><div class="figure.missing.wide" data-missing-asset="a">T</div></figure>`],
+  ...["square", "tall", "whole"].map((shape): [Exclude<Part, string>, string] => [
+    ["Figure", { missing: { id: "a", text: "T" }, shape }],
+    `<figure class="figure.root"><div class="figure.missing.${shape}" data-missing-asset="a">T</div></figure>`,
+  ]),
+  [
     ["Card", { title: "T", level: 3 }, [["p", {}, ["B"]]]],
-    `<article class="card.root"><div class="card.body"><h3 class="heading.4">T</h3><p>B</p></div></article>`,
+    `<article class="card.root.normal"><div class="card.body.normal"><h3 class="heading.4">T</h3><p>B</p></div></article>`,
   ],
   [
     ["Card", { title: "T", level: 2, href: "/a/" }, [], [["figure", {}, ["M"]]]],
-    `<article class="card.root"><figure>M</figure><div class="card.body"><h2 class="heading.4"><a class="card.link" href="/a/">T</a></h2></div></article>`,
+    `<article class="card.root.normal"><figure>M</figure><div class="card.body.normal"><h2 class="heading.4"><a class="card.link" href="/a/">T</a></h2></div></article>`,
   ],
+  [["Card", { title: "T", level: 3, size: "compact" }], `<article class="card.root.compact"><div class="card.body.compact"><h3 class="card.compactTitle">T</h3></div></article>`],
+  [["Rows", { items: [] }], ""],
+  [
+    // Two rows may have the same label.
+    ["Rows", { items: [{ label: "L", value: "V" }, { label: "L", value: "W", note: "N" }] }],
+    `<dl class="rows.root"><div class="rows.row"><dt class="rows.label">L</dt><dd>V</dd></div>` +
+      `<div class="rows.row"><dt class="rows.label">L</dt><dd>W</dd><dd class="rows.note">N</dd></div></dl>`,
+  ],
+  [["Accordion", { title: "T" }, [["p", {}, ["B"]]]], `<details class="accordion.root"><summary class="accordion.title">T</summary><div class="accordion.body"><p>B</p></div></details>`],
+  [["Accordion", { title: "T", open: true, name: "n" }, ["B"]], `<details class="accordion.root" name="n" open><summary class="accordion.title">T</summary><div class="accordion.body">B</div></details>`],
   [["Notice", {}, ["T"]], `<div class="notices.info">T</div>`],
   [["Notice", { tone: "success" }, ["T"]], `<div class="notices.success" role="status">T</div>`],
   [["Notice", { tone: "error", id: "a" }, ["T"]], `<div class="notices.error" id="a" role="alert">T</div>`],
@@ -120,6 +148,10 @@ const texts: [name: string, write: (text: string) => Part][] = [
   ["the title of a card", (title) => ["Card", { title, level: 2 }]],
   ["the title of a card with an address", (title) => ["Card", { title, level: 2, href: "/a/" }]],
   ["a caption", (caption) => ["Figure", { caption }, ["M"]]],
+  ["the text of a picture", (alt) => ["Figure", { image: { src: "/a.jpg", alt, width: 4, height: 3 } }]],
+  ["the text for a missing picture", (text) => ["Figure", { missing: { id: "a", text } }]],
+  ["rows", (text) => ["Rows", { items: [{ label: text, value: text, note: text }] }]],
+  ["the title of an accordion", (title) => ["Accordion", { title }]],
   ["the name of the site", (name) => ["Header", { name, home: "/" }]],
   ["a navigation", (text) => ["Header", { name: "N", home: "/", navigation: { label: text, menu: text, skip: text, items: [{ href: "/a/", label: text }] } }]],
   ["an input", (text) => ["Input", { name: "n", label: text, hint: text, error: text, value: text }]],
@@ -172,6 +204,44 @@ it.each(texts)("%s stays a text", async (_, write) => {
   const plain = normal(await render([write("WORD")]));
   expect(plain).toContain("WORD");
   expect(normal(await render([write(TEXT)]))).toBe(plain.replaceAll("WORD", escaped(TEXT)));
+});
+
+const file = { src: "/a.jpg", width: 4, height: 3 };
+it.each<[what: string, image: object, reason: string]>([
+  ["without a text", file, "a text that says what it shows"],
+  ["with an empty text", { ...file, alt: " " }, "a text that says what it shows"],
+  ["for decoration, with a text", { ...file, alt: "A", decorative: true }, "a text that says what it shows"],
+  ["without a size", { src: "/a.jpg", alt: "A" }, "its width and height"],
+  ["without a height", { ...file, alt: "A", height: 0 }, "its width and height"],
+])("a picture %s is refused with its address", async (_, image, reason) => {
+  const written = render([["Figure", { image }]]);
+  await expect(written).rejects.toThrow("/a.jpg");
+  await expect(written).rejects.toThrow(reason);
+});
+
+it.each<[what: string, address: object]>([["without an address", {}], ["with an empty address", { src: "" }], ["with a blank address", { src: " " }]])(
+  "a picture %s is refused with its text",
+  async (_, address) => {
+    await expect(render([["Figure", { image: { width: 4, height: 3, alt: "A", ...address } }]])).rejects.toThrow('The picture with the text "A" needs its address');
+  },
+);
+
+it.each<[what: string, missing: object]>([["without a text", { id: "a" }], ["with a blank text", { id: "a", text: " " }], ["without an id", { id: "", text: "T" }]])(
+  "a missing picture %s is refused",
+  async (_, missing) => {
+    await expect(render([["Figure", { missing }]])).rejects.toThrow("needs an id and a text that says what has to be shown");
+  },
+);
+
+it.each<[what: string, props: Record<string, unknown>]>([["without properties", {}], ["whose image is null", { image: null }], ["whose image is undefined", { image: undefined }], ["with a caption alone", { caption: "C" }]])(
+  "a Figure %s is refused",
+  async (_, props) => {
+    await expect(render([["Figure", props]])).rejects.toThrow(/^The Figure with the caption "C?" has no picture\. .*"missing"/);
+  },
+);
+
+it.each(emptyFigures)("a Figure around a condition that leaves %s is refused", async (_, written) => {
+  await expect(written()).rejects.toThrow('has no picture. Give it one as "image" or as its content, or keep its place with "missing".');
 });
 
 it("fields of the same name on one page have ids of their own", async () => {

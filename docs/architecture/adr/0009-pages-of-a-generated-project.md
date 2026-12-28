@@ -1,6 +1,7 @@
 # ADR-0009: The pages of a generated project: list in the plan, data in the project, proof in the built site
 
-- Status: Accepted (2026-12-27). Decided at the start of Stage II Part III; nothing of it is built yet. The pull requests that build it are in
+- Status: Accepted (2026-12-27). Decided at the start of Stage II Part III. The list in the plan (decisions 1 and 2) is built with P3, which also
+  corrected these two decisions where the work showed them wrong; the rest is not built yet. The pull requests that build it are in
   [PART-III](../../roadmap/stage-2/PART-III.md#pull-request-sequence).
 
 ## Context
@@ -19,11 +20,11 @@ so it cannot make the list itself. And a check that compares the project's page 
 | --- | --- | --- |
 | `pages[].id` | Id of a known topic, or made from the client's title ("Addresses" below) | Reports, links, tests; the key between plan and project |
 | `type` | Closed: `home`, `content`, `collection`, `entry`, `function`, `legal` | Layout, indexing |
-| `topic` | Open id such as `about` or `price-list`, or `null` | Order, wording and components of known subjects |
+| `topic` | Open id such as `about` or `prices`, or `null` | Wording and components of known subjects. The order is the client's; only the contact page stands last in the menu, or seventh where the menu is longer than the header |
 | `parent`, `navigation` | Id of a page or `null`; `primary`, `footer` or `none` | Addresses, breadcrumbs, navigation, reachability |
 | `access` | Closed: `public`, `guests`, `accounts`. It is `public` everywhere until the rules for restricted sites exist | Route, protection, indexing |
-| `sources` | Why the page is there: the site itself, a feature, a capability, a legal need | Completeness |
-| `blocks[]` | Id, closed kind, topic, title in each language or `null`, capability, sources, form, ids of the dependencies it needs | Sections, functions, state of the integrations, the menu of a one-page site; the id is the mark that the check looks for |
+| `sources` | Why the page is there: the site itself, a feature, a capability without a feature, or a legal need, named by the id of its dependency | Completeness |
+| `blocks[]` | Id, closed kind, topic, `titles` (one for each language, or `null`; empty for a kind without a heading, such as an entry or the live chat), capability, sources, form (also of a `checkout`), ids of the dependencies it needs | Sections, functions, state of the integrations, the menu of a one-page site; the id is the mark that the check looks for |
 | `versions[]` | Language, address, title or `null` | Routes, language switch. `null` means that the engine does not know the title: the page shows a marked gap |
 | `forms[]` | Id, purpose from a closed list, fields with type and `required` | Building and checking a form. The client approves what is collected |
 
@@ -32,33 +33,71 @@ so it cannot make the list itself. And a check that compares the project's page 
 - **Required, optional, unsupported:** everything in `site` is required. An optional wish stays in a question and is not in `site`. "Unsupported" is
   said by the generator, for each block, in its result. Which text and picture a page cannot do without stands in the table of the block kinds.
 - **A site of one page:** on a `landing-page` each planned part is a block of the start page, with its own id, topic and title, and the menu leads to
-  these blocks. Pages of their own are only legal pages, entries, and functions that need an address, such as the results of a search.
+  these blocks. Pages of their own are only legal pages, collections with their entries, and functions that need an address, such as the results of
+  a search. A collection needs one because the pattern of its entries would be `/:entry` on the start page and catch every address.
+- **One wish, one place:** two wordings that say no more than the function itself ("Contact" and "Contact form", "Online booking" and "Bookings") are one
+  block. A wording that names something of its own is another one ("Contact form for dealers", "Table booking in the restaurant"). A payment stands
+  where its thing is paid for: at the checkout of the shop, at the booking, at the donations, or on a page of its own for what is sold without a
+  shop. A map that does not show the way to the client has a page of its own. A wish about the whole site ("Responsive design", a password for
+  everybody, "No animations") is a block of `everywhere`. Names of one subject are one block, in one language or in two ("O nas", "About us").
+  A wish that says what stands on the start page ("Homepage with contact form", "Reviews on the home page") belongs to that page. Of the things that
+  a comma, "and" or "or" parts, each known subject, the contact form, a map, a gallery, downloads and a newsletter are blocks there, and so is a bespoke
+  function where none that the catalogue delivers stands in the same wish. What "and" adds to an unknown thing with a complement stays with it ("Logos
+  of clients and partners"). A function with pages of its own, such as a shop, a booking or a blog, keeps them. What the plan
+  then has neither a block nor a page for stands in a question in the client's words (`start-page-parts`): an unknown thing ("Logos of clients"), a
+  bespoke function beside a planned one ("calculator and latest news"), a shop beside a payment ("shop and donation button"), or a thing that a
+  colon, a dash, "with", "above" and the like join to a planned one ("news with a calculator"). Behind any other word a known page or function is
+  noticed too, and the question quotes the whole part ("news under our team"), which is then no title. Not asked about are a name that belongs to the
+  thing ("team photo gallery", "gallery of our projects"), pictures and films beside a planned thing, and an unknown thing behind a word that no rule
+  knows ("news linking to our archive"). The question is important when it names a function. Two galleries for different things keep the client's words as their names also
+  where one stands on the start page and one on a page of its own.
+  Two pages can show one form: "Homepage with contact form" beside "Contact" is one form in two places.
+- **Refusals:** a refused page is not in the list, and the question does not offer it again. A refusal that the Polish
+  and English rules know is never a title, and neither is a sentence of what is not wanted: "We don't want the contact form to be spammed" belongs to
+  the usual form, else to the forms that the other wishes name, and only without any it is a wish for the usual one. Where a later clause asks for a
+  function ("We don't want phone calls, we want a complaint form"), it is one of its own. "We don't want a complicated shop" refuses no shop and is asked about, with an open title. What stands in place of the
+  refused thing is planned where it names a known page, a function, or pictures and films ("No FAQ, only a phone number" gives the contact page,
+  "Prices instead of a contact form" the prices); otherwise a question repeats the wish ("No online payments, cash only", "No app, only by phone").
+  What is wanted beside a refusal keeps its page ("Offer, no FAQ"). A refusal for one page ("No prices on the services page") leaves the others alone. Where the contact page is
+  refused and no contact form is wanted, opening hours, the address and the map stand on the start page. "Contact without a form" gives the contact
+  page without one. A wording that only sounds like a refusal ("No win no fee", "Meals without meat", "Menu, no gluten") keeps the client's words.
+- **Titles:** the client's own name of a known subject is the title ("Projects", not "Our work") where it is in the language of the page and all wishes
+  agree on it; the other languages take the known name. "Our projects" keeps its "our", "Strona O nas" is called "O nas", "O nas / About us"
+  gives each language its side, and a title begins with a capital letter unless the name itself does not ("eBike rental"). Each wish is read for its language by its own words. Where that is not sure, the title stays
+  `null`, because an open title is seen and a wrong one is not. So it does where a wish has the thing in another form than its name ("Strona
+  główna z przyciskiem wpłaty") and the table of such forms does not know the word; the address then comes from the client's words as they stand.
 - **Languages:** a page has every language of the site, unless the brief says that it exists only in some. Then it has fewer `versions`, and a
   question names the page. The start page and the legal pages always have all. The language switch and `hreflang` leave out what does not exist.
-- **Addresses:** a known topic brings its own word in Polish, English and German; the page of another language takes the English word. For an unknown
+  No rule reads such a wish before P5, so until then every page has all languages and `readPlan` refuses a plan where one lacks some.
+- **Addresses:** a known topic brings its own word in Polish, English and German, whatever the client calls it; the page of another language takes the English word. For an unknown
   title the id and the address come from `slugify`. Where that gives nothing (another script), it is `page-` with a short digest of the client's words,
-  and pages whose titles give the same word all get such a digest at the end. So addresses do not depend on the order of the features. They do change
+  and pages whose titles give the same word, or one that is reserved or belongs to a known topic, get such a digest at the end. The same title again
+  is the same page. So addresses do not depend on the order of the features. They do change
   when the client words the wish differently, and the report names the addresses that were made from a title.
 - **Collections:** the plan has one page of the type `entry` with the pattern `<address of the list>/:entry`. The entries are content and not in the
   plan. Each has an id in the content file of its collection. The reader refuses an id twice, or one of digits only, because the further pages of a
   list are `<address of the list>/2/`, `/3/` and so on.
-- **Size:** at most 500 page versions (pages × languages, without entries); more is refused with a message. A brief may have 200 features
+- **Size:** at most 500 page versions (pages × languages, without entries). A larger site gets the blocking gap `site-size`, which asks what is left
+  out, so the plan is `blocked` and nothing is built from it; it is no error, because the brief is valid. A brief may have 200 features
   and 200 languages, but the link check stops at 5,000 addresses and the engine reads at most 256 KiB of a harness result. 500 is a proposal until the
   check exists and is measured.
 - **Closed lists:** a new value of a closed list raises `schemaVersion`, so the page types, block kinds, purposes and field types are complete in the
   first change. To fit the present plans proves little: 42 of the 81 features of the 13 drafts of Part III are `custom` today, and `custom` fits every
   list. So a table written by hand gives each feature of all 24 briefs, and each kind of selling, the kind that it has at the end of the Part, and a
-  test wants each of these kinds in the list. The prototype still lacks `media` (film, sound, transmission from elsewhere), `contact` (contact data,
-  opening hours) and `outside` (a way to another system, such as a ticket system, a public register or a forum). If another value is needed later all
-  the same, all of them come in one step.
+  test wants each of these kinds in the list (`tests/site-kinds.test.ts`). The prototype lacked `media` (film, sound, transmission from elsewhere),
+  `contact` (contact data, opening hours), `outside` (a way to another system, such as a ticket system, a public register or a forum) and `result`
+  (what became of a payment, where the visitor comes back to); all four are in the list. If another value is needed later all the same, all of them
+  come in one step.
 - **Versions:** `schemaVersion` stays 1, as [OVERVIEW](../OVERVIEW.md#plan-contract-projectplan) says for an added field. `ENGINE_VERSION` rises to 0.3.0, and
   again with each later change that adds a field to the plan. `verifyPlan` compares it before the structure, so an older plan is refused with its
   version and the advice to plan again, and not with a missing field.
 - **In the plan it is checked** that each wanted feature and capability is delivered and no refused one is; that ids and addresses are unique and none
-  is reserved; that each page has the languages it must have; that there is one start page; and that parents, forms and needs exist.
+  is reserved; that each page has the languages it must have; that there is one start page; that parents, forms and needs exist; and that no page is
+  left without a way to it: only the functions that a control on other pages leads to, such as the basket or the sign-in, may stand in no menu.
 
 ### 2. No page is guessed
-A usual page that the brief does not name is offered in one optional question and is not in the list. The exceptions say their source: the start page,
+A usual page that the plan does not have is offered in one question and is not in the list. The question is optional, and important when the plan has
+no page beside the start page and the legal ones. The exceptions say their source: the start page,
 the entry page of a collection, legal pages, and the not-found page, which every project has and the list does not hold. A legal page is marked as a
 draft for the client's legal approval, and its text is a marked gap until the client gives it. The pages that a planned function cannot do without (basket and checkout of a shop, sign-in, search results) are no guess: the brief names the function, and the source
 is that feature or capability.

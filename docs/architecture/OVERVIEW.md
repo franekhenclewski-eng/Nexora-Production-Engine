@@ -24,16 +24,18 @@ steps run between them in call order:
 
 ```text
 brief file (YAML/JSON) ──► loadBriefFile (CLI) ──► buildPlan:
-     validateBrief (zod) ──► normalizeFeatures ──► collectCapabilities ──► classifyProject ──► resolveLocales
-                                                                                                      │
-     buildProfile (classification, features, locales, constraintCapabilities) ◄───────────────────────┘
+     validateBrief (zod) ──► normalizeFeatures ──► settleRefusals ──► collectCapabilities ──► classifyProject ──► resolveLocales
+                                                                                                                         │
+     buildProfile (classification, features, locales, constraintCapabilities) ◄──────────────────────────────────────────┘
           │
           ├──► analyzeGaps ─────────────────────────────────────────────────────────────────────────────────┐
           ├──► selectStack ─────────────────────────────────────────────────────────────────────────────────┤
           ├──► hostingConflictGap (the client's hosting against the stack, added to the gaps) ──────────────┤
           ├──► planWorkflows (catalog YAML, adaptation modes) ──────────────────────────────────────────────┤
           ├──► detectDependencies (reads the profile, the stack, the features and the planned workflows) ───┤
+          ├──► planSite (the pages, what stands on each, and the forms; reads features and dependencies) ───┤
           ├──► mustUseGap (constraints.mustUse entries that no part of the plan names, added to the gaps) ──┤
+          ├──► sitePageGaps (usual pages that the brief does not name, a site that is too large) ───────────┤
           └──► documentsForWorkflows (Microsoft 365 registry) ──────────────────────────────────────────────┤
                                                                                                             ▼
      ProjectPlan (assumptions from the gaps and the stack, readiness from the gaps)
@@ -41,8 +43,9 @@ brief file (YAML/JSON) ──► loadBriefFile (CLI) ──► buildPlan:
           └──► plan file (JSON) ──► nexora generate ──► project in ~/nexora-projects/<slug>/ (§2, Generator)
 ```
 
-`buildPlan` normalizes the brief's features once and hands the result to every step that reads them
-(`collectCapabilities`, `resolveLocales`, `buildProfile`, `analyzeGaps`, `detectDependencies`, `planWorkflows`).
+`buildPlan` normalizes the brief's features once, settles what is left of those that begin with a refusal (`settleRefusals`), and hands
+the result to every step that reads them (`collectCapabilities`, `resolveLocales`, `buildProfile`, `analyzeGaps`,
+`detectDependencies`, `planWorkflows`, `planSite`, `sitePageGaps`).
 
 The arrows are data flow, not imports. The module imports run one way: neither a file nor a directory of `src/` imports
 itself through others, type-only imports included.
@@ -77,17 +80,17 @@ against the order of the feature rules or around their door. It also holds the r
 
 | Module | Responsibility |
 | --- | --- |
-| `src/types.ts` | Shared domain contract (the domain types modules exchange; option and helper-result types stay in their own modules; see also Shared predicates below) and, re-exported from `src/knowledge/vocabulary.ts`, the value lists the schemas share (`PROJECT_TYPES`, `CAPABILITIES`, `WORKFLOW_PHASES`, `BUDGET_TIERS`, `CONTENT_READINESS`, `SITE_RUNTIMES`, `DESIGN_CHARACTERS`) |
-| `src/knowledge/` | What more than one step knows; imports nothing of the engine outside itself: the closed value lists (`vocabulary.ts`), the form, length and derivation of ids and slugs (`identifiers.ts`: `KEBAB_CASE_ID`, `MAX_SLUG_LENGTH`, `slugify`), keyword matching over normalized text and the negators (`text.ts`), which one known name a text settles on (`names.ts`: `nameReader`), known platforms and their ids (`platforms.ts`: `platformId`), known hosts, their ids and what they run (`hosting.ts`: `KNOWN_HOSTS`, `hostId`, `hostRuns`, `OWN_PLATFORM_HOSTS`), payment and booking providers and the ids of all providers (`providers.ts`), other known services (`services.ts`), what the trade of a client means (`industries.ts`: the character of the design, the topics that the plan asks the client to confirm in the gap `industry-requirements`, and the health note of `privacy-compliance`) and what capabilities mean for the whole engine (`capabilities.ts`) |
+| `src/types.ts` | Shared domain contract (the domain types modules exchange; option and helper-result types stay in their own modules; see also Shared predicates below) and, re-exported from `src/knowledge/vocabulary.ts`, the value lists the schemas share (`PROJECT_TYPES`, `CAPABILITIES`, `WORKFLOW_PHASES`, `BUDGET_TIERS`, `CONTENT_READINESS`, `SITE_RUNTIMES`, `DESIGN_CHARACTERS`, and those of the pages: `PAGE_TYPES`, `PAGE_ACCESS`, `NAVIGATION_PLACES`, `BLOCK_KINDS`, `FORM_PURPOSES`, `FIELD_TYPES`) |
+| `src/knowledge/` | What more than one step knows; imports nothing of the engine outside itself: the closed value lists (`vocabulary.ts`), the form, length and derivation of ids and slugs (`identifiers.ts`: `KEBAB_CASE_ID`, `MAX_SLUG_LENGTH`, `slugify`, `titleIds`), keyword matching over normalized text and the negators (`text.ts`), the trade phrases that name no function of a website when they are the whole feature (`other-uses.ts`: `isTradePhrase`), which one known name a text settles on (`names.ts`: `nameReader`), known platforms and their ids (`platforms.ts`: `platformId`), known hosts, their ids and what they run (`hosting.ts`: `KNOWN_HOSTS`, `hostId`, `hostRuns`, `OWN_PLATFORM_HOSTS`), payment and booking providers and the ids of all providers (`providers.ts`), other known services (`services.ts`), what the trade of a client means (`industries.ts`: the character of the design, the topics that the plan asks the client to confirm in the gap `industry-requirements`, and the health note of `privacy-compliance`), the known subjects of pages with their names, addresses and terms, the blocks of each capability, the usual pages of each project type and the limits of a site (`pages.ts`), how a wish is read for the list of pages: the subject it names, what it refuses, whether it says more than its function (`page-wording.ts`), and what capabilities mean for the whole engine (`capabilities.ts`) |
 | `src/input/` | Reading a text file that a user names (`text-file.ts`): a regular file only, a size limit, strict UTF-8, and the place of a JSON error without the text around it. The brief and the plan loader share it |
 | `src/brief/` | Brief schema (`schema.ts`: text rules and size limits) and file loading (`load.ts`: the 1 MiB file cap, empty-file and load-failure messages) and the recognition of credentials (`credentials.ts`, see Credentials and private data below; the generator takes its known key formats out of the logs); the limits are listed in the [README](../../README.md) |
-| `src/analysis/` | Feature normalization (EN/PL; `features.ts`, with its rules in the folder of the next row), classification, locale inference, profile, gap analysis (`gaps.ts`; `server-need` asks about a feature that a site without a server cannot offer), what the design starts from (`design.ts`) |
+| `src/analysis/` | Feature normalization (EN/PL; `features.ts`, with its rules in the folder of the next row), classification, locale inference, profile, gap analysis (`gaps.ts`; `server-need` asks about a feature that a site without a server cannot offer), what the design starts from (`design.ts`), the list of pages (`pages.ts`: `settleRefusals`, `planSite`, `sitePageGaps`), what a wish refuses and what is left of it (`refused-wishes.ts`) and the language that the wishes are written in (`wordingLanguages` in `locale.ts`) |
 | `src/analysis/features/` | The rules that read a feature, by family: shared words and helpers (`words.ts`), the keywords of each capability (`keywords.ts`), booking (`booking.ts`), donations, vouchers, paid access and subscriptions (`payments.ts`), payment that needs no online provider (`payment-on-site.ts`), shops and orders (`selling.ts`), ordinary pages and bespoke functions (`pages.ts`), which capabilities a text names (`capabilities.ts`), how far a negation reaches (`negation.ts`) and plain refusals (`refusals.ts`) |
 | `src/stack/` | Rule-based stack recommendation with rationale, alternatives and ids (`select.ts`); the hosting a client gives, read by the table of known hosts (`hosting.ts`) |
 | `src/dependencies/` | Early detection of accounts, access, credentials, decisions and content needed |
 | `src/workflows/` | Catalog schema + loader/validator, condition matcher, adaptive planner, lifecycle order (`lifecycle.ts`) |
 | `src/integrations/` | Microsoft 365 client-document registry |
-| `src/plan/` | Orchestration into a `ProjectPlan` and readiness verdict (`build.ts`); the plan's runtime schema `ProjectPlanSchema` (`schema.ts`) and its readers `readPlan` (`read.ts`) and `verifyPlan` (`verify.ts`; all under Plan contract below); the loader of a plan file (`load.ts`); the file `plan --out` writes (`file.ts`); project slug, digests of a brief and of a plan, and engine version (`identity.ts`) |
+| `src/plan/` | Orchestration into a `ProjectPlan` and readiness verdict (`build.ts`); the plan's runtime schema `ProjectPlanSchema` (`schema.ts`) and its readers `readPlan` (`read.ts`, with the agreement of the pages in `site.ts`) and `verifyPlan` (`verify.ts`; all under Plan contract below); the loader of a plan file (`load.ts`); the file `plan --out` writes (`file.ts`); project slug, digests of a brief and of a plan, and engine version (`identity.ts`) |
 | `src/generator/` | The project generator (Generator below): the run from a plan to a project (`generate.ts`), the three scaffolds and what is known of their frameworks (`scaffold.ts`), the choice of a scaffold or the refusal (`stack.ts`), the files of a project from templates (`render.ts`), its colours and characters (`design/palette.ts`, `design/characters.ts`), `nexora.project.json` (`metadata.ts`), the formats of the harness result and of a run's result (`result.ts`) and the report (`report.ts`) |
 | `src/generator/project/` | The isolated workspace of a generated project ([ADR-0006](adr/0006-project-isolation.md)): the projects folder and the place of a project (`root.ts`), a run that writes, checks, publishes and cleans up (`workspace.ts`), the programs of a project with their environment and redacted output (`child.ts`), and its Git repository (`git.ts`) |
 | `src/report/` | Markdown rendering of a plan, and the escaping that every report uses |
@@ -142,9 +145,9 @@ and whitespace included, is collapsed: "Online shop", "Online shop." and "online
 | Class | Fields | Delivered by |
 | --- | --- | --- |
 | Capability-backed | `capabilities` non-empty | Catalog workflows selected by those capabilities; `core-development` builds user accounts, search, galleries and file downloads (each a configure note), `deployment-preparation` sets up analytics, and several languages configure the workflows they concern |
-| Standard page | `standardPage: true`, `custom: false` | `core-development` (listed in its "Standard pages" configure note). A page that shows data of an outside system ("Price list synced with our ERP") also gets an access dependency |
+| Standard page | `standardPage: true`, `custom: false` | `core-development` (listed in its "Standard pages" configure note). A page that shows data of an outside system ("Price list synced with our ERP") also gets an access dependency. A refused page ("No FAQ", "No shop, only a catalogue") keeps this mark until P12 (195), and "English only" has it too (176); neither gets a page or stands in the note, and the report shows the refused one as excluded |
 | Custom | `custom: true` | A generated `custom-feature-*` workflow plus a `custom-features` gap |
-| Excluded | `excluded: true`, no capabilities, `standardPage` and `custom` false | Nothing: all of its capability wording is negated ("No user accounts", "Bez newslettera"), or it has neither capabilities nor a standard page and every clause plainly refuses bespoke wording: a negator, the plain name of a function and at most a time or a courtesy ("No AI configurator", "Bez kalkulatora", "We don't want a price calculator for now"). A list of functions joined by "or", by "and" after a refusal in a sentence, or in Polish by the genitive refuses each of its things ("No blog, newsletter or live chat"). A refusal that says more or names no function ("We don't want the shop to be slow", "We don't want accounts, not counting staff", "No downtime", "Nie zmieniać adresów URL"), or a refusal in a sentence next to something wanted ("Loyalty cards, we don't want an app"), excludes nothing; the report lists it as "excluded (negated in the brief)" |
+| Excluded | `excluded: true`, no capabilities, `standardPage` and `custom` false | Nothing: all of its capability wording is negated ("No user accounts", "Bez newslettera"), or it has neither capabilities nor a standard page and every clause plainly refuses bespoke wording: a negator, the plain name of a function and at most a time or a courtesy ("No AI configurator", "Bez kalkulatora", "We don't want a price calculator for now"). A list of functions joined by "or", by "and" after a refusal in a sentence, or in Polish by the genitive refuses each of its things ("No blog, newsletter or live chat"). A refusal that says more or names no function ("We don't want the shop to be slow", "We don't want accounts, not counting staff", "No downtime", "Nie zmieniać adresów URL"), or a refusal in a sentence next to something wanted ("Loyalty cards, we don't want an app"), excludes nothing. One exception: a refused bespoke function with only another way beside it ("No app, only by phone") is excluded and asked about (`refused-features`); the report lists it as "excluded (negated in the brief)" |
 
 Capabilities take precedence over standard pages and over bespoke functionality: a feature that names a calculator, a
 configurator, AI or a dashboard is custom only when it names no capability. A feature that names a capability together
@@ -155,7 +158,8 @@ careers and the like) or, in most cases, stands in a list as one or two words an
 page"), or the function, "member profiles" and "profile członków" among them. The gap also quotes an AI assistant or an AI
 chatbot (a plain chatbot is the live chat), a dashboard or the panel or portal of a group of people, a loyalty programme, a
 job board and a widget; an app, a forum, a marketplace, an intranet, a directory or a notice board that stands in a list; and
-legal texts, opening hours, contact details, delivery and returns, and job openings. A part that another feature of the brief
+legal texts, opening hours, contact details, delivery and returns, and job openings. In a feature that begins with the start page and
+goes on to other things ("Homepage, shop, contact") it quotes the other known pages too, and each function that no feature of the brief brings. A part that another feature of the brief
 asks for is not quoted (the panel or portal of a customer alone, without reports, when the brief has user accounts, and job
 openings when it has a careers page or a job board, among them), nor one that is refused right behind its name ("Online shop,
 mobile app not needed", "mobile app: no"), nor one that belongs to the capability:
@@ -209,7 +213,8 @@ about even when `project.locales` lists them) and `must-use-unplanned` (`constra
 settle on: named nowhere, only as one of several options, or only in a feature that a question repeats). So that a misread
 feature never passes in silence,
 `content-pages` names every standard page that has more than a usual page name and says that it is built as content alone;
-`refused-features` names every feature read as refused that says more than the refusal ("Order without online payment");
+`refused-features` names every feature read as refused that says more than the refusal ("Order without online payment", "No online payments, cash only", "No app, only by phone");
+`start-page-parts` names what a feature puts on the start page and the plan has no block or page for ("Logos of clients on the homepage"), and is important when a function is among it;
 `payment-unplanned` and `accounts-unplanned` ask about a feature that speaks of paying or of logging in while the plan has
 no payments, or no user accounts, or, for a feature with another capability, has them only for its other features. A
 refused shop answers neither question. The questions about what costs most name the features they were read from, so a
@@ -239,13 +244,16 @@ that is not planned; `readPlan` refuses that plan). `readPlan`
 - unique ids, every reference to a planned workflow or a listed client document, and the workflow order;
 - each feature in exactly one class, its capabilities in the profile, and one generated workflow per custom feature;
 - the project type and the existing site, which the classification and the profile both give;
+- the pages (`src/plan/site.ts`): each wanted feature and each capability is delivered and no refused feature is, each page has
+  every language and an address of its own that is not reserved, and parents, forms, needs and sources exist;
 - that no text of the brief is recognized as a credential.
 
-It compares nothing else, so it accepts an edit that keeps the parts in agreement: another stack, an assumption or a
-dependency edited, or a blocking gap removed together with its question, which turns a blocked plan into a ready one.
+It compares nothing else, so it accepts an edit that keeps the parts in agreement: another stack, another title of a page, an
+assumption or a dependency edited, or a blocking gap removed together with its question, which turns a blocked plan into a ready one.
 
 **A program that builds from a plan therefore reads it with `verifyPlan`** (`src/plan/verify.ts`, exported from
-`src/index.ts`). It runs `readPlan`, plans the embedded brief again with the recorded planning date, compares every field
+`src/index.ts`). It compares the version of the engine first, so a plan of an older engine is refused with its version and not
+with a field that it lacks. Then it runs `readPlan`, plans the embedded brief again with the recorded planning date, compares every field
 and returns the plan it made itself, never the file's. It refuses, with the names of the fields that differ:
 
 - an edited plan, whatever was edited. Two edits are not refused: a planning date that alters nothing else in
@@ -310,6 +318,16 @@ The design has two closed values ([ADR-0008](adr/0008-design-system-of-a-project
 | --- | --- |
 | `design.character` | One of `DESIGN_CHARACTERS`: `calm`, `warm`, `editorial`, `bold`, `practical`. The brief's `design.character`, otherwise by `business.industry` for `marketing-site` and `modernization` (`src/knowledge/industries.ts`), and else by the project type (`designCharacter`, `src/analysis/design.ts`) |
 | `design.primaryColor` | The main colour of the brand as `#rrggbb` in lower case, from the brief's `design.primaryColor`; `null` when the brief gives none: the gap `brand-colors` then asks for it (`important` when the client has brand guidelines), and the design starts from the default colours of its character |
+
+The pages stand in `site` ([ADR-0009](adr/0009-pages-of-a-generated-project.md)). The report shows them in the section "Pages", so the
+client approves them with the plan. The generator does not build them yet: that comes with P6b of
+[Stage II Part III](../roadmap/stage-2/PART-III.md#pull-request-sequence), and until then the result of a run says so.
+
+| Field | Content |
+| --- | --- |
+| `site.pages` | In the order of the navigation. Each has an id, a closed `type`, an open `topic` or `null`, its `parent`, its place in the `navigation`, its `access` (`public` until the rules of P8), its `sources`, its `blocks` and one entry in `versions` for each language: address and title. A `null` title is one that the engine does not know |
+| `site.everywhere` | The blocks that stand on every page: live chat, analytics, the editing of content, the choice of the language, and wishes about the whole site, such as "Responsive design", "Cookie banner" or "No animations" |
+| `site.forms` | Each form with its `purpose` and its fields, so the client approves what is asked of a visitor |
 
 An id is the kebab-case form of the name in `KNOWN_PLATFORMS`, `FRAMEWORK_PROFILES`, `KNOWN_HOSTS` or of the provider's
 keyword, so there is no second list; `tests/stack-ids.test.ts` pins them. The schema takes any kebab-case id: a platform
@@ -429,9 +447,12 @@ as much as one colour can have on both. The digest of a scaffold covers `brand.c
 the palette or of a character needs a new `version` of all three. A template folder is not a project by itself: only the
 generator adds `brand.css`, which `design.css` imports.
 
-**The components** stand in `src/components/` of a project (SvelteKit: `src/lib/components/`): 17 of them, with the same
+**The components** stand in `src/components/` of a project (SvelteKit: `src/lib/components/`): 20 of them, with the same
 names, properties and HTML in each framework, and `Field`, the inner frame of `Input`, `Textarea` and `Select`. What they share is in
-`common/`: classes (`src/design/classes.ts`), properties (`props.ts`) and what the fields have in common (`field.ts`).
+`common/`: classes (`src/design/classes.ts`), properties (`props.ts`), what the fields have in common (`field.ts`) and the
+attributes of a picture (`picture.ts`), which stops the build at a picture without an address or a size, or without a text
+that does not say that it is decoration. A picture that the page does not have yet is a box with a text and `data-missing-asset`,
+never an `<img>`; one without an id or a text stops the build, too.
 `tests/components.test.ts` gives the expected HTML of each one, with the names of its looks, and holds the components on
 disk, in this contract and in `tests/catalogue.ts` to the same set; only `tests/render.ts` differs per framework. The
 test writes the catalogue, every component in every look, to `.harness/catalogue/`. There the check `responsive` shows
@@ -440,8 +461,8 @@ visible and no text or field to be cut off by its box, and keeps the pictures; n
 Every page gets a tab of its own at each width, which is closed after it. The check `design` reads the catalogue, too,
 so a look that no page uses is held to the design system as well. The frame, the start pages and the 404 pages are built
 from the components. `npm run check:projects` plants mistakes in the components of a clone of each variant and wants
-exactly those reported, and the types have to refuse a class, a style and the browser's names of a first value. It also
-builds pages of its own and tries in a browser what no unit test runs: in every framework that without scripts the
+exactly those reported, and the types have to refuse a class, a style, the browser's names of a first value and a picture
+without a text. It also builds pages of its own and tries in a browser what no unit test runs: in every framework that without scripts the
 header, the labels and the heading of the page show their texts, the menu opens, a link leads on and the start page of
 the project shows its heading, that a link of the menu closes it, also one to a part of the same page, and for
 SvelteKit and Next.js what a form with every kind of field holds when it is filled in early, sent or reset, or gets other
@@ -594,12 +615,13 @@ functions of the project, each once: 19 of other modules and 7 local ones. Two m
 `src/plan/verify.ts`, which plans the embedded brief again. `src/index.ts` re-exports it, and 19 test files use it: 22
 dependents, against 21 at the earlier review. That number of callees is the orchestration itself, one call per step of
 the planning process, so it is not split: the steps are modules of their own already, and a layer between them would
-only move the calls.
+only move the calls. The list of pages (Stage II Part III) added five calls: `settleRefusals`, `wordingLanguages`,
+`externalSystems`, `planSite` and `sitePageGaps`.
 
 The other two functions with many callers are the same kind of thing. `loadBriefFile` (`src/brief/load.ts`) is the one
 way to read a brief from a file: only `src/cli.ts` calls it, and tests. `normalizeFeatures` (`src/analysis/features.ts`)
-is the one reading of a feature: `buildPlan` calls it for the list, `src/analysis/gaps.ts` and `src/analysis/unplanned.ts`
-for single texts, so that a gap and the plan never read the same words differently. Neither keeps any state between
+is the one reading of a feature: `buildPlan` calls it for the list, `src/analysis/gaps.ts`, `src/analysis/unplanned.ts`,
+`src/analysis/refused-wishes.ts` and `src/analysis/pages.ts` for single texts, so that a gap and the plan never read the same words differently. Neither keeps any state between
 calls. The debt here was the size of the rule files, not the calls (NX-AUD-078). The feature rules are split since
 Stage II Part III (§1); `gaps.ts` and `unplanned.ts` are still large.
 
@@ -608,7 +630,8 @@ Stage II Part III (§1); `gaps.ts` and `unplanned.ts` are still large.
 - **Determinism:** with the catalog, the registry and `today` given it reads no file, clock or environment variable.
   Without them it reads the bundled files; without `today` the deadline is not checked.
 - **Order:** the profile comes before the gaps, the stack and the workflows; the stack before the wording of the workflows;
-  the workflows before the dependencies and the documents; `mustUseGap` last, because it reads all of them.
+  the workflows before the dependencies and the documents; the dependencies before the pages; `mustUseGap` after them, because it
+  reads the plan. The questions of `sitePageGaps` come after it, because they only offer: `mustUseGap` must not take their words for something planned.
 - **Errors:** it throws on an invalid brief, date or catalog, an unreadable bundled file, a dependency cycle and a client
   document the registry lacks. What a valid brief leaves open is returned as gaps, never thrown.
 - **Imports:** they run one way (§1); `tests/import-boundaries.test.ts` refuses a loop, type-only imports included.
@@ -641,6 +664,13 @@ they took up to 1.5 s, as each of them had the row read again. Now each of the a
 notes, takes less than 0.25 s. The same words beside each of 14 joining words ("no", "bez", "and", "online") were measured with
 10,000 characters, and the slowest of these pairs with 20,000, where they take up to 0.13 s. More than 21,000 more random
 briefs gave the same plans.
+
+The list of pages costs little: about 4% of the time to plan the 11 example briefs and the 13 drafts together (12 ms of 294 ms, median of 25
+runs on a machine in use, 2026-12-27). 200 wishes of 2,000 characters that each list what stands on the start page take up to about 4 s. The largest site, 200 features that each give a page in 200 languages, is planned and read in about 0.1 s
+each. The list of pages repeats each title for each language, so the plan file, JSON indented as the command line writes it, has with languages
+such as `en-PL` about 10 MB when the wishes are too long for a title (more than 60 characters), about 14 MB when each gives a title, with or without a
+form or a map, and about 20 MB when each adds both. Private language tags of about 30 characters add up to 4 MB. Such a plan is always `blocked` by `site-size`.
+A known limit: a file of more than the 16 MiB (16.8 MB) that `loadPlanFile` reads is refused as too large instead of blocked.
 
 ### Shared predicates
 
@@ -726,7 +756,7 @@ briefs gave the same plans.
 | [0006](adr/0006-project-isolation.md) | Each generated project lives outside this checkout, with its own repository, environment and guard rails |
 | [0007](adr/0007-minimal-quality-harness.md) | One minimal quality harness, the same for all scaffolds, with a result a program can read |
 | [0008](adr/0008-design-system-of-a-project.md) | A design system in every generated project, made from two closed values of the plan, and components that take every visual value from it |
-| [0009](adr/0009-pages-of-a-generated-project.md) | The list of pages stands in the plan, enters a project as data, and is compared with the built site; what the engine cannot build is said (decided; not built yet, planned for Stage II Part III) |
+| [0009](adr/0009-pages-of-a-generated-project.md) | The list of pages stands in the plan, enters a project as data, and is compared with the built site; what the engine cannot build is said (the list in the plan is built; the rest comes with later pull requests of Stage II Part III) |
 
 ## 4. Readiness model
 

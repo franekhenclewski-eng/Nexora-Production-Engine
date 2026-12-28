@@ -294,11 +294,18 @@ function negatedRunStart(words: readonly string[], end: number): number {
 }
 
 /**
+ * A refused clause that names nothing but the contact form. Only the last word before the refusal is a wording of the form, so
+ * the other one would be left and planned. It counts only where it is the whole feature (`alone`): "If you book online, contact
+ * form not needed", "Shop and contact form not needed" and "Contact form not needed on the home page" may all want something.
+ */
+const ONLY_CONTACT_FORM = /^(?:formularze? (?:kontaktow|zgloszeniow)[ye]|(?:contact|enquiry|inquiry) forms?)$/;
+
+/**
  * Remove "X not needed" statements from a normalized clause: the shortest capability wording before
  * the phrase, plus earlier items joined by a list connector ("Logowanie i newsletter nie są
  * potrzebne"), so "Contact form where phone is not required" keeps its "contact".
  */
-export function stripTrailingNegation(clause: string): {
+export function stripTrailingNegation(clause: string, alone = false): {
   text: string;
   negated: boolean;
   spans: NegatedSpan[];
@@ -306,7 +313,8 @@ export function stripTrailingNegation(clause: string): {
   const match = TRAILING_NEGATION.exec(clause);
   if (!match) return { text: clause, negated: false, spans: [] };
   const before = clause.slice(0, match.index).split(" ").filter(Boolean);
-  let start = negatedRunStart(before, before.length);
+  const after = clause.slice(match.index + match[0].length);
+  let start = alone && after === "" && ONLY_CONTACT_FORM.test(before.join(" ")) ? 0 : negatedRunStart(before, before.length);
   // "Booking fee not required": the fee is not needed, the booking is.
   if (start < 0 || negatesFee(before.slice(start)))
     return { text: clause, negated: false, spans: [] };
@@ -315,7 +323,6 @@ export function stripTrailingNegation(clause: string): {
     if (previous < 0) break;
     start = previous;
   }
-  const after = clause.slice(match.index + match[0].length);
   return {
     text: [...before.slice(0, start), after].join(" ").trim(),
     negated: true,

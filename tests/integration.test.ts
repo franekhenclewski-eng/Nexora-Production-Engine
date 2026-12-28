@@ -9,7 +9,8 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { analyzeGaps } from "../src/analysis/gaps.js";
+import { analyzeGaps, sortGaps } from "../src/analysis/gaps.js";
+import { sitePageGaps } from "../src/analysis/pages.js";
 import { PERSONAL_DATA_CAPABILITIES } from "../src/knowledge/capabilities.js";
 import { loadBriefFile } from "../src/brief/load.js";
 import type { ProjectBrief } from "../src/brief/schema.js";
@@ -276,7 +277,8 @@ describe("cross-module consistency", () => {
   it("plan gaps are exactly the gap analysis of the plan's own profile", () => {
     const input = brief(["Contact form", "Agenda"]);
     const plan = buildPlan(input);
-    expect(analyzeGaps(input, plan.profile, plan.classification, plan.features)).toEqual(plan.gaps);
+    const { profile, features } = plan;
+    expect(sortGaps([...analyzeGaps(input, profile, plan.classification, features), ...sitePageGaps(plan.site, profile, features)])).toEqual(plan.gaps);
   });
 });
 

@@ -3,6 +3,7 @@ import type { ProjectBrief } from "../brief/schema.js";
 import { mayCollectPersonalData, PERSONAL_DATA_CAPABILITIES } from "../knowledge/capabilities.js";
 import { isHostingProvider } from "../knowledge/hosting.js";
 import { slugify } from "../knowledge/identifiers.js";
+import { LEGAL_DEPENDENCY } from "../knowledge/pages.js";
 import { platformsIn } from "../knowledge/platforms.js";
 import {
   commerceExample,
@@ -425,7 +426,7 @@ export function detectDependencies(
   const collecting = features.filter(mayCollectPersonalData).map((feature) => `"${feature.source}"`);
   if (personalData.length > 0 || collecting.length > 0) {
     add({
-      id: "legal-documents",
+      id: LEGAL_DEPENDENCY,
       kind: "decision",
       title: "Privacy policy and data processing agreement",
       reason: `${personalData.length > 0 ? `Personal data is processed (${personalData.join(", ")})` : `${collecting.join(", ")} may collect personal data, and in that case`}: the client must approve a privacy policy (drafted by NEXORA) and sign a DPA based on the data-processing-agreement template in the Microsoft 365 'Nexora documents' folder.`,
@@ -465,11 +466,16 @@ function integratingWorkflow(capabilities: readonly Capability[], commerce: bool
   return any("cms", "blog") ? "cms-integration" : "core-development";
 }
 
+const EXTERNAL_SYSTEM_TITLE = "Access to the external system: ";
+/** The dependency on an outside system of each feature that has one, by the text of the feature. */
+export const externalSystems = (dependencies: readonly ExternalDependency[]): ReadonlyMap<string, string> =>
+  new Map(dependencies.filter(({ title }) => title.startsWith(EXTERNAL_SYSTEM_TITLE)).map(({ title, id }) => [title.slice(EXTERNAL_SYSTEM_TITLE.length), id]));
+
 /** What access to the external system of a feature asks of the client. */
 function systemAccess(source: string): Omit<ExternalDependency, "id" | "neededBy"> {
   return {
     kind: "access",
-    title: `Access to the external system: ${source}`,
+    title: `${EXTERNAL_SYSTEM_TITLE}${source}`,
     reason: `"${source}" works with a system outside the website: the client provides access to it (account or API key, stored as a secret) and its documentation.`,
     cost: "varies",
     requiresUser: true,

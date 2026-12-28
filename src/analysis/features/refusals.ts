@@ -2,6 +2,7 @@
  * Plain refusals ("No blog", "Bez forum") of capabilities, pages and bespoke functions. prepareFeature takes the refusals
  * out of a feature before its capabilities are read.
  */
+import { NOT_NEEDED_LEAD } from "../../knowledge/page-wording.js";
 import { containsTerm, NEGATORS, normalizeText, remembered } from "../../knowledge/text.js";
 import {
   capabilityWords,
@@ -184,7 +185,7 @@ const SITE_WORD = /^(?:(?:web)?site|page|landing|simple|company|new|stron[ay]|wi
  * registration" does, when it says nothing more than what is booked ("a table").
  */
 const WAIVED_ACCOUNT =
-  /^(?:(?:you|we|customers|clients|users|visitors|guests|patients) )?(?:do|does)(?: not|n['’]?t) need (?:an? )?((?:accounts?|registration|login) to ([a-z]+)(?: online| an? [a-z]+)*)$/;
+  /^(?:(?:you|we|customers|clients|users|visitors|guests|patients) )?(?:(?:do|does)(?: not|n['’]?t) need|(?:there is )?no need for) (?:an? )?((?:accounts?|registration|login) to ([a-z]+)(?: online| an? [a-z]+)*)$/;
 
 /** What is left of a clause that refuses something, and what it refuses. */
 type PlainRefusal = Pick<PreparedFeature, "text"> & { spans: NegatedSpan[] };
@@ -306,7 +307,67 @@ function repeatRefusals(clauses: string[], breaks: readonly string[], isPlain: I
   }
 }
 
+/**
+ * The text with one character for each run of white space, a line break where the run holds one. The expressions below read it so,
+ * and none of them has to try a long run of spaces in every way it can be shared out.
+ */
+const squeezed = (text: string): string => text.replace(/\s+/g, (run) => (run.includes("\n") ? "\n" : " "));
+/**
+ * "We don't want a blog, only a newsletter": a refusal with what is wanted in its place, which says the same as "No blog, only a
+ * newsletter". "Only for members" and "only if ..." limit the refusal instead, and so does an adjective ("We don't need a fancy
+ * booking tool, just a calendar"): the thing has to be refused plainly (see plainlyRefused).
+ */
+const REFUSED_FOR_ANOTHER =
+  /^\s?(?:please\s)?(?:we|i)\s(?:do\snot|don['’]?t)\s(?:want|need)\s(?:(?:an?|the|any|our)\s)?([^\s,;:.()][^,;:.()\n]{0,59}?)(?=(?:[,;]|\s[-–—])\s?(?:but\s)?(?:only|just)\s(?!(?:for|to|if|when|where|on|in|at|with)\s))/iu;
+/** "No need for a shop", whatever follows but a limit: "No need for a shop, we sell at markets". */
+const NO_NEED =
+  /^\s?(?:there\sis\s)?no\sneed\s(?:for|of)\s(?:(?:an?|the|any|our)\s)?([^\s,;:.!()][^,;:.!()\n]{0,59}?)(?=\s?(?:$|[;.!(\n])|\s?,\s?(?!(?:only|just)\s(?:for|to|if|when|where|on|in|at|with)\s)|\s(?:[-–—]|yet|but|as|because|since)\s)/iu;
+/** The end of such a clause, or a word that dates it or goes on from it: "We don't sell online courses" is another matter. */
+const CLAUSE_ENDS =
+  "(?=\\s?(?:$|[,;:.!(\\n])|\\s(?:[-–—]\\s|(?:yet|now|currently|any\\s?more|at\\sthe\\smoment|for\\snow|right\\snow|but|and|because|as|so|only|just|jeszcze|teraz|obecnie|na\\srazie|ale|lecz|tylko|bo|i)(?!\\p{L})))";
+/** Refusals of a shop that name none: "We don't sell online, only in the shop", "Nie sprzedajemy przez internet". */
+const SELLS_NOTHING_ONLINE = new RegExp(`^\\s?(?:(?:we|i)\\s(?:do\\snot|don['’]?t)\\ssell\\sonline|(?:there\\s(?:are|will\\sbe)\\s)?no\\s(?:online\\ssales?|sales?\\sonline))${CLAUSE_ENDS}`, "iu");
+const NIE_SPRZEDAJE = new RegExp(`^\\s?nie\\s(?:sprzedaj(?:emy|ę)|prowadz(?:imy|ę)\\ssprzedaży)\\s(?:online|internetowej|przez\\sinternet|w\\sinternecie)${CLAUSE_ENDS}`, "iu");
+/** Ends the list behind "Not needed:". */
+const LIST_ENDS = /[.;!?(\n]|\s[-–—]\s|(?:\s?,\s?|\s)(?:but|only|just|ale|lecz|tylko|za\sto|we\s(?:want|need)|chcemy)\s/iu;
+/** Not the "and" of "terms and conditions" or "delivery and returns". */
+const LIST_JOINS = /\s?,\s?(?:(?:and|or|i|oraz|lub|ani)\s)?|(?<!(?:^|[\s,])(?:terms|delivery|shipping|questions|dostawa|zwroty|pytania))\s(?:and|or|i|oraz|lub|ani)\s/iu;
+/** "Not needed: shop, blog" refuses each of the things, as "No shop, no blog" does. */
+function refuseEach(feature: string): string {
+  const lead = NOT_NEEDED_LEAD.exec(feature)?.[0];
+  if (lead === undefined) return feature;
+  const rest = feature.slice(lead.length);
+  const end = rest.search(LIST_ENDS);
+  const listed = end < 0 ? rest : rest.slice(0, end);
+  return `No ${listed.split(LIST_JOINS).filter(Boolean).join(", no ")}${rest.slice(listed.length)}`;
+}
+/** "FAQ instead of a contact form" wants the FAQ and refuses the form. */
+const IN_PLACE_OF = /^(.*?\S)\s(instead\sof|rather\sthan|zamiast)\s(?:(?:an?|the|any|our)\s)?([^\s,;:.!()][^,;:.!()\n]{0,59}?)(?=\s?(?:$|[,;:.!()\n])|\s[-–—]\s)/iu;
+/** The same the other way round: "Instead of a shop, a catalogue". */
+const IN_PLACE_FIRST = /^\s?(instead\sof|rather\sthan|zamiast)\s(?:(?:an?|the|any|our)\s)?([^\s,;:.!()][^,;:.!()\n]{0,59}?)\s?,\s?/iu;
+/** What people do instead of something else, and no function of the site. */
+const ACTIVITY = /^(?:buying|purchas(?:e|ing)|ordering|paying|booking|kupn[ao]|kupowania|zakupu|zamawiania|placenia|rezerwowania)$/;
+/**
+ * A feature with its refusals in the one form that the rules read: "No ...", or "bez ..." behind something wanted. A thing that is
+ * no function of a site stays as it is said ("Leasing zamiast kupna", "Renting instead of buying").
+ */
+export function restated(feature: string, isPlain: IsPlain = isPlainCapability): string {
+  const isRefused = (thing: string): boolean => plainlyRefused(normalizeText(thing).split(" "), isPlain) !== undefined;
+  const instead = (whole: string, thing: string): string => (isRefused(thing) ? `No ${thing}` : whole);
+  return refuseEach(squeezed(feature))
+    .replace(SELLS_NOTHING_ONLINE, "No online shop")
+    .replace(NIE_SPRZEDAJE, "Bez sklepu internetowego")
+    .replace(REFUSED_FOR_ANOTHER, instead)
+    .replace(NO_NEED, instead)
+    .replace(IN_PLACE_FIRST, (whole, lead: string, thing: string) => (!isRefused(thing) ? whole : /^zamiast$/iu.test(lead) ? `Bez ${thing}, tylko ` : `No ${thing}, just `))
+    .replace(IN_PLACE_OF, (whole, wanted: string, lead: string, thing: string) =>
+      !ACTIVITY.test(normalizeText(thing)) && isRefused(thing) ? `${wanted}, ${/^zamiast$/iu.test(lead) ? "bez" : "no"} ${thing}` : whole,
+    );
+}
+
 export interface PreparedFeature {
+  /** The feature with its refusals in one form (restated). */
+  said: string;
   /** Normalized text without negated and on-site payment wording; clauses joined by " | ". */
   text: string;
   /**
@@ -343,7 +404,9 @@ export function prepareFeature(feature: string): PreparedFeature {
   // Per clause: does the raw clause hold a hyphenated "no-" compound (see negatesWholeClause)?
   const hyphenated: boolean[] = [];
   const spans: NegatedSpan[][] = [];
-  const raws = feature.split(CLAUSE_BREAK);
+  const isPlain = remembered(isPlainCapability);
+  const said = restated(feature, isPlain);
+  const raws = said.split(CLAUSE_BREAK);
   const folded = raws.map((raw) => normalizeText(raw).replace(/(?<![a-z0-9])e book/g, "ebook"));
   const normalized = folded.map((clause, index) => {
     const { text, found } = withoutOnSitePayment(clause, nextWay(folded, index + 1));
@@ -353,8 +416,7 @@ export function prepareFeature(feature: string): PreparedFeature {
     if (!found || items.length > 1) besidePayment.push(...items);
     return text;
   });
-  const isPlain = remembered(isPlainCapability);
-  repeatRefusals(normalized, feature.match(new RegExp(CLAUSE_BREAK, "g")) ?? [], isPlain);
+  repeatRefusals(normalized, said.match(new RegExp(CLAUSE_BREAK, "g")) ?? [], isPlain);
   // A refusal in a sentence is plain only when the feature does nothing but refuse: what stands beside it is
   // wanted ("Loyalty cards, we don't want an app") or limits it ("..., only for doctors", "..., members do").
   const refusals =
@@ -362,6 +424,9 @@ export function prepareFeature(feature: string): PreparedFeature {
   const plain = refusals.some(Boolean) && normalized.every(
     (clause, index) => clause === "" || refusals[index] !== undefined || TRAILING_WORDS.test(clause) || refusesFurther(clause, isPlain),
   );
+  // One clause, or one and its refusal ("Contact form - not needed"); "/" stands between two things ("Contact / form").
+  const [, second = "", ...more] = normalized.filter((clause) => clause !== "");
+  const alone = !feature.includes("/") && more.length === 0 && (second === "" || TRAILING_NEGATION.exec(second)?.index === 0);
   for (const [index, raw] of raws.entries()) {
     let compound = HYPHENATED_NEGATOR.test(raw);
     const refused = plain ? refusals[index] : undefined;
@@ -373,7 +438,7 @@ export function prepareFeature(feature: string): PreparedFeature {
       compound = hyphenated.pop() ?? false;
       spans.pop();
     }
-    const trailing = stripTrailingNegation(clause);
+    const trailing = stripTrailingNegation(clause, alone);
     const leading = stripLeadingNegations(trailing.text);
     negated ||= trailing.negated || leading.negated || refused !== undefined;
     clauses.push(leading.text);
@@ -384,6 +449,7 @@ export function prepareFeature(feature: string): PreparedFeature {
     .map((text, index) => ({ text, hyphenated: hyphenated[index] ?? false }))
     .filter((clause) => clause.text !== "");
   return {
+    said,
     text: kept.map((clause) => clause.text).join(" | "),
     negatedSpans: spans.flat(),
     negated,

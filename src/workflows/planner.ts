@@ -1,4 +1,4 @@
-import { siteLanguages } from "../analysis/features.js";
+import { isRefused, statesLanguage } from "../analysis/pages.js";
 import { slugify } from "../knowledge/identifiers.js";
 import { WORKFLOW_PHASES } from "../types.js";
 import type { NormalizedFeature, PlannedWorkflow, ProjectProfile, WorkflowDefinition } from "../types.js";
@@ -33,7 +33,7 @@ const CUSTOM_FEATURE_NOTE =
 /** Generated workflow that builds the standard pages when the catalog selected no core-development. */
 const STANDARD_PAGES_ID = "standard-pages";
 const STANDARD_PAGES_STEPS = [
-  "Build every listed page from the sitemap with real or placeholder content",
+  "Build every listed page as the plan lists it (site.pages), with real or placeholder content",
   "Wire navigation, routing and metadata for the pages",
   "Review the pages against the approved content and design system",
 ];
@@ -223,21 +223,21 @@ function adaptWorkflow(def: WorkflowDefinition, profile: ProjectProfile, depends
 
 /**
  * List the brief's standard pages (pricing, about us, FAQ, ...) on core-development, which builds
- * them from the sitemap: a project-specific configuration, so a reused workflow becomes "configure".
+ * them from the list of pages: a project-specific configuration, so a reused workflow becomes "configure".
  */
 function addStandardPages(core: PlannedWorkflow, features: NormalizedFeature[]): void {
   const pages = standardPages(features);
   if (pages.length === 0) return;
   core.notes.push(
-    `Standard pages: ${pages.join(", ")} — ordinary content pages built here from the sitemap (no bespoke workflow).`,
+    `Standard pages: ${pages.join(", ")} — ordinary content pages built here from the list of pages in the plan (no bespoke workflow).`,
   );
   if (core.mode === "reuse") core.mode = "configure";
 }
 
-/** The brief's standard pages, quoted, in brief order; a statement of the site's language ("English only") is no page. */
+/** The brief's standard pages, quoted, in brief order; neither a refused one ("No FAQ") nor a statement of the site's language ("English only") is a page to build. */
 function standardPages(features: NormalizedFeature[]): string[] {
   return features
-    .filter((feature) => feature.standardPage && siteLanguages([feature]).length === 0)
+    .filter((feature) => feature.standardPage && !isRefused(feature) && !statesLanguage(feature))
     .map((feature) => `"${feature.source}"`);
 }
 
@@ -257,7 +257,7 @@ function generateStandardPagesWorkflow(features: NormalizedFeature[], usedIds: S
       phase: "development",
       mode: "configure",
       notes: [
-        `Standard pages: ${pages.join(", ")} — ordinary content pages built from the sitemap; the catalog selected no ${CORE_DEVELOPMENT_ID} workflow for this project, so NEXORA plans them here.`,
+        `Standard pages: ${pages.join(", ")} — ordinary content pages built from the list of pages in the plan; the catalog selected no ${CORE_DEVELOPMENT_ID} workflow for this project, so NEXORA plans them here.`,
       ],
       steps: [...STANDARD_PAGES_STEPS],
       outputs: [...GENERATED_WORKFLOW_DEFAULTS.outputs.standardPages],

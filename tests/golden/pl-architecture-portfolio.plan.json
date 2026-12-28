@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "engineVersion": "0.2.0",
+  "engineVersion": "0.3.0",
   "planningDate": "2026-12-01",
   "project": {
     "name": "Pracownia Brzoza",
@@ -231,6 +231,310 @@
     "character": "editorial",
     "primaryColor": null
   },
+  "site": {
+    "pages": [
+      {
+        "id": "home",
+        "type": "home",
+        "topic": "home",
+        "parent": null,
+        "navigation": "none",
+        "access": "public",
+        "sources": [
+          {
+            "from": "site"
+          }
+        ],
+        "blocks": [
+          {
+            "id": "introduction",
+            "kind": "text",
+            "topic": null,
+            "titles": [
+              {
+                "locale": "pl",
+                "title": null
+              }
+            ],
+            "capability": null,
+            "sources": [
+              {
+                "from": "site"
+              }
+            ],
+            "form": null,
+            "needs": []
+          }
+        ],
+        "versions": [
+          {
+            "locale": "pl",
+            "path": "",
+            "title": "Strona główna"
+          }
+        ]
+      },
+      {
+        "id": "gallery",
+        "type": "content",
+        "topic": "gallery",
+        "parent": null,
+        "navigation": "primary",
+        "access": "public",
+        "sources": [
+          {
+            "from": "feature",
+            "feature": 0
+          }
+        ],
+        "blocks": [
+          {
+            "id": "gallery",
+            "kind": "gallery",
+            "topic": "gallery",
+            "titles": [
+              {
+                "locale": "pl",
+                "title": "Galeria"
+              }
+            ],
+            "capability": "gallery",
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 0
+              }
+            ],
+            "form": null,
+            "needs": []
+          }
+        ],
+        "versions": [
+          {
+            "locale": "pl",
+            "path": "galeria",
+            "title": "Galeria"
+          }
+        ]
+      },
+      {
+        "id": "about",
+        "type": "content",
+        "topic": "about",
+        "parent": null,
+        "navigation": "primary",
+        "access": "public",
+        "sources": [
+          {
+            "from": "feature",
+            "feature": 1
+          }
+        ],
+        "blocks": [
+          {
+            "id": "about",
+            "kind": "text",
+            "topic": "about",
+            "titles": [
+              {
+                "locale": "pl",
+                "title": "O nas"
+              }
+            ],
+            "capability": null,
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 1
+              }
+            ],
+            "form": null,
+            "needs": []
+          }
+        ],
+        "versions": [
+          {
+            "locale": "pl",
+            "path": "o-nas",
+            "title": "O nas"
+          }
+        ]
+      },
+      {
+        "id": "offer",
+        "type": "content",
+        "topic": "offer",
+        "parent": null,
+        "navigation": "primary",
+        "access": "public",
+        "sources": [
+          {
+            "from": "feature",
+            "feature": 2
+          }
+        ],
+        "blocks": [
+          {
+            "id": "offer",
+            "kind": "text",
+            "topic": "offer",
+            "titles": [
+              {
+                "locale": "pl",
+                "title": "Oferta"
+              }
+            ],
+            "capability": null,
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 2
+              }
+            ],
+            "form": null,
+            "needs": []
+          }
+        ],
+        "versions": [
+          {
+            "locale": "pl",
+            "path": "oferta",
+            "title": "Oferta"
+          }
+        ]
+      },
+      {
+        "id": "contact",
+        "type": "content",
+        "topic": "contact",
+        "parent": null,
+        "navigation": "primary",
+        "access": "public",
+        "sources": [
+          {
+            "from": "feature",
+            "feature": 3
+          }
+        ],
+        "blocks": [
+          {
+            "id": "contact-form",
+            "kind": "form",
+            "topic": "contact-form",
+            "titles": [
+              {
+                "locale": "pl",
+                "title": "Formularz kontaktowy"
+              }
+            ],
+            "capability": "contact-form",
+            "sources": [
+              {
+                "from": "feature",
+                "feature": 3
+              }
+            ],
+            "form": "contact-form",
+            "needs": [
+              "form-email-delivery"
+            ]
+          }
+        ],
+        "versions": [
+          {
+            "locale": "pl",
+            "path": "kontakt",
+            "title": "Kontakt"
+          }
+        ]
+      },
+      {
+        "id": "privacy",
+        "type": "legal",
+        "topic": "privacy",
+        "parent": null,
+        "navigation": "footer",
+        "access": "public",
+        "sources": [
+          {
+            "from": "legal",
+            "dependency": "legal-documents"
+          }
+        ],
+        "blocks": [
+          {
+            "id": "privacy",
+            "kind": "text",
+            "topic": "privacy",
+            "titles": [
+              {
+                "locale": "pl",
+                "title": "Polityka prywatności"
+              }
+            ],
+            "capability": null,
+            "sources": [
+              {
+                "from": "legal",
+                "dependency": "legal-documents"
+              }
+            ],
+            "form": null,
+            "needs": []
+          }
+        ],
+        "versions": [
+          {
+            "locale": "pl",
+            "path": "polityka-prywatnosci",
+            "title": "Polityka prywatności"
+          }
+        ]
+      }
+    ],
+    "everywhere": [
+      {
+        "id": "editing",
+        "kind": "editing",
+        "topic": null,
+        "titles": [],
+        "capability": "cms",
+        "sources": [
+          {
+            "from": "capability",
+            "capability": "cms"
+          }
+        ],
+        "form": null,
+        "needs": [
+          "cms-access"
+        ]
+      }
+    ],
+    "forms": [
+      {
+        "id": "contact-form",
+        "purpose": "enquiry",
+        "fields": [
+          {
+            "id": "name",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "email",
+            "type": "email",
+            "required": true
+          },
+          {
+            "id": "message",
+            "type": "textarea",
+            "required": true
+          }
+        ]
+      }
+    ]
+  },
   "dependencies": [
     {
       "id": "repository-access",
@@ -349,14 +653,14 @@
       "steps": [
         "Confirm the recommended stack against constraints, budget and must-use technologies",
         "Record the project's architecture decisions (rendering strategy, CMS, data, hosting) as ADRs in the project's own repository, never in the NEXORA engine repository",
-        "Define the sitemap and information architecture",
+        "Agree the list of pages in the plan (site.pages) with the client, with its titles, addresses, menu and forms; a change goes into the brief and the plan is made again (the address of a known subject, such as \"Prices\", is fixed)",
         "Scaffold the repository with TypeScript strict mode, linting and formatting",
         "Configure CI (lint, typecheck, tests, build) and preview deployments",
         "Create environment configuration templates without secrets"
       ],
       "outputs": [
         "Project architecture decision records (in the project's own repository)",
-        "Sitemap / information architecture",
+        "List of pages approved by the client",
         "Scaffolded repository with CI"
       ],
       "validation": [
@@ -424,7 +728,7 @@
       "notes": [],
       "steps": [
         "Send the content and assets checklist to the client",
-        "Map available content and assets to the sitemap",
+        "Map available content and assets to the pages of the plan (site.pages)",
         "Fill gaps with drafted copy and placeholder assets marked for review",
         "Optimize and organize images (formats, sizes, alt text)",
         "Prepare SEO metadata (titles, descriptions) per page",
@@ -436,7 +740,7 @@
         "Approved page copy and metadata"
       ],
       "validation": [
-        "every page in the sitemap has approved content",
+        "every page of the plan has approved content",
         "every image has meaningful alt text or is marked decorative"
       ],
       "agents": [
@@ -460,11 +764,11 @@
       "mode": "configure",
       "notes": [
         "Gallery — build the gallery with optimized responsive images, alternative texts and keyboard-accessible enlarging.",
-        "Standard pages: \"O nas\", \"Oferta\" — ordinary content pages built here from the sitemap (no bespoke workflow)."
+        "Standard pages: \"O nas\", \"Oferta\" — ordinary content pages built here from the list of pages in the plan (no bespoke workflow)."
       ],
       "steps": [
         "Implement layouts and shared page sections",
-        "Build every page from the sitemap with real or placeholder content",
+        "Build every page of the plan's list (site.pages) with real or placeholder content",
         "Wire navigation, routing and metadata",
         "Add unit tests for components with logic",
         "Deliver changes in small pull requests with previews"
@@ -605,7 +909,7 @@
       "notes": [],
       "steps": [
         "Add titles, meta descriptions, canonical URLs and Open Graph tags",
-        "Generate sitemap.xml and robots.txt",
+        "Generate the sitemap (sitemap.xml) and robots.txt",
         "Add structured data (Organization, BreadcrumbList and page-specific types)",
         "Fix semantic structure, landmarks, headings and form labels",
         "Run automated accessibility checks and a manual keyboard/screen-reader pass"
@@ -794,7 +1098,7 @@
     "all text colour pairs meet WCAG AA contrast",
     "visual regression screenshots",
     "design approval record signed",
-    "every page in the sitemap has approved content",
+    "every page of the plan has approved content",
     "every image has meaningful alt text or is marked decorative",
     "vitest",
     "preview deployment builds successfully",

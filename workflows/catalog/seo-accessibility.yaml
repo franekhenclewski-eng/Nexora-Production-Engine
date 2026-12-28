@@ -8,7 +8,7 @@ dependsOn:
   - content-production
 steps:
   - Add titles, meta descriptions, canonical URLs and Open Graph tags
-  - Generate sitemap.xml and robots.txt
+  - Generate the sitemap (sitemap.xml) and robots.txt
   - Add structured data (Organization, BreadcrumbList and page-specific types)
   - Fix semantic structure, landmarks, headings and form labels
   - Run automated accessibility checks and a manual keyboard/screen-reader pass
