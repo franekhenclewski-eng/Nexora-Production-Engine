@@ -231,8 +231,24 @@ const OPENS =
   /(?<![\p{L}\p{N}])(?:(?:(?:by|with|behind|using) (?:(?:the|a|an|one) )?(?:password|passcode)|(?:chronion|zabezpieczon)\p{L}{0,4} hasłem|(?:z|za) hasłem|na hasło)\s+["'„“]?(?<word>(?=\p{L}{0,40}\d)(?=\d{0,40}\p{L})[\p{L}\d]{5,40})(?![\p{L}\d]|[-./@]\S)|(?:access code|(?:with|by|behind|using) (?:(?:the|a|an|one) )?(?:pin(?: code)?|passcode)|(?:chronion|zabezpieczon)\p{L}{0,4} (?:kodem|pinem)|(?:z|za) (?:kodem|pinem)|na (?:kod|pin)|kodem dostępu|pinem)\s+["'„“]?\d{4,8}(?![\p{L}\d]|[-./@%]\S)(?<rest>.{0,30}))/giu;
 /** A code for a lower price or a slogan is for everybody. */
 const FOR_EVERYBODY = /(?<!\p{L})(?:rabat|zniżk|promocj|kupon|voucher|discount|coupon|konkurs|kampani|akcj|contest|campaign)/iu;
-const opensWithValue = (line: string): boolean =>
-  !FOR_EVERYBODY.test(line) && [...line.matchAll(OPENS)].some(({ groups }) => (groups?.["word"] === undefined ? !COUNTED.test((groups?.["rest"] ?? "").trim()) : !isTechnical(groups["word"]) && !isOrdinary(groups["word"])));
+/** An offer for whoever says the word ("Free coffee with the password …"), and a place that has a postal code: weaker words, which also stand beside a real door. */
+const OFFER = /(?<!\p{L})(?:free|gratis|darmow\p{L}*|bezpłatn\p{L}*|za darmo|taniej|mniej|cheaper|less|gifts?|prezent\p{L}*|bon(?:y|u|em)?|offers?|ofert\p{L}*|deals?|bonus\p{L}*)(?!\p{L})|\d\s?%/iu;
+const POSTAL_CODE = /(?<!\p{L})pin ?codes? \d{6}(?!\d)/iu;
+const POSTAL_PLACE = /(?<!\p{L})(?:areas?|deliver\p{L}*|dostaw\p{L}*|shipping|ships?|address(?:es)?|offices?|branch(?:es)?|city|districts?|regions?|locations?)(?!\p{L})/iu;
+/** What a password opens. A line that names one is never spared for a weaker word: "Free gallery behind the password …". */
+const OPENED =
+  /(?<!\p{L})(?:galler|galeri|albu|zdję|photo|picture|video|film|nagra|dokument|document|protok|minutes|plik|files?(?!\p{L})|folder|materia|downloads?(?!\p{L})|pobier|do pobrania|stron[aęyi](?!\p{L})|podstron|witryn|websites?(?!\p{L})|sites?(?!\p{L})|pages?(?!\p{L})|portal|stref|zone(?!\p{L})|sekcj|section|members|panel|log(?:in|ow)|wi-?fi|network(?!\p{L})|sie(?:ć|ci)(?!\p{L})|intranet|account|kont[oa](?!\p{L})|kurs|course|lekcj|lesson|webinar|e-?book|content|treści|cennik|price list|server|serwer|system|admin|access|entry|dostęp|wstęp|wejści)/iu;
+const opensNothing = (line: string): boolean => (OFFER.test(line) || (POSTAL_CODE.test(line) && POSTAL_PLACE.test(line))) && !OPENED.test(line);
+/** "Map with a pin 1200 m from the station" */
+const MAP_PIN = /(?<!\p{L})(?:maps?|map[aęyi])(?:\s+[^\s,;.]{1,30}){0,3}?\s+(?:with|z)\s+(?:(?:a|an|the|one)\s+)?pin(?:em|ami|s)?(?!\p{L}| codes?)/giu;
+/** Measures and counts that say nothing of a door only where the line names none: "Zamki na kod 2024 rok". */
+const MEASURED = /^(?:m|km|metr\p{L}*|met(?:er|re)s?|rok(?:u)?|model\p{L}*)(?!\p{L})/iu;
+const opensWithValue = (said: string): boolean => {
+  const line = said.replace(MAP_PIN, " ");
+  if (FOR_EVERYBODY.test(line) || opensNothing(line)) return false;
+  const isCount = (rest: string): boolean => COUNTED.test(rest) || (MEASURED.test(rest) && !OPENED.test(line));
+  return [...line.matchAll(OPENS)].some(({ groups }) => (groups?.["word"] === undefined ? !isCount((groups?.["rest"] ?? "").trim()) : !isTechnical(groups["word"]) && !isOrdinary(groups["word"])));
+};
 
 /** "hasło" is a slogan, too, and a crossword entry. */
 const SLOGAN =

@@ -233,9 +233,12 @@ door that the client refuses ("The website must not be password protected") clos
 only" closes everything and asks which pages stay open. A wording that keeps the search engines away with two refusals in it may mean the
 opposite, so it is followed and asked about. One that may only say how it is today ("Our website is invisible on Google") leaves the site listed
 and is asked about, in whatever field it stands. So is what may limit the entry to the client's house and not to its site ("Website of a club for
-members only"), and "private" or "hidden" where it may be part of a name ("Private prices", "Hidden pages of the town"): the page stays open. The
-value of a password or a code that a wish gives away becomes no title, address or id of a page; two wishes that only such a value tells apart are
-numbered. Where the question names a feature, `accounts-unplanned`, `refused-features` and `content-pages` do not name it again.
+members only"): the site stays open. A thing of the site is never such a house, whatever its name holds: "Photos of the nursery for parents only"
+closes the photos. Where "private" or "hidden" may only be part of a name ("Private prices", "Hidden pages of the town"), that part is closed
+and the question asks whether it is meant so. "Until the code is entered" closes something only where the same clause says that it is hidden or locked. A
+vote, a forum or a quiz for members only stays a bespoke function beside their account, and a chat for people who are signed in stands on a page
+of its own. The value of a password or a code that a wish gives away becomes no title, address or id of a page; two wishes that only such a value
+tells apart are numbered, and whatever else a wish names stays in its title. Where the question names a feature, `accounts-unplanned`, `refused-features` and `content-pages` do not name it again.
 
 Two more gaps of `src/analysis/gaps.ts` ask about what the engine only assumes: `industry-requirements` (the topics that the
 client has to confirm because of the trade, without saying what a law asks) and `design-character` (which character was
@@ -634,8 +637,9 @@ its fields, and both are kept and passed on, so replacing it in one output would
   "alarm code", "entry code", "kod do drzwi", "kod do domofonu" and the like: a number of four or more digits. After another
   word ("Shop pass:") only a value that looks like a password counts, and "code for the door" is not read;
 - after the words that open a page, without a colon ("protected by the password …", "chronione hasłem …", "with access code …", "na kod …"): letters
-  mixed with digits after a password, four to eight digits after a code, unless the line speaks of a discount, a contest or a campaign. A plain word
-  there is accepted, but stands in no title or address of the site.
+  mixed with digits after a password, four to eight digits after a code, unless the line speaks of a discount, a contest or a campaign. An
+  offer ("Free coffee with the password …") and the postal code of a place are spared as well, but only in a line that names nothing a password opens
+  on a site, and a pin on a map is no code. A plain word there is accepted, but stands in no title or address of the site.
 
 **What is not promised:** a pattern cannot recognize every secret. A password that nothing introduces ("swordfish" alone
 in a line) looks like any other word and is accepted, and so is a plain word after "login", "API key", an unusual label

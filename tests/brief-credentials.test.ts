@@ -234,6 +234,13 @@ const OTHERS: [string, string, string][] = [
   ["a gallery and its code in Polish", "Galeria na kod 4711", "4711"],
   ["a gallery and its PIN", "Galeria z pinem 4711.", "4711"],
   ["photos and their code", "Zdjęcia zabezpieczone kodem 4711 dla rodziny", "4711"],
+  // An offer in the same line spares no door.
+  ["a password with a year", "Gallery, password Kalina2024", "Kalina2024"],
+  ["a free gallery and its password", "Free gallery behind the password Rose77", "Rose77"],
+  ["the network for the guests", "Free Wi-Fi with the password Kawa2024", "Kawa2024"],
+  ["free materials and their password", "Darmowe materiały na hasło Kalina77", "Kalina77"],
+  ["a free way in and its password", "Free access with the password Kalina77", "Kalina77"],
+  ["an access code of six digits", "Private gallery, access code 110001", "110001"],
 ];
 
 const ALL = [...HISTORICAL, ...OTHERS];
@@ -478,7 +485,10 @@ describe("ordinary texts are no credentials", () => {
     ["secret", "garden_wedding_venue_2026_photos"].join("_"), "Authorization: OAuth2.0/OpenIDConnect", "Konto: pl61109010140000071219812874",
     // A door without its key, and codes for a discount.
     "Gallery protected by the password from the invitation", "Galeria na kod z zaproszenia", "Galeria chroniona hasłem dla rodziny", "Gallery with an access code for 1500 guests", "Access by PIN 1500 PLN", "Login with password SHA256",
-    "Pages protected with password OAuth2", "Rabat na hasło Lato26", "Konkurs pod hasłem Wiosna26", "Rabat 10% na kod 2026", "Zniżka z hasłem LATO2026", "Discount with the password SPRING26", "Codes with 4 digits, access code 24/7",
+    "Pages protected with password OAuth2", "Rabat na hasło Lato26", "Konkurs pod hasłem Wiosna26", "Rabat 10% na kod 2026", "Zniżka z hasłem LATO2026", "Discount with the password SPRING26",
+    "Na hasło MAMA20 deser gratis", "10% taniej na hasło LATO25", "Free coffee with the password COFFEE1", "10% off with the password SUMMER25", "Darmowa dostawa na hasło DOSTAWA0", "Bon na hasło BON2025", "Get a gift with the password GIFT24",
+    "Delivery only to areas with pin code 110001", "Map with a pin 1200 m from the station", "Mapa z pinem 1200 m od dworca", "Zamki na kod 2024 rok", "Serwis zamków na kod 1000 modeli",
+    "Codes with 4 digits, access code 24/7",
   ])("%s", (text) => {
     expect(findCredential(text)).toBeUndefined();
   });

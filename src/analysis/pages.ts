@@ -54,7 +54,7 @@ import {
 import { normalizeText } from "../knowledge/text.js";
 import type { BlockKind, Capability, NormalizedFeature, PageAccess, PageType, PlannedBlock, PlannedPage, PlannedSite, ProjectProfile, RequirementGap, SiteSource } from "../types.js";
 import { accessOf, isAboutAnother, saysWhoMaySee, withoutKeyValues, type Door } from "./access-wording.js";
-import { asksGuests, leavesSomethingOpen, namesMoreThanAccount, namesMoreThanSite, statesIndexing, stricter, type SiteAccess } from "./access.js";
+import { asksGuests, leavesSomethingOpen, namesMoreThanAccount, namesMoreThanSite, statesIndexing, stricter, surelyClosed, type SiteAccess } from "./access.js";
 import { asksForFunction, normalizeFeatures, siteLanguages, welcomeThings } from "./features.js";
 import { wantedInAnother } from "./languages.js";
 import { wordingLanguages, type WordingLanguage } from "./locale.js";
@@ -222,7 +222,8 @@ export const isRefused = (feature: NormalizedFeature): boolean => readingOf(feat
 /**
  * The features with the marks of what is left of a bespoke one that begins with a refusal. "No calculator, but a price list" is an
  * ordinary page. "No app, only by phone" names nothing that a site has, so it is refused and asked about, as "No online booking,
- * only by phone" is. "No app; baking workshops" lists a wish of its own beside the refusal, which stays bespoke.
+ * only by phone" is. "No app; baking workshops" lists a wish of its own beside the refusal, which stays bespoke, and so does a
+ * function behind a door ("No newsletter, voting for members only").
  */
 export const settleRefusals = (features: readonly NormalizedFeature[]): NormalizedFeature[] =>
   features.map((feature) => {
@@ -234,7 +235,7 @@ export const settleRefusals = (features: readonly NormalizedFeature[]): Normaliz
     if (wish.wanted === "") return refusesOnly(said) ? refused : feature;
     if (!wish.instead || isAboutWholeSite(wish.wanted) || statesOneLanguage(said)) return feature;
     if (!refusesPage(wish)) return { source, capabilities: [], standardPage: true, custom: false };
-    return asksForFunction(wish.wanted) || namesMedia(wish.wanted) ? feature : refused;
+    return asksForFunction(wish.wanted) || namesMedia(wish.wanted) || surelyClosed(feature) ? feature : refused;
   });
 
 /** The first letter of a title as a capital one; "eBike rental" and "iPhone repair" keep theirs. */

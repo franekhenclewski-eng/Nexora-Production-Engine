@@ -4,6 +4,7 @@
  *
  * Every expression runs over a text of words with one space between them (wordsOf), and each repetition in it has a limit.
  */
+import { namesServerFeature } from "../knowledge/server-features.js";
 import { normalizeText, withoutRefusals } from "../knowledge/text.js";
 import type { Capability, PageAccess } from "../types.js";
 
@@ -25,6 +26,8 @@ export interface AccessWish {
   excepting?: true;
   /** Whether its words close something that need not be on the site, such as the client's house: it is asked about wherever it stands. */
   elsewhere?: true;
+  /** Whether it may only be a name ("Private prices", "Hidden pages of the town"): that part stays closed while the client is asked. */
+  mayBeName?: true;
 }
 
 const words = (body: string, flags = ""): RegExp => new RegExp(`(?<![a-z0-9])(?:${body})(?![a-z0-9])`, flags);
@@ -53,6 +56,18 @@ const NAMES_ONE_BY_ONE = words(ONE_BY_ONE);
 /** "Family members" are the family. */
 const FAMILY_MEMBERS = everywhere("family members?|members of (?:the |our )?family|czlonk\\w* (?:naszej |najblizszej )?rodziny");
 
+/** A house that a client may be, or run. */
+const HOUSE = "clubs?|klub(?:u|y|ow|ie|owi|em)?|offices?|biur(?:o|a|em|ze|u)|schools?|szkol(?:a|y|e|o|ach|om)?|przedszkol[aeui]|hospitals?|szpital(?:a|u|e|i)?|associations?|stowarzyszeni[aeu]|fundacj[aie]";
+/** "Only for club members", "for the office staff only": the house says whose people they are. In "a club, members only" and "a club members only" it may be the club. */
+const HOUSE_OF_PEOPLE = new RegExp(
+  `(?<=^(?:(?:the|our) )?|^(?!private |closed |an? )[a-z]+ |(?<![a-z0-9])(?:for|by|to|only|exclusively|strictly) (?:(?!an? )[a-z]+ ){0,3}?)(?:clubs?|offices?|schools?|hospitals?|associations?) (?=(?:${GROUP})(?![a-z0-9]))`,
+  "g",
+);
+/** People, a class, a group or a family by a word that names them. */
+const KIN =
+  "child|children|kids?|bab(?:y|ies)|toddlers?|sons?|daughters?|twins?|grand(?:son|daughter|child|children|kids)s?|wi(?:fe|ves)|husbands?|brothers?|sisters?|mum|mom|dad|classes|class|groups?|committees?|councils?|team|" +
+  "dziec\\w*|syn(?:a|ow|owi|em|kow|ka)?|cor(?:ka|ki|ek|ke|eczk\\w*)|blizni\\w*|wnu(?:k|cz)\\w*|zon[ay]|mez(?:a|ow)|brata|braci|siostr\\w*|mamy|taty|klas\\w*|grup\\w*|komitet\\w*|rad[ay]|maluch\\w*|niemowl\\w*";
+
 // --- what ---------------------------------------------------------------------------------------------------------------
 
 /** Things that a website holds and a place does not. */
@@ -72,7 +87,8 @@ const SITE_NAME = "(?:web ?)?site|website|stron\\w*|witryn\\w*|serwis\\w*|portal
 
 const SITE_PART = "site|stron\\w*|witryn\\w*|galeri\\w*|album\\w*|dokument\\w*|sekcj\\w*|podstron\\w*|cennik\\w*|stref\\w*|forum|materialy|zdjecia|pliki|protokol\\w*|portal\\w*|calosc";
 /** Where somebody types the password: a door that stays closed "until" then has no end. */
-const TYPES_KEY_EN = "(?:\\w+ ){0,3}?(?:enter|enters|type|types|give|gives|provide|provides|know|knows) (?:\\w+ ){0,2}?(?:password|passcode|code|pin)|(?:the |a )?(?:password|passcode|code|pin) (?:is|has been) (?:entered|typed|given|provided)";
+const TYPES_KEY_EN =
+  "(?:\\w+ ){0,3}?(?:enter|enters|type|types|give|gives|provide|provides|know|knows) (?:\\w+ ){0,2}?(?:password|passcode|code|pin)|(?:the |a )?(?:password|passcode|code|pin) (?:from (?:\\w+ ){1,3}?)?(?:is|has been) (?:entered|typed|given|provided)";
 const TYPES_KEY_PL = "(?:podania|wpisania|wprowadzenia) (?:\\w+ )?(?:hasla|kodu|pinu)";
 /** A password, a PIN or a code that opens something. */
 const KEY = words(
@@ -80,12 +96,30 @@ const KEY = words(
     "(?:codes?|password) from (?:the |your |an )?invitation|(?:kod\\w*|hasl\\w*) z zaproszeni\\w*|zabezpiecz\\w* (?:\\w+ ){0,3}?haslem|" +
     "password (?:for|to (?:see|view|open|enter|access)|needed|required|only|protection)|(?:requires?|needs?|knows?|knowing|enter\\w*|has|have) (?:a |the )?password|" +
     "(?:chronion|zabezpieczon)\\w* (?:haslem|kodem)|(?:z|za) haslem|(?:dostep\\w*|wejsci\\w*|otwieran\\w*|widoczn\\w*|logowani\\w*) (?:\\w+ ){0,2}?(?:haslem|na haslo|po hasle|kodem)|" +
-    `(?:${SITE_PART}) (?:\\w+ ){0,2}?(?:na haslo|pod haslem(?=$| (?:tylko )?dla ))|po (?:podaniu|wpisaniu) hasla|until (?:${TYPES_KEY_EN})|do (?:czasu|momentu) ${TYPES_KEY_PL}|` +
+    `(?:${SITE_PART}) (?:\\w+ ){0,2}?(?:na haslo|pod haslem(?=$| (?:tylko )?dla ))|po (?:podaniu|wpisaniu) hasla|` +
     "haslo (?:dla (?:(?:wszystkich|kazde(?:go|j)|naszych|calej) ){0,2}(?:gosc\\w*|rodzin\\w*|klient\\w*|rodzic\\w*|uczestnik\\w*)|dostepu|do (?:strony|galerii|witryny))|kod(?:em)? dostepu|kodu dostepu|pinem",
 );
+const SHUT_NOW =
+  "hidden|locked|closed|blocked|invisible|inaccessible|unavailable|private|not (?:be )?(?:visible|accessible|available|shown|open|public)|zamkniet\\w*|ukryt\\w*|niewidoczn\\w*|niedostepn\\w*|zablokowan\\w*|schowan\\w*|" +
+  "nie (?:(?:jest|sa|bedzie|beda) )?(?:widoczn|dostepn|otwart)\\w*";
+const UNTIL_KEY = `(?:until (?:${TYPES_KEY_EN})|do (?:czasu|momentu) ${TYPES_KEY_PL})`;
+/** "Gallery closed until the PIN is entered", in one clause: a code that only confirms, collects or pays something closes nothing. */
+const SHUT_UNTIL_KEY = words(`(?:${SHUT_NOW}) (?:\\w+ ){0,5}?${UNTIL_KEY}|${UNTIL_KEY} (?:, )?(?:\\w+ ){0,5}?(?:${SHUT_NOW})`);
+const KEY_AND_WHENCE = everywhere(`${UNTIL_KEY}(?: (?:from|z|ze) (?:the |your |an? )?\\w+)?`);
+/** Codes that open no page. */
+const CODE_OF_SOMETHING_ELSE = words("blik|(?:kod\\w*|pinu) (?:odbioru|pocztow\\w*|promo\\w*|rabat\\w*)|(?:postal|post|zip|promo\\w*|delivery|pick ?up|collection|tracking) codes?|postcodes?");
 /** "Gallery with a PIN"; a map has pins of another kind. */
 const PIN = words("(?:with|by|behind|using) (?:an? |the |one )?pins?(?! codes?)|z pinem");
 const PIN_ON_MAP = words("maps?|map[aeyi]|badges?|przypink\\w*");
+const MAP_WITH_PIN = everywhere("(?:maps?|map[aeyi]) (?:\\w+ ){0,3}?(?:(?:with|z) (?:an? |the |one )?pin(?:s|em|ami)?)(?! codes?)");
+/** An offer for everybody who says a word ("Free coffee with the password …"): read where nothing of the site is named. */
+const OFFER = words("\\d{1,3}(?= (?:na haslo|with (?:the |a )?password) )|free|gratis|darmow\\w*|bezplatn\\w*|za darmo|taniej|mniej|cheaper|less|off|gifts?|prezent\\w*|bon(?:y|u|em)?|offers?|ofert\\w*|deals?|bonus\\w*");
+const OFFER_KEY = words("(?:na haslo|(?:with|for) (?:the |a )?password) (?!(?:for|only|to|from|protect\\w*|dla|tylko|z|od|do)(?![a-z0-9]))\\w+");
+/** "Free access with the password …" is a door, whatever it costs. */
+const GIVES_ACCESS = words("access|entry|dostep\\w*|wstep\\w*|wejsci\\w*");
+/** The postal codes of India are called PIN codes. */
+const POSTAL_PIN = words("pin ?codes? \\d{6}");
+const POSTAL_PLACE = words("areas?|deliver\\w*|dostaw\\w*|shipping|ships?|address(?:es)?|offices?|branch(?:es)?|city|districts?|regions?|locations?");
 /** The password of an account, unless the site itself is named with it. */
 const LOGIN = words("log ?in|login\\w*|logow\\w*|sign in");
 const LOGIN_TO_SITE = words("site|stron\\w*|galler\\w*|galeri\\w*");
@@ -182,6 +216,15 @@ const AFTER_LOGIN = words(
   `(?:${ONLY}|visible|available|accessible|widoczn\\w*|dostepn\\w*) (?:\\w+ ){0,3}?(?:after (?:logging|signing) in|after log ?in|po zalogowaniu)|` +
     "(?:log ?in|sign in|account) (?:is )?(?:required|needed) to (?:see|view|open|access|enter|download)",
 );
+/** A chat on every page is open to everybody, so one for some people only has a door of its own. */
+const CHAT = words("chats?|czat\\w*");
+const CHAT_FOR_LOGGED_IN = words(
+  "(?:chats?|czat\\w*) (?:\\w+ ){0,3}?(?:for|dla) (?:\\w+ ){0,2}?(?:(?:logged|signed) in|registered|zalogowan\\w*|zarejestrowan\\w*)(?! (?:\\w+ )?(?:and|or|i|oraz|lub) (?:guests|visitors|anonymous|(?:logged|signed) out|not|niezalogowan\\w*|gosci))",
+);
+/** It may be a talk between two people, so it is only asked about. */
+const PRIVATE_CHAT = words("(?:private|closed|secret|confidential|prywatn\\w*|zamkniet\\w*|poufn\\w*) (?:\\w+ )?(?:chats?|czat\\w*)|czat\\w* (?:prywatn\\w*|zamkniet\\w*|poufn\\w*)|(?:chats?|czat\\w*) (?:with|z) (?:an? )?(?:log ?in|logowaniem)");
+/** What only a site does, although no page holds it. */
+const SITE_FUNCTION = words("quiz\\w*|polls?|online surveys?|ankiet\\w*|sondaz\\w*|vote|calculators?|kalkulator\\w*");
 const LOGGED_IN_OR_NOT = words("(?:zalogowanych|logged in) (?:i|and) (?:niezalogowanych|logged out|not)");
 const NOT_ONLY = everywhere("(?:nie tylko|not only|not just)(?: \\w+){0,4}");
 const NETWORK = words("(?:only|tylko|wylacznie) (?:\\w+ ){0,3}?(?:from|within|inside|z|ze|w) (?:\\w+ ){0,3}?(?:network|vpn|sieci|adres\\w* ip|ip address(?:es)?|komputer\\w*)");
@@ -225,12 +268,27 @@ const CLOSED_ELSEWHERE = words(
     "closed (?:on|for|during|at|until|from|in)|zamkniet\\w* (?:w|we|od|do|na|z powodu)|link(?:s|i|ow)? (?:zamkniet|closed)\\w*",
 );
 
-/** "Private" beside prices or clients is often the opposite of public health care or of trade, and "hidden" the word of a guide ("Hidden pages of the town"). */
+const OCCASION = "wedding|slub\\w*|wesel\\w*|jubilee|jubileusz\\w*|birthday|urodzin\\w*|party|anniversary|baptism|chrzcin\\w*|chrzest|chrztu|komuni\\w*|funeral|memorial";
+/** Whose or what a hidden page is, so that the page itself is meant. */
+const OF_SOMEBODY = `${GROUP}|${KIN}|${OCCASION}|${HELD}|${SITE_NAME}|${HOUSE}`;
+/** What a guide shows, and where: a hidden gallery of anything else is one that somebody hides. */
+const GUIDE_SUBJECT =
+  "towns?|city|cities|villages?|regions?|country|world|europe|poland|warsaw|krakow|london|paris|history|past|art|nature|architecture|war|museums?|mountains?|forests?|sea|rivers?|" +
+  "miast\\w*|wsi|region\\w*|kraj\\w*|swiat\\w*|europy|polski|histori\\w*|sztuk\\w*|przyrod\\w*|architektur\\w*|wojn\\w*|muze\\w*|gor|lasu|morza|krakow\\w*|warszaw\\w*|gdansk\\w*|wroclaw\\w*|poznani\\w*|lodzi";
+const TO_SUBJECT = `(?:(?!(?:${OF_SOMEBODY}|from|in|at|and|with|z|ze|w|we|na|i|oraz|dla)(?![a-z0-9]))\\w+ ){0,2}?(?:${GUIDE_SUBJECT})`;
+/**
+ * "Private" beside prices or clients is often the opposite of public health care or of trade, and "hidden" the word of a guide ("Hidden
+ * pages of the town"): such a part is closed and asked about. Whatever else is hidden is no name, above all pictures of people.
+ */
 const MAY_BE_NAME = everywhere(
   "private (?:clients?|customers?) (?:sites?|websites?|pages?|section|prices?|price lists?)|private (?:prices?|price lists?|section)|prywatn\\w* (?:cennik\\w*|sekcj\\w*)|(?:cennik|sekcja) prywatn[ay]|" +
-    `(?:hidden|secret) (?:\\w+ )?(?:site|website|pages?|galler(?:y|ies)|albums?|section|photos) of (?!(?:(?:the|our|a|an|my|your) ){0,2}(?:${GROUP}|wedding|party|${HELD})(?![a-z0-9]))\\w+|` +
-    `(?:ukryt|tajn)\\w* (?:stron|podstron|galeri|album|sekcj|zdjeci)\\w* (?!(?:dla|z|ze|na|do|w|we|i|oraz|tylko|wylacznie|przed|od|za|bez|po|pod|ktor\\w*|hurtow\\w*|klienck\\w*|slubn\\w*|rodzinn\\w*|internetow\\w*|${GROUP}|${HELD})(?![a-z0-9]))[a-z]+`,
+    `(?:hidden|secret) (?:\\w+ )?pages of (?!(?:(?:the|our|a|an|my|your) ){0,2}(?:${OF_SOMEBODY})(?![a-z0-9]))\\w+|(?:hidden|secret) (?:\\w+ )?(?:site|website|page|galler(?:y|ies)|albums?|section|photos) of ${TO_SUBJECT}|` +
+    `(?:ukryt|tajn)\\w* stron\\w* (?!(?:(?:nasz|moj|tej|cal)\\w* ){0,2}(?:dla|z|ze|na|do|w|we|i|oraz|tylko|wylacznie|przed|od|za|bez|po|pod|ktor\\w*|hurtow\\w*|klienck\\w*|internetow\\w*|${OF_SOMEBODY})(?![a-z0-9]))[a-z]+|` +
+    `(?:ukryt|tajn)\\w* (?:podstron|galeri|album|sekcj|zdjeci)\\w* ${TO_SUBJECT}`,
 );
+/** Says for whom it is, or what a page or a section holds that no name has in it: then it is a door, and no name. */
+const FOR_PEOPLE = words(`(?:for|dla) (?:\\w+ ){0,3}?(?:${GROUP}|${KIN})`);
+const HOLDS_MORE = words(`(?:section|pages?|sekcj\\w*) (?:\\w+ ){0,4}?(?:${HELD}|order history|invoices?|historia zamowien|historie zamowien|faktur\\w*)`);
 
 const PUBLIC_THING = "stron\\w*|witryn\\w*|galeri\\w*|album\\w*|zdjeci\\w*";
 /** What the refusal of publicity stands beside, and how a sentence says that something is so. */
@@ -266,7 +324,6 @@ const LOCKED_BY_KEY = words(KEYS);
 
 // --- the whole site or a part ---------------------------------------------------------------------------------------------
 
-const OCCASION = "wedding|slub\\w*|wesel\\w*|jubilee|jubileusz\\w*|birthday|urodzin\\w*|party|anniversary|baptism|chrzcin\\w*|chrzest|komuni\\w*|funeral|memorial";
 /** Words that say nothing beside the door: what is left when they are taken out is what it stands before. */
 const FILLER =
   "a|an|the|our|my|your|of|and|or|with|without|by|to|for|in|on|is|are|be|it|this|that|all|whole|entire|can|cannot|may|see|seen|view|viewed|open|opened|opens|enter|know|knows|have|has|who|people|person|" +
@@ -308,7 +365,6 @@ const EXCEPT = words("except|apart from|other than|excluding|oprocz|poza|z wyjat
 const WHOLE = words("whole (?:site|website)|entire (?:site|website)|everything|site|website|cal[aey]j?|calosc|wszystk\\w*|stron[aey]|witryn\\w*");
 const PART_OF_SITE = words("parts?|sections?|areas?|zones?|pages?|subpages?|corner|rest|except|czesc\\w*|sekcj\\w*|podstron\\w*|zakladk\\w*|reszta|oprocz|poza");
 
-const HOUSE = "clubs?|klub(?:u|y|ow|ie|owi|em)?|offices?|biur(?:o|a|em|ze|u)|schools?|szkol(?:a|y|e|o|ach|om)?|przedszkol[aeui]|hospitals?|szpital(?:a|u|e|i)?|associations?|stowarzyszeni[aeu]|fundacj[aie]";
 /** The house itself, and not whose people somebody is ("members of the club"). */
 const A_HOUSE = `(?<!(?:${GROUP}) (?:\\w+ ){0,3})(?:${HOUSE})`;
 const NAMES_HOUSE = words(A_HOUSE);
@@ -317,6 +373,19 @@ const HOUSE_ONLY = words(
   `${A_HOUSE} (?:(?:\\w+(?:ego|ej)|open|available) ){0,2}(?:${ONLY}|(?:for|to|dla) (?:\\w+ ){0,2}?${GROUP} (?:${ONLY})|${GROUP} only)|${GROUP} only (?:\\w+ )?(?:${HOUSE})|` +
     `(?:entry|entrance|admission|wstep\\w*|wejsci\\w*)(?! (?:to|on|into|na|do) (?:\\w+ ){0,3}?(?:${SITE_NAME}))`,
 );
+
+/** A club that has a thing of the site in its name. */
+const HOUSE_WITH_THING = everywhere("(?:films?|photos?|video) (?:clubs?|associations?|schools?)|(?:klub|stowarzyszeni|szkol)\\w* (?:film|foto|video|wideo)\\w*");
+/** Nothing less than the site: no house is described so. */
+const ALL_OF_SITE = words(`(?:whole|entire|cal[aey]j?) (?:\\w+ )?(?:${SITE_NAME})`);
+const EVERYTHING = words(`everything|wszystk\\w*|calosc|(?:whole|entire|cal[aey]j?) (?:\\w+ )?(?:${SITE_NAME})`);
+/** A school is never for the parents or the teachers only, and no office for its staff: what is limited is the site. */
+const SITE_FOR_ITS_PEOPLE = words(
+  `(?:schools?|szkol(?:a|y|e)|przedszkol[aeu]|hospitals?|szpital[aeu]|offices?|biura) (?:(?:${SITE_NAME}) )?(?:${ONLY}|for|dla) (?:(?:for|dla|the|our|naszych|wszystkich) ){0,2}(?:parents|teachers|staff|employees|personnel|rodzic\\w*|nauczyciel\\w*|pracowni\\w*|personelu)`,
+);
+const ENTRY = words("entry|entrance|admission|wstep\\w*|wejsci\\w*");
+/** "Hidden pages of our website" are a part of it. */
+const PAGES_OF_SITE = words("strony (?:(?:nasz|t|cal)\\w* )?(?:witryn|serwis|portal|stron)\\w*");
 
 /** Places on a site that are often for some people only, and the words that say so. */
 const DOOR_PLACE = "portals?|areas?|zones?|section|stref\\w*|portal\\w*|sekcj\\w*";
@@ -387,8 +456,14 @@ const besideDoor = (text: string): string => squeezed(text.replace(BESIDE_NOTHIN
 const settled = (said: string): string =>
   squeezed(said.replace(FAMILY_MEMBERS, "family").replace(NO_KEY, " ").replace(NOT_ONLY, " ").replace(ALL_PAGES, "site"));
 
-/** `rest`: the text to tell the whole site from a part by, without what the wording refuses beside the door ("Not public, no shop"). */
-function read(said: string, rest = said): AccessWish | undefined {
+/** A chat, a vote, a quiz: whoever limits it speaks of the site. */
+const isSiteFunction = (text: string): boolean => CHAT.test(text) || SITE_FUNCTION.test(text) || namesServerFeature(text);
+
+/** The site or a thing on it, which a password may open. */
+const namesWhatOpens = (text: string): boolean => WEB_THING.test(text) || NAMES_SITE.test(text) || CHAT.test(text);
+
+/** `untilKey`: whether it says that something is closed until somebody types a password. `rest`: the text to tell the whole site from a part by, without what the wording refuses beside the door ("Not public, no shop"). */
+function read(said: string, untilKey: boolean, rest = said): AccessWish | undefined {
   const text = settled(said);
   if (LOGGED_IN_OR_NOT.test(text) || SHOWN_ONLY.test(text) || (EDITS_ONLY.test(text) && !SEES.test(text))) return undefined;
   const beforeLaunch = BEFORE_LAUNCH.test(said);
@@ -400,9 +475,12 @@ function read(said: string, rest = said): AccessWish | undefined {
   const elsewhere = CLOSED_ELSEWHERE.test(text);
   const locked = LOCKED.test(said);
   const pin = PIN.test(text) && !PIN_ON_MAP.test(text);
-  const key = (locked && LOCKED_BY_KEY.test(said)) || ((pin || KEY.test(text)) && !KEY_OF_SOMETHING_ELSE.test(text) && !(LOGIN.test(text.replace(NO_LOGIN, " ")) && !LOGIN_TO_SITE.test(text)));
-  const loginDoor = LOGIN_DOOR.test(besideLogin) && !LOGIN_TO_ACT.test(besideLogin) && (beside === "" || HELD_THING.test(beside) || SHOWN_BY_LOGIN.test(beside));
-  const login = (locked && !key && LOCKED_BY_LOGIN.test(said)) || AFTER_LOGIN.test(text) || loginDoor || (LOGGED_IN.test(text) && SHOWN_TO.test(text));
+  const forEverybody = (OFFER.test(text) && OFFER_KEY.test(text) && !namesWhatOpens(text) && !GIVES_ACCESS.test(text)) || (POSTAL_PIN.test(text) && POSTAL_PLACE.test(text) && !HELD_THING.test(text) && !NAMES_SITE.test(text));
+  const opensLater = untilKey && !CODE_OF_SOMETHING_ELSE.test(text);
+  const named = pin || KEY.test(text.replace(MAP_WITH_PIN, " map "));
+  const key = (locked && LOCKED_BY_KEY.test(said)) || (((named && !forEverybody) || (opensLater && namesWhatOpens(text.replace(KEY_AND_WHENCE, " ")))) && !KEY_OF_SOMETHING_ELSE.test(text) && !(LOGIN.test(text.replace(NO_LOGIN, " ")) && !LOGIN_TO_SITE.test(text)));
+  const loginDoor = LOGIN_DOOR.test(besideLogin) && !LOGIN_TO_ACT.test(besideLogin) && (beside === "" || HELD_THING.test(beside) || SHOWN_BY_LOGIN.test(beside) || CHAT.test(beside));
+  const login = (locked && !key && LOCKED_BY_LOGIN.test(said)) || AFTER_LOGIN.test(text) || loginDoor || (LOGGED_IN.test(text) && SHOWN_TO.test(text)) || CHAT_FOR_LOGGED_IN.test(text);
   const elsewhereZone = ZONE_ELSEWHERE.test(text);
   const linked = LINK_TO_ZONE.test(text);
   const zone = !elsewhereZone && !linked && ZONE.test(text);
@@ -415,33 +493,43 @@ function read(said: string, rest = said): AccessWish | undefined {
   const byRefusal = hushed || locked;
   if (!key && !zone && !only && !closed && !byRefusal && !login) {
     const shown = SHOWN_TO.test(text) && !FOR_ALL.test(text);
-    const doubt = (DOUBT.test(text) || ONLY_PEOPLE.test(text) || FOR_SOMEBODY_ONLY.test(text)) && !NO_DOUBT.test(text) && !elsewhere && !KEY_OF_SOMETHING_ELSE.test(text);
+    const doubt = (DOUBT.test(text) || ONLY_PEOPLE.test(text) || FOR_SOMEBODY_ONLY.test(text) || opensLater) && !NO_DOUBT.test(text) && !elsewhere && !KEY_OF_SOMETHING_ELSE.test(text) && !forEverybody;
     const notForAll = NOT_FOR_ALL.test(text);
-    const mayBeClosed = notForAll || (LOGIN_WORD.test(text) ? (doubt && PASSWORD.test(text)) || (LOGIN_WORD.test(besideLogin) && (NAMES_SITE.test(besideLogin) || HELD_THING.test(besideLogin))) : doubt);
+    const mayBeClosed = notForAll || PRIVATE_CHAT.test(text) || (LOGIN_WORD.test(text) ? (doubt && PASSWORD.test(text)) || (LOGIN_WORD.test(besideLogin) && (NAMES_SITE.test(besideLogin) || HELD_THING.test(besideLogin))) : doubt);
     return !linked && (shown || elsewhereZone || mayBeClosed) ? { door: "guests", scope: "part", sure: false, byRefusal: notForAll } : undefined;
   }
   const atThePlace = AT_THE_PLACE.test(text);
   // "Private client galleries" says whose galleries they are, "Client-only galleries" who may see them.
   const oneByOne = zone || login || network || ownOnly || internal || (!key && (only || byRefusal || !closed) && NAMES_ONE_BY_ONE.test(text));
   const door: Door = oneByOne ? "accounts" : "guests";
-  // It may be the house that is not for everybody, or the name of something that everybody may see.
+  // It may be the house that is not for everybody, or the name of something that everybody may see. A thing of the site is neither.
   const byOnly = only && !network && !ownOnly && !internal;
-  const isOther = !key && !zone && !login && !byRefusal && (byOnly ? HOUSE_ONLY.test(text) || (!NAMES_SITE.test(text) && NAMES_HOUSE.test(text)) : closed && !only && !LINK.test(text) && !CLOSED.test(text.replace(MAY_BE_NAME, " ")));
+  const isHouse =
+    (HOUSE_ONLY.test(text) || (!NAMES_SITE.test(text) && NAMES_HOUSE.test(text))) &&
+    !WEB_THING.test(text.replace(HOUSE_WITH_THING, " ")) && !isSiteFunction(text) && !ALL_OF_SITE.test(text) && !(EXCEPT.test(text) && EVERYTHING.test(text)) &&
+    !(NAMES_SITE.test(text) && !ENTRY.test(text) && SITE_FOR_ITS_PEOPLE.test(text));
+  const isName = closed && !only && !LINK.test(text) && !FOR_PEOPLE.test(text) && !HOLDS_MORE.test(text) && !CLOSED.test(text.replace(MAY_BE_NAME, " "));
+  const isOther = !key && !zone && !login && !byRefusal && (byOnly ? isHouse : isName);
   if (!locked && !atThePlace && !isOther && (REST_CLOSED.test(text) || (EXCEPT.test(text) && WHOLE.test(text) && !REST_OPEN.test(text)))) return { door, scope: "site", sure: true, byRefusal, excepting: true };
 
-  const site = beside === "" || (!PART_OF_SITE.test(text) && ((zone && ZONE_IS_SITE.test(text)) || SITE_FIRST.test(text) || (CLOSED_SITE.test(text) && !WEB_THING.test(beside))));
+  const site = (beside === "" && !PAGES_OF_SITE.test(text)) || (!PART_OF_SITE.test(text) && ((zone && ZONE_IS_SITE.test(text)) || SITE_FIRST.test(text) || (CLOSED_SITE.test(text) && !WEB_THING.test(beside))));
   const forNow = FOR_NOW.test(text);
   const aboutKeys = key && !only && (ABOUT_KEYS.test(text) || (LESSON.test(text) && !HELD_THING.test(text)));
   // "Private website of an author" says whose it is, "Private website for our class" who may see it.
   const personal = closed && site && beside !== "" && !key && !only && !zone && !byRefusal && !login && !FOR_WHOM.test(text);
-  const plain = key || zone || (closed && !atThePlace) || site || locked || login || LOGGED_IN.test(text) || HELD_THING.test(text) || (WEB_THING.test(text) && !atThePlace);
-  const sure = plain && !goesOn && !forNow && !aboutKeys && !personal && !isOther;
-  return { door, scope: site ? "site" : "part", sure, byRefusal, ...(forNow ? { forNow } : {}), ...(isOther ? { elsewhere: true } : {}) };
+  // A door before one part costs a question, so it stays; the whole site is not shut for a mere description of the client.
+  const mayBeName = isOther && !byOnly && !site;
+  const plain = key || zone || (closed && !atThePlace) || site || locked || login || LOGGED_IN.test(text) || HELD_THING.test(text) || ((WEB_THING.test(text) || isSiteFunction(text)) && !atThePlace);
+  const sure = plain && !goesOn && !forNow && !aboutKeys && !personal && (!isOther || mayBeName);
+  return { door, scope: site ? "site" : "part", sure, byRefusal, ...(forNow ? { forNow } : {}), ...(isOther && !mayBeName ? { elsewhere: true } : {}), ...(mayBeName ? { mayBeName } : {}) };
 }
+
+const ofPeople = (normal: string): string => normal.replace(HOUSE_OF_PEOPLE, "");
 
 /** Who may see the site or a part of it, as far as the wording says so; undefined when it is about something else. */
 export function accessOf(source: string): AccessWish | undefined {
-  const normal = normalizeText(source);
+  const normal = ofPeople(normalizeText(source));
+  const untilKey = SHUT_UNTIL_KEY.test(clausesOf(normal));
   const text = squeezed(wordsOf(normal).replace(HIDDEN_FROM_SEARCH, " "));
   const said = squeezed(squeezed(clausesOf(normal).replace(OPEN_DOOR, " ").replaceAll(",", " ")).replace(HIDDEN_FROM_SEARCH, " "));
   // One password needs no account. "No access without a login" asks for one.
@@ -449,14 +537,14 @@ export function accessOf(source: string): AccessWish | undefined {
   const asGuests: Partial<AccessWish> = noAccount ? { door: "guests", noAccount } : {};
   if (said !== text) {
     // A door that is refused closes nothing, and what else the wording closes is not the whole site ("We don't want a login, members only" closes it).
-    const other = read(said);
+    const other = read(said, untilKey);
     return other && { ...other, ...asGuests, sure: other.sure && (noAccount || other.scope === "part") };
   }
-  const wanted = squeezed(wordsOf(withoutRefusals(source)).replace(HIDDEN_FROM_SEARCH, " "));
-  const whole = read(said, wanted);
+  const wanted = squeezed(wordsOf(ofPeople(withoutRefusals(source))).replace(HIDDEN_FROM_SEARCH, " "));
+  const whole = read(said, untilKey, wanted);
   if (whole === undefined || CLOSED_AREA.test(said)) return whole;
   // "Contact form, no intranet" refuses the closed door; "not public" is one.
-  const found = whole.byRefusal || wanted === said ? whole : read(wanted);
+  const found = whole.byRefusal || wanted === said ? whole : read(wanted, untilKey);
   if (found === undefined) return undefined;
   // "No accounts for clients, only for employees" limits what it refuses. "Only for employees, no newsletter" closes the site.
   const limitsRefusal = found.scope === "site" && !found.byRefusal && !noAccount && !said.startsWith(wanted) && !KEY.test(wanted) && !ZONE.test(wanted) && !namesSite(wanted);
@@ -505,27 +593,93 @@ export function thingBehindDoor(source: string, capabilities: readonly Capabilit
   for (const pattern of [AREA, OF_ACCOUNT, ...capabilities.flatMap((capability) => OF_CAPABILITY[capability] ?? [])]) text = text.replace(pattern, " ");
   return squeezed(text);
 }
+
 /** The words that give a password or a code, in the text as the client wrote it. */
-const KEY_WORD = "(?:password|passcode|passphrase|(?:pin|access) code|code|pin|has(?:ło|lo|łem|lem|ła|la)(?: dostępu| dostepu)?|kod(?:em|u)?(?: dostępu| dostepu| pin)?|pin(?:em|u))";
-/** What stands after such a word without being its value: the sentence goes on ("with the password from the invitation"). */
-const NO_VALUE =
-  "for|from|to|on|in|at|of|by|with|and|or|only|that|which|who|we|you|they|i|it|is|are|will|sent|given|shared|per|before|after|until|each|every|so|not|no|without|needed|required|" +
-  "protect\\w*|protection|login|access|area|page|section|field|form|reset|system|site|website|pages|gallery|galleries|photos?|albums?|documents?|guests?|members?|clients?|parents|family|" +
-  "dla|z|ze|do|od|na|w|we|po|przed|przy|i|oraz|lub|albo|tylko|wyłącznie|jest|są|bez|nie|który\\w*|która|które|chronion\\w*|zabezpiecz\\w*|podan\\w*|wysłan\\w*|ustalon\\w*|zaprosze\\w*|gości|członków|klientów|rodziców|rodzin\\w*";
-/** Where the sentence goes on behind the value: for whom the thing is, or a new clause. */
-const VALUE_ENDS = "(?=\\s+(?:for|only|until|dla|tylko|wyłącznie)(?![\\p{L}\\p{N}])|[,;.)](?:\\s|$)|$)";
-const LETTER = "[\\p{L}\\p{N}]";
-const VALUES = [
-  // In quotation marks, or behind a colon: whatever it is.
-  new RegExp(`((?<!${LETTER})${KEY_WORD})\\s*[:=]?\\s*["„“”'‘’«][^"„“”'‘’«»]{1,80}["“”'’»]`, "giu"),
-  new RegExp(`((?<!${LETTER})${KEY_WORD})\\s*[:=]\\s*\\S[^]*?${VALUE_ENDS}`, "giu"),
-  // "Protected by the password Rosemary", "chronione hasłem Kalina", "private, password Kalina": the word is what opens the door.
-  new RegExp(`((?<!${LETTER})(?:(?:(?<=(?:^|[,;(]|\\s[-–—])\\s{0,3})|(?:by|with|behind|using|under|z|ze|na|pod|po) (?:(?:the|a|an|one) )?)${KEY_WORD}|has(?:łem|lem)|kodem|pinem))\\s+(?!(?:${NO_VALUE})(?!${LETTER}))\\S[^]*?${VALUE_ENDS}`, "giu"),
-  // Elsewhere only what no word looks like.
-  new RegExp(`((?<!${LETTER})${KEY_WORD})\\s+(?=\\S{0,40}\\p{N})\\S{1,40}?(?=[,;.)]?(?:\\s|$))`, "giu"),
-];
-/** A wording without the value of a password or a code, which must not become the title or the address of a page. */
-export const withoutKeyValues = (wording: string): string => VALUES.reduce((text, value) => text.replace(value, "$1"), wording).trim();
+const KEY_WORD =
+  /(?<![\p{L}\p{N}])(?:password|passcode|passphrase|(?:pin|access) code|code|pin|has(?:ło|lo|łem|lem|ła|la|łu|lu|le)|haśle|kod(?:em|u|zie)?(?: pin)?|pin(?:em|u))(?: dost[ęe]pu)?(?![\p{L}\p{N}])/giu;
+/** Of the text behind such a word only this much is read. */
+const VALUE_WINDOW = 200;
+/** "Password: …", "hasło to …", "the password is …": what follows is the value, or says of what kind the password is. */
+const VALUE_LINK = /^\s*(?:[:=]|[-–—](?=\s)|(?:to|jest|is|will be|będzie|brzmi|brzmiąc\p{L}*)(?!\p{L}))\s*/iu;
+/** "Hasło do galerii …", "password for the guests …", "hasłem rodzinnym …": a few plain words may stand before the value. */
+const VALUE_ABOUT = /^\s+(?:(?:do|dla|for|to|of)(?:\s+\p{Ll}+){1,4}|(?:galeri|stron|witryn|dokument|zdję)\p{Ll}+|(?:wspóln|rodzinn|jedn)\p{L}*)(?=\s*[:=]|\s)/u;
+const QUOTED_VALUE = /^\s*\(?\s*["„“”'‘’«][^"„“”'‘’«»]{1,80}["“”'’»]\s*\)?/u;
+const CAPITAL = String.raw`\p{Lu}[\p{L}\p{N}'’-]*`;
+const BRACKETED_VALUE = new RegExp(String.raw`^\s*\(\s*(${CAPITAL}|[^\s()]*\d[^\s()]*)\s*\)`, "u");
+/** Behind a colon or "is" up to four words with a capital letter, elsewhere one: a second one, or "and" with one, makes it a name ("Rady Rodziców", "Anna i Tom"). */
+const NO_MORE_NAMES = String.raw`(?!\s+(?:(?:i|and|oraz|&)\s+)?\p{Lu})`;
+const SEVERAL_WORDS = new RegExp(String.raw`^\s*(${CAPITAL}(?:\s+(?:${CAPITAL}|\d{1,8})){0,3})${NO_MORE_NAMES}(?=\s|[,;.!?)]|$)`, "u");
+const ONE_WORD = new RegExp(String.raw`^\s*(${CAPITAL})(?![\p{L}\p{N}'’-])(?:\s+\d{2,8}(?![\p{L}\p{N}]))?${NO_MORE_NAMES}`, "u");
+const WITH_DIGITS = /^\s*((?:[^\s,;()]|[,;](?=\S)){0,40}\d(?:[^\s,;()]|[,;](?=\S)){0,40}?(?:[ -]\d{2,8}){0,4})(?=[.!?]?(?:[\s,;)]|$))/u;
+/** A plain word that ends the clause. */
+const LAST_WORD = /^\s*(\p{Ll}{3,40})(?=\s*(?:[,;.!?)]|$)|\s+(?:for|only|dla|tylko)(?!\p{L}))/u;
+/** "3b" is a class, and "2 grupy" counts something. */
+const SHORT_NUMBER = /^\d{1,2}[a-z]?$/iu;
+/** "8+ characters", "1500 PLN", "100%": it measures something. */
+const MEASURE = /^\d[\d.,-]*(?:\+|%|(?=\s+(?:characters?|znak\p{L}*|digits?|cyfr\p{L}*|letters?|liter\p{L}*|pln|zł|eur|usd|m|km)(?![\p{L}\p{N}])))/iu;
+const YEAR = /^(?:19|20)\d\d$/;
+/** What such a word may be without being a value: a thing, a group or a place that the wish names, or how the password is. */
+const NO_VALUE = new RegExp(
+  `^(?:${GROUP}|${KIN}|${OCCASION}|${HOUSE}|${HELD}|${MAY_BE_HELD}|${SITE_NAME}|${GUIDE_SUBJECT}|` +
+    "invoices?|contracts?|offers?|notes?|timetables?|library|courses?|lessons?|events?|trips?|memories|programme?|recipes?|exams?|tests?|homework|trainings?|accounts?|orders?|votes?|voting|quiz\\w*|chat|groups?|parish\\w*|estate|" +
+    "faktur\\w*|umow\\w*|ofert\\w*|notatk\\w*|bibliotek\\w*|kurs\\w*|lekcj\\w*|wydarzen\\w*|wyciecz\\w*|wspomnien\\w*|pamiatk\\w*|ksieg\\w*|program\\w*|przepis\\w*|egzamin\\w*|zadani\\w*|trening\\w*|nuty|prob[ay]?|relacj\\w*|glosowan\\w*|czat\\w*|konkurs\\w*|" +
+    "parafi\\w*|osiedl\\w*|gmin\\w*|spoldzielni\\w*|slubn\\w*|komunijn\\w*|przeds\\w*|weseln\\w*|" +
+    "ssh|s?ftp|sql|protect\\w*|reset|field|system|access|sent|given|known|per|which|will|so|different|printed|set|chosen|unique|own|separate|optional|mandatory|temporary|permanent|simple|strong|later|instead|afterwards|manager|generator|" +
+    "from|at|before|after|when|if|than|as|od|przed|przy|albo|kiedy|gdy|podan\\w*|wyslan\\w*|znan\\w*|osobn\\w*|inn\\w*|rozn\\w*|ustal\\w*|wybran\\w*|wydrukowan\\w*|jednakow\\w*|stal\\w*|prost\\w*|siln\\w*|potrzebn\\w*|koniecz\\w*|obowiazkow\\w*|opcjonaln\\w*|" +
+    "tymczasow\\w*|dowoln\\w*|wlasn\\w*|unikaln\\w*|pdf|qr|sms|e ?mail\\w*|blik|wi ?fi)$",
+);
+const FILLS = new RegExp(`^(?:${FILLER})$`);
+/** In capital letters alone a word is none that only fills the sentence: "access code ABY". */
+const isNoValue = (word: string): boolean => NO_VALUE.test(wordsOf(word)) || (!/^\p{Lu}{2,}$/u.test(word) && FILLS.test(wordsOf(word)));
+/** The name of a family, a class or a house follows such a word: "na hasło dla rodziny Kowalskich". */
+const NAMED_BY = new RegExp(`(?:^| )(?:${HOUSE}|${KIN}|${OCCASION}|famil(?:y|ies)|rodzin\\w*|parish|parafi\\w*|osiedl\\w*|gmin\\w*|firm\\w*|company|hotel\\w*)$`);
+
+/** Where the value of a password begins and ends in the text behind the word for it, together with what leads to it (":", "is"). */
+function valueBehind(after: string, before: string, word: string): { from: number; to: number } | undefined {
+  const about = VALUE_ABOUT.exec(after);
+  // Shorter and shorter, so that "hasło do galerii to Kalina" does not take "to" for a word of the gallery.
+  const starts = [0];
+  if (about !== null) {
+    const said = about[0];
+    for (const { index } of said.matchAll(/\s+/gu)) if (index > 0) starts.push(index);
+    starts.push(said.length);
+  }
+  for (const from of starts) {
+    const link = VALUE_LINK.exec(after.slice(from))?.[0] ?? "";
+    const text = after.slice(from + link.length);
+    const end = (length: number) => ({ from, to: from + link.length + length });
+    if (from === 0 || link !== "") {
+      const quoted = QUOTED_VALUE.exec(text);
+      if (quoted !== null) return end(quoted[0].length);
+    }
+    const bracketed = BRACKETED_VALUE.exec(text);
+    if (from === 0 && bracketed !== null && !isNoValue(bracketed[1] ?? "")) return end(bracketed[0].length);
+    if (from > 0 && link === "" && (NAMED_BY.test(wordsOf(after.slice(0, from))) || /\s(?:of|for|to|from|and|do|dla|od|z|ze|i|oraz)$/u.test(after.slice(0, from)))) continue;
+    const named = (link === "" ? ONE_WORD : SEVERAL_WORDS).exec(text);
+    if (named !== null && !(named[1] ?? "").split(/\s+/).some(isNoValue)) return end(named[0].length);
+    const digits = MEASURE.test(text.trimStart()) ? null : WITH_DIGITS.exec(text);
+    if (digits !== null && (link !== "" || !(SHORT_NUMBER.test(digits[1] ?? "") || (from > 0 && YEAR.test(digits[1] ?? ""))))) return end(digits[0].length);
+    // "Behind the password rosemary": a plain word is a value only where the wish has named its thing before.
+    const plain = LAST_WORD.exec(text);
+    const leads = link !== "" || (from === 0 && (/(?:łem|lem|kodem|pinem)$/iu.test(word) || /(?<!\p{L})the\s+$/iu.test(before)));
+    if (plain !== null && leads && !isNoValue(plain[1] ?? "") && !/(?:ym|im)$/u.test(plain[1] ?? "") && (WEB_THING.test(wordsOf(before)) || NAMES_SITE.test(wordsOf(before)))) return end(plain[0].length);
+  }
+  return undefined;
+}
+/** A wording without the value of a password or a code, which must not become the title or the address of a page. Whatever else it names stays. */
+export function withoutKeyValues(wording: string): string {
+  let kept = "";
+  let at = 0;
+  for (const match of wording.matchAll(KEY_WORD)) {
+    if (match.index < at) continue;
+    const end = match.index + match[0].length;
+    const value = valueBehind(wording.slice(end, end + VALUE_WINDOW), wording.slice(Math.max(0, match.index - VALUE_WINDOW), match.index), match[0]);
+    if (value === undefined) continue;
+    kept += wording.slice(at, end + value.from);
+    at = end + value.to;
+  }
+  return at === 0 ? wording : (kept + wording.slice(at)).replace(/\s+(?=[,;.!?)]|$)/gu, "").trim();
+}
 
 export const namesWebThing = (text: string): boolean => WEB_THING.test(text);
 /** Whether a sentence names something that only a site holds, such as pictures or documents. */
@@ -580,9 +734,12 @@ const STATED = words(
     "(?:(?:niewidoczn|ukry[tj]|niedostepn|schowan|zablokowan|wykluczon|usuniet|hidden|invisible|excluded|blocked|unlisted|removed|widoczn)\\w*|kept (?:out|off|away)|visible|found|listed|indexed)|" +
     "does not|doesn t|cannot|can t|nie (?:mozna|da sie|ma (?!byc)(?:\\w+ )?w)|(?:nobody|no one|nikt) (?:nie )?(?:can|moze)",
 );
+/** "Nobody finds anything in our search engine": the search of the site, and no search engine that lists it. */
+const OWN_ENGINE = words("(?:our|own|shop|store|the (?:shop|store|site|website) s) search engine|search engine (?:(?:that |which )?we have|(?:of|on|in) (?:the |our |this )?(?:shop|store|site|website|page))");
 /** The search of the site itself. */
 const SITE_SEARCH = words("wyszukiwarka|search box|site search");
-const OUTSIDE_SEARCH = words("google|bing|wyszukiwarek|wyszukiwarkach|wyszukiwarkami|wyszukiwarkom");
+const BECAUSE = words("because|since|as|bo|poniewaz|gdyz");
+const OUTSIDE_SEARCH = words("search engines|google|bing|wyszukiwarek|wyszukiwarkach|wyszukiwarkami|wyszukiwarkom");
 const BESIDE_SEARCH = everywhere(
   `${ENGINES}|${SHOWS}|${JOINS}|${MAY}|noindex\\w*|(?:za)?indeks\\w*|(?:niewidoczn|ukry[tj]|niedostepn|schowan|zablokowan|zablok|wykluczon|wylacz|blok|hidden|invisible|excluded|blocked|unlisted)\\w*|` +
     "disable|block|keep|kept|leave|hide|out|off|away|robots|txt|meta|byla|byly|want|nie|never|don t|shouldn t|can t|mustn t|tag|entirely|completely|calkowicie|wszystkich|ani|nor|either|inn\\w*|able",
@@ -618,6 +775,9 @@ export function leftOutOfSearch(source: string): "site" | "part" | "maybe" | und
   const text = searchWords(source);
   const leavesOut = LEAVES_OUT.some((pattern) => pattern.test(text));
   if ((!leavesOut && !MAY_LEAVE_OUT.test(text)) || NOT_LEFT_OUT.test(text)) return undefined;
+  if (OWN_ENGINE.test(text) && !OUTSIDE_SEARCH.test(text) && !NO_INDEX.test(text)) return undefined;
+  // "A product search, because nobody finds them in Google" asks for the search and says why.
+  if (!leavesOut && namesOwnSearch(source) && BECAUSE.test(text)) return undefined;
   if (TODAY.test(text) && !WISHED.test(text)) return undefined;
   if (!NO_INDEX.test(text) && SITE_SEARCH.test(text) && !OUTSIDE_SEARCH.test(text)) return undefined;
   if (!leavesOut || STATED.test(text)) return "maybe";
