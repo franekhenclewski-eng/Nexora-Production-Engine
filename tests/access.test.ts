@@ -142,6 +142,7 @@ const PART_GUESTS = [
   ...["Results for patients with the password Rose, visits cheaper", "Recordings for members with the password Rose, T-shirts cheaper", "Sesja z dziećmi za pół ceny, zdjęcia na hasło Kalina"],
   ...["Free delivery and gallery for parents with the password Rose", "Darmowa dostawa i cennik hurtowy na hasło Kalina", "Free delivery plus photo archive with the password Rose"],
   ...["Free lunches: list of children with the password Rose", "Zdjęcia na hasło Kalina, konsultacja gratis"],
+  ...["Zdjęcia dzieci z przedszkola Motylek na hasło", "Darmowe obiady – lista dzieci na hasło Kalina", "Wyniki badań na hasło Kalina, konsultacja gratis", "Dokumenty wspólnoty mieszkaniowej na hasło"],
   // What is free, a sample or cheaper for a named group may stand on a page for it.
   ...["Free meal plans for patients with the password Rose", "Free sample contracts for clients with the password Rose", "Free consultations for patients with the password Rose"],
   ...["Free samples for dealers with the password Rose", "Lower prices for partners with the password Rose", "Wholesale prices 10% off for dealers with the password Rose"],
@@ -268,8 +269,8 @@ const DOUBTFUL = [
   ...["Chat dla rodziców tylko w godzinach pracy szkoły", "Quiz dla uczniów tylko po angielsku", "Kalkulator dla klientów tylko w euro", "Ankieta dla klientów, tylko trzy pytania"],
   ...["Głosowanie dla mieszkańców tylko raz w roku", "Chat staffed by employees only", "Chat answered by our staff only", "Film pod hasłem Razem", "Nagranie pod hasłem Wolność"],
   ...["Ogłoszenie pod hasłem Praca", "Escape room Hasło Enigma", "Film Hasło Wolność", "Spektakl Hasło Wolność", "Gra terenowa Hasło Wolność", "Karnet dla studentów 20% taniej na hasło STUDENT25"],
-  // "Na hasło" as 180c98d reads it: right behind the thing it closes, further away it is asked about.
-  ...["Zdjęcia dzieci z przedszkola Motylek na hasło", "Darmowe obiady – lista dzieci na hasło Kalina", "Wyniki badań na hasło Kalina, konsultacja gratis", "Gratis pamiątkowe zdjęcie na hasło FOTO"],
+  // "Na hasło" further away from what is sold with it, or from one thing alone, is asked about.
+  ...["Zdjęcie z Mikołajem na hasło MIKOŁAJ", "Zdjęcia z sesji ślubnej na hasło LATO, 10% taniej", "Gratis pamiątkowe zdjęcie na hasło FOTO"],
   ...["Sesje zdjęciowe na hasło LATO", "Sesja zdjęciowa na hasło LATO, 10% taniej", "Wydruk zdjęć na hasło FOTO, tańsza dostawa", "Lista propozycji na hasło miasta", "Artykuły na hasło „rower”"],
   ...["Tablica ogłoszeń na hasło", "Lista z możliwością edycji na hasło", "Upominek i zdjęcie na hasło LATO", "Zdjęcia portretowe w naszym studiu na hasło LATO"],
   // A motto stands behind a colon or a comma as well.

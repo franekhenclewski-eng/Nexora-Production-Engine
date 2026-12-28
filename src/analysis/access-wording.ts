@@ -476,6 +476,15 @@ const OTHER_WORDS_FOR_KEY: readonly [RegExp, string][] = [
   // From the last word for it on, so that the thing stays named ("Hidden gallery locked until ...").
   [everywhere(`(?:${SHUT_NOW}) ((?:(?!(?:${SHUT_NOW}) )\\w+ ){0,4}?)${UNTIL_PASSWORD}`), "$1password protected"],
 ];
+/**
+ * "Zdjęcia dzieci z przedszkola na hasło": what is there already and is shown to some, with other words before "na hasło". A photo
+ * session, a print or a discount is sold with a password, and stays open and asked about.
+ */
+const SHOWN_BY_KEY = everywhere(
+  "((?:zdjecia|zdjec|galeri\\w*|albumy?|dokument\\w*|wyniki|wynikow|nagrania|filmy|protokol\\w*|raport\\w*|materialy|list[aey] (?:dzieci|gosci|uczniow|pacjentow|uczestnikow|czlonkow)) (?:(?!\\d)\\w+ ){0,6}?)na haslo" +
+    "(?! (?:reklamow|przewodni|roku|kampani|firmy))",
+);
+const SOLD_BY_KEY = words("sesj\\w*|studi\\w*|upomin\\w*|wydruk\\w*|odbit\\w*|rabat\\w*|znizk\\w*|taniej|promocj\\w*|cen[aye]|zl|pln|konkurs\\w*|plebiscyt\\w*|pomysl\\w*|propozycj\\w*");
 /** What visitors come to do and not to see: only the floor closes it. */
 const VISITOR_FUNCTION =
   "bookings?|reservations?|rezerwacj\\w*|appointments?|wizyt\\w*|zapis\\w*|contact|kontakt\\w*|forms?|formularz\\w*|orders?|ordering|zamowieni\\w*|zamawiani\\w*|checkout|cart|koszyk\\w*|payments?|platnosc\\w*|newsletter\\w*|" +
@@ -484,7 +493,8 @@ const DOES_SOMETHING = words(VISITOR_FUNCTION);
 const MAY_BE_SHOWN = words(`${HELD}|wynik\\w*|list[aey]|prices?|ceny|news|shop|sklep\\w*|results`);
 function byOtherWords(source: string): AccessWish | undefined {
   const clauses = clausesOf(withoutQuotedPassword(source));
-  const known = squeezed(OTHER_WORDS_FOR_KEY.reduce((text, [pattern, plain]) => text.replace(pattern, plain), clauses));
+  const read = OTHER_WORDS_FOR_KEY.reduce((text, [pattern, plain]) => text.replace(pattern, plain), clauses);
+  const known = squeezed(SOLD_BY_KEY.test(clauses) ? read : read.replace(SHOWN_BY_KEY, "$1password protected"));
   if (known === clausesOf(source) || DOES_SOMETHING.test(known)) return undefined;
   const wish = plainly(known);
   if (wish?.sure !== true || (wish.scope === "part" && !MAY_BE_SHOWN.test(known))) return undefined;

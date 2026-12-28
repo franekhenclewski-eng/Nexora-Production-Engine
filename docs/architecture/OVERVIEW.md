@@ -260,8 +260,8 @@ or time ("Gallery with the password …"); the usual documents, events and trips
 then says that the name was shortened. Behind a colon ("Dokumenty za hasłem: Kalina") or in
 brackets a plain word may be the thing, so it stays in the title. "Pod hasłem" brings in a motto or a password: its words stay in the title, and
 such photos or documents are closed only where nothing follows or the wish says for which group they are. Behind a colon or a comma it is a motto
-("Album pod hasłem: Polska na rowerze"), which closes nothing and is asked about. "Na hasło" closes the thing directly before it; further away, or behind
-an offer ("Sesje zdjęciowe na hasło LATO"), it is asked about. Two wishes that only such a value tells
+("Album pod hasłem: Polska na rowerze"), which closes nothing and is asked about. "Na hasło" closes the thing directly before it, and photos, documents,
+results and lists of people also from further away ("Zdjęcia dzieci z przedszkola na hasło"); behind an offer ("Sesje zdjęciowe na hasło LATO") it is asked about. Two wishes that only such a value tells
 apart are numbered. Where the question names a feature, `accounts-unplanned`, `refused-features` and `content-pages` do not name it again.
 
 Two more gaps of `src/analysis/gaps.ts` ask about what the engine only assumes: `industry-requirements` (the topics that the
