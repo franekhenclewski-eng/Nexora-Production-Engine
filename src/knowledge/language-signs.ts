@@ -151,7 +151,7 @@ const WORDS: Readonly<Record<string, string>> = {
     "tylko wiecej nowa nowy nowe strona strony strone stronie firma firmy firme klient klienci klientow klientami uslugi uslug sklep sprzedaz zamowienia " +
     "zamowien oferta oferty ofert mozliwosc polska polsce polski naszej naszego ich jej jego ma maja mozna chcemy potrzebujemy osoby osob rodzice " +
     "mieszkancy goscie kontaktowy zdjec zdjecia cennik cennika bez wszystkie male mala sprzedawac nas we u ani lecz ale aby zeby a gdzie kiedy kazdy kazda " +
-    "moje moj moja jako rowniez takze tez to by kancelaria rodziny rodzin " +
+    "moje moj moja jako rowniez takze tez to by kancelaria rodziny rodzin pokoje " +
     "warsztat samochodowy elektryk hydraulik cukiernia piekarnia kwiaciarnia fryzjer ogrodnik tapicer stolarz biuro rachunkowe ksiegowosc prawnik adwokat " +
     "dentysta przychodnia gabinet szkola przedszkole fundacja stowarzyszenie kosciol parafia telefony domy koszyk platnosc platnosci " +
     "zamowienie wizyty wizyt zapisy uczniowie uczniow dzieci pacjenci kobiety turysci czytelnicy regulamin realizacje fotograf slub sluby " +
@@ -275,8 +275,10 @@ const WORDS: Readonly<Record<string, string>> = {
   ne: "र को मा छ हाम्रो हामी वा लागि बारेमा",
 };
 
-/** Words that only their marks tell from one of another language: "mais" is Portuguese, and "vinos" Spanish. */
-const MARKED: ReadonlyMap<string, readonly string[]> = new Map(list("máis viño viños veciño veciños").map((word) => [word, ["gl"]]));
+/** Words that only their marks tell from one of another language: "mais" and "equipe" are Portuguese, and "vinos" is Spanish. */
+const MARKED: ReadonlyMap<string, readonly string[]> = new Map(
+  Object.entries({ gl: "máis viño viños veciño veciños", fr: "équipe équipes" }).flatMap(([language, words]) => list(words).map((word) => [word, [language]])),
+);
 
 /** How likely a brief is in a language, the likeliest first: it decides between two that have exactly the same signs. */
 const LIKELY = list("pl en de fr es it uk ru pt nl cs sk hu ro tr el sv da no fi bg hr sr sl lt lv et ar he fa hi ur bn zh ja ko vi th id ka hy sq mk");
@@ -352,7 +354,7 @@ export interface LanguageSign {
 
 const both = (first: readonly string[] | undefined, second: readonly string[]): readonly string[] => (first === undefined ? second : first.filter((language) => second.includes(language)));
 
-const LOAN_WORD = /^(?:café|résumé|fiancée?|soirée|matinée|entrée|protégée?|cliché|canapé|éclair|séance|coupé|exposé|communiqué|frappé)s?$|^(?:décor|née|purée|rosé|sauté|flambé|macramé)$/;
+const LOAN_WORD = /^(?:café|résumé|fiancée?|soirée|matinée|entrée|protégée?|cliché|canapé|éclair|séance|coupé|exposé|communiqué|frappé|attaché|appliqué)s?$|^(?:décor|décolleté|lamé|née|purée|rosé|sauté|flambé|macramé)$/;
 /** Whether a word says nothing against a language that its signs do not name: a loan word ("café"). Any other one with that letter is of a language that writes it ("résidents"). */
 export const isLoan = (word: string): boolean => LOAN_WORD.test(word);
 

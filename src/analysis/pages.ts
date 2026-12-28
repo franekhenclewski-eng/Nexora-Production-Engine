@@ -55,11 +55,11 @@ import { normalizeText } from "../knowledge/text.js";
 import type { BlockKind, Capability, NormalizedFeature, PageAccess, PageType, PlannedBlock, PlannedPage, PlannedSite, ProjectProfile, RequirementGap, SiteSource } from "../types.js";
 import { isAboutAnother, saysWhoMaySee, type Door } from "./access-wording.js";
 import { asksGuests, leavesSomethingOpen, namesMoreThanAccount, namesMoreThanSite, statesIndexing, stricter, type SiteAccess } from "./access.js";
-import { asksForFunction, normalizeFeatures, siteLanguages, withoutNotRequired } from "./features.js";
+import { asksForFunction, normalizeFeatures, siteLanguages, welcomeThings } from "./features.js";
 import { wantedInAnother } from "./languages.js";
 import { wordingLanguages, type WordingLanguage } from "./locale.js";
 import { isPageOfVersion, languagesOfPage, pageLanguagesGap, wishOf } from "./page-languages.js";
-import { plainWording } from "./plain-wording.js";
+import { plainWording, quotedWording } from "./plain-wording.js";
 import { refusesOnly, refusesPage } from "./refused-wishes.js";
 
 export interface SiteInput {
@@ -200,6 +200,9 @@ function startOf(wanted: string, feature: NormalizedFeature): Reading["start"] {
     onStart: wish.onStart,
   };
 }
+/** "Map or online shop not needed, but nice to have": the name of the one thing that the feature is planned as; the others are asked about. */
+const welcomeName = ({ source, capabilities }: NormalizedFeature): string | undefined =>
+  welcomeThings(source)?.things.find((thing) => normalizeFeatures([thing]).some((read) => read.capabilities.some((capability) => capabilities.includes(capability))));
 /** Read once for each feature: the plan, its check, the workflows and the report ask for it one after another. */
 const readings = new WeakMap<NormalizedFeature, Reading>();
 function readingOf(feature: NormalizedFeature): Reading {
@@ -208,7 +211,7 @@ function readingOf(feature: NormalizedFeature): Reading {
   if (known?.of.source === source && known.of.excluded === excluded && known.of.standardPage === standardPage) return known;
   const wish = wishOf(feature);
   const refused = excluded === true || (standardPage && !statesLanguage(feature) && !saysWhoMaySee(source) && refusesPage(wish));
-  const wanted = withoutNotRequired(wish.wanted === "" || refused ? plainWording(source) : wish.wanted);
+  const wanted = wish.wanted !== "" && !refused ? wish.wanted : (welcomeName(feature) ?? quotedWording(source));
   const remark = feature.capabilities.length > 0 && saysHowOnly(wanted, (clause) => normalizeFeatures([clause]).some(({ capabilities }) => capabilities.length > 0));
   const reading: Reading = { of: { source, excluded, standardPage }, refused, wanted, remark, sure: wish.sure, refusedTopics: wish.topics, start: refused || statesLanguage(feature) ? undefined : startOf(wanted, feature) };
   readings.set(feature, reading);

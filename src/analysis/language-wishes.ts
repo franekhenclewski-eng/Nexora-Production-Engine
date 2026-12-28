@@ -4,6 +4,7 @@
  * silence. Beside it stands what a clause refuses or replaces, which is no language of the site either.
  */
 import { normalizeText } from "../knowledge/text.js";
+import type { ProjectBrief } from "../brief/schema.js";
 import type { NormalizedFeature } from "../types.js";
 import { clausesOf, siteLanguages } from "./features.js";
 import { isVersionInDoubt, LANGUAGE_NAMES, languageCodes, tagOf, withLanguagesWritten } from "./languages.js";
@@ -194,17 +195,22 @@ const HAS_TO_BE = new RegExp(` (?:should|must|(?:has|have|needs?) to|ma|maja|mus
 const NOTHING_BUT_LANGUAGES = new RegExp(`^ *(?:(?:also|plus|and|tez|takze|rowniez|oraz|i) )?${LIST} *$`);
 /** Two languages in one word: "Menu polsko-angielskie". */
 const PAIR = new RegExp(` [a-z]+[sc]ko ${LANGUAGE}$`);
-/** What a wish says to be in a language, without an "only", and that language: the clause before it, or the one that it stands behind ("Leaflets, in German"). `bare`: the language stands there alone. */
-export function thingInLanguage(text: string): { thing: string; languages: string[]; bare: boolean } | undefined {
+/**
+ * What a wish says to be in a language, without an "only", and that language: the clause before it, or the one that it stands behind
+ * ("Leaflets, in German"). `bare`: the language stands there alone. `weak`: no "in" leads to it, so it may as well be where goods come
+ * from or a nation ("Cheese must be French", "Przyjaźń polsko-niemiecka"), and counts only behind a page or a function.
+ */
+export function thingInLanguage(text: string): { thing: string; languages: string[]; bare: boolean; weak: boolean } | undefined {
   const clauses = text.split("|").map((clause) => ` ${wantedLanguages(clause)}`);
   for (const [at, clause] of clauses.entries()) {
     const bare = at > 0 && NOTHING_BUT_LANGUAGES.test(clause);
-    const found = bare ? NOTHING_BUT_LANGUAGES.exec(clause) : (HAS_TO_BE.exec(clause) ?? SAID_IN.exec(clause) ?? PAIR.exec(clause));
+    const inside = bare ? null : (HAS_TO_BE.exec(clause) ?? SAID_IN.exec(clause));
+    const found = bare ? NOTHING_BUT_LANGUAGES.exec(clause) : (inside ?? PAIR.exec(clause));
     if (found === null) continue;
     const thing = clause.slice(0, found.index).trim() || (clauses[at - 1] ?? "").trim();
     // "Menu: English, German" goes on behind each comma.
     const listed = bare ? clauses.slice(at + 1).filter((next) => NOTHING_BUT_LANGUAGES.test(next)).join(" ") : "";
-    if (thing !== "") return { thing, languages: [...new Set(`${found[0]} ${listed}`.split(/[^a-z]+/).flatMap((word) => tagOf(word) ?? []))], bare };
+    if (thing !== "") return { thing, languages: [...new Set(`${found[0]} ${listed}`.split(/[^a-z]+/).flatMap((word) => tagOf(word) ?? []))], bare, weak: !bare && !/ (?:in|into|po|w jezyk(?:u|ach)) /.test(found[0]) };
   }
   return undefined;
 }
@@ -257,29 +263,46 @@ function wishedElsewhere(source: string, spoken: string, prose = false): { langu
 
 /** Where a sentence ends, and no abbreviation ("w jęz. ang."). */
 const SENTENCES = /(?<=[.!?])(?<!(?<!\p{L})(?:j|jęz|jez|ang|niem|ukr|franc|hiszp|wł|ros)\.)\s+|[;\n]+/iu;
-/** A sentence that wants something, or says that it is there in a language. */
-const WANTS = /(?<![a-z])(?:please|need|needs|want|wants|would like|should|must|has to|have to|add|available|translated|prosimy|prosze|potrzeb[a-z]*|chce|chcemy|chcielibysmy|powinn[a-z]*|musi|musza|ma byc|maja byc|doda[a-z]*|dostepn[a-z]*|mile widzian[a-z]*|welcome|nice to have)(?![a-z])/;
+/** A sentence that wants something. */
+const WANTS = /(?<![a-z])(?:please|need|needs|want|wants|would like|should|must|has to|have to|add|translated|prosimy|prosze|potrzeb[a-z]*|chce|chcemy|chcielibysmy|powinn[a-z]*|musi|musza|ma byc|maja byc|doda[a-z]*|mile widzian[a-z]*|welcome|nice to have)(?![a-z])/;
+/** Or says that it is there in a language, which counts only of the site and its texts: "Interpreters are available in Urdu". */
+const IS_THERE = /(?<![a-z])(?:available|dostepn[a-z]*)(?![a-z])/;
+/** "Immigrants who need a page in Spanish". */
+const A_PAGE = / (?:need|want)s? an? (?:web ?)?page in /;
 const SITE_NAME = "(?:web ?sites?|sites?|homepage|stron[aey]|witryn[aey]|serwis)";
-const SEVERAL = "(?:bilingual|trilingual|multilingual|(?:dwu|troj|wielo)jezyczn[a-z]*)";
 const IN_SEVERAL = "(?:in (?:two|three|four|several|many|multiple|different) languages|w (?:dwoch|trzech|czterech|kilku|wielu) jezykach)";
-/** A site in several languages that it does not name; a "Website of a bilingual school" is none. */
-const SEVERAL_FOR_SITE = new RegExp(`(?<![a-z])(?:${SEVERAL} (?:[a-z]+ ){0,2}${SITE_NAME}|${SITE_NAME}(?: internetow[a-z]*)? ${SEVERAL}|${SITE_NAME}(?: [a-z]+){0,5} ${IN_SEVERAL})(?![a-z])`);
+const SEVERAL_EN = "(?:bilingual|trilingual|multilingual)";
+const SEVERAL_PL = "(?:dwu|troj|wielo)jezyczn";
+/** A word of the name of a client, and none that tells what is done or offered there: "a choir singing", "a school with lessons". */
+const OF_CLIENT = "(?!(?:with|who|that|which|where|and|in|on|about|z|ze|w|o|i|oraz|gdzie|ktor[a-z]*|[a-z]+(?:ing|ed)|[a-z]+(?:ac|on|an)(?:ego|ej|ych|a|y|e))(?![a-z]))[a-z]+";
+/** A site in several languages that it does not name. A "Website of a bilingual school" is none, and neither is a "Strona dwujęzycznego przedszkola". */
+const SEVERAL_FOR_SITE = new RegExp(
+  `(?<![a-z])(?:${SEVERAL_EN} (?:(?!school|nursery|kindergarten|preschool|education)[a-z]+ ){0,2}${SITE_NAME}|${SITE_NAME} ${SEVERAL_EN}|${SEVERAL_PL}(?:[aey]|ej) (?:internetow[a-z]* )?${SITE_NAME}|${SITE_NAME}(?: internetow[a-z]*)? ${SEVERAL_PL}[aey]|` +
+    `${SITE_NAME}(?: internetow[a-z]*)?(?: (?:of|for)(?: (?:an?|the|our|my|this)(?: ${OF_CLIENT}){1,3}|(?: ${OF_CLIENT}){1,3}(?<!s))|(?: dla)?(?: ${OF_CLIENT}){1,3})? ${IN_SEVERAL})(?![a-z])`,
+);
+/** What people do in a language, or are served in: that is no language of the site ("We want to speak in German", "customer service in German"). */
+const SAID_OF_PEOPLE =
+  /(?<![a-z])(?:to|who|we|they|and) (?:speak|talk|work|study|learn|teach|live|read|write|sing)(?: [a-z]+){0,2}$|(?<![a-z])(?:exams?|services?|support|lessons?|courses?|classes|jobs?|obslug[aei]?|egzamin[a-z]*|lekcj[a-z]*|kurs[a-z]*|zajec[a-z]*|prac[aey]|(?:mowic|rozmawiac|pracowac|uczyc sie|studiowac)(?: [a-z]+){0,2})$/;
 /** "Holidays in Italian villas" names no language: there the name belongs to what follows, unless the site is in it or something is wanted. */
 const BELONGS_TO_NEXT = new RegExp(`(?<= in)(?<!(?:site|page|version)s? in) ${LANGUAGE}(?= (?!(?:versions?|language|for|on|at|by|with|when|if|as|too|also|please|and|or|so|because|but|later|only)(?![a-z])|${LANGUAGE})[a-z])`, "g");
 /**
  * The sentences beside the wishes (purpose, goal, audience, notes) that may ask for a language that is not `planned`. Nothing is planned
- * from them. `spoken`: the language of the brief.
+ * from them, and none is read where the brief gives the languages itself. The goal and the audience are about people, so they count only
+ * where they name the site or its texts. `spoken`: the language of the brief.
  */
-export function openLanguageSentences(texts: readonly string[], planned: ReadonlySet<string>, spoken: string | undefined): OpenWish[] {
-  return texts.flatMap((text) => text.split(SENTENCES)).flatMap((sentence): OpenWish[] => {
+export function openLanguageSentences({ project, goals, audience, notes = "" }: ProjectBrief, planned: ReadonlySet<string>, spoken: string | undefined): OpenWish[] {
+  if ((project.locales ?? []).length > 0) return [];
+  const sentences = [project.purpose, goals.primaryOutcome, audience.primary, notes].flatMap((text, at) => text.split(SENTENCES).map((sentence) => ({ sentence, ofPeople: at === 1 || at === 2 })));
+  return sentences.flatMap(({ sentence, ofPeople }): OpenWish[] => {
     const source = sentence.trim();
     if (source === "") return [];
     const said = clausesOf(source).split(" | ").map(wantedLanguages).filter(Boolean).join(" | ").replace(BELONGS_TO_NEXT, (name, _at, all: string) => (WANTS.test(all) ? name : ""));
     const wording = wordingOf(said);
     const found = thingInLanguage(said);
-    const asks = mayMeanSite(said, wording) || (found !== undefined && !found.bare && WANTS.test(said) && !isOffered(found.thing, wording));
+    const wants = found !== undefined && !found.bare && !found.weak && (WANTS.test(said) || (IS_THERE.test(said) && namesSiteOrTexts(said))) && !isOffered(found.thing, wording) && !SAID_OF_PEOPLE.test(found.thing);
+    const asks = ofPeople ? (namesSiteOrTexts(said) && mayMeanSite(said, wording)) || (wants && A_PAGE.test(` ${said}`)) : mayMeanSite(said, wording) || wants;
     const languages = asks ? said.split(/[^a-z]+/).flatMap((word) => tagOf(word) ?? []) : [];
-    const elsewhere = spoken !== undefined && spoken !== "pl" && spoken !== "en" ? wishedElsewhere(source, spoken, true).languages : [];
+    const elsewhere = spoken !== undefined && spoken !== "pl" && spoken !== "en" && SITE_ELSEWHERE.test(normalizeText(source)) ? wishedElsewhere(source, spoken, true).languages : [];
     const missing = [...new Set([...languages, ...elsewhere])].filter((tag) => !planned.has(tag));
     return missing.length > 0 || (planned.size < 2 && SEVERAL_FOR_SITE.test(said)) ? [{ source, languages: missing }] : [];
   });
