@@ -9,7 +9,6 @@
  *
  * Every pattern reads a bounded window, so the time grows with the length of the text.
  */
-import { isOfferForAll } from "../knowledge/offers.js";
 
 /** What was found, for the message. */
 export type CredentialKind = "a key in a known format" | "a private key" | "a web address with a password or a key" | "a password or a key";
@@ -227,31 +226,21 @@ const PIN =
 const PIN_VALUE =
   /^(?:\s+(?:do\s+)?(?:karty|domofonu|alarmu|drzwi|bramy|furtki|sejfu|telefonu|sim|terminala|konta|kont|bankowości|banku|aplikacji|panelu|kasy|komputera))?\s{0,3}(?:[:=–—-]\s{0,3}|(?:is|to)\s)?(.*)$/isu;
 
-/** A password or a code beside the words that say it opens something, where no colon stands: "protected by the password Rose77", "na kod 4711". */
-const OPENS =
-  /(?<![\p{L}\p{N}])(?:(?:(?:by|with|behind|using) (?:(?:the|a|an|one) )?(?:password|passcode)|(?:chronion|zabezpieczon)\p{L}{0,4} hasłem|(?:z|za) hasłem|na hasło)\s+["'„“]?(?<word>(?=\p{L}{0,40}\d)(?=\d{0,40}\p{L})[\p{L}\d]{5,40})(?![\p{L}\d]|[-./@]\S)|(?:access code|(?:with|by|behind|using) (?:(?:the|a|an|one) )?(?:pin(?: code)?|passcode)|(?:chronion|zabezpieczon)\p{L}{0,4} (?:kodem|pinem)|(?:z|za) (?:kodem|pinem)|na (?:kod|pin)|kodem dostępu|pinem)\s+["'„“]?\d{4,8}(?![\p{L}\d]|[-./@%]\S)(?<rest>.{0,30}))/giu;
-/** A code for a lower price or a slogan is for everybody. */
-const FOR_EVERYBODY = /(?<!\p{L})(?:rabat|zniżk|promocj|kupon|voucher|discount|coupon|konkurs|kampani|akcj|contest|campaign)/iu;
-/** A place that has a postal code: weaker words, which also stand beside a real door. */
-const POSTAL_CODE = /(?<!\p{L})pin ?codes? \d{6}(?!\d)/iu;
-const POSTAL_PLACE = /(?<!\p{L})(?:areas?|deliver\p{L}*|dostaw\p{L}*|shipping|ships?|address(?:es)?|offices?|branch(?:es)?|city|districts?|regions?|locations?)(?!\p{L})/iu;
-/** What a password opens. A line that names one is never spared for the postal code of a place. */
-const OPENED =
-  /(?<!\p{L})(?:galler|galeri|albu|zdję|photo|picture|video|film|nagra|dokument|document|protok|minutes|plik|files?(?!\p{L})|folder|materia|downloads?(?!\p{L})|pobier|do pobrania|stron[aęyi](?!\p{L})|podstron|witryn|websites?(?!\p{L})|sites?(?!\p{L})|pages?(?!\p{L})|portal|stref|zone(?!\p{L})|sekcj|section|members|panel|log(?:in|ow)|wi-?fi|network(?!\p{L})|sie(?:ć|ci)(?!\p{L})|intranet|account|kont[oa](?!\p{L})|kurs|course|lekcj|lesson|webinar|e-?book|content|treści|cennik|price list|server|serwer|system|admin|access|entry|dostęp|wstęp|wejści)/iu;
-const isPostalCode = (line: string): boolean => POSTAL_CODE.test(line) && POSTAL_PLACE.test(line) && !OPENED.test(line);
-/** The line without the postal code of a place: "Delivery to PIN code 560001". */
-const withoutPostalCode = (line: string): string => (isPostalCode(line) ? line.replace(POSTAL_CODE, "postal code") : line);
-const opensNothing = (line: string): boolean => isOfferForAll(line) || isPostalCode(line);
-/** "Map with a pin 1200 m from the station" */
-const MAP_PIN = /(?<!\p{L})(?:maps?|map[aęyi])(?:\s+[^\s,;.]{1,30}){0,3}?\s+(?:with|z)\s+(?:(?:a|an|the|one)\s+)?pin(?:em|ami|s)?(?!\p{L}| codes?)/giu;
-/** Measures and counts that say nothing of a door only where the line names none: "Zamki na kod 2024 rok". */
-const MEASURED = /^(?:m|km|metr\p{L}*|met(?:er|re)s?|rok(?:u)?|model\p{L}*)(?!\p{L})/iu;
-const opensWithValue = (said: string): boolean => {
-  const line = said.replace(MAP_PIN, " ");
-  if (FOR_EVERYBODY.test(line) || opensNothing(line)) return false;
-  const isCount = (rest: string): boolean => COUNTED.test(rest) || (MEASURED.test(rest) && !OPENED.test(line));
-  return [...line.matchAll(OPENS)].some(({ groups }) => (groups?.["word"] === undefined ? !isCount((groups?.["rest"] ?? "").trim()) : !isTechnical(groups["word"]) && !isOrdinary(groups["word"])));
-};
+/** Directly behind a password word, without a colon: letters with digits, or 4 to 8 digits ("Gallery with the password Rose77"). */
+const GIVEN_PASSWORD =
+  /(?<![\p{L}\p{N}])(?:password|passcode|access code|pin code|has(?:ło|łem|ła)|haśle|(?:kod|kodem|kodu) dostępu)\s{1,3}["'„“]?(?<value>(?=\p{L}{0,40}\d)(?=\d{0,40}\p{L})[\p{L}\d]{5,40}|\d{4,8})(?![\p{L}\d]|[-./@%]\S)(?<rest>.{0,30})/giu;
+/** What a site holds: only there such a value is the password itself and not a word about passwords. */
+const HELD_ON_SITE =
+  /(?<!\p{L})(?:galler|galeri|album|zdję|photo|picture|video|film|nagra|recording|dokument|document|protok|minutes|plik|files?(?!\p{L})|materia|downloads?(?!\p{L})|do pobrania|stron[aęyi](?!\p{L})|podstron|witryn|websites?(?!\p{L})|sites?(?!\p{L})|pages?(?!\p{L})|cennik|price list|report|raport)/iu;
+/** A price, a discount, something free, an offer or goods: such a code is for everybody. */
+const FOR_SALE =
+  /(?<!\p{L})(?:rabat|zniżk|promoc|kupon|voucher|bon(?:y|u|ów|ami)?(?!\p{L})|discount|coupon|promo|tani|tańs|cheap|half price|pół ceny|w cenie|cen[ayę](?!\p{L})|prices?(?! list)|gratis|darmow|za darmo|free|bezpłatn|ofert|offer|konkurs|kampani|akcj|contest|campaign|deliver|dostaw|shipping|shop|sklep|prints?(?!\p{L})|odbitk|tickets?|bilet|order|zamów|products?|produkt|gifts?|prezent)|%/iu;
+const givesPassword = (line: string): boolean =>
+  !FOR_SALE.test(line) &&
+  line.split(/(?<=[.!?;])\s/u).filter((sentence) => HELD_ON_SITE.test(sentence)).flatMap((sentence) => [...sentence.matchAll(GIVEN_PASSWORD)]).some(({ groups }) => {
+    const value = groups?.["value"] ?? "";
+    return !COUNTED.test((groups?.["rest"] ?? "").trim()) && (/^\d+$/.test(value) || (!isTechnical(value) && !isOrdinary(value)));
+  });
 
 /** "hasło" is a slogan, too, and a crossword entry. */
 const SLOGAN =
@@ -468,7 +457,7 @@ export function findCredential(text: string): CredentialFinding | undefined {
         ? "a key in a known format"
         : addressWithPassword(line)
           ? "a web address with a password or a key"
-          : SETTING.test(line) || COMMAND.test(line) || labelled(withoutPostalCode(line), next, afterNext) || opensWithValue(line) || passOfLogin(line, [lines[above] ?? "", next])
+          : SETTING.test(line) || COMMAND.test(line) || labelled(line, next, afterNext) || givesPassword(line) || passOfLogin(line, [lines[above] ?? "", next])
             ? "a password or a key"
             : undefined;
     if (kind !== undefined && index + 1 <= (found?.line ?? Infinity)) found = { line: index + 1, kind };

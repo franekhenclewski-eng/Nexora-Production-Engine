@@ -53,8 +53,8 @@ import {
 } from "../knowledge/pages.js";
 import { normalizeText } from "../knowledge/text.js";
 import type { BlockKind, Capability, NormalizedFeature, PageAccess, PageType, PlannedBlock, PlannedPage, PlannedSite, ProjectProfile, RequirementGap, SiteSource } from "../types.js";
-import { accessOf, isAboutAnother, saysPassword, saysWhoMaySee, withoutKeyValues, type Door } from "./access-wording.js";
-import { asksGuests, leavesSomethingOpen, namesMoreThanAccount, namesMoreThanSite, statesIndexing, stricter, surelyClosed, type SiteAccess } from "./access.js";
+import { isAboutAnother, saysWhoMaySee, type Door } from "./access-wording.js";
+import { asksGuests, closesChat, leavesSomethingOpen, namesFunctionForSome, namesMoreThanAccount, namesMoreThanSite, statesIndexing, stricter, surelyClosed, withoutPassword, type SiteAccess } from "./access.js";
 import { asksForFunction, normalizeFeatures, siteLanguages, welcomeThings } from "./features.js";
 import { wantedInAnother } from "./languages.js";
 import { wordingLanguages, type WordingLanguage } from "./locale.js";
@@ -235,7 +235,7 @@ export const settleRefusals = (features: readonly NormalizedFeature[]): Normaliz
     if (wish.wanted === "") return refusesOnly(said) ? refused : feature;
     if (!wish.instead || isAboutWholeSite(wish.wanted) || statesOneLanguage(said)) return feature;
     if (!refusesPage(wish)) return { source, capabilities: [], standardPage: true, custom: false };
-    return asksForFunction(wish.wanted) || namesMedia(wish.wanted) || surelyClosed(feature) ? feature : refused;
+    return asksForFunction(wish.wanted) || namesMedia(wish.wanted) || surelyClosed(feature) || namesFunctionForSome(source) ? feature : refused;
   });
 
 /** The first letter of a title as a capital one; "eBike rental" and "iPhone repair" keep theirs. */
@@ -247,8 +247,11 @@ export const statesLanguage = (feature: NormalizedFeature): boolean => feature.s
  * The wordings without the value of a password that a wish gives away, for a door, an offer or a voucher: a title, an address and the menu are read by
  * everybody. Wishes that only the value told apart are numbered, by the order of the alphabet and never by that of the brief.
  */
-function withoutSecrets(wordings: readonly string[], mayHoldOne: (at: number) => boolean): string[] {
-  const bare = wordings.map((wording, at) => (mayHoldOne(at) ? withoutKeyValues(wording) : wording));
+function withoutSecrets(wordings: readonly string[], ownerOf: (at: number) => NormalizedFeature | undefined): string[] {
+  const bare = wordings.map((wording, at) => {
+    const feature = ownerOf(at);
+    return feature === undefined ? wording : withoutPassword(feature, wording);
+  });
   return bare.map((text, at) => {
     const wording = wordings[at] ?? "";
     if (text === wording) return text;
@@ -264,10 +267,7 @@ export function planSite({ profile, features, wording, dependencies, systems, ac
   const listed = features.flatMap((feature, owner) => (readingOf(feature).start?.parts ?? []).map((part) => ({ ...part, owner })));
   /** The feature that a wording belongs to. */
   const ownerOf = (at: number): number => listed[at - features.length]?.owner ?? at;
-  const words = withoutSecrets([...features.map((feature) => readingOf(feature).wanted), ...listed.map(({ said }) => said)], (at) => {
-    const source = features[ownerOf(at)]?.source;
-    return source !== undefined && (accessOf(source) !== undefined || saysPassword(source));
-  });
+  const words = withoutSecrets([...features.map((feature) => readingOf(feature).wanted), ...listed.map(({ said }) => said)], (at) => features[ownerOf(at)]);
   const ids = titleIds(words, (slug) => isTakenWord(slug, locales));
   /** One feature for all that say the same, so that a wish that the brief repeats is one page: the shortest wording, whatever the order. */
   const shortest = new Map<string, number>();
@@ -436,8 +436,9 @@ export function planSite({ profile, features, wording, dependencies, systems, ac
       multilingual: () => block(everywhere, "languages", capability, sources, { needs }),
       // A chat for some people only would be open to everybody on every page.
       "live-chat": () => {
-        const subject: Subject | null = own && { feature: own.feature };
-        block(subject === null ? everywhere : page(subject, sources).blocks, "live-chat", capability, sources, { subject, feature: own && own.feature, needs });
+        const wish = first?.from === "feature" ? features[first.feature] : undefined;
+        const subject: Subject | null = own && wish !== undefined && closesChat(wish) ? { feature: own.feature } : null;
+        block(subject === null ? everywhere : page(subject, sources).blocks, "live-chat", capability, sources, { subject, feature: subject && subject.feature, needs });
       },
       analytics: () => block(everywhere, "analytics", capability, sources, { needs }),
     };
@@ -515,7 +516,7 @@ export function planSite({ profile, features, wording, dependencies, systems, ac
     for (const capability of feature.capabilities) {
       const isMeant = (one: DraftBlock): boolean => one.capability === capability;
       if (capability === "user-accounts" || !pages.some(({ blocks }) => blocks.some(isMeant))) deliver(capability, sources, null, feature.capabilities);
-      if (capability === "live-chat") {
+      if (capability === "live-chat" && closesChat(feature)) {
         // What stands on every page is closed on a page of its own: that of the wish for it, if there is one.
         for (const one of everywhere.filter(isMeant)) {
           const [wish = position] = one.sources.flatMap((source) => (source.from === "feature" ? [source.feature] : []));
