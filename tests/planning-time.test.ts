@@ -142,8 +142,8 @@ describe("planning time", () => {
         read(text);
         return performance.now() - start;
       }));
-    const slow = [" ", ", ", " - ", ". ", ": ", "( ", ") ", " / ", " and", "\n", " i"].flatMap((mark) =>
-      [["Prices", "x"], ["Prices", "only in English"], ["PL/EN", "no x"], ["Prices", "blog( not required, but nice to have"]].flatMap(([before = "", behind = ""]) => {
+    const slow = [" ", "\t", "–", "-", ".", "1", ", ", " - ", ". ", ": ", "( ", ") ", " / ", " and", "\n", " i"].flatMap((mark) =>
+      [["Prices", "x"], ["Prices", "only in English"], ["PL/EN", "no x"], ["Prices,", "x"], ["Prices (", "x"], ["Prices", "blog( not required, but nice to have"]].flatMap(([before = "", behind = ""]) => {
         const text = (length: number): string => `${before}${mark.repeat(length / mark.length)}${behind}`;
         // Four times the text. Where the row was read again from each of its marks, it took sixteen times as long.
         const [short, long] = [best(text(10_000)), best(text(40_000))];

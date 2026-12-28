@@ -10,9 +10,9 @@ import { COUNTRY_CODES, isTranslatingTrade, LANGUAGE_NAMES, languageCodes, lists
 
 /**
  * The free text of the brief beside its purpose, for its language. Names stand apart: they say little about it. `own`: without the
- * industry, which names a trade as a short purpose does.
+ * industry, which names a trade as a short purpose does. `withStack`: the technology as well.
  */
-function briefTexts({ project, business, goals, audience, features, constraints, notes }: ProjectBrief): { texts: string[]; own: string[]; names: string[] } {
+function briefTexts({ project, business, goals, audience, features, constraints, notes }: ProjectBrief, withStack: boolean): { texts: string[]; own: string[]; names: string[] } {
   const given = (...texts: (string | undefined)[]): string[] => texts.filter((text) => text !== undefined);
   const own = given(
     business?.brandContext,
@@ -20,7 +20,7 @@ function briefTexts({ project, business, goals, audience, features, constraints,
     ...(goals.kpis ?? []),
     audience.primary,
     ...features,
-    constraints?.preferredStack,
+    withStack ? constraints?.preferredStack : undefined,
     constraints?.hosting,
     ...(constraints?.mustUse ?? []),
     notes,
@@ -177,14 +177,19 @@ interface BriefLanguage {
  * An English name of a trade in the purpose does not make English of a brief that is otherwise in another language (besidePurpose).
  */
 export function briefLanguage(brief: ProjectBrief): BriefLanguage {
-  const known = readLanguages.get(brief) ?? readLanguage(brief);
+  let known = readLanguages.get(brief);
+  if (known === undefined) {
+    known = readLanguage(brief, false);
+    // The technology is mostly named in English, whatever the client speaks ("Laravel with Vue and MySQL"), so it is asked last.
+    if (known.language === undefined && brief.constraints?.preferredStack !== undefined) known = readLanguage(brief, true);
+  }
   readLanguages.set(brief, known);
   return known;
 }
 /** A plan asks four times for the language of its brief, and with the longest wishes each answer took a sixth of its time. */
 const readLanguages = new WeakMap<ProjectBrief, BriefLanguage>();
-function readLanguage(brief: ProjectBrief): BriefLanguage {
-  const { texts, own, names } = briefTexts(brief);
+function readLanguage(brief: ProjectBrief, withStack: boolean): BriefLanguage {
+  const { texts, own, names } = briefTexts(brief, withStack);
   const { purpose } = brief.project;
   const plain = evidenceOf(texts, purpose, false);
   const named = evidenceOf([...names, ...texts], purpose, true);

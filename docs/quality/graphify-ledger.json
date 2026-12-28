@@ -6954,7 +6954,7 @@
       "lastSeenAt": "2026-12-28",
       "rootCauseCategory": "functional",
       "severityLevel": "medium",
-      "resolution": "The rewrite of the language detection had left the field out. It is read again beside the other constraints. Names of products say nothing about a language, a sentence about them does.",
+      "resolution": "The rewrite of the language detection had left the field out. It is read again where the rest of the brief shows no language: technology is mostly named in English, whatever the client speaks, so it must not outvote the other texts.",
       "evidence": [
         "test:tests/site-languages.test.ts › reads what is said about the technology as well",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697499"

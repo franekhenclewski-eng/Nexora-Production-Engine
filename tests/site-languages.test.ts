@@ -313,12 +313,22 @@ describe("the language of a brief", () => {
     expect([language("WordPress, bo znamy go z poprzedniej strony"), language("Next.js + Sanity")]).toEqual(["pl", undefined]);
   });
 
+  it.each([
+    ["Site vitrine", "Plus de clients", "Familles", "Laravel with Vue and MySQL", "fr"],
+    ["Portfolio", "Más clientes", "Familias", "Laravel with Vue and MySQL", "es"],
+    ["Landing page", "Anfragen", "Familien", "Laravel with Vue and MySQL", "de"],
+    ["Portfolio", "Sales", "B2B", "WordPress lub Webflow", "en"],
+  ])("lets the technology outvote nothing else: %s, %s", (purpose, outcome, audience, preferredStack, language) => {
+    const told = brief(["Blog"], { purpose, outcome, audience });
+    expect([briefLanguage(told).language, briefLanguage({ ...told, constraints: { preferredStack } }).language]).toEqual([language, language]);
+  });
+
   it("takes neither the pronoun I, a brand nor a loan word for a sign", () => {
     expect(languageSigns("I").map(({ word }) => word)).toEqual([]);
     expect(languageSigns("WhatsApp WooCommerce")).toEqual([]);
     expect(languageSigns("booking catering newsletter")).toEqual([]);
     // They end as Polish words do ("budynków", "klientow").
-    for (const word of ["bestow", "undertow", "kowtow", "minnow", "winnow", "shadowy", "willowy", "billowy"]) expect([word, languageSigns(word).flatMap(({ languages }) => languages)]).toEqual([word, ["en"]]);
+    for (const word of ["bestow", "undertow", "kowtow", "minnow", "winnow", "shadowy", "willowy", "billowy", "pillowy", "meadowy", "marshmallowy", "yellowy", "tallowy"]) expect([word, languageSigns(word).flatMap(({ languages }) => languages)]).toEqual([word, ["en"]]);
     expect(briefLanguage(brief(["Café and catering"], { purpose: "Website for our café" }))).toEqual({ language: "en", rivals: [] });
   });
 });
@@ -906,6 +916,12 @@ describe("a page that exists only in some of the languages", () => {
       const plan = planned([feature], { purpose: "Strona firmy" });
       expect(plan.profile.locales).toEqual(languages);
       if (languages.length > 1) expect([plan.profile.capabilities, pagesOf(plan)]).toEqual([["multilingual"], ["home"]]);
+    });
+
+    it("a line of its own behind a colon wants its page as well", () => {
+      for (const feature of ["Online shop:\nBlog not required, but nice to have", "Online shop:\n\nBlog not required, but nice to have"]) {
+        expect([feature, pagesOf(planned([feature], two))]).toEqual([feature, expect.arrayContaining(["shop", "blog"])]);
+      }
     });
 
     it.each([

@@ -143,7 +143,7 @@ is that feature or capability.
   files with words of the client; without that the title "Border 3" made a rule.
 - **Navigation:** the header has one level with at most seven entries, in the order of the list and only with pages that exist in the
   language; the number is confirmed when the header is tried on a phone. On a site of one page
-  the parts of the start page come first. The footer names every page of the top level, also those that the header has no room for, and the report of
+  the parts of the start page come first, as many as the other pages leave room for. The footer names every page of the top level, also those that the header has no room for, and the report of
   the plan shows which these are. A page below another one is reached from the overview on its parent, from breadcrumbs and from a side column. The page itself is marked as the current
   one, and so is the entry of its parent. There is no value `secondary`, because the second level follows from `parent`.
 - **Words of the interface** (menu, skip link, "page not found") come from dictionaries in Polish, English and German. They exist before the first
