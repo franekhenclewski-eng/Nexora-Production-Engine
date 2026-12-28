@@ -1237,7 +1237,9 @@ export function analyzeGaps(
   features: readonly NormalizedFeature[],
   options: AnalyzeGapsOptions = {},
 ): RequirementGap[] {
-  const gaps: RequirementGap[] = conflictGaps(brief, profile, features);
+  // A function that keeps an account beside it asks for the account as well.
+  const asking = features.map((feature) => (options.access?.accountsFor.includes(feature.source) ? { ...feature, capabilities: [...feature.capabilities, "user-accounts" as const] } : feature));
+  const gaps: RequirementGap[] = conflictGaps(brief, profile, asking);
   const has = (capability: Capability): boolean => profile.capabilities.includes(capability);
 
   // Project type inferred rather than given.
@@ -1461,7 +1463,7 @@ export function analyzeGaps(
       severity: "important",
       question:
         "Where the brief does not say it: who gets an account on the website, and do people register themselves or does the client add or approve them?" +
-        plannedFor(features, "user-accounts", "User accounts are", "nobody logs in on the website itself"),
+        plannedFor(asking, "user-accounts", "User accounts are", "nobody logs in on the website itself"),
       // The closed door is the safe one, also in a shop: trade prices or an administration must not be open to whoever registers.
       assumption:
         "Accounts are opened the way the brief says. Where it does not say who may open one, nobody can register alone until the client confirms it: until then the client adds or approves each account.",

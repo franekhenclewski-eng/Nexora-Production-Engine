@@ -29,15 +29,19 @@ const QUOTED = new RegExp(String.raw`${FOR}${LINK}["„“”'‘’«][^"„“
 const WITH_DIGITS = new RegExp(
   String.raw`${FOR}${LINK}(?!\d{1,2}\p{L}?\+?(?![\p{L}\p{N}]))(?=[^\s,;()]{0,40}\d)[^\s,;()]{2,40}(?:\s\d{2,8}){0,3}(?<![.!?])(?=[.!?]?(?:[\s,;()]|$))\)?(?!\s+(?:characters?|znak\p{L}*|digits?|cyfr\p{L}*|pln|zł|eur|usd|m|km)(?!\p{L}))`, "iu",
 );
-/** One or two words up to the end of the clause or to whom it is for. */
-const PLAIN = /^(?<for>)\s+(?:(?:is|to|brzmi)\s+(?=\p{Lu}))?(?<words>\p{L}[\p{L}'’-]{2,40}(?:\s+(?:\p{L}[\p{L}'’-]{2,40}|\d{2,8}))??)(?=\s*(?:[,;.!?)]|$)|\s+(?:for|dla|only|tylko|wyłącznie)(?!\p{L})|\s+(?:and|i|oraz)\s+\p{Ll})/u;
+/** One or two words up to the end of the clause, to whom it is for or to a further thing ("Kraków i okolice" is one name). */
+const PLAIN = /^(?<for>)\s+(?:(?:is|to|brzmi)\s+(?=\p{Lu}))?(?<words>\p{L}[\p{L}'’-]{2,40}(?:\s+(?:\p{L}[\p{L}'’-]{2,40}|\d{2,8}))??)(?=\s*(?:[,;.!?)]|$)|\s+(?:for|dla|only|tylko|wyłącznie)(?!\p{L})|\s+(?:and|i|oraz)\s+(?!okolic|surrounding)\p{Ll})/u;
+/** "Documents behind a password invoices": in small letters it is the password only behind "the password" and the like. */
+const ANY_PASSWORD = /(?<!\p{L})(?:an?|with|behind|by)\s+$/iu;
 
 function valueBehind(after: string, before: string, word: string, words: PasswordWords | undefined): RegExpExecArray | null {
   const certain = QUOTED.exec(after) ?? WITH_DIGITS.exec(after);
   if (certain !== null) return certain;
   if (words === undefined || (BARE_CODE.test(word) && !OPENS_WITH.test(before)) || !words.isBehindThing(before)) return null;
   const plain = PLAIN.exec(after);
-  return plain?.groups?.["words"]?.split(/\s+/).some((part) => !/^\d/.test(part) && words.meansSomething(part)) ? null : plain;
+  const value = plain?.groups?.["words"] ?? "";
+  if (/^\p{Ll}/u.test(value) && ANY_PASSWORD.test(before)) return null;
+  return value.split(/\s+/).some((part) => !/^\d/.test(part) && words.meansSomething(part)) ? null : plain;
 }
 
 /** The wording without the values. `words` is given for a page that a password closes: only there a plain word may be one. */

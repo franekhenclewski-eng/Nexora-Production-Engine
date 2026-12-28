@@ -439,6 +439,9 @@ describe("a password beside an offer, and a plain code, are no reason to refuse 
     ...["Darmowa dostawa i cennik hurtowy na hasło Kalina24", "Dostawa gratis i galeria na hasło Kalina24", "Lower prices for partners with the password Partner24"],
     ...["Free lesson plans for teachers with the password Teach24", "Darmowy kurs online dla członków na hasło Nauka24", "Gallery with PIN code 560001, delivery by courier"],
     ...["Kurs taniej na hasło WIOSNA25, nagrania na hasło Kalina77", "Zdjęcia z wesela 100% prywatne na hasło Kalina77"],
+    // What is made for the client, a year, and the code of a delivery.
+    ...["Photo session with the password SUMMER25", "Sesja zdjęciowa z hasłem LATO25", "Photo workshop with the password FOTO25", "Upominek i zdjęcie na hasło LATO25", "Zdjęcie z Mikołajem na hasło MIKOLAJ24"],
+    ...["Wydruk zdjęć na hasło LATO25", "Site for customers with pin code 110001", "Report by access code 2024"],
     // "Kod" and "PIN" are no words for a password.
     ...["Galeria na kod 4711", "Galeria z pinem 4711.", "Zdjęcia zabezpieczone kodem 4711 dla rodziny"],
   ])("%s", (text) => {

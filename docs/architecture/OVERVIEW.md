@@ -231,26 +231,37 @@ place of accounts that the brief refuses ("Members only, no accounts"). What onl
 for dealers", "On a password until we open") closes nothing: it is planned open and asked about, and so is what the audience or the goal says. A
 door that the client refuses ("The website must not be password protected") closes nothing either. "Everything except the home page for members
 only" closes everything and asks which pages stay open. A wording that keeps the search engines away with two refusals in it may mean the
-opposite, so it is followed and asked about. One that may only say how it is today ("Our website is invisible on Google") leaves the site listed
+opposite, so it is followed and asked about. "We don't want the site to be hidden from Google" and "Do not block search engines" leave the site listed,
+and no page, search or function is planned for them. One that may only say how it is today ("Our website is invisible on Google") leaves the site listed
 and is asked about, in whatever field it stands.
 
 **In doubt a page, a part or a site is closed and asked about.** So an offer beside the password ("Free coffee with the password …") spares nothing,
 and "Private prices" (as against those of the public health service) or "Hidden pages of the town" are closed as well, although they are harmless:
 P25 looks at such names again. One wording alone is read the other way: a wish that limits nothing but the entry to a place ("Wstęp tylko dla
-członków", "Members-only club") leaves the site open and is asked about, as long as it names neither a site nor anything that a site holds. "Website
-of a club for members only" and "Film club for members only" close something.
+członków", "Members-only club") leaves the site open and is asked about, as long as it names neither a site nor anything that a site holds, nor the people of a site: users,
+subscribers and whoever is registered, authorised or logged in. "Website of a club for members only", "Film club for members only" and "Entry for
+registered users only" close something.
 
 A site or a thing on it that is locked, hidden or closed until the password is entered is closed, and so it is where the client refuses the login and
-wants a password in its place. A code from an SMS, an e-mail or a picture closes nothing. A forum, a vote, a quiz or an order portal for some people stays a
-bespoke function beside their account, also when only writing in it needs the login; what no rule closes ("Quiz for members only") is planned open and
-asked about. A chat stands on a page of its own only where its own clause limits it to a group ("Live chat for logged in clients only"). With a
-time, a day, a language or a number behind "only", or beside the gallery that is closed, it stays on every page, and the question names it.
+wants a password in its place. With two such words ("Hidden gallery locked until …") the gallery is closed and not the site. A code from an SMS, an
+e-mail or a picture closes nothing, and no such rule closes what visitors do: booking, contact, order, search, newsletter, quiz, vote.
+
+A forum, a discussion board, a poll, a vote, a quiz or an order portal for some people stays a bespoke function beside their account, also when only
+writing in it needs the login. Where nothing closes its page, that page is open to everybody: `site-access` says so and asks who it is for, and
+`account-access` names the wish as well. A message board, a knowledge base or file sharing behind the password stays a function on the closed page.
+
+A chat stands on a page of its own only where its own clause limits it to a group ("Live chat for logged in clients only") and nothing else is named
+beside it. With a time, a day, a language or a number behind "only", or beside a booking, a contact form, a map, a shop, a site or a closed
+gallery, it stays on every page, and the question names it.
 
 The value of a password that a wish gives away becomes no title, address or id of a page where it is quoted or has digits. One or two plain words
 behind the password count as one only on a page that a password closes, where the thing was named before it and the words name no group, thing, place
-or time ("Gallery with the password …"); the question then says that the name was shortened. Behind a colon ("Dokumenty za hasłem: Kalina") or in
+or time ("Gallery with the password …"); the usual documents, events and trips stay, and so does a word in small letters behind "a password". The question
+then says that the name was shortened. Behind a colon ("Dokumenty za hasłem: Kalina") or in
 brackets a plain word may be the thing, so it stays in the title. "Pod hasłem" brings in a motto or a password: its words stay in the title, and
-such photos or documents are closed only where nothing follows or the wish says for which group they are. Two wishes that only such a value tells
+such photos or documents are closed only where nothing follows or the wish says for which group they are. Behind a colon or a comma it is a motto
+("Album pod hasłem: Polska na rowerze"), which closes nothing and is asked about. "Na hasło" closes the thing directly before it; further away, or behind
+an offer ("Sesje zdjęciowe na hasło LATO"), it is asked about. Two wishes that only such a value tells
 apart are numbered. Where the question names a feature, `accounts-unplanned`, `refused-features` and `content-pages` do not name it again.
 
 Two more gaps of `src/analysis/gaps.ts` ask about what the engine only assumes: `industry-requirements` (the topics that the
@@ -650,8 +661,8 @@ its fields, and both are kept and passed on, so replacing it in one output would
   "alarm code", "entry code", "kod do drzwi", "kod do domofonu" and the like: a number of four or more digits. After another
   word ("Shop pass:") only a value that looks like a password counts, and "code for the door" is not read;
 - directly behind a word for a password, without a colon ("protected by the password …", "chronione hasłem …", "with access code …"): letters mixed
-  with digits, or four to eight digits, but only where the sentence names something that a site holds and the line names no price, discount, offer or goods
-  and nothing that is free. Beside an offer ("Free gallery behind the password …") the brief is accepted, and such a value stands in no title or address
+  with digits, or four to eight digits that are no year, but only where the sentence names something that a site holds and the line names no price, discount, offer or goods
+  and nothing that is free; a photo session, a workshop and the "pin code" of a delivery are nothing that a site holds. Beside an offer ("Free gallery behind the password …") the brief is accepted, and such a value stands in no title or address
   of the site; a plain word stands in none where the page is closed by it.
 
 **What is not promised:** a pattern cannot recognize every secret. A password that nothing introduces ("swordfish" alone

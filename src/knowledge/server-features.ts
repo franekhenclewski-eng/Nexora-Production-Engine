@@ -3,7 +3,7 @@ import type { Capability } from "./vocabulary.js";
 import { containsTerm, removeTerms } from "./text.js";
 
 /** Where visitors meet or vote: no capability brings it, whichever stands beside it ("Contact form and a forum"). */
-const MEETING_TERMS = ["forum*", "message board*", "voting", "glosowan*"];
+const MEETING_TERMS = ["forum*", "message board*", "discussion board*", "tablic* dyskusyjn*", "voting", "poll", "polls", "ballot*", "glosowan*", "sondaz*"];
 /** Wording of a feature that keeps data of many visitors, sends them news of it or shows it live: no static page does. */
 const SERVER_FEATURE_TERMS = [
   ...MEETING_TERMS,
@@ -28,7 +28,7 @@ const NO_SERVER_FEATURE = [
   ...["ewangel*", "biblii", "czytan*", "ustaw*", "kodeks*", "orzecz*", "wyrok*"].map((text) => `komentarz* do ${text}`),
   ...["api development", "api integration service*", "programowan* api", "tworzen* api", "dashboard camera*", "dashboard repair*", "dashboard design*", "dashboard installation*", "car dashboard*", "installation of dashboard*", "kokpit* samochod*"],
   ...["fire alert*", "alert system* installation*", "installation of alert system*", "posting worker*", "posting of worker*", "real time pcr", "dodawan* rusztowan*", "upload speed*"],
-  ...["voting location*", "voting station*", "voting result*", "wyniki glosowan*", "forum romanum", "role based training*"],
+  ...["voting location*", "voting station*", "voting result*", "wyniki glosowan*", "poll result*", "ballot result*", "ballot box*", "wyniki sondaz*", "forum romanum", "role based training*"],
 ];
 
 /** Capabilities that show content only. Of the others a form or a newsletter sends notifications, and a CMS has a panel. */
