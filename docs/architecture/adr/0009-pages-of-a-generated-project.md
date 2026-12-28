@@ -1,7 +1,10 @@
 # ADR-0009: The pages of a generated project: list in the plan, data in the project, proof in the built site
 
 - Status: Accepted (2026-12-27). Decided at the start of Stage II Part III. The list in the plan (decisions 1 and 2) is built with P3, which also
-  corrected these two decisions where the work showed them wrong; the rest is not built yet. The pull requests that build it are in
+  corrected these two decisions where the work showed them wrong. Decision 3 is built with
+  P6a (shared functions, words of the interface, after a trial of the routes) and P6b (data file, routes, renderers, refusal of a replaced file, pages in
+  `nexora.project.json`), except for the way up to the start page and the side column, and for the mark on the entry of a parent in the header. Decision 4 is not
+  built yet, and of decision 5 the notices are. The pull requests that build the rest are in
   [PART-III](../../roadmap/stage-2/PART-III.md#pull-request-sequence).
 
 ## Context
@@ -80,22 +83,42 @@ draft for the client's legal approval, and its text is a marked gap until the cl
 is that feature or capability.
 
 ### 3. Pages enter a project as data
-- The generator writes one typed data file, the same for all three frameworks. Functions in `templates/common/src` read it: the page of an address,
-  its other languages, the navigation. Each framework has one renderer over the closed kinds of blocks.
+- The generator writes one typed data file, the same for all three frameworks. Functions in `templates/common/src/structure/` read it: the places
+  of the site with their addresses, the same page in other languages, the navigation. Each framework has one renderer over the closed kinds of
+  blocks. The file is TypeScript: the three builds and plain Node.js read it. It says beside the pages which runtime the site has and whether it is a
+  site of one page.
+- **Each address belongs to one page.** The functions stop the build where two pages or entries have the same one, and at an entry whose id is no address
+  (other letters than `a` to `z`, digits and hyphens, or digits only), and name them.
 - **Routes:** each framework has one catch-all route for the pages that are built in advance. A project with a server gets a second one, in the
   `server/` folder of its templates, for the pages that need the request: every page whose `access` is not `public`, and the return from a payment.
-  `access` and the kinds of blocks decide which route serves a page, and both use the same renderer. One route cannot do both, because in Astro and
-  SvelteKit it is a setting of the route file whether a page is built in advance, and the only route of Next.js has `dynamicParams = false`. How the
-  three frameworks take the second route beside the first is not tried; a trial comes before the first one is merged.
+  `access` and the kinds of blocks decide which route serves a page, and both use the same renderer. One route does not do both: in Astro it is a
+  setting of the route file whether a page is built in advance, and the only route of Next.js has `dynamicParams = false`. SvelteKit has
+  `prerender = "auto"` for both, but in the trial its crawler wrote the page of an account into a file that everybody can open.
+- **How the second route stands beside the first** was tried on 2026-12-27 with six generated projects, static and with a server,
+  built and served, with 37 to 53 planned addresses each:
+
+| | Astro 7.5 | Next.js 16.5 | SvelteKit 3.7 |
+| --- | --- | --- | --- |
+| Built in advance | `[...path].astro`, `prerender = true` | `[[...path]]`, `dynamicParams = false` | `[...path]` with `entries` |
+| For each request | `[...request].astro`, `prerender = false` | `on-request/[...path]`, reached through `rewrites` in `next.config.ts` | `[...path=onRequest]`, `prerender = false`; a matcher tells the two apart |
+| Status of an unknown address on a server | 404 from the second route | 404 from `src/proxy.ts` | 404 from the first route |
+
+  Two catch-all routes cannot stand at one place in Next.js, so the second has a folder of its own, and no page may have the address `on-request`.
+  An unknown address on a server is answered in the language of its prefix. A static host has one 404 page for the whole site, so it says in every language of the site that no page is there and leads to each start page. In Astro and Next.js an
+  address with a dot, such as that of a missing file, gets that page on a server, too. In Next.js the status comes from a list of addresses, so a page that somebody adds in a folder of its own has to be named in `src/proxy.ts`. A page of the list is also found where letters of its address are encoded (`/en/%63ontact/`); for a page in a folder of its own Next.js itself answers that with 500. Vercel, Netlify and
+  Cloudflare were not tried. In Next.js an unknown address that the router in the browser asks for by itself gets 500; only a broken internal link does
+  that, and the check `links` finds those.
 - **Text of the client is data.** It is written as a JSON string and never becomes code, a path, a class or a style. The one exception is an address
-  made by `slugify`, which holds only `a` to `z`, digits and hyphens.
-- **Navigation:** the header has one level with at most seven entries, in the order of the list; the number is confirmed when the header is tried on a
-  phone. The footer names every page of the top level, also those that the header has no room for, and the report of the plan shows which these are. A
-  page below another one is reached from the overview on its parent, from breadcrumbs and from a side column. The page itself is marked as the current
+  made by `slugify`, which holds only `a` to `z`, digits and hyphens. Tailwind reads the sources for words that could be a class, so `design.css` leaves out the
+  files with words of the client; without that the title "Border 3" made a rule.
+- **Navigation:** the header has one level with at most seven entries, in the order of the list and only with pages that exist in the
+  language; the number is confirmed when the header is tried on a phone. On a site of one page
+  the parts of the start page come first. The footer names every page of the top level, also those that the header has no room for, and the report of
+  the plan shows which these are. A page below another one is reached from the overview on its parent, from breadcrumbs and from a side column. The page itself is marked as the current
   one, and so is the entry of its parent. There is no value `secondary`, because the second level follows from `parent`.
 - **Words of the interface** (menu, skip link, "page not found") come from dictionaries in Polish, English and German. They exist before the first
-  route, because every text of a component is a property without a default. Another language shows English, marked with `lang="en"`, until the
-  client's content brings its words.
+  route, because every text of a component is a property without a default. Another language shows English, marked with `lang="en"` and its
+  direction, until the client's content brings its words.
 - **Files:** a generated file that would replace a file of the templates is refused. The only exceptions stand in a closed list with a test:
   `package.json`, `package-lock.json`, `src/site.ts` and `README.md`, in which the generator changes a marked place. The templates hold no data file
   of pages, as they hold no `brand.css`, and the data that the engine writes counts in the digest of a scaffold.
@@ -146,8 +169,8 @@ kind of their function. In each case the project shows a marked notice in its pl
 `unsupported` with the reason, and the project never gets the plain status `generated`. Another provider is never taken instead. Stage III, where the
 agents run the workflows of the plan, `custom-feature-*` among them, is the place where such a function is built.
 
-The same state holds for a kind that a later pull request of the Part builds. A test names the kinds that are still in it, so the list gets shorter
-with each of them.
+The same holds for a kind that a later pull request of the Part builds, with a mark of its own (`data-unfinished`: `unsupported`, `not-built`, or `no-content` for a text that is missing). A test names the kinds that are still in it
+(`tests/view.test.ts` of the templates), so the list gets shorter with each of them. A block that stands on every page, such as a live chat, shows its notice on every page.
 
 ## What this changes in earlier decisions
 Each of the two gets its addition in the pull request that builds the change.

@@ -5,6 +5,7 @@ import type { DesignDirection, ProjectPlan } from "../types.js";
 import { CHARACTERS, paletteOf, textSizes } from "./design/characters.js";
 import { shadeForTabs } from "./design/palette.js";
 import type { Scaffold } from "./scaffold.js";
+import { STRUCTURE_FILE, structureFile } from "./structure.js";
 
 export interface RenderedFile {
   /** Path in the project, with "/". */
@@ -28,6 +29,9 @@ interface Manifest {
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
 }
+
+/** The only template files that the generator changes. Every other file it writes itself, and none of those may be in a template. */
+type ChangedFile = "package.json" | "package-lock.json" | "src/site.ts" | "README.md";
 
 const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 
@@ -73,10 +77,12 @@ export function faviconSvg(design: DesignDirection): string {
 }
 
 /**
- * The files of a project, in the order of their paths. It writes nothing. The name is the client's text: it reaches code
- * only as a JSON string and the README only escaped. Of the brief nothing else is used but closed values of the plan.
+ * The files of a project, in the order of their paths. It writes nothing. The name and the titles of the pages are the client's
+ * text: they reach code only as JSON, and the name reaches the README only escaped. Of the brief nothing else is used but closed
+ * values of the plan. A template file with the path of a file that the generator writes is refused: one would hide the other.
  */
-export function renderScaffold(scaffold: Scaffold, { project: { slug, name }, profile: { locales }, design, stack: { runtime } }: ProjectPlan): RenderedScaffold {
+export function renderScaffold(scaffold: Scaffold, plan: ProjectPlan): RenderedScaffold {
+  const { project: { slug, name }, profile: { locales }, design, stack: { runtime } } = plan;
   const files = new Map<string, string | Buffer>();
   for (const folder of scaffold.templates(runtime)) {
     for (const path of templateFiles(folder)) files.set(STORED_AS.get(path) ?? path, readFileSync(join(folder, path)));
@@ -86,12 +92,17 @@ export function renderScaffold(scaffold: Scaffold, { project: { slug, name }, pr
     if (content === undefined) throw new Error(`The ${scaffold.name} scaffold has no ${path}`);
     return content.toString();
   };
+  const change = (path: ChangedFile, content: string): void => void files.set(path, content);
+  const add = (path: string, content: string): void => {
+    if (files.has(path)) throw new Error(`The ${scaffold.name} scaffold has a ${path}, which the generator writes itself`);
+    files.set(path, content);
+  };
 
   const manifest = JSON.parse(read("package.json")) as Manifest;
-  files.set("package.json", json({ ...manifest, name: slug }));
+  change("package.json", json({ ...manifest, name: slug }));
   const lockfile = JSON.parse(read("package-lock.json")) as { packages: Record<string, object> };
-  files.set("package-lock.json", json({ ...lockfile, name: slug, packages: { ...lockfile.packages, "": { ...lockfile.packages[""], name: slug } } }));
-  files.set(
+  change("package-lock.json", json({ ...lockfile, name: slug, packages: { ...lockfile.packages, "": { ...lockfile.packages[""], name: slug } } }));
+  change(
     "src/site.ts",
     replaceOnce(
       replaceOnce(read("src/site.ts"), 'locales: readonly string[] = ["en"]', `locales: readonly string[] = [${locales.map((locale) => JSON.stringify(locale)).join(", ")}]`),
@@ -99,11 +110,12 @@ export function renderScaffold(scaffold: Scaffold, { project: { slug, name }, pr
       `name: string = ${JSON.stringify(name)}`,
     ),
   );
-  files.set(BRAND_FILE, brandCss(design));
-  files.set(`${scaffold.publicFolder}/favicon.svg`, faviconSvg(design));
+  add(BRAND_FILE, brandCss(design));
+  add(`${scaffold.publicFolder}/favicon.svg`, faviconSvg(design));
+  add(STRUCTURE_FILE, structureFile(plan));
   // In one pass: a name can itself hold "{{slug}}".
   const values = new Map([["name", inline(name)], ["slug", slug]]);
-  files.set("README.md", read("README.md").replace(/\{\{(\w+)\}\}/g, (placeholder, key: string) => {
+  change("README.md", read("README.md").replace(/\{\{(\w+)\}\}/g, (placeholder, key: string) => {
     const value = values.get(key);
     if (value === undefined) throw new Error(`The README of the ${scaffold.name} scaffold has an unknown placeholder ${placeholder}`);
     return value;

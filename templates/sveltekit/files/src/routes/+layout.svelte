@@ -1,44 +1,43 @@
 <script lang="ts">
   import "../design/design.css";
-  import { resolve } from "$app/paths";
-  import { page } from "$app/state";
   import Cluster from "#lib/components/Cluster.svelte";
   import Header from "#lib/components/Header.svelte";
   import Link from "#lib/components/Link.svelte";
   import Section from "#lib/components/Section.svelte";
-  import { defaultLocale, localePath } from "../locales.ts";
-  import { localeOf } from "../params.ts";
-  import { name as site } from "../site.ts";
+  import Stack from "#lib/components/Stack.svelte";
   import type { LayoutProps } from "./$types";
 
   const { data, children }: LayoutProps = $props();
-  const home = $derived(resolve(localePath(localeOf(page.params.locale) ?? defaultLocale)));
+  const { header, footer, languages, languagesId, words, wordsLang } = $derived(data.view);
 </script>
 
-<Header name={site} {home} />
+<Header {...header} />
 <main id="main" class="grow">
   {@render children()}
 </main>
 
-{#if data.languages.length > 1}
+{#if footer.length + languages.length > 0}
   <Section as="footer" tone="muted">
-    <!-- Another language loads the whole page: only the server writes lang and dir. -->
-    <nav data-sveltekit-reload>
-      <Cluster as="ul">
-        {#each data.languages as { locale, name, dir } (locale)}
-          <li>
-            <Link
-              href={resolve(localePath(locale))}
-              hreflang={locale}
-              lang={locale}
-              {dir}
-              aria-current={page.url.pathname === resolve(localePath(locale)) ? "page" : undefined}
-            >
-              {name}
-            </Link>
-          </li>
-        {/each}
-      </Cluster>
-    </nav>
+    <Stack>
+      {#if footer.length > 0}
+        <nav aria-label={words.footerNavigation} lang={wordsLang}>
+          <Cluster as="ul">
+            {#each footer as { href, label, current } (href)}
+              <li><Link {href} lang={label.lang} aria-current={current}><bdi>{label.text}</bdi></Link></li>
+            {/each}
+          </Cluster>
+        </nav>
+      {/if}
+      {#if languages.length > 0}
+        <!-- Another language loads the whole page: only the server writes lang and dir. -->
+        <nav id={languagesId} aria-label={words.languages} lang={wordsLang} data-sveltekit-reload>
+          <Cluster as="ul">
+            {#each languages as { href, locale, name, dir, current } (locale)}
+              <li><Link {href} hreflang={locale} lang={locale} {dir} aria-current={current ? "page" : undefined}>{name}</Link></li>
+            {/each}
+          </Cluster>
+        </nav>
+      {/if}
+    </Stack>
   </Section>
 {/if}

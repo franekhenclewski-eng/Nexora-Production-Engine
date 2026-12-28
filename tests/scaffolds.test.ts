@@ -26,6 +26,7 @@ import type { RenderedFile } from "../src/generator/render.js";
 import { PROJECT_NODE, SCAFFOLDS } from "../src/generator/scaffold.js";
 import type { Scaffold } from "../src/generator/scaffold.js";
 import { resolveStack } from "../src/generator/stack.js";
+import { STRUCTURE_FILE, structureFile } from "../src/generator/structure.js";
 import type { ProjectPlan } from "../src/index.js";
 import { buildPlan, DESIGN_CHARACTERS, digestPlan, generateProject, loadBriefFile, validateBrief } from "../src/index.js";
 import { inline } from "../src/report/markdown.js";
@@ -76,10 +77,13 @@ describe("the version of a scaffold", () => {
   const FILE = fileURLToPath(new URL("scaffold-versions.json", import.meta.url));
   type Versions = Record<string, { version: number; digest: string }>;
 
-  /** The two files that no template holds, with each look and with colours of a client. */
-  const brands = DESIGN_CHARACTERS.flatMap((character) => [null, "#ffd400", "#1f5a3c"].flatMap((primaryColor) => [brandCss, faviconSvg].map((write) => write({ character, primaryColor }))));
+  /** The files that no template holds: the look, of each kind and with colours of a client, and the pages of a small site and of a large one. */
+  const written = [
+    ...DESIGN_CHARACTERS.flatMap((character) => [null, "#ffd400", "#1f5a3c"].flatMap((primaryColor) => [brandCss, faviconSvg].map((write) => write({ character, primaryColor })))),
+    ...plans.filter(([file]) => ["saas-landing-minimal.yaml", "en-outdoor-shop.yaml"].includes(file)).map(([, plan]) => structureFile(plan)),
+  ];
 
-  /** Path, executable bit and content of every template file of a scaffold, the common ones included, the look the engine adds, and the folder of its favicon. */
+  /** Path, executable bit and content of every template file of a scaffold, the common ones included, what the engine adds, and the folder of its favicon. */
   function digestOf(scaffold: Scaffold): string {
     const folders = new Set(scaffold.runtimes.flatMap((runtime) => scaffold.templates(runtime)));
     const entries = [...folders].flatMap((folder) =>
@@ -88,13 +92,13 @@ describe("the version of a scaffold", () => {
         return JSON.stringify([relative(ROOT, file), (statSync(file).mode & 0o100) !== 0, createHash("sha256").update(readFileSync(file)).digest("hex")]);
       }),
     );
-    return createHash("sha256").update([...entries.sort(), scaffold.publicFolder, ...brands].join("\n")).digest("hex");
+    return createHash("sha256").update([...entries.sort(), scaffold.publicFolder, ...written].join("\n")).digest("hex");
   }
   const current: Versions = Object.fromEntries(SCAFFOLDS.map((scaffold) => [scaffold.id, { version: scaffold.version, digest: digestOf(scaffold) }]));
 
   /** The scaffolds whose templates are not those of the version they state. */
   const changed = (known: Versions, now: Versions): string[] => Object.keys(now).filter((id) => known[id]?.version === now[id]?.version && known[id]?.digest !== now[id]?.digest);
-  const RAISE = "the templates, or the brand.css or the favicon that the engine writes, changed: raise the version of these scaffolds in src/generator/scaffold.ts, then run UPDATE_SCAFFOLDS=1 npx vitest run tests/scaffolds.test.ts";
+  const RAISE = "the templates, or a file that the engine writes (brand.css, the favicon, src/structure/pages.ts), changed: raise the version of these scaffolds in src/generator/scaffold.ts, then run UPDATE_SCAFFOLDS=1 npx vitest run tests/scaffolds.test.ts";
 
   it("rises with every change of its templates", () => {
     const known = JSON.parse(readFileSync(FILE, "utf8")) as Versions;
@@ -123,12 +127,12 @@ function checkFiles(plan: ProjectPlan, scaffold: Scaffold): RenderedFile[] {
   const text = textOf(files);
   const read = (path: string): string => text.get(path) ?? `no ${path}`;
 
-  // Every template file arrives, under its own name, at a path the workspace writes to; brand.css and the favicon come from the engine alone.
+  // Every template file arrives, under its own name, at a path the workspace writes to; brand.css, the favicon and the pages come from the engine alone.
   const assertPath = projectPaths();
   for (const { path } of files) assertPath(path);
   const names = new Set(scaffold.templates(plan.stack.runtime).flatMap(templateFiles).map((path) => path.replace(/^_/, ".").replace(".eslint", "eslint")));
   const favicon = `${scaffold.publicFolder}/favicon.svg`;
-  expect([...text.keys()].sort()).toEqual([...names, BRAND_FILE, favicon].sort());
+  expect([...text.keys()].sort()).toEqual([...names, BRAND_FILE, favicon, STRUCTURE_FILE].sort());
   expect(read(BRAND_FILE)).toBe(brandCss(plan.design));
   expect(read(favicon)).toBe(faviconSvg(plan.design));
   expect([...text.keys()]).toEqual(expect.arrayContaining([
@@ -150,10 +154,16 @@ function checkFiles(plan: ProjectPlan, scaffold: Scaffold): RenderedFile[] {
   }
   expect(manifest.engines.node).toBe(`^${PROJECT_NODE.major}.${PROJECT_NODE.minor}.0`);
 
-  // The name and the languages, as a program that imports them gets them.
-  const site = {};
-  new Function("exports", ts.transpileModule(read("src/site.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText)(site);
-  expect(site).toEqual({ name, locales: plan.profile.locales });
+  // The name, the languages and the pages, as a program that imports them gets them.
+  const importOf = (path: string): unknown => {
+    const exports = {};
+    new Function("exports", ts.transpileModule(read(path), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText)(exports);
+    return exports;
+  };
+  expect(importOf("src/site.ts")).toEqual({ name, locales: plan.profile.locales });
+  // Everything of the plan's site but where it comes from.
+  const withoutOrigin = JSON.parse(JSON.stringify(plan.site), (key, value: unknown) => (["sources", "capability"].includes(key) ? undefined : value)) as object;
+  expect(importOf(STRUCTURE_FILE)).toEqual({ structure: { ...withoutOrigin, runtime: plan.stack.runtime, onePage: plan.profile.type === "landing-page" } });
   expect(read("README.md").split("\n")[0]).toBe(`# ${inline(name)}`);
   expect(read("README.md")).toContain(`Project id: ${slug}\n`);
   for (const [path, content] of text) {
@@ -163,6 +173,7 @@ function checkFiles(plan: ProjectPlan, scaffold: Scaffold): RenderedFile[] {
 
   const metadata = projectMetadata(plan, scaffold, { planDigest: digestPlan(plan), frameworkVersion, generatedAt: "2026-12-23T10:00:00.000Z" });
   expect(metadata).toMatchObject({ slug, name, framework: { id: plan.stack.frameworkId, version: frameworkVersion }, runtime: plan.stack.runtime, scaffold: { id: scaffold.id, version: scaffold.version } });
+  expect(metadata.pages.map(({ id }) => id)).toEqual(plan.site.pages.map(({ id }) => id));
   return [...files, { path: "nexora.project.json", content: JSON.stringify(metadata), executable: false }];
 }
 
@@ -196,13 +207,33 @@ describe("the files of a project", { timeout: 60_000 }, () => {
     // A short text such as "Blog" or "Vercel", and the address for examples, can stand in a template, too.
     const words = wordsOf(plan.brief).filter((text) => text.length > 12 && !plan.project.name.includes(text) && text !== "https://example.com");
     expect(words.length).toBeGreaterThan(3);
-    const all = files.map(({ content }) => content.toString()).join("\n");
-    expect(words.filter((text) => all.includes(text))).toEqual([]);
+    const found = (text: string, part: readonly RenderedFile[]) => part.some(({ content }) => content.toString().includes(text));
+    // A title of the plan is meant for visitors, also where it has the words of a wish, and it stands in the data file alone.
+    const data = files.filter(({ path }) => path === STRUCTURE_FILE);
+    const titles = new Set([...plan.site.pages.flatMap(({ versions, blocks }) => [versions, ...blocks.map((block) => block.titles)]), ...plan.site.everywhere.map((block) => block.titles)].flat().map(({ title }) => title));
+    expect(words.filter((text) => found(text, files.filter((file) => !data.includes(file))))).toEqual([]);
+    expect(words.filter((text) => found(text, data) && !titles.has(text))).toEqual([]);
     expect(projectCheck(files)).toEqual({ status: 0, output: "Project check passed.\n" });
   });
 
   it.each(variants)("%s: complete and consistent, also with a name that looks like code", (_name, scaffold, runtime) => {
     for (const name of ["Acme", "\"; `${process.exit(1)}` $& */ </script> Łódź"]) checkFiles(planFor(scaffold, runtime, name), scaffold);
+  });
+
+  // Tailwind takes every word of a file that could be a class for one: "border-3", the address made from the title "Border 3".
+  it.each(variants)("%s: no file with words of the client is read for classes, and no other file is left out", (_name, scaffold, runtime) => {
+    const plan = planFor(scaffold, runtime);
+    const { files } = renderScaffold(scaffold, plan);
+    const names = files.map(({ path }) => path).filter((path) => path.startsWith("src/"));
+    const template = new Set(scaffold.templates(plan.stack.runtime).flatMap((folder) => templateFiles(folder).map((path) => JSON.stringify([path, readFileSync(join(folder, path), "utf8")]))));
+    const ofClient = files.filter(({ path, content }) => names.includes(path) && path !== BRAND_FILE && !template.has(JSON.stringify([path, content.toString()]))).map(({ path }) => path);
+    const leftOut = [...(textOf(files).get("src/design/design.css") ?? "").matchAll(/^@source not "(.+)";$/gm)].map(([, path = ""]) => join("src/design", path));
+    const isLeftOut = (path: string): boolean => leftOut.some((place) => path === place || path.startsWith(`${place}/`));
+    expect(ofClient.sort()).toEqual(["src/site.ts", STRUCTURE_FILE]);
+    expect(ofClient.filter((path) => !isLeftOut(path))).toEqual([]);
+    // What stands beside the data writes no HTML, so no class is lost.
+    expect(names.filter(isLeftOut).filter((path) => !path.startsWith("src/structure/") && path !== "src/site.ts")).toEqual([]);
+    expect(names.filter(isLeftOut).filter((path) => !path.endsWith(".ts") || /\bclass(?:Name)?=/.test(textOf(files).get(path) ?? ""))).toEqual([]);
   });
 
   // The other tests, and the runs of whole projects, take the files of a runtime as the scaffold gives them; only this table

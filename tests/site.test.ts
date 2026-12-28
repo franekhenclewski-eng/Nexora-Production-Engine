@@ -142,6 +142,16 @@ describe("ids and addresses", () => {
     for (const list of ["blog", "news", "shop"]) expect([list, isTakenWord(entryId(list), ["en"])]).toEqual([list, true]);
   });
 
+  it("a wish that is called like the main part of every page, or like a folder of the routes, gets an id and an address of its own (NX-AUD-197)", () => {
+    const plan = planned(brief(["Main", "On request"]));
+    expect(problems(plan)).toBe("");
+    const [, main, request] = plan.site.pages;
+    for (const made of [main?.blocks[0]?.id, main?.versions[0]?.path]) expect(made).toMatch(/^main-[0-9a-f]{8}$/);
+    expect(request?.versions[0]?.path).toMatch(/^on-request-[0-9a-f]{8}$/);
+    const landing = planned(brief(["Main"], { type: "landing-page" }));
+    expect(block(landing, "home", 1).id).toMatch(/^main-[0-9a-f]{8}$/);
+  });
+
   it("each known subject has an address of its own in every language, and none is reserved", () => {
     const onPages = TOPIC_IDS.filter((id) => !["contact-form", "map", "newsletter"].includes(id));
     for (const locale of [...NAMED_LANGUAGES, "fr"]) {
@@ -472,6 +482,7 @@ describe("readPlan refuses a site", () => {
     ["with an address twice", "en-outdoor", (p) => move(p, "booking", "de", "kasse"), /have the same address "kasse" \(de\)/],
     ["with the address of a further language", "en-outdoor", (p) => move(p, "booking", "en", "de"), /"de" \(en\) is reserved/],
     ["with a reserved address", "en-outdoor", (p) => move(p, "booking", "de", "404"), /"404" \(de\) is reserved/],
+    ["with a block that has the id of the main part of every page", "en-outdoor", (p) => void (block(p, "booking").id = "main"), /block "main" on page "booking" has an id that every page uses/],
     ["with a page at the address of the start page", "pl-bakery", (p) => move(p, "gallery", "pl", ""), /is that of the start page/],
     ["with a start page elsewhere", "pl-bakery", (p) => move(p, "home", "pl", "start"), /is not that of a start page/],
     ["with an entry at a fixed address", "en-outdoor", (p) => move(p, "blog-entry", "en", "blog/one"), /only an entry page ends in ":entry"/],

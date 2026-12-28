@@ -1,0 +1,113 @@
+/**
+ * What the pages of a project stand on (templates/common/src/structure/, ADR-0009), against the plan: the same closed lists, and
+ * for the site of every example brief and draft an address for each page and a way to it. Its own tests, with every case of the
+ * functions, are in templates/common/tests/structure.test.ts.
+ */
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import ts from "typescript";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadBriefFile } from "../src/brief/load.js";
+import type { ProjectBrief } from "../src/brief/schema.js";
+import { pagesWithoutLink, projectPages } from "../src/generator/structure.js";
+import { buildPlan } from "../src/index.js";
+import { MAX_HEADER_ENTRIES, NAMED_LANGUAGES, pageVersions } from "../src/knowledge/pages.js";
+import type { PlannedPage, PlannedSite, ProjectPlan } from "../src/types.js";
+import { DRAFT_BRIEFS } from "./draft-briefs.js";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const COMMON = join(ROOT, "templates/common/src");
+const TYPES = join(COMMON, "structure/types.ts");
+
+interface Place { page: PlannedPage; locale: string; address: string; entry: string | null }
+type Structure = PlannedSite & { runtime: string; onePage: boolean };
+type Links = readonly { href: string }[];
+interface Functions {
+  MAX_HEADER_ENTRIES: number;
+  wordLanguages: readonly string[];
+  localePath(locale: string): string;
+  placesOf(structure: Structure, entriesOf?: () => readonly string[]): Place[];
+  navigationOf(structure: Structure, place: Place, locale: string): { header: Links; footer: Links; trail: Links; below: Links; languages: Links };
+}
+/** The functions as a project in these languages has them. */
+async function functionsFor(locales: readonly string[]): Promise<Functions> {
+  const load = (file: string): Promise<object> => import(pathToFileURL(join(COMMON, file)).href) as Promise<object>;
+  vi.resetModules();
+  vi.doMock(join(COMMON, "site.ts"), () => ({ name: "Example", locales }));
+  return Object.assign({}, ...(await Promise.all(["locales.ts", "structure/addresses.ts", "structure/navigation.ts", "structure/words.ts"].map(load)))) as Functions;
+}
+afterEach(() => vi.doUnmock(join(COMMON, "site.ts")));
+
+const EXAMPLES = join(ROOT, "examples/briefs");
+const briefs: [string, ProjectBrief][] = [
+  ...readdirSync(EXAMPLES).map((file): [string, ProjectBrief] => {
+    const loaded = loadBriefFile(join(EXAMPLES, file));
+    if (!loaded.ok) throw new Error(loaded.pretty);
+    return [file, loaded.brief];
+  }),
+  ...DRAFT_BRIEFS.map(({ id, brief }): [string, ProjectBrief] => [id, brief]),
+];
+const structureOf = ({ site, stack, profile }: ProjectPlan): Structure => ({ ...site, runtime: stack.runtime, onePage: profile.type === "landing-page" });
+
+describe("the pages of a plan in a project", () => {
+  it("have the types of the plan, and its closed lists word for word", () => {
+    const folder = mkdtempSync(join(tmpdir(), "structure-"));
+    try {
+      const file = join(folder, "lists.ts");
+      const lists = ["PageType", "PageAccess", "NavigationPlace", "BlockKind", "FormPurpose", "FieldType"];
+      writeFileSync(file, [
+        `import type * as Project from ${JSON.stringify(TYPES)};`,
+        `import type * as Plan from ${JSON.stringify(join(ROOT, "src/types.ts"))};`,
+        "type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;",
+        ...lists.map((list) => `export const same${list}: Same<Project.${list}, Plan.${list}> = true;`),
+        "export const data = (site: Plan.PlannedSite, runtime: Plan.SiteRuntime): Project.Structure => ({ ...site, runtime, onePage: false });",
+        // This one is wrong on purpose: without it a test that compares nothing would pass.
+        "export const planted: Same<Project.PageType, Plan.PageAccess> = true;",
+      ].join("\n"));
+      const program = ts.createProgram([file], { strict: true, noEmit: true, skipLibCheck: true, allowImportingTsExtensions: true, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, typeRoots: [join(ROOT, "node_modules/@types")], types: ["node"], lib: ["lib.es2024.d.ts"] });
+      const source = program.getSourceFile(file);
+      const wrong = [...program.getSemanticDiagnostics(source), ...program.getSyntacticDiagnostics(source), ...program.getGlobalDiagnostics()].map(({ start = 0 }) => source?.text.slice(start).split(":")[0]);
+      expect(wrong).toEqual(["planted"]);
+    } finally {
+      rmSync(folder, { recursive: true });
+    }
+  }, 60_000);
+
+  it("have the header of the plan, and words in the languages that the plan has names of pages in", async () => {
+    const functions = await functionsFor(["en"]);
+    expect(functions.MAX_HEADER_ENTRIES).toBe(MAX_HEADER_ENTRIES);
+    expect([...functions.wordLanguages].sort()).toEqual([...NAMED_LANGUAGES].sort());
+  });
+
+  it.each(briefs)("%s: each version has an address, and a link leads to each page but those that a control opens", async (_, brief) => {
+    for (const locales of [undefined, ["pl", "en", "uk", "ar"]]) {
+      const plan = buildPlan(locales ? { ...brief, project: { ...brief.project, locales } } : brief);
+      const { placesOf, navigationOf, localePath } = await functionsFor(plan.profile.locales);
+      const structure = structureOf(plan);
+      const places = placesOf(structure);
+      expect(places).toHaveLength(pageVersions(plan.site));
+      expect(new Set(places.map(({ address }) => address)).size).toBe(places.length);
+      // nexora.project.json gets them from the engine alone, so that a check can hold the site to them.
+      const expected = projectPages(plan).pages.filter(({ type }) => type !== "entry").flatMap(({ versions }) => versions.map(({ address }) => address));
+      expect(expected).toEqual(places.map(({ address }) => address));
+
+      // What a visitor reaches from the start page. An entry is reached by its list.
+      const byAddress = new Map(places.map((place) => [place.address, place]));
+      const reached = new Set(["/"]);
+      for (const address of reached) {
+        const place = byAddress.get(address);
+        if (!place) throw new Error(`A link leads to ${address}, where no page is`);
+        const { header, footer, trail, below, languages } = navigationOf(structure, place, place.locale);
+        for (const { href } of [...header, ...footer, ...trail, ...below, ...languages]) reached.add(href.split("#")[0] ?? "");
+        expect(header.length).toBeLessThanOrEqual(MAX_HEADER_ENTRIES);
+      }
+      const missed = places.filter(({ address }) => !reached.has(address)).map(({ page }) => page);
+      // The result of a run names them, and it asks the engine and not the functions of the project.
+      expect(new Set(pagesWithoutLink(plan.site).map(({ id }) => id))).toEqual(new Set(missed.map(({ id }) => id)));
+      expect(missed.filter(({ type, navigation, parent }) => type !== "function" || navigation !== "none" || parent !== null).map(({ id }) => id)).toEqual([]);
+      expect(plan.profile.locales.every((locale) => reached.has(localePath(locale)))).toBe(true);
+    }
+  });
+});

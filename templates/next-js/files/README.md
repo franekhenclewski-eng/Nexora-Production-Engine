@@ -77,14 +77,38 @@ path is not supported.
 | --- | --- |
 | `src/site.ts` | Name and languages of the site |
 | `src/locales.ts` | Address, name and writing direction of each language |
-| `src/app/` | Pages by address; `[[...path]]` is the start page in every language. A page in another folder needs a `layout.tsx` there that returns `SiteDocument` |
-| `src/layouts/` | The common frame of the pages |
+| `src/structure/` | The pages of the site and what follows from them (below) |
+| `src/app/`, `src/layouts/` | The routes that show them, their common frame |
+| `src/blocks/` | What stands on a page, block by block |
 | `src/components/` | The components that pages are built from (below) |
 | `src/design/` | The look of every page (below) |
 | `src/env.ts`, `.env.example` | Environment variables |
 | `public/` | Files served as they are |
 | `tests/`, `harness/` | Unit tests; the checks of `npm run verify` |
-| `nexora.project.json` | The plan and the versions this project was generated from |
+| `nexora.project.json` | The plan and the versions this project was generated from, and the pages that it should have |
+
+## Pages
+
+`src/structure/pages.ts` holds every page of the site: its title and address in each language, its place in the navigation
+and its blocks. Header, footer, language switch, titles and the page for unknown addresses follow from it.
+`src/blocks/content.tsx` shows a page, one section for each block, whose id in the HTML is that of the block.
+
+- **Nothing is made up.** A title that is missing, a text that is missing and a function that is not built yet show a notice,
+  so the site is not ready to go online before the last one is gone. `src/structure/view.ts` says which kinds of blocks are
+  not built yet.
+- **To add, change or remove a page,** change it in `src/structure/pages.ts` and its entry in `nexora.project.json`, where
+  the pages of the site stand by their ids and addresses. Two pages with one address stop the build. A page or a title in a
+  language that is new also needs that language in `src/site.ts`.
+- **Pages without a link:** a page such as the basket or the search is opened by a control. Until that control is built no link
+  leads to the page, and it opens by its address only. The page of a single entry of a list comes with the entries.
+- **Which route shows a page:** `src/app/[[...path]]/` builds every page in advance, and `global-not-found.tsx` is the page
+  for unknown addresses. On a site with a server `src/app/on-request/` makes the pages for each request that are not the same
+  for everybody, such as the result of a payment, and shows the page for every address without one; `next.config.ts` leads
+  there, and `src/proxy.ts` gives the status 404.
+- **A page with a file of its own** stands in a folder of its own in `src/app/`, with a `layout.tsx` that returns
+  `SiteDocument` with the frame of its address: `view={frameOf(structure, "/prices/", "Prices")}`. Its title stands in the same
+  file: `export const metadata = { title: "Prices", icons: "/favicon.svg" };`. No navigation leads to it by itself, and on a
+  site with a server its address has to stand in the list `otherPages` of `src/proxy.ts`, or it gets the status 404.
 
 ## The look
 
@@ -116,8 +140,8 @@ a component. Nobody sees it anywhere else.
 
 Build pages from the components in `src/components/`: `Header`, `Section`, `Stack`, `Cluster`, `Grid`, `Heading`,
 `Text`, `Link`, `Button`, `Badge`, `Card`, `Figure`, `Rows` (prices, opening hours), `Accordion` (questions and
-answers), `Prose` (a text from a CMS or a file), `Notice`, `Input`, `Textarea`, `Select` and `Checkbox`. The start page,
-for example, imports one with `import { Button } from "../../components/button.tsx"`. What each one takes stands in
+answers), `Prose` (a text from a CMS or a file), `Notice`, `Input`, `Textarea`, `Select` and `Checkbox`. A page in
+`src/app/prices/` imports one with `import { Button } from "../../components/button.tsx"`. What each one takes stands in
 `src/design/props.ts`; the other attributes of its element pass through, except for a class or a style, and `Header`
 takes no others. How they look is in `src/design/classes.ts`. They have no text of their own and work without a script
 in the browser. Where there is one, `next/link` opens a link between two pages below the same `layout.tsx` without

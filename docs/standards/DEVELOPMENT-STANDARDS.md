@@ -32,8 +32,8 @@ Engineering standards for NEXORA and for websites produced by NEXORA. Operating 
 - **Template files** (`templates/`) are type-checked, tested and linted with their framework's rules inside a
   generated project; most of them need packages this repository does not install. The root `tsc` does not read them.
   The root Vitest runs `harness/run.ts` with `harness/watch.ts`, whose tests are only here
-  (`tests/harness-run.test.ts`), the pre-push hook, and the templates' own tests of `src/env.ts`, `harness/project.ts`
-  and the link check (`tests/harness-parts.test.ts`; for the last one `parse5` is a development dependency) and of the
+  (`tests/harness-run.test.ts`), the pre-push hook, and the templates' own tests of `src/env.ts`,
+  `src/structure/`, `harness/project.ts` and the link check (`tests/harness-parts.test.ts`; for the last one `parse5` is a development dependency) and of the
   colours (`tests/project-design.test.ts`, with a `brand.css` that the engine makes). It also tries what the form fields share
   (`src/design/field.ts`, in `tests/project-fields.test.ts`). The two checks that use a browser
   are tested here with a stand-in for it (`tests/harness-widths.test.ts`, `tests/harness-design.test.ts`), and so is the

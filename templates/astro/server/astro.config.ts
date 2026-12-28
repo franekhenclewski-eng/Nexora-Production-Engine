@@ -12,6 +12,8 @@ if (existsSync(".env")) process.loadEnvFile(".env");
 readEnv(requiredEnv);
 
 export default defineConfig({
+  // Every page has one address, which ends in "/", as src/structure/addresses.ts writes it.
+  trailingSlash: "always",
   // Pages are still built in advance. A route with `export const prerender = false` runs on this server for each request.
   // A host with an adapter of its own (Vercel, Netlify, Cloudflare) replaces this one.
   adapter: node({ mode: "standalone" }),

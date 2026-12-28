@@ -3,37 +3,40 @@ import { Cluster } from "../components/cluster.tsx";
 import { Header } from "../components/header.tsx";
 import { Link } from "../components/link.tsx";
 import { Section } from "../components/section.tsx";
+import { Stack } from "../components/stack.tsx";
 import "../design/design.css";
-import { languageName, localePath, textDirection } from "../locales.ts";
-import { locales, name } from "../site.ts";
+import type { Frame } from "../structure/view.ts";
 
-interface Props {
-  locale: string;
-  /** The page is the start page of its language. */
-  start?: boolean;
-  children: ReactNode;
-}
-
-/** The common frame of all pages, from <html> on. */
-export function SiteDocument({ locale, start = false, children }: Props) {
+/** The common frame of all pages, from <html> on. The title stands in the metadata of the route. */
+export function SiteDocument({ view, children }: { view: Frame; children: ReactNode }) {
+  const { footer, languages, words, wordsLang } = view;
   return (
-    <html lang={locale} dir={textDirection(locale)}>
+    <html lang={view.locale} dir={view.dir}>
       <body className="flex min-h-dvh flex-col">
-        <Header name={name} home={localePath(locale)} />
+        <Header {...view.header} />
         <main id="main" className="grow">{children}</main>
-        {locales.length > 1 && (
+        {footer.length + languages.length > 0 && (
           <Section as="footer" tone="muted">
-            <nav>
-              <Cluster as="ul">
-                {locales.map((other) => (
-                  <li key={other}>
-                    <Link href={localePath(other)} hrefLang={other} lang={other} dir={textDirection(other)} aria-current={start && other === locale ? "page" : undefined}>
-                      {languageName(other)}
-                    </Link>
-                  </li>
-                ))}
-              </Cluster>
-            </nav>
+            <Stack>
+              {footer.length > 0 && (
+                <nav aria-label={words.footerNavigation} lang={wordsLang}>
+                  <Cluster as="ul">
+                    {footer.map(({ href, label, current }) => (
+                      <li key={href}><Link href={href} lang={label.lang} aria-current={current}><bdi>{label.text}</bdi></Link></li>
+                    ))}
+                  </Cluster>
+                </nav>
+              )}
+              {languages.length > 0 && (
+                <nav id={view.languagesId} aria-label={words.languages} lang={wordsLang}>
+                  <Cluster as="ul">
+                    {languages.map(({ href, locale, name, dir, current }) => (
+                      <li key={locale}><Link href={href} hrefLang={locale} lang={locale} dir={dir} aria-current={current ? "page" : undefined}>{name}</Link></li>
+                    ))}
+                  </Cluster>
+                </nav>
+              )}
+            </Stack>
           </Section>
         )}
       </body>

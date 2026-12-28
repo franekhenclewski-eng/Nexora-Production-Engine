@@ -6,6 +6,7 @@ import {
   LEGAL_DEPENDENCY,
   MAX_PAGE_VERSIONS,
   pageVersions,
+  RESERVED_IDS,
   RESERVED_PATHS,
   UNTITLED_BLOCKS,
 } from "../knowledge/pages.js";
@@ -98,6 +99,7 @@ export function siteProblems(plan: ProjectPlan): string[] {
   const common = new Set(everywhere.map(({ id }) => id));
   const checkBlock = (block: PlannedBlock, where: string, spoken: string): void => {
     const said = `block "${block.id}" ${where}`;
+    if (RESERVED_IDS.includes(block.id)) problems.push(`${said} has an id that every page uses`);
     if (FORM_BLOCKS.includes(block.kind) !== (block.form !== null)) problems.push(`${said} is of the kind "${block.kind}" and names ${block.form === null ? "no form" : "a form"}`);
     if (block.form !== null) {
       if (!planned.has(block.form)) problems.push(`${said} shows the form "${block.form}", which is not planned`);

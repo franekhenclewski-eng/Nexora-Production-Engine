@@ -3,7 +3,7 @@
  * files of a project, the metadata, the formats of the results and the report. Whole runs: generator.test.ts.
  */
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,6 +16,7 @@ import { GenerationResultSchema, HARNESS_CHECKS, HarnessResultSchema, PROJECT_CH
 import type { GenerationResult } from "../src/generator/result.js";
 import { SCAFFOLDS } from "../src/generator/scaffold.js";
 import { resolveStack } from "../src/generator/stack.js";
+import { STRUCTURE_FILE } from "../src/generator/structure.js";
 import type { ProjectBrief, ProjectPlan } from "../src/index.js";
 import { buildPlan, loadBriefFile, validateBrief } from "../src/index.js";
 import { hostId, KNOWN_HOSTS, OWN_PLATFORM_HOSTS } from "../src/knowledge/hosting.js";
@@ -175,9 +176,9 @@ describe("resolveStack", () => {
 
 describe("renderScaffold", () => {
   const rendered = (plan: ProjectPlan, scaffold = astro): Map<string, string> => new Map(renderScaffold(scaffold, plan).files.map(({ path, content }) => [path, content.toString()]));
-  /** What a program that imports src/site.ts gets. */
-  const siteOf = (files: Map<string, string>): unknown => {
-    const { outputText, diagnostics } = ts.transpileModule(files.get("src/site.ts") ?? "", { reportDiagnostics: true, compilerOptions: { module: ts.ModuleKind.CommonJS } });
+  /** What a program that imports a file of data gets. */
+  const siteOf = (files: Map<string, string>, path = "src/site.ts"): unknown => {
+    const { outputText, diagnostics } = ts.transpileModule(files.get(path) ?? "", { reportDiagnostics: true, compilerOptions: { module: ts.ModuleKind.CommonJS } });
     expect(diagnostics).toEqual([]);
     const site = {};
     new Function("exports", outputText)(site);
@@ -189,7 +190,7 @@ describe("renderScaffold", () => {
     const { files, frameworkVersion, variables } = renderScaffold(own, planOf());
     expect(files.map(({ path }) => path)).toEqual([
       ".env.example", ".githooks.md", ".githooks/pre-commit", ".gitignore", ".npmrc", "README.md", "eslint.config.js", "harness/behaviour.json", "harness/run.js", "nested/_gitignore",
-      "package-lock.json", "package.json", "public/favicon.svg", "public/robots.txt", "src/design/brand.css", "src/page.txt", "src/site.ts", "vendor/test-framework.tgz",
+      "package-lock.json", "package.json", "public/favicon.svg", "public/robots.txt", "src/design/brand.css", "src/page.txt", "src/site.ts", "src/structure/pages.ts", "vendor/test-framework.tgz",
     ]);
     expect(files.filter(({ executable }) => executable).map(({ path }) => path)).toEqual([".githooks/pre-commit"]);
     const text = (name: string) => files.find(({ path }) => path === name)?.content;
@@ -231,11 +232,36 @@ describe("renderScaffold", () => {
     expect(files.get("README.md")).not.toMatch(/(?<!\\)[[\]`]|<|\{\{example/);
   });
 
-  it("takes nothing of the brief but the name, the languages, the character and the main colour, and writes the name into two files", () => {
-    const files = [...rendered(planOf({ name: "Studio Nord", features: ["Kontakt mit Frau Musterfrau"], design: { character: "calm", primaryColor: "#00a19a" } }))];
+  it("keeps the titles of pages and blocks a text, whatever stands in them", () => {
+    const plan = planOf({ locales: ["pl", "en"], features: ["Contact form", "Blog"] });
+    const title = "\"; process.exit(1); // `${process.env.HOME}` $& */ </script>{{slug}} \\ \n \u2028 \ud800 \u202e قائمة";
+    const titled = <Titled extends { title: string | null }>(titles: Titled[]): Titled[] => titles.map((one) => ({ ...one, title }));
+    const site = { ...plan.site, pages: plan.site.pages.map((page) => ({ ...page, versions: titled(page.versions), blocks: page.blocks.map((block) => ({ ...block, titles: titled(block.titles) })) })) };
+    const { structure } = siteOf(rendered({ ...plan, site }), STRUCTURE_FILE) as { structure: ProjectPlan["site"] };
+    expect(structure.pages.flatMap(({ versions }) => versions)).toEqual(site.pages.flatMap(({ versions }) => versions));
+    expect(structure.pages.flatMap(({ blocks }) => blocks.flatMap(({ titles }) => titles))).toEqual(site.pages.flatMap(({ blocks }) => blocks.flatMap(({ titles }) => titles)));
+  });
+
+  it("takes nothing of the brief but the name, the languages, the titles of pages and blocks, the character and the main colour, and writes the name into two files", () => {
+    // This wish is too long for a title, so only a mark and an address are made of it.
+    const files = [...rendered(planOf({ name: "Studio Nord", features: ["Kontakt mit Frau Musterfrau, die nur dienstags und nur nach Absprache im Hause ist"], design: { character: "calm", primaryColor: "#00a19a" } }))];
     for (const other of ["Company site", "More calls", "Local clients", "Musterfrau"]) expect(JSON.stringify(files)).not.toContain(other);
     expect(files.filter(([, content]) => content.includes("Studio Nord")).map(([path]) => path)).toEqual(["README.md", "src/site.ts"]);
+    const titled = [...rendered(planOf({ features: ["Falconry weekends"] }))].filter(([, content]) => content.includes("Falconry weekends"));
+    expect(titled.map(([path]) => path)).toEqual([STRUCTURE_FILE]);
     for (const look of ["calm", "#00a19a"]) expect(files.filter(([, content]) => content.includes(look)).map(([path]) => path)).toEqual([BRAND_FILE]);
+  });
+
+  it("NX-AUD-169 refuses a template file with the path of a file that it writes itself, and changes only the four that it may", () => {
+    for (const path of [BRAND_FILE, "public/favicon.svg", STRUCTURE_FILE]) {
+      const scaffold = testScaffold(mkdtempSync(join(base, "own-file-")), { [path]: "own" });
+      expect(() => renderScaffold(scaffold, planOf()), path).toThrow(`has a ${path}, which the generator writes itself`);
+    }
+    const own = testScaffold(mkdtempSync(join(base, "changed-")), { "src/other.ts": "Example site {{name}}" });
+    const asStored = new Map([["_gitignore", ".gitignore"], ["_npmrc", ".npmrc"], ["_eslint.config.js", "eslint.config.js"]]);
+    const stored = new Map(own.templates("static").flatMap((folder) => templateFiles(folder).map((path) => [asStored.get(path) ?? path, readFileSync(join(folder, path))])));
+    const files = new Map(renderScaffold(own, planOf({ name: "Studio Nord" })).files.map(({ path, content }) => [path, Buffer.from(content)]));
+    expect([...stored].filter(([path, content]) => files.get(path)?.equals(content) !== true).map(([path]) => path).sort()).toEqual(["README.md", "package-lock.json", "package.json", "src/site.ts"]);
   });
 
   it("finds no file in the template folders of the engine that Git does not track: each would go into every project", () => {
@@ -277,6 +303,12 @@ describe("the metadata of a project", () => {
       cmsId: "sanity",
       commerceId: null,
       locales: ["pl"],
+      pages: [
+        { id: "home", type: "home", access: "public", versions: [{ locale: "pl", address: "/" }], blocks: ["introduction"], forms: [] },
+        { id: "contact", type: "content", access: "public", versions: [{ locale: "pl", address: "/kontakt/" }], blocks: ["contact-form"], forms: ["contact-form"] },
+        { id: "privacy", type: "legal", access: "public", versions: [{ locale: "pl", address: "/polityka-prywatnosci/" }], blocks: ["privacy"], forms: [] },
+      ],
+      everywhere: ["editing"],
       plan: { schemaVersion: 1, digest: made.planDigest },
       engineVersion: plan.engineVersion,
       scaffold: { id: "sveltekit", version: 7 },
@@ -289,6 +321,15 @@ describe("the metadata of a project", () => {
     expect(projectMetadata(plan, next, made)).toMatchObject({ runtime: "server", commerceId: "shopify", hostingId: null });
   });
 
+  it("names each page by its ids and addresses in every language, and no title", () => {
+    const plan = planOf({ locales: ["en", "pt-BR"], features: ["Blog", "Falconry weekends"] });
+    const { pages, everywhere } = projectMetadata(plan, astro, made);
+    expect(pages.find(({ type }) => type === "home")?.versions).toEqual([{ locale: "en", address: "/" }, { locale: "pt-BR", address: "/pt-br/" }]);
+    expect(pages.find(({ type }) => type === "entry")?.versions).toEqual([{ locale: "en", address: "/blog/:entry/" }, { locale: "pt-BR", address: "/pt-br/blog/:entry/" }]);
+    expect(everywhere).toEqual(plan.site.everywhere.map(({ id }) => id));
+    expect(JSON.stringify({ pages, everywhere })).not.toContain("Falconry weekends");
+  });
+
   it("needs an exact version of the framework", () => {
     for (const frameworkVersion of ["^7.5.3", "latest", "file:x", "7.5"]) expect(() => projectMetadata(planOf(), astro, { ...made, frameworkVersion })).toThrow();
   });
@@ -296,7 +337,7 @@ describe("the metadata of a project", () => {
   it("is refused by its schema when a part is missing or of another kind", () => {
     const good = projectMetadata(planOf(), astro, made);
     expect(ProjectMetadataSchema.safeParse(good).success).toBe(true);
-    for (const change of [{ schemaVersion: 2 }, { slug: "../x" }, { locales: [] }, { runtime: "edge" }, { plan: { schemaVersion: 1, digest: "0" } }, { generatedAt: "today" }, { cmsId: undefined }]) {
+    for (const change of [{ schemaVersion: 2 }, { slug: "../x" }, { locales: [] }, { runtime: "edge" }, { plan: { schemaVersion: 1, digest: "0" } }, { generatedAt: "today" }, { cmsId: undefined }, { pages: [] }, { pages: good.pages.map((page) => ({ ...page, access: "secret" })) }, { everywhere: undefined }]) {
       expect(ProjectMetadataSchema.safeParse({ ...good, ...change }).success, JSON.stringify(change)).toBe(false);
     }
   });

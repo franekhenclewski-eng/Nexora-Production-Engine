@@ -1,15 +1,16 @@
 ---
 import { ClientRouter, fade } from "astro:transitions";
 import Layout from "../layouts/Layout.astro";
-import { defaultLocale } from "../locales.ts";
 import good from "../planted/good.html?raw";
 import mistakes from "../planted/mistakes.html?raw";
 import styles from "../planted/module.module.css";
+import { structure } from "../structure/pages.ts";
+import { frameOf } from "../structure/view.ts";
 
 const color = "red";
 ---
 
-<Layout title="x" locale={defaultLocale}>
+<Layout view={frameOf(structure, "/planted/", "x")}>
   <ClientRouter />
   <p transition:name="good-name">x</p>
   <p transition:animate="slide">x</p>

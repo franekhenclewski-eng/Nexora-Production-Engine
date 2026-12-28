@@ -72,15 +72,38 @@ path is not supported.
 | --- | --- |
 | `src/site.ts` | Name and languages of the site |
 | `src/locales.ts` | Address, name and writing direction of each language |
-| `src/routes/` | Pages, their common frame (`+layout.svelte`), the page for errors |
-| `src/lib/` | Code that several pages share, imported as `#lib/…`; `src/lib/components/` holds the components (below) |
+| `src/structure/` | The pages of the site and what follows from them (below) |
+| `src/routes/` | The routes that show them, their common frame (`+layout.svelte`), the page for errors |
+| `src/lib/` | Code that several pages share, imported as `#lib/…`; `components/` holds the components (below), `blocks/` what stands on a page |
 | `src/app.html` | The HTML around every page |
 | `src/design/` | The look of every page (below) |
-| `src/hooks.server.ts`, `src/params.ts` | Language of each page; which addresses are languages |
+| `src/hooks.server.ts` | Language of each page |
 | `src/env.ts`, `.env.example` | Environment variables |
 | `static/` | Files served as they are |
 | `tests/`, `harness/` | Unit tests; the checks of `npm run verify` |
-| `nexora.project.json` | The plan and the versions this project was generated from |
+| `nexora.project.json` | The plan and the versions this project was generated from, and the pages that it should have |
+
+## Pages
+
+`src/structure/pages.ts` holds every page of the site: its title and address in each language, its place in the navigation
+and its blocks. Header, footer, language switch, titles and the page for unknown addresses follow from it.
+`src/lib/blocks/Content.svelte` shows a page, one section for each block, whose id in the HTML is that of the block.
+
+- **Nothing is made up.** A title that is missing, a text that is missing and a function that is not built yet show a notice,
+  so the site is not ready to go online before the last one is gone. `src/structure/view.ts` says which kinds of blocks are
+  not built yet.
+- **To add, change or remove a page,** change it in `src/structure/pages.ts` and its entry in `nexora.project.json`, where
+  the pages of the site stand by their ids and addresses. Two pages with one address stop the build. A page or a title in a
+  language that is new also needs that language in `src/site.ts`.
+- **Pages without a link:** a page such as the basket or the search is opened by a control. Until that control is built no link
+  leads to the page, and it opens by its address only. The page of a single entry of a list comes with the entries.
+- **Which route shows a page:** `src/routes/[...path]/` builds every page in advance, and `+error.svelte` is the page for
+  unknown addresses and for requests that fail; a site without a server has `src/routes/404/` for the first. On a site with a
+  server `src/routes/[...path=onRequest]/` makes the pages for each request that are not the same for everybody, such as the
+  result of a payment; `src/params.ts` says which these are.
+- **A page with a file of its own** stands in a folder of its own in `src/routes/` and writes its own title:
+  `<svelte:head><title>Prices</title></svelte:head>`. It gets the frame of the site from `+layout.svelte`. No navigation
+  leads to it by itself.
 
 ## The look
 

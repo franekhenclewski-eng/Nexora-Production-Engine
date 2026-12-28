@@ -22,6 +22,9 @@ const LOOKS = [
   ["tick size-6 shrink-0 border border-field ", "tick size-6 shrink-0 border border-line "],
   [" checked:text-on-primary ", " checked:text-primary "],
 ] as const;
+/** The files with the words of the client, and two such words that Tailwind would take for a class. None may become one, so the check has nothing to report of them. */
+const OF_CLIENT = ["src/site.ts", "src/structure/pages.ts"];
+const CLIENT_WORDS = "\n// border-3 [color:#fe0103]\n";
 /** What the check has to read, and with them the catalogue of the components. */
 export const PLANTED_PAGES = ["/planted/", ...FILES.map((name) => `/${name}`)];
 
@@ -42,6 +45,7 @@ export function plant(project: string, framework: string): void {
   for (const name of ["mistakes.html", "good.html", "global.css", "module.module.css"]) cpSync(shared(name), join(project, "src/planted", name));
   for (const name of [...FILES, ...STYLESHEETS]) cpSync(shared(name), join(project, framework === "sveltekit" ? "static" : "public", name));
   cpSync(join(FOLDER, framework), project, { recursive: true });
+  for (const file of OF_CLIENT) appendFileSync(join(project, file), CLIENT_WORDS);
   appendFileSync(join(project, "src/design/tokens.css"), readFileSync(shared("tokens.css")));
   replaceIn(join(project, "src/design/design.css"), [[LAST_IMPORT, `${LAST_IMPORT}\n@import "../planted/global.css";`]]);
   replaceIn(join(project, "src/design/classes.ts"), LOOKS);

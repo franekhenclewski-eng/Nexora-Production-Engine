@@ -17,10 +17,13 @@ import { fileURLToPath } from "node:url";
 import { parseArgs, stripVTControlCharacters } from "node:util";
 import type { ProjectBrief } from "../src/brief/schema.js";
 import { EXIT_BLOCKED, EXIT_OK } from "../src/cli.js";
-import { brandCss } from "../src/generator/render.js";
+import { brandCss, renderScaffold } from "../src/generator/render.js";
 import { GenerationResultSchema, PROJECT_CHECKS } from "../src/generator/result.js";
 import type { GenerationResult } from "../src/generator/result.js";
 import { SCAFFOLDS } from "../src/generator/scaffold.js";
+import { STRUCTURE_FILE } from "../src/generator/structure.js";
+import { buildPlan } from "../src/index.js";
+import { MAX_PAGE_VERSIONS, pageVersions } from "../src/knowledge/pages.js";
 import { DESIGN_CHARACTERS } from "../src/types.js";
 import type { ProjectPlan } from "../src/types.js";
 import { misreported, plant, RUN_DESIGN } from "./planted/trial.js";
@@ -52,6 +55,14 @@ const MORE_BRIEFS: Record<string, ProjectBrief> = {
     features: ["Logowanie członków", "Kalendarz rejsów"],
     constraints: { preferredStack: "SvelteKit", hosting: "VPS" },
   },
+};
+
+/** A site nearly as large as a plan may be. Its pages have made-up names, and it stands in a clone only while one test runs. */
+const LARGE_BRIEF: ProjectBrief = {
+  project: { name: "Large site", purpose: "Present the rooms of a hotel", locales: ["pl", "en", "de"] },
+  goals: { primaryOutcome: "More enquiries" },
+  audience: { primary: "Travellers" },
+  features: Array.from({ length: 163 }, (_, index) => `Room ${index + 1000} with a view`),
 };
 
 interface Row {
@@ -639,17 +650,43 @@ function checkCatalogue(project: string, framework: string): string[] {
   }
 }
 
+/** Whether the test that renders every page of the site ends in its time on a large one. Leaves the project as it was. */
+function checkLargeSite(project: string, framework: string): string[] {
+  const plan = buildPlan(LARGE_BRIEF);
+  const count = pageVersions(plan.site);
+  if (plan.readiness === "blocked" || count < MAX_PAGE_VERSIONS * 0.9) throw new Error(`The large site is ${plan.readiness} and has ${count} page versions, not nearly ${MAX_PAGE_VERSIONS}`);
+  const scaffold = SCAFFOLDS.find(({ id }) => id === framework);
+  if (scaffold === undefined) throw new Error(`There is no scaffold ${framework}`);
+  const large = renderScaffold(scaffold, plan).files.filter(({ path }) => ["src/site.ts", STRUCTURE_FILE].includes(path));
+  const before = large.map(({ path }) => [join(project, path), readFileSync(join(project, path))] as const);
+  try {
+    for (const { path, content } of large) writeFileSync(join(project, path), content);
+    const { status, output } = run(process.execPath, ["node_modules/vitest/vitest.mjs", "run", "tests/pages.test"], project);
+    return status === 0 ? [] : [`the test of the pages does not pass on a site with ${count} page versions:\n${lastLines(output)}`];
+  } finally {
+    for (const [file, content] of before) writeFileSync(file, content);
+  }
+}
+
 /** Two entries of the menu, and two of a list, have the same address or value. The first leads to a part of the first page. */
 const ITEMS = '[{ href: "/trial/a/#form", label: "A" }, { href: "/trial/b/", label: "B" }, { href: "/trial/b/", label: "C" }]';
 const OPTIONS = '[{ value: "a", label: "A" }, { value: "b", label: "B" }, { value: "b", label: "B" }, { value: "c", label: "C" }]';
 /**
  * Pages to try in a browser, which the tests of a project do not: two pages below one header, on the first a form with the four
  * kinds of fields, and in Next.js a picture that fills its box. The first page marks itself once its code in the browser has
- * taken over. The header is not told which page it stands on. The card on the second page gets the
- * title that the README gives as its example of a soft hyphen.
+ * taken over. This header stands in an element of its own, because in SvelteKit that of the site is above it. It is not told which page it stands on. The card on the second page gets the
+ * title that the README gives as its example of a soft hyphen. The page /own-file/ is made as the README says of a page with a file of its own.
  */
 const TRIAL_PAGES: Record<string, Record<string, string>> = {
   astro: {
+    "src/pages/own-file.astro": `---
+import Layout from "../layouts/Layout.astro";
+import { structure } from "../structure/pages.ts";
+import { frameOf } from "../structure/view.ts";
+---
+
+<Layout view={README_FRAME}><h1>own</h1></Layout>
+`,
     "src/layouts/Trial.astro": `---
 import Header from "../components/Header.astro";
 import "../design/design.css";
@@ -662,7 +699,7 @@ import "../design/design.css";
     <title>T</title>
   </head>
   <body>
-    <Header name="N" home="/" navigation={{ label: "L", menu: "M", skip: "S", items: ${ITEMS} }} />
+    <div id="trial"><Header name="N" home="/" navigation={{ label: "L", menu: "M", skip: "S", items: ${ITEMS} }} /></div>
     <main id="main"><slot /></main>
   </body>
 </html>
@@ -697,13 +734,16 @@ import Trial from "../../layouts/Trial.astro";
 `,
   },
   sveltekit: {
+    "src/routes/own-file/+page.svelte": `<svelte:head>README_TITLE</svelte:head>
+<h1>own</h1>
+`,
     "src/routes/trial/+layout.svelte": `<script lang="ts">
   import Header from "#lib/components/Header.svelte";
   import type { LayoutProps } from "./$types";
   const { children }: LayoutProps = $props();
 </script>
 
-<Header name="N" home="/" navigation={{ label: "L", menu: "M", skip: "S", items: ${ITEMS} }} />
+<div id="trial"><Header name="N" home="/" navigation={{ label: "L", menu: "M", skip: "S", items: ${ITEMS} }} /></div>
 {@render children()}
 `,
     "src/routes/trial/a/+page.svelte": `<script lang="ts">
@@ -736,17 +776,31 @@ import Trial from "../../layouts/Trial.astro";
 `,
   },
   "next-js": {
+    "src/app/own-file/layout.tsx": `import type { ReactNode } from "react";
+import { SiteDocument } from "../../layouts/site-document.tsx";
+import { structure } from "../../structure/pages.ts";
+import { frameOf } from "../../structure/view.ts";
+
+README_METADATA
+
+export default function Layout({ children }: { children: ReactNode }) {
+  return <SiteDocument view={README_FRAME}>{children}</SiteDocument>;
+}
+`,
+    "src/app/own-file/page.tsx": `export default function Page() {
+  return <h1>own</h1>;
+}
+`,
     "src/app/trial/layout.tsx": `import type { ReactNode } from "react";
 import { Header } from "../../components/header.tsx";
-import { SiteDocument } from "../../layouts/site-document.tsx";
-import { defaultLocale } from "../../locales.ts";
+import "../../design/design.css";
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <SiteDocument locale={defaultLocale}>
-      <Header name="N" home="/" navigation={{ label: "L", menu: "M", skip: "S", items: ${ITEMS} }} />
-      {children}
-    </SiteDocument>
+    <html lang="en"><body>
+      <div id="trial"><Header name="N" home="/" navigation={{ label: "L", menu: "M", skip: "S", items: ${ITEMS} }} /></div>
+      <main id="main">{children}</main>
+    </body></html>
   );
 }
 `,
@@ -965,6 +1019,8 @@ const tryPages = (steps: string): string => `
 import { checkLinks } from "./harness/links.ts";
 import { launch } from "./harness/responsive.ts";
 import { startSite } from "./harness/site.ts";
+import { placesOf } from "./src/structure/addresses.ts";
+import { structure } from "./src/structure/pages.ts";
 const report = [];
 const say = (line) => report.push(line);
 try {
@@ -973,18 +1029,34 @@ try {
   // Without scripts the page shows the texts of its header, its labels and its heading, the menu opens, and its links lead on.
   const plain = await (await launch()).newPage({ viewport: { width: 360, height: 900 }, javaScriptEnabled: false });
   const texts = () => plain.evaluate(() =>
-    [...document.querySelectorAll("header:has(nav) :is(a, summary), form label, h1")]
+    [...document.querySelectorAll("#trial :is(a, summary), form label, h1")]
       .filter((element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
       .map((element) => element.textContent).join());
   // First the start page of the project, or the page that it leads to.
   await plain.goto(origin + "/");
   await plain.waitForSelector("h1", { state: "attached" });
   say(await plain.evaluate(() => (document.querySelector("h1").checkVisibility({ opacityProperty: true, visibilityProperty: true }) ? "start page" : "start page without its heading")));
+  await plain.goto(origin + "/own-file/");
+  say(await plain.title() + " in " + (await plain.locator("header").count()) + " frame");
+  // Each page of the plan at its address, also with every letter of it encoded, and an address without a page that Next.js would take
+  // for the start page. Of a page with a file of its own Next.js itself answers such letters with the status 500.
+  const answer = async (path) => {
+    const response = await fetch(origin + path);
+    return response.status + " " + /<title>([^<]*)/.exec(await response.text())?.[1];
+  };
+  const wrong = [];
+  for (const { address } of placesOf(structure)) {
+    const [plain, encoded] = [await answer(address), await answer(address.replace(/[a-z0-9]/g, (letter) => "%" + letter.charCodeAt(0).toString(16)))];
+    if (!plain.startsWith("200 ") || encoded !== plain) wrong.push(address + " is answered with " + plain + ", and encoded with " + encoded);
+  }
+  say(wrong.join() || "every page at its address");
+  const [nothing, index] = [await answer("/no-such-page/"), await answer("/index/")];
+  say(nothing.startsWith("404 ") && index === nothing ? "no page at /index/" : "/index/ is answered with " + index);
   await plain.goto(origin + "/trial/a/");
   say(await texts());
-  await plain.click("header summary");
+  await plain.click("#trial summary");
   say(await texts());
-  await plain.click('header nav a:text-is("B")');
+  await plain.click('#trial nav a:text-is("B")');
   await plain.waitForURL(origin + "/trial/b/");
   say(await texts());
   say((await plain.textContent("h2")).includes("\\u00ad") ? "soft hyphen" : "no soft hyphen");
@@ -1005,16 +1077,16 @@ try {
   };
   await tab.goto(origin + "/trial/a/");
   await tab.waitForSelector("[data-ready]");
-  const menu = () => tab.evaluate(() => (document.querySelector("header details").open ? "open" : "closed"));
-  await tab.click("header summary");
+  const menu = () => tab.evaluate(() => (document.querySelector("#trial details").open ? "open" : "closed"));
+  await tab.click("#trial summary");
   say(await menu());
-  await tab.click('header nav a:text-is("A")');
+  await tab.click('#trial nav a:text-is("A")');
   say(await menu());
   ${steps}
-  say((await tab.locator("header nav li").allTextContents()).join());
+  say((await tab.locator("#trial nav li").allTextContents()).join());
   await tab.evaluate(() => (window.stays = true));
-  await tab.click("header summary");
-  await tab.click('header nav a:text-is("B")');
+  await tab.click("#trial summary");
+  await tab.click('#trial nav a:text-is("B")');
   await tab.waitForSelector("h1:text-is('b')");
   say(await tab.evaluate(() => (window.stays ? "same document" : "loaded anew")));
   say(await menu());
@@ -1024,23 +1096,42 @@ try {
 }
 console.log(JSON.stringify(report));
 process.exit();`;
-/** The start page, then the name of the site, the button of the menu and its entries, and the fields; the link past the menu is there for a screen reader. */
-const WITHOUT_SCRIPTS = ["start page", "S,N,M,L,L,L,L", "S,N,M,A,B,C,L,L,L,L", "S,N,M,b", "soft hyphen"];
+/** The start page, the page with a file of its own, the addresses of the site, then the name of the site, the button of the menu and its entries, and the fields; the link past the menu is there for a screen reader. */
+const WITHOUT_SCRIPTS = ["start page", "Prices in 1 frame", "every page at its address", "no page at /index/", "S,N,M,L,L,L,L", "S,N,M,A,B,C,L,L,L,L", "S,N,M,b", "soft hyphen"];
+
+/** Names pages with a folder of their own to the proxy of a Next.js server, as its README says; without that they get the status 404. */
+function allowPages(project: string, pages: readonly string[]): void {
+  const file = join(project, "src/proxy.ts");
+  if (!existsSync(file)) return;
+  const parts = readFileSync(file, "utf8").split("otherPages: readonly string[] = [");
+  if (parts.length !== 2) throw new Error("src/proxy.ts has no list of other pages");
+  writeFileSync(file, parts.join(`otherPages: readonly string[] = [${pages.map((page) => `${JSON.stringify(page)}, `).join("")}`));
+}
 
 /** What a browser makes of the components, without scripts and with the code of the framework. */
 function checkInBrowser(project: string, framework: string): string[] {
   const trial = TRIALS[framework];
   if (trial === undefined) return [`example-projects.ts knows no trial in a browser for ${framework}`];
-  const example = /`(title=[^`]+)`/.exec(readFileSync(join(project, "README.md"), "utf8"))?.[1];
+  const readme = readFileSync(join(project, "README.md"), "utf8");
+  const example = /`(title=[^`]+)`/.exec(readme)?.[1];
   if (example === undefined) return ["the README has no example of a soft hyphen for a component"];
+  /** What the README says of a page with a file of its own, by the place that it has in the trial. */
+  const advice: Record<string, string | undefined> = {
+    README_FRAME: /frameOf\([^)]+\)/.exec(readme)?.[0],
+    README_METADATA: /export const metadata = \{[^}]+\};/.exec(readme)?.[0],
+    README_TITLE: /<title>[^<`]+<\/title>/.exec(readme)?.[0],
+  };
   for (const [file, content] of Object.entries(TRIAL_PAGES[framework] ?? {})) {
     mkdirSync(dirname(join(project, file)), { recursive: true });
-    const page = content.replace('title="T"', () => example);
+    const lacking = Object.keys(advice).filter((place) => content.includes(place) && advice[place] === undefined);
+    if (lacking.length > 0) return [`the README does not say how a page with a file of its own is made: ${lacking.join(", ")}`];
+    const page = content.replace('title="T"', () => example).replace(/README_[A-Z]+/g, (place) => advice[place] ?? place);
     writeFileSync(join(project, file), page);
     if (page === content) continue;
     const linted = run(process.execPath, ["node_modules/eslint/bin/eslint.js", "--max-warnings", "0", file], project);
     if (linted.status !== 0) return [`the linter refuses the example of the README, ${example}:\n${lastLines(linted.output)}`];
   }
+  allowPages(project, ["/own-file/", "/trial/a/", "/trial/b/", "/trial/first/", "/trial/again/"]);
   const built = run("npm", ["run", "build"], project);
   if (built.status !== 0) return [`the pages for the browser cannot be built:\n${lastLines(built.output)}`];
   const { stdout, output } = run(process.execPath, ["--input-type=module", "--eval", tryPages(trial.steps)], project);
@@ -1154,7 +1245,9 @@ function checkClone(project: string, clone: string, variant: string): string[] {
   const framework = variant.split(" ")[0] ?? "";
   const wrong = checkCatalogue(clone, framework);
   if (wrong.length > 0) return wrong.map((problem) => `in a clone, ${problem}`);
-  const misbehaving = [...checkTypes(clone, framework), ...checkInBrowser(clone, framework)];
+  // Of each framework once: the runtime changes nothing in that test.
+  const large = variant.endsWith(" static") ? checkLargeSite(clone, framework) : [];
+  const misbehaving = [...large, ...checkTypes(clone, framework), ...checkInBrowser(clone, framework)];
   if (misbehaving.length > 0) return misbehaving.map((problem) => `in a clone, ${problem}`);
   if (variant === "astro static") {
     mkdirSync(join(clone, "dist/client"));
@@ -1167,6 +1260,7 @@ function checkClone(project: string, clone: string, variant: string): string[] {
 /** Plants the mistakes of tests/planted/ in the clone, which has passed the check without them. Last: they stay in it. */
 function tryDesign(clone: string, framework: string): string[] {
   plant(clone, framework);
+  allowPages(clone, ["/planted/"]);
   const built = run("npm", ["run", "build"], clone);
   if (built.status !== 0) return [`the planted project cannot be built:\n${lastLines(built.output)}`];
   // The build has the planted looks of the components; the catalogue gets them from the test that writes it.

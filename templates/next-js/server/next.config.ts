@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 import { readEnv, requiredEnv } from "./src/env.ts";
+import { isMadeOnRequest, partsOf, placesOf } from "./src/structure/addresses.ts";
+import { structure } from "./src/structure/pages.ts";
 
 // Next.js reads this file before it decides whether to report usage data.
 process.env.NEXT_TELEMETRY_DISABLED = "1";
@@ -8,6 +10,23 @@ readEnv(requiredEnv);
 
 const nextConfig: NextConfig = {
   trailingSlash: true,
+  // What src/app/[[...path]]/ does not build in advance comes from src/app/on-request/, because two such routes cannot stand at one place.
+  rewrites: async () => ({
+    beforeFiles: [
+      // The address of that folder is that of no page.
+      { source: "/on-request/:path*", destination: "/on-request/on-request/:path*/" },
+      // Next.js itself takes this one for the start page. No page has it either.
+      { source: "/index", destination: "/on-request/index/" },
+      // With the last rule alone these pages would open, but not when a link of the site asks for them without a new document. The
+      // address goes on as it was asked for, because a source also matches it in capital letters.
+      ...placesOf(structure)
+        .filter(({ page }) => isMadeOnRequest(structure, page))
+        .map(({ address }) => ({ source: `/:path(${partsOf(address).join("/")})`, destination: "/on-request/:path/" })),
+    ],
+    afterFiles: [],
+    // Not an address with a dot: that is a file, and src/proxy.ts does not see it.
+    fallback: [{ source: "/:path([^.]+?)", destination: "/on-request/:path/" }],
+  }),
   // Without these two lines, `next dev` writes into AGENTS.md, and a build started by a coding agent can stop.
   agentRules: false,
   experimental: {

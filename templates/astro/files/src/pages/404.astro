@@ -1,18 +1,13 @@
 ---
-import Heading from "../components/Heading.astro";
-import Link from "../components/Link.astro";
-import Section from "../components/Section.astro";
-import Stack from "../components/Stack.astro";
+import Content from "../blocks/Content.astro";
 import Layout from "../layouts/Layout.astro";
-import { defaultLocale, localePath } from "../locales.ts";
-import { name } from "../site.ts";
+import { structure } from "../structure/pages.ts";
+import { notFoundView } from "../structure/view.ts";
+
+/** The file that a host of static sites shows for every unknown address, so it cannot know the language of one. */
+export const prerender = true;
+
+const view = notFoundView(structure, null);
 ---
 
-<Layout title="404" locale={defaultLocale}>
-  <Section>
-    <Stack>
-      <Heading level={1}>404</Heading>
-      <p><Link href={localePath(defaultLocale)}><bdi>{name}</bdi></Link></p>
-    </Stack>
-  </Section>
-</Layout>
+<Layout view={view}><Content view={view} /></Layout>

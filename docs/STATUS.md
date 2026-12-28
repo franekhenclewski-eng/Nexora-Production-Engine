@@ -149,14 +149,20 @@ the [final engineering report](roadmap/stage-2/PART-II.md#3-final-engineering-re
 **Part III** (pages and website implementation) is in progress. It is assessed, and the assessment was compared with the repository
 after the closing corrections of Part II (on `main` since d7013cc, #43): nothing in the plan of the work changed. The feature rules are split into ten modules (NX-AUD-078), and the 13
 drafts of new example briefs stand in `tests/draft-briefs.ts`. Since engine 0.3.0 a plan lists the pages of its site with their addresses,
-blocks and forms, the report shows them, and a plan whose pages do not agree with its features is refused. The generator does not build them yet.
+blocks and forms, the report shows them, and a plan whose pages do not agree with its features is refused.
+A project now has these pages in the three frameworks (P6a and P6b), except for the page of a single entry of a list, such as a product or an article, which comes with the entries: the generator writes them as data, one route builds them in advance and, with a server, a
+second one makes the pages that belong to one request. Each page has its title, the header and footer, the choice of the language and a section for
+each of its blocks; an unknown address gets a page in the words of its language. The interface speaks Polish, English and German, and English for every other language.
+No block has content or a function yet, except for the choice of the language: a marked notice stands in the place of each. So no link leads to
+the pages that a control or a payment will open (search, basket, checkout, result of a payment, sign-in, account); they open by their address, and the result of a run names them. Nothing compares
+the built pages with the plan yet; that is the check `pages` (P7).
 The components for the first pages are built (P4): pictures with a
 required text or the statement that they are decoration, a box for a missing picture, a compact grid and one with a side column,
-rows for prices and hours, badges, questions with their answers and large numbers; the components are now 20. No page uses
-them yet. The
+rows for prices and hours, badges, questions with their answers and large numbers; the components are now 20. These new ones stand in the
+catalogue only, because no block has content yet. The
 [document](roadmap/stage-2/PART-III.md) of the Part has the decisions, the sequence of pull requests, the completion criteria and the
-28 defects that the assessment found (NX-AUD-167 to NX-AUD-194): three are fixed (170, 188 and 193), and each of the other 25, like the two that the review of P3 added (195 and 196), has its pull request in
-the sequence. The first five decisions are in
+28 defects that the assessment found (NX-AUD-167 to NX-AUD-194): five are fixed (168, 169, 170, 188 and 193), and each of the other 23, like the two that the review of P3 added (195 and 196), has its pull request in
+the sequence. One more (197) was found and fixed in P6a. The first five decisions are in
 [ADR-0009](architecture/adr/0009-pages-of-a-generated-project.md): the plan lists the pages, and a new check will compare them
 with the built site. For exit criterion 2 the document proposes a new wording about functions that wait for the client or that the
 engine cannot build; it is not applied. The roadmap adds contributions of visitors to the scope of this Part, and names in the scopes of
@@ -166,8 +172,8 @@ three later Parts what this Part hands to them.
 
 | Exit criterion | Evidence | State |
 | --- | --- | --- |
-| 1. For every example brief in `examples/briefs/` whose plan is not blocked, NEXORA generates a project repository from that plan that installs, builds and passes its own tests with no manual edits; a blocked brief yields no project. | Shown for the scaffolds with their design system and components: [`PART-II.md` §3.6](roadmap/stage-2/PART-II.md#36-matrix-of-the-example-plans), from the CI run on `main` at 8ef4631. The projects have no pages or features of their plans yet | Met, except for projects with all their pages and features: open until Part IV |
-| 2. Each generated project implements every page and capability its plan lists, checked against the plan by a test, not by hand. | Nothing yet: a project has a start page in each language and a page for a missing address. The result of each run says what is still to be built | Not met yet: open until Part III |
+| 1. For every example brief in `examples/briefs/` whose plan is not blocked, NEXORA generates a project repository from that plan that installs, builds and passes its own tests with no manual edits; a blocked brief yields no project. | Shown for the scaffolds with their design system and components: [`PART-II.md` §3.6](roadmap/stage-2/PART-II.md#36-matrix-of-the-example-plans), from the CI run on `main` at 8ef4631. The projects of that run have no pages of their plans; since P6b they have them, without content and functions | Met, except for projects with all their pages and features: open until Part IV |
+| 2. Each generated project implements every page and capability its plan lists, checked against the plan by a test, not by hand. | Every page of the plan is in the project (P6b), except for the pages of single entries, which come with the entries. But no test compares the built site with the plan yet, and of the capabilities only the choice of the language works. The result of each run says what is still to be built | Not met yet: open until Part III |
 | 3. The minimal quality harness and the development secret handling run in every generated project. | [`PART-I.md` §3.4 and §3.5](roadmap/stage-2/PART-I.md#35-quality-harness), and [`PART-II.md` §3.5](roadmap/stage-2/PART-II.md#35-quality-harness) for the check `design`. The generator makes no project without a passed result of every check | Met |
 
 ### Stage II assessment (2026-12-23)

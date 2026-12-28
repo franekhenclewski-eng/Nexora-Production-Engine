@@ -1,6 +1,9 @@
 /* The look of the site. Its values stand in tokens.css and brand.css only; components and pages use the classes that Tailwind makes of them. */
 /* The folder is named: without it, Tailwind also reads files outside src/, depending on the .gitignore of parent folders. */
 @import "tailwindcss" source("..");
+/* These files hold words of the client, such as the title "Border 3", and none of those is a class. */
+@source not "../structure";
+@source not "../site.ts";
 /* In this order: tokens.css removes every value that comes before it. */
 @import "./tokens.css";
 @import "./brand.css";
