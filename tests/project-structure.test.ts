@@ -23,7 +23,7 @@ const TYPES = join(COMMON, "structure/types.ts");
 
 interface Place { page: PlannedPage; locale: string; address: string; entry: string | null }
 type Structure = PlannedSite & { runtime: string; onePage: boolean };
-type Links = readonly { href: string }[];
+type Links = readonly { href: string; current?: string }[];
 interface Functions {
   MAX_HEADER_ENTRIES: number;
   wordLanguages: readonly string[];
@@ -141,24 +141,30 @@ describe("the pages of a plan in a project", () => {
     const { placesOf, navigationOf } = await functionsFor(["en"]);
     const structure = structureOf(plan);
     const ids = structure.pages.map(({ id }) => id);
-    const twice: string[] = [];
+    const [twice, wrong]: [string[], string[]] = [[], []];
     for (const onePage of [false, true]) {
       for (const [one, two] of ids.flatMap((id) => ids.map((other) => [id, other] as const))) {
         for (const above of ids) {
           // One page below another one, and that one below a third: the start page, a circle and a page below itself among them.
           const pages = structure.pages.map((page) => ({ ...page, parent: page.id === one ? two : page.id === two ? above : page.parent }));
-          for (const place of placesOf({ ...structure, onePage, pages })) {
+          for (const place of placesOf({ ...structure, onePage, pages }, () => ["bread"])) {
             const { header, footer, trail, below } = navigationOf({ ...structure, onePage, pages }, place, "en");
             for (const links of [header, footer, trail, below]) {
               const hrefs = links.map(({ href }) => href);
               if (new Set(hrefs).size < hrefs.length) twice.push(`${place.address} with ${one} below ${two} below ${above}: ${hrefs.join(" ")}`);
             }
             if (place.address === "/" && trail.length > 0) twice.push(`a way to the start page with ${one} below ${two} below ${above}`);
+            // Those below this page, else those beside it with this one marked, else none. An entry is reached from its overview.
+            const lying = (id: string | null): PlannedPage[] => pages.filter(({ parent, type }) => parent === id && type !== "entry");
+            const [own, beside] = [lying(place.page.id).filter(({ id }) => id !== place.page.id), place.page.parent === null || place.entry !== null ? [] : lying(place.page.parent)];
+            const expected = own.length > 0 ? own.length : beside.length > 1 ? beside.length : 0;
+            const marked = below.filter(({ current }) => current === "page").length;
+            if (below.length !== expected || marked !== (own.length === 0 && expected > 0 ? 1 : 0)) wrong.push(`${place.address} with ${one} below ${two} below ${above}: ${below.map(({ href }) => href).join(" ")}`);
           }
         }
       }
     }
-    expect(twice).toEqual([]);
+    expect([twice, wrong]).toEqual([[], []]);
   });
 
   it("lead to the pages beside one whose own pages its language does not have, and never to that one alone", async () => {

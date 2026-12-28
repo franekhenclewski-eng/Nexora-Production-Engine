@@ -7213,13 +7213,42 @@
       ],
       "firstSeenAt": "2026-12-28",
       "lastSeenAt": "2026-12-28",
-      "notes": "Possible duplicate of GF-0241 (title similarity 0.64): verify before merging.",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "No plan puts the start page below another page, but whoever changes the pages of a project may. No way leads to the start page now, and each page stands once in it, whatever lies below what: the test tries the pages of a site in every order of three.",
       "evidence": [
         "test:tests/project-structure.test.ts › stand once in each list of links, whatever somebody puts below what",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5073646190"
+      ],
+      "notes": "Possible duplicate of GF-0241 (title similarity 0.64): verify before merging.",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0246",
+      "title": "For an entry page, the `below` list can omit the current page and show only its siblings",
+      "aliases": [],
+      "graphifyKeys": [
+        "000f210ecbff2fff108da1e3dd97ec3b41aa5a597972a370e10678e648586868"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5073801973"
+      ],
+      "file": "templates/common/src/structure/navigation.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "7a7d964aa39747149773d8fd2cafbcd3c433af10f0873071bea7a2a721a79ae0"
+      ],
+      "firstSeenAt": "2026-12-28",
+      "lastSeenAt": "2026-12-28",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "An entry has no list of the pages beside it: the overview above it leads to the other entries, and a page beside that overview is none of them. A page that lies below itself is no longer named below itself either. The test compares the list of every page in every order of three with the rule that the comment states.",
+      "evidence": [
+        "test:tests/project-structure.test.ts › stand once in each list of links, whatever somebody puts below what",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5073801973"
       ]
     }
   ]

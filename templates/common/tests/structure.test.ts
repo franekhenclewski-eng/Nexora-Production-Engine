@@ -121,6 +121,9 @@ describe("the navigation", () => {
     const at = (one: Page, locale: string, ...pages: Page[]) => navigationOf(structureOf([home, services, ...pages]), placeIn(one, locale), locale).below;
     expect(at(roofs, "en", roofs, flat, floors).map(({ href, current }) => [href, current])).toEqual([["/en/services/roofs/", "page"], ["/en/services/floors/", undefined]]);
     expect(at(floors, "en", floors, walls)).toEqual([]);
+    // The other entries are reached from the overview, and a page beside that is none of them.
+    const archive = page("archive", { parent: "blog", navigation: "none" }, ALL, "blog/archive");
+    expect(navigationOf(structureOf([home, blog, post, archive]), placeIn(post, "en", "bread"), "en").below).toEqual([]);
   });
 
   it("names the start page once where a page lies below it", () => {

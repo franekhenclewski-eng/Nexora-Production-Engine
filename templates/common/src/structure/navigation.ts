@@ -37,7 +37,7 @@ export interface Navigation {
   trail: NavigationEntry[];
   /**
    * The pages below this one, or where the language has none, those that lie below the same page: this one among them, marked, so that
-   * the list is the same on each. Empty where it would be this one alone.
+   * the list is the same on each. Empty where it would be this one alone, and on an entry: its overview leads to the others.
    */
   below: NavigationEntry[];
   /** This page in the languages that it exists in; empty on a site in one language. */
@@ -85,15 +85,15 @@ export function navigationOf(
   const top = pages.filter(({ parent, navigation }) => parent === null && navigation !== "none");
   const main = top.filter(({ navigation }) => navigation === "primary").flatMap(entry);
   const children = (id: string): Page[] => pages.filter(({ parent, type }) => parent === id && type !== "entry");
-  const under = place ? children(place.page.id).flatMap(entry) : [];
-  const beside = under.length === 0 && place?.page.parent ? children(place.page.parent).flatMap(entry) : [];
+  const under = place ? children(place.page.id).filter((page) => page !== place.page).flatMap(entry) : [];
+  const beside = under.length === 0 && place?.page.parent && place.page.type !== "entry" ? children(place.page.parent).flatMap(entry) : [];
   return {
     // The parts of the start page stand first, but take only the places that the other pages leave: they can be scrolled to as well.
     header: [...parts.slice(0, Math.max(0, MAX_HEADER_ENTRIES - main.length)), ...main].slice(0, MAX_HEADER_ENTRIES),
     footer: top.flatMap(entry),
     // Each page once, whatever somebody puts below what; the way begins at the start page, so none leads to it.
     trail: place && way.length > 0 && !start.includes(place.page) ? [...new Set([...start, ...way, place.page])].flatMap(entry) : [],
-    below: beside.some(({ current }) => current !== "page") ? beside : under,
+    below: beside.length > 1 ? beside : under,
     languages:
       locales.length === 1
         ? []
