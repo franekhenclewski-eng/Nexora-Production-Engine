@@ -2,12 +2,12 @@
  * Makes a project of every example brief with the built CLI and holds the result to what Parts I and II of Stage II promise. It takes
  * minutes, network and a browser, so it is no part of `npm test`:
  *
- *   npm run check:projects -- [--framework <id>] [--out <matrix.json>]
+ *   npm run check:projects -- [--framework <id>] [--runtime static|server] [--out <matrix.json>]
  *
  * A ready plan becomes a project of which the install and every check passed, with one commit and a clean Git status, that
  * holds no path of the engine. A blocked plan becomes nothing. One project of each variant is also cloned, and works there
- * without the original; its checks find mistakes that are planted there. CI runs one part for each framework (job
- * generated-projects).
+ * without the original; its checks find mistakes that are planted there. CI runs one part for each variant (job
+ * generated-projects), and a part is given by its framework and its runtime.
  */
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -21,11 +21,17 @@ import { brandCss, renderScaffold } from "../src/generator/render.js";
 import { GenerationResultSchema, PROJECT_CHECKS } from "../src/generator/result.js";
 import type { GenerationResult } from "../src/generator/result.js";
 import { SCAFFOLDS } from "../src/generator/scaffold.js";
+import { projectMetadata } from "../src/generator/metadata.js";
+import { METADATA_FILE } from "../src/generator/project/root.js";
 import { STRUCTURE_FILE } from "../src/generator/structure.js";
-import { buildPlan } from "../src/index.js";
+import { buildPlan, digestPlan } from "../src/index.js";
 import { MAX_PAGE_VERSIONS, pageVersions } from "../src/knowledge/pages.js";
-import { DESIGN_CHARACTERS } from "../src/types.js";
+import { completenessOf, FoundPagesSchema } from "../src/plan/completeness.js";
+import { DESIGN_CHARACTERS, SITE_RUNTIMES } from "../src/types.js";
 import type { ProjectPlan } from "../src/types.js";
+import { exampleBriefs, isChosen, isIn, VARIANTS } from "./example-briefs.js";
+import { expectedPages } from "./planted/pages/expected.js";
+import { defectsBrief, plantPages, RUN_PAGES } from "./planted/pages/plant.js";
 import { misreported, plant, RUN_DESIGN } from "./planted/trial.js";
 
 const ROOT = realpathSync(fileURLToPath(new URL("..", import.meta.url)));
@@ -38,24 +44,6 @@ const CHARACTER_VALUES = DESIGN_CHARACTERS.map((character) => {
   if (values === undefined) throw new Error(`brand.css of the character ${character} has no values to try`);
   return [character, `:root ${values}`];
 });
-
-/** For the variants that no example brief selects. Both companies are made up. */
-const MORE_BRIEFS: Record<string, ProjectBrief> = {
-  "scenario-next-js-static": {
-    project: { name: "Lantern & Oak Joinery", purpose: "Present the work of a joinery" },
-    goals: { primaryOutcome: "More enquiries for fitted furniture" },
-    audience: { primary: "Home owners who renovate" },
-    features: ["Contact form", "Gallery of finished work"],
-    constraints: { preferredStack: "Next.js", hosting: "GitHub Pages" },
-  },
-  "scenario-sveltekit-server": {
-    project: { name: "Klub Żeglarski Przystań", purpose: "Strona klubu ze strefą dla członków", locales: ["pl", "en"] },
-    goals: { primaryOutcome: "Członkowie sami sprawdzają terminy rejsów" },
-    audience: { primary: "Członkowie klubu" },
-    features: ["Logowanie członków", "Kalendarz rejsów"],
-    constraints: { preferredStack: "SvelteKit", hosting: "VPS" },
-  },
-};
 
 /** A site nearly as large as a plan may be. Its pages have made-up names, and it stands in a clone only while one test runs. */
 const LARGE_BRIEF: ProjectBrief = {
@@ -80,10 +68,14 @@ interface Row {
   problems: string[];
 }
 
-const { values: options } = parseArgs({ options: { framework: { type: "string" }, out: { type: "string" } } });
+const { values: options } = parseArgs({ options: { framework: { type: "string" }, runtime: { type: "string" }, out: { type: "string" } } });
 const frameworks = SCAFFOLDS.map(({ id }) => id);
 if (options.framework !== undefined && !frameworks.includes(options.framework)) {
   throw new Error(`Unknown --framework "${options.framework}" (use one of: ${frameworks.join(", ")})`);
+}
+
+if (options.runtime !== undefined && !(SITE_RUNTIMES as readonly string[]).includes(options.runtime)) {
+  throw new Error(`Unknown --runtime "${options.runtime}" (use one of: ${SITE_RUNTIMES.join(", ")})`);
 }
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), "nexora-examples-")));
@@ -792,6 +784,53 @@ function checkCatalogue(project: string, framework: string): string[] {
   }
 }
 
+/**
+ * Whether the check "pages" and the comparison with the plan find what is missing in a site, each defect of tests/planted/pages/
+ * exactly once for each version of a page, and nothing in the same site as the engine writes it. Leaves the sources of the project as
+ * they were, and the last build.
+ */
+function checkPlantedPages(project: string, framework: string, runtime: string): string[] {
+  const scaffold = SCAFFOLDS.find(({ id }) => id === framework);
+  if (scaffold === undefined) throw new Error(`There is no scaffold ${framework}`);
+  const plan = buildPlan(defectsBrief(scaffold.name, runtime));
+  if (plan.readiness === "blocked" || plan.stack.frameworkId !== framework || plan.stack.runtime !== runtime) {
+    throw new Error(`The site for the planted defects is ${plan.readiness}, ${plan.stack.frameworkId} and ${plan.stack.runtime}`);
+  }
+  const { files, frameworkVersion } = renderScaffold(scaffold, plan);
+  const metadata = projectMetadata(plan, scaffold, { planDigest: digestPlan(plan), frameworkVersion, generatedAt: new Date().toISOString() });
+  const own = [...files.filter(({ path }) => ["src/site.ts", STRUCTURE_FILE].includes(path)), { path: METADATA_FILE, content: `${JSON.stringify(metadata, null, 2)}\n` }];
+  const before = own.map(({ path }) => [join(project, path), readFileSync(join(project, path))] as const);
+
+  /** What the check and the comparison say of the site as it stands there now; a text says why there is no answer. */
+  const look = (): { check: string[]; comparison: string[]; unplanned: string[] } | string => {
+    const built = run("npm", ["run", "build"], project);
+    if (built.status !== 0) return `the site for the planted defects cannot be built:\n${lastLines(built.output)}`;
+    const { status, stdout, output } = run(process.execPath, ["--input-type=module", "--eval", RUN_PAGES], project);
+    if (status !== 0) return `the check of the pages ended with ${status}:\n${lastLines(output)}`;
+    const { found, problems } = JSON.parse(stdout.trim().split("\n").at(-1) ?? "") as { found: unknown; problems: string[] };
+    const { problems: comparison, unplanned } = completenessOf(plan, FoundPagesSchema.parse(found));
+    return { check: problems, comparison, unplanned };
+  };
+  let restore = (): void => undefined;
+  try {
+    for (const { path, content } of own) writeFileSync(join(project, path), content);
+    const good = look();
+    if (typeof good === "string") return [good];
+    if (Object.values(good).flat().length > 0) return [`something is reported of a site that has all its pages:\n${JSON.stringify(good, null, 2)}`];
+    restore = plantPages(project, framework, runtime);
+    const bad = look();
+    if (typeof bad === "string") return [bad];
+    const expected = expectedPages(runtime);
+    // A line begins with the page, its language and its address, and no address holds ": ".
+    const wrong = (["check", "comparison"] as const).flatMap((by) => misreported(bad[by].map((line) => line.replace(": ", " :: ")), expected[by]).map((line) => `${by}: ${line}`));
+    if (bad.unplanned.join() !== expected.unplanned.join()) wrong.push(`not in the plan are: ${bad.unplanned.join(", ")}`);
+    return wrong.length === 0 ? [] : [`the pages that are missing or changed were not reported exactly:\n${wrong.join("\n")}`];
+  } finally {
+    restore();
+    for (const [file, content] of before) writeFileSync(file, content);
+  }
+}
+
 /** Whether the test that renders every page of the site ends in its time on a large one. Leaves the project as it was. */
 function checkLargeSite(project: string, framework: string): string[] {
   const plan = buildPlan(LARGE_BRIEF);
@@ -1416,12 +1455,12 @@ function checkClone(project: string, clone: string, variant: string): string[] {
   const measured = run(process.execPath, ["--input-type=module", "--eval", MEASURE], clone);
   const reported = [...TOO_WIDE, "/.catalogue/ar: asks another server for https://other.invalid/a.png"].join();
   if (measured.stdout.trim() !== reported) return [`the responsive check did not report exactly the pages that are too wide, and the one server that is not the site's own:\n${lastLines(measured.output)}`];
-  const framework = variant.split(" ")[0] ?? "";
+  const [framework = "", runtime = ""] = variant.split(" ");
   const wrong = checkCatalogue(clone, framework);
   if (wrong.length > 0) return wrong.map((problem) => `in a clone, ${problem}`);
   // Of each framework once: the runtime changes nothing in that test.
   const large = variant.endsWith(" static") ? checkLargeSite(clone, framework) : [];
-  const misbehaving = [...large, ...checkTypes(clone, framework), ...checkInBrowser(clone, framework)];
+  const misbehaving = [...large, ...checkPlantedPages(clone, framework, runtime), ...checkTypes(clone, framework), ...checkInBrowser(clone, framework)];
   if (misbehaving.length > 0) return misbehaving.map((problem) => `in a clone, ${problem}`);
   if (variant === "astro static") {
     mkdirSync(join(clone, "dist/client"));
@@ -1447,14 +1486,14 @@ function tryDesign(clone: string, framework: string): string[] {
   return wrong.length === 0 ? [] : [`the check of the design did not report exactly the planted mistakes:\n${wrong.join("\n")}`];
 }
 
-const briefs = [
-  ...readdirSync(EXAMPLES).map((file) => ({ name: file.replace(/\.\w+$/, ""), path: join(EXAMPLES, file) })),
-  ...Object.entries(MORE_BRIEFS).map(([name, brief]) => {
-    const path = join(base, `${name}.json`);
-    writeFileSync(path, JSON.stringify(brief));
-    return { name, path };
-  }),
-];
+const files = readdirSync(EXAMPLES);
+const briefs = exampleBriefs().map(({ name, brief }) => {
+  const file = files.find((one) => one.replace(/\.\w+$/, "") === name);
+  if (file !== undefined) return { name, path: join(EXAMPLES, file) };
+  const path = join(base, `${name}.json`);
+  writeFileSync(path, JSON.stringify(brief));
+  return { name, path };
+});
 const planned = briefs.map(({ name, path }) => {
   const planPath = join(base, `${name}.plan.json`);
   const { status, output } = run(process.execPath, [CLI, "plan", path, "--format", "json", "--out", planPath], base);
@@ -1471,7 +1510,7 @@ const cloned = new Set<string>();
 const rows: Row[] = [];
 for (const { name, planPath, plan } of planned) {
   const { frameworkId: framework, runtime } = plan.stack;
-  if (options.framework !== undefined && framework !== options.framework) continue;
+  if (!isChosen(plan, options)) continue;
   const start = performance.now();
   console.log(`${name} (${framework}, ${runtime}, ${plan.readiness}) ...`);
   const row: Row = { brief: name, readiness: plan.readiness, framework, frameworkVersion: null, runtime, status: null, checks: {}, clone: null, durationMs: 0, problems: [] };
@@ -1508,8 +1547,8 @@ for (const { name, planPath, plan } of planned) {
   console.log(row.problems.length === 0 ? `  good after ${(row.durationMs / 1000).toFixed(1)} s` : row.problems.map((problem) => `  ✖ ${problem}`).join("\n"));
 }
 
-const uncovered = SCAFFOLDS.filter(({ id }) => id === (options.framework ?? id))
-  .flatMap(({ id, runtimes }) => runtimes.map((runtime) => `${id} ${runtime}`))
+const uncovered = VARIANTS.filter((variant) => isIn(variant, options))
+  .map(({ framework, runtime }) => `${framework} ${runtime}`)
   .filter((variant) => !rows.some(({ framework, runtime, readiness }) => readiness !== "blocked" && `${framework} ${runtime}` === variant));
 
 const seconds = (value: number | string | null | undefined): string => (typeof value === "number" ? (value / 1000).toFixed(1) : (value ?? "—"));

@@ -178,7 +178,7 @@ is that feature or capability.
 | Id, slug, framework, plan version, time, status, build | As today |
 | Pages and routes: planned, generated, missing, warnings of a page | `pages`: counts, and for each page its id, language, address, state, missing blocks and forms. The check `pages` |
 | Capabilities | `capabilities`: `implemented`, `needs-configuration`, `incomplete` (a part of it is not built or has no content) or `unsupported`, with its pages and where it was tried |
-| Integrations | `integrations`: id of the dependency, provider, `implemented`, `needs-configuration` or `unsupported`, names of the variables |
+| Integrations | `integrations`: id of the dependency, provider, `implemented`, `needs-configuration`, `incomplete` (a part that needs it is not built yet or has no content) or `unsupported`, names of the variables |
 | Missing sections, forms, components | A missing block or form is named with its page. A block without a component cannot be built: the table of the renderer is checked by the types |
 | Assets, content, languages | `assets`: needed, placed, missing. `content`: drafts and missing facts. `locales`: complete, draft or incomplete |
 | Navigation | `links` (every link leads to a page) and `pages` (every page of the plan is reached from the start page) |

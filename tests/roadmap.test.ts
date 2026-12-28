@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { LIMITATIONS } from "../src/generator/limitations.js";
 
 // NEXORA-RM-1 (docs/roadmap/MASTER-ROADMAP.md) since version 1.2: Stage 0 (closed) and Stages I–V, each open stage with
 // measurable exit criteria, a "Depends on" line and Parts that settle those criteria; a Part's detailed tasks live in
@@ -399,6 +400,16 @@ describe("NEXORA-RM-1: stages", () => {
 describe("NEXORA-RM-1: Part documents", () => {
   it("states where Part documents live", () => {
     expect(ROADMAP).toMatch(/`docs\/roadmap\/stage-<n>\/PART-<x>\.md`/);
+  });
+
+  it("has every Stage and Part to which the generator leaves something that a project lacks", () => {
+    const places = new Set(Object.values(LIMITATIONS).flatMap(({ planned }) => planned ?? []));
+    expect(places.size).toBeGreaterThan(0);
+    for (const place of places) {
+      const [, stage = "", part] = /^Stage ([IVX]+)(?:, Part ([IVX]+))?$/.exec(place) ?? [];
+      expect(OPEN_STAGES, place).toContain(stage);
+      if (part !== undefined) expect(roadmapParts(stage).map((one) => one.part), place).toContain(part);
+    }
   });
 
   it("docs/roadmap holds only the roadmap and stage folders of Part documents", () => {

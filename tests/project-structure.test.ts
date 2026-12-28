@@ -11,9 +11,10 @@ import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadBriefFile } from "../src/brief/load.js";
 import type { ProjectBrief } from "../src/brief/schema.js";
-import { pagesWithoutLink, projectPages } from "../src/generator/structure.js";
+import { projectPages } from "../src/generator/structure.js";
 import { buildPlan } from "../src/index.js";
 import { MAX_HEADER_ENTRIES, NAMED_LANGUAGES, pageVersions } from "../src/knowledge/pages.js";
+import { pagesWithoutLink } from "../src/plan/completeness.js";
 import type { PlannedPage, PlannedSite, ProjectPlan } from "../src/types.js";
 import { DRAFT_BRIEFS } from "./draft-briefs.js";
 
@@ -106,6 +107,8 @@ describe("the pages of a plan in a project", () => {
       const missed = places.filter(({ address }) => !reached.has(address)).map(({ page }) => page);
       // The result of a run names them, and it asks the engine and not the functions of the project.
       expect(new Set(pagesWithoutLink(plan.site).map(({ id }) => id))).toEqual(new Set(missed.map(({ id }) => id)));
+      // So does nexora.project.json, from which the check `pages` knows which of them has to be found.
+      expect(new Set(projectPages(plan).pages.filter(({ linked }) => !linked).map(({ id }) => id))).toEqual(new Set(missed.map(({ id }) => id)));
       expect(missed.filter(({ type, navigation, parent }) => type !== "function" || navigation !== "none" || parent !== null).map(({ id }) => id)).toEqual([]);
       expect(plan.profile.locales.every((locale) => reached.has(localePath(locale)))).toBe(true);
     }

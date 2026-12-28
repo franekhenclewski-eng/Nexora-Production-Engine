@@ -294,7 +294,7 @@ describe("the metadata of a project", () => {
   it("states what the project is and what it was made from, and nothing else of the brief", () => {
     const plan = planOf({ name: "Studio", locales: ["pl"], features: ["Contact form"], constraints: { preferredStack: "SvelteKit", mustUse: ["Sanity"], hosting: "Vercel" } });
     expect(projectMetadata(plan, svelte, made)).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       slug: "studio",
       name: "Studio",
       framework: { id: "sveltekit", version: "7.5.3" },
@@ -304,11 +304,11 @@ describe("the metadata of a project", () => {
       commerceId: null,
       locales: ["pl"],
       pages: [
-        { id: "home", type: "home", access: "public", versions: [{ locale: "pl", address: "/" }], blocks: ["introduction"], forms: [] },
-        { id: "contact", type: "content", access: "public", versions: [{ locale: "pl", address: "/kontakt/" }], blocks: ["contact-form"], forms: ["contact-form"] },
-        { id: "privacy", type: "legal", access: "public", versions: [{ locale: "pl", address: "/polityka-prywatnosci/" }], blocks: ["privacy"], forms: [] },
+        { id: "home", type: "home", access: "public", linked: true, versions: [{ locale: "pl", address: "/" }], blocks: [{ id: "introduction", form: null, needs: [] }] },
+        { id: "contact", type: "content", access: "public", linked: true, versions: [{ locale: "pl", address: "/kontakt/" }], blocks: [{ id: "contact-form", form: "contact-form", needs: ["form-email-delivery"] }] },
+        { id: "privacy", type: "legal", access: "public", linked: true, versions: [{ locale: "pl", address: "/polityka-prywatnosci/" }], blocks: [{ id: "privacy", form: null, needs: [] }] },
       ],
-      everywhere: ["editing"],
+      everywhere: [{ id: "editing", form: null, needs: ["cms-access"] }],
       plan: { schemaVersion: 1, digest: made.planDigest },
       engineVersion: plan.engineVersion,
       scaffold: { id: "sveltekit", version: 7 },
@@ -326,7 +326,7 @@ describe("the metadata of a project", () => {
     const { pages, everywhere } = projectMetadata(plan, astro, made);
     expect(pages.find(({ type }) => type === "home")?.versions).toEqual([{ locale: "en", address: "/" }, { locale: "pt-BR", address: "/pt-br/" }]);
     expect(pages.find(({ type }) => type === "entry")?.versions).toEqual([{ locale: "en", address: "/blog/:entry/" }, { locale: "pt-BR", address: "/pt-br/blog/:entry/" }]);
-    expect(everywhere).toEqual(plan.site.everywhere.map(({ id }) => id));
+    expect(everywhere).toEqual(plan.site.everywhere.map(({ id, form, needs }) => ({ id, form, needs })));
     expect(JSON.stringify({ pages, everywhere })).not.toContain("Falconry weekends");
   });
 
@@ -337,14 +337,24 @@ describe("the metadata of a project", () => {
   it("is refused by its schema when a part is missing or of another kind", () => {
     const good = projectMetadata(planOf(), astro, made);
     expect(ProjectMetadataSchema.safeParse(good).success).toBe(true);
-    for (const change of [{ schemaVersion: 2 }, { slug: "../x" }, { locales: [] }, { runtime: "edge" }, { plan: { schemaVersion: 1, digest: "0" } }, { generatedAt: "today" }, { cmsId: undefined }, { pages: [] }, { pages: good.pages.map((page) => ({ ...page, access: "secret" })) }, { everywhere: undefined }]) {
+    for (const change of [{ schemaVersion: 1 }, { slug: "../x" }, { locales: [] }, { runtime: "edge" }, { plan: { schemaVersion: 1, digest: "0" } }, { generatedAt: "today" }, { cmsId: undefined }, { pages: [] }, { pages: good.pages.map((page) => ({ ...page, access: "secret" })) }, { everywhere: undefined }]) {
       expect(ProjectMetadataSchema.safeParse({ ...good, ...change }).success, JSON.stringify(change)).toBe(false);
     }
   });
 });
 
 describe("the result of the harness", () => {
-  const passed = { schemaVersion: 2, status: "passed", startedAt: "2026-12-23T10:00:00.000Z", node: "v24.22.3", checks: HARNESS_CHECKS.map((id) => ({ id, status: "passed", durationMs: 1, details: [] as string[] })) };
+  const passed = {
+    schemaVersion: 3,
+    status: "passed",
+    startedAt: "2026-12-23T10:00:00.000Z",
+    node: "v24.22.3",
+    checks: HARNESS_CHECKS.map((id) => ({ id, status: "passed", durationMs: 1, details: [] as string[] })),
+    pages: { versions: [], unplanned: { pages: [], forms: [] } },
+    findings: [],
+    tests: null,
+    open: null,
+  };
   const problems = (value: unknown): string[] => {
     const result = HarnessResultSchema.safeParse(value);
     return result.success ? [] : result.error.issues.map(({ path }) => path.join("."));
@@ -359,11 +369,31 @@ describe("the result of the harness", () => {
     expect(problems({ ...passed, checks: [{ ...passed.checks[0], id: "install" }, ...passed.checks.slice(1)] })).toEqual(["checks.0.id"]);
   });
 
-  it("of version 1, which had no check of the design, is refused at its version", () => {
-    const old = { ...passed, schemaVersion: 1 };
-    expect(problems(old)).toEqual(["schemaVersion"]);
-    // As the harness of an older project writes it.
-    expect(problems({ ...old, checks: passed.checks.filter(({ id }) => id !== "design") })).toContain("schemaVersion");
+  it("of another version is refused for that alone, as the harness of an older project writes it", () => {
+    for (const schemaVersion of [1, 2, 4]) {
+      const { pages: _pages, findings: _findings, tests: _tests, open: _open, ...old } = { ...passed, schemaVersion, checks: passed.checks.filter(({ id }) => id !== "pages") };
+      expect(readHarnessResult(JSON.stringify(old), 0)).toEqual({ ok: false, problems: [`it has version ${schemaVersion} of the format, and this engine reads version 3`] });
+      expect(problems({ ...passed, schemaVersion })).toEqual(["schemaVersion"]);
+    }
+  });
+
+  it("says what its check of the pages found, unless that was skipped", () => {
+    const withPages = (status: string, pages: unknown): string[] => problems({ ...passed, status: status === "passed" ? "passed" : "failed", checks: passed.checks.map((check) => (check.id === "pages" ? { ...check, status } : check)), pages });
+    expect(withPages("passed", null)).toEqual(["pages"]);
+    expect(withPages("skipped", passed.pages)).toEqual(["pages"]);
+    expect(withPages("skipped", null)).toEqual([]);
+    // One that failed has found something, or ended before it did.
+    for (const pages of [passed.pages, null]) expect(withPages("failed", pages)).toEqual([]);
+  });
+
+  it("holds findings of closed kinds, whole numbers of tests and the open points of the content", () => {
+    expect(problems({ ...passed, findings: [{ kind: "secret", message: "x".repeat(501) }], tests: { total: 3, passed: 2 }, open: { required: 1, total: 2, points: [{ id: "home/introduction", what: "text", required: true }] } })).toEqual([]);
+    expect(problems({ ...passed, findings: [{ kind: "opinion", message: "x" }] })).toEqual(["findings.0.kind"]);
+    expect(problems({ ...passed, findings: [{ kind: "secret", message: "x".repeat(502) }] })).toEqual(["findings.0.message"]);
+    expect(problems({ ...passed, findings: Array.from({ length: 41 }, () => ({ kind: "secret", message: "x" })) })).toEqual(["findings"]);
+    expect(problems({ ...passed, tests: { total: 1.5, passed: -1 } })).toEqual(["tests.total", "tests.passed"]);
+    expect(problems({ ...passed, open: { required: 0, total: 2001, points: Array.from({ length: 2001 }, () => 1) } })).toEqual(["open.points"]);
+    for (const place of ["pages", "findings", "tests", "open"]) expect(problems({ ...passed, [place]: undefined }), place).toEqual([place]);
   });
 
   it("is refused for the number of its checks before these are judged one by one", () => {
@@ -396,11 +426,11 @@ describe("the result of the harness", () => {
 
   it("counts only when the exit code agrees with it, and a wrong file is not quoted", () => {
     const failed = { ...passed, status: "failed", checks: [{ ...passed.checks[0], status: "failed" }, ...passed.checks.slice(1)] };
-    expect(readHarnessResult(JSON.stringify(passed), 0)).toMatchObject({ ok: true, checks: passed.checks });
+    expect(readHarnessResult(JSON.stringify(passed), 0)).toEqual({ ok: true, result: passed });
     expect(readHarnessResult(JSON.stringify(failed), 1)).toMatchObject({ ok: true });
     for (const code of [1, 3, null]) expect(readHarnessResult(JSON.stringify(passed), code)).toEqual({ ok: false, problems: [`it says "passed", but the exit code is ${code}`] });
     expect(readHarnessResult(JSON.stringify(failed), 0)).toEqual({ ok: false, problems: ['it says "failed", but the exit code is 0'] });
-    for (const text of ["", "{ private words", "null", "[]", '{"schemaVersion":2}']) {
+    for (const text of ["", "{ private words", "null", "[]", '{"schemaVersion":3}']) {
       const result = readHarnessResult(text, 0);
       expect(result.ok, text).toBe(false);
       expect(JSON.stringify(result), text).not.toContain("private words");
@@ -409,7 +439,7 @@ describe("the result of the harness", () => {
 });
 
 const GENERATED: GenerationResult = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   generationId: "0123456789ab",
   status: "generated",
   dryRun: false,
@@ -426,11 +456,42 @@ const GENERATED: GenerationResult = {
   files: ["README.md", "package.json"],
   commit: "b".repeat(40),
   secrets: { exampleFile: ".env.example", ignored: true, variables: ["CONTENT_KEY"] },
+  planned: { pages: 1, versions: 1, forms: 0 },
+  pages: {
+    planned: { pages: 1, versions: 1, forms: 0 },
+    complete: 1,
+    needsConfiguration: 0,
+    incomplete: 0,
+    unsupported: 0,
+    missing: 0,
+    versions: [{ page: "home", locale: "en", address: "/", type: "home", state: "complete", reason: null, missingBlocks: [], missingForms: [], open: [], linked: true, entries: null }],
+  },
+  capabilities: [],
+  integrations: [],
+  assets: { needed: [], placed: 0, missing: 0 },
+  content: { drafts: [], missing: [] },
+  locales: [{ locale: "en", state: "complete", openTexts: 0, openTitles: 0, interfaceWords: true }],
   checks: PROJECT_CHECKS.map((id) => ({ id, status: "passed", durationMs: 1000, details: [], log: null })),
+  tests: { total: 12, passed: 12 },
+  findings: [],
   results: "/home/me/nexora_projects/.nexora/results/acme",
   problem: null,
   warnings: [],
-  limitations: ["Nothing is finished"],
+  limitations: [{ id: "hosting", description: "No hosting is chosen yet", impact: "It cannot be put online", severity: "medium", disposition: "needs-decision", planned: null, about: [] }],
+};
+/** Of a run that did not compare a built site with its plan. */
+const NOT_COMPARED = { pages: null, capabilities: null, integrations: null, assets: null, content: null, locales: null } as const;
+const [START] = GENERATED.pages?.versions ?? [];
+if (START === undefined) throw new Error("no page");
+/** What can be open of a plan, each alone. */
+const OPEN: Record<string, Partial<GenerationResult>> = {
+  pages: { pages: { planned: { pages: 1, versions: 1, forms: 0 }, complete: 0, needsConfiguration: 0, incomplete: 1, unsupported: 0, missing: 0, versions: [{ ...START, state: "incomplete", reason: "not-built", open: [{ block: "introduction", state: "not-built" }] }] } },
+  capabilities: { capabilities: [{ id: "contact-form", kind: "capability", state: "incomplete", reason: "not-built", pages: ["home"], evidence: "not-tried", by: [] }] },
+  integrations: { integrations: [{ id: "cms-access", providerId: "sanity", state: "needs-configuration", reason: null, variables: ["CONTENT_TOKEN"], pages: ["home"] }] },
+  assets: { assets: { needed: [{ page: "home", block: "gallery", kind: "picture" }], placed: 0, missing: 1 } },
+  drafts: { content: { drafts: [{ page: "home", block: "introduction", locale: "en", what: "text" }], missing: [] } },
+  texts: { content: { drafts: [], missing: [{ page: "home", block: null, locale: "en", what: "title" }] } },
+  locales: { locales: [{ locale: "is", state: "incomplete", openTexts: 0, openTitles: 0, interfaceWords: false }] },
 };
 
 describe("the result of a generation", () => {
@@ -445,21 +506,47 @@ describe("the result of a generation", () => {
     for (const status of ["failed", "blocked", "would-generate"] as const) expect(valid({ status })).toBe(false);
   });
 
+  it("has warnings as soon as one place of the plan is open, and only then", () => {
+    const valid = (change: Partial<GenerationResult>): boolean => GenerationResultSchema.safeParse({ ...GENERATED, ...change }).success;
+    for (const [place, change] of Object.entries(OPEN)) {
+      expect([valid(change), valid({ ...change, status: "generated-with-warnings" })], place).toEqual([false, true]);
+    }
+    expect(valid({ status: "generated-with-warnings" })).toBe(false);
+  });
+
+  it("knows all six places of the comparison or none, and a project that was made has them", () => {
+    const issues = (change: Partial<GenerationResult>): string[] | undefined => GenerationResultSchema.safeParse({ ...GENERATED, ...change }).error?.issues.map(({ path }) => path.join("."));
+    const failed: Partial<GenerationResult> = { status: "failed", problem: { code: "x", message: "y", details: [] }, commit: null, destination: { path: "/x", created: false } };
+    expect(issues(failed)).toBeUndefined();
+    expect(issues({ ...failed, ...NOT_COMPARED })).toBeUndefined();
+    for (const place of ["pages", "capabilities", "integrations", "assets", "content", "locales"]) expect(issues({ ...failed, [place]: null }), place).toEqual(["pages"]);
+    expect(issues(NOT_COMPARED)).toEqual(["status"]);
+    expect(issues({ planned: null })).toEqual(["status"]);
+  });
+
+  it("says of each limitation where it is built, or that somebody else has to act", () => {
+    const [limitation] = GENERATED.limitations;
+    if (limitation === undefined) throw new Error("no limitation");
+    const valid = (change: object): boolean => GenerationResultSchema.safeParse({ ...GENERATED, limitations: [{ ...limitation, ...change }] }).success;
+    expect([valid({}), valid({ disposition: "needs-client" }), valid({ disposition: "later-part", planned: "Stage II, Part III" }), valid({ disposition: "later-stage", planned: "Stage III" })]).toEqual([true, true, true, true]);
+    for (const change of [{ planned: "Stage III" }, { disposition: "later-part" }, { disposition: "later-stage" }, { severity: "critical" }, { id: "something" }]) expect(valid(change), JSON.stringify(change)).toBe(false);
+  });
+
   it("names a field that an older result of the same version does not have yet, and ignores one it does not know", () => {
     const { design: _added, ...older } = GENERATED;
     expect(GenerationResultSchema.safeParse(older).error?.issues.map(({ path }) => path)).toEqual([["design"]]);
     expect(GenerationResultSchema.parse({ ...GENERATED, later: 1 })).toEqual(GENERATED);
   });
 
-  it("is refused at its version when that is the one from before the check of the design", () => {
-    expect(GenerationResultSchema.safeParse({ ...GENERATED, schemaVersion: 1 }).error?.issues.map(({ path }) => path)).toEqual([["schemaVersion"]]);
+  it("is refused at its version when that is an older one", () => {
+    for (const schemaVersion of [1, 2]) expect(GenerationResultSchema.safeParse({ ...GENERATED, schemaVersion }).error?.issues.map(({ path }) => path)).toEqual([["schemaVersion"]]);
   });
 
   it("does not contradict itself", () => {
     const valid = (change: Partial<GenerationResult>): boolean => GenerationResultSchema.safeParse({ ...GENERATED, ...change }).success;
     const problem = { code: "x", message: "y", details: [] };
     const warnings = ["careful"];
-    const nothing = { commit: null, checks: [], destination: { path: "/x", created: false } };
+    const nothing = { ...NOT_COMPARED, commit: null, checks: [], destination: { path: "/x", created: false } };
     const good: Partial<GenerationResult>[] = [
       { status: "generated-with-warnings", warnings },
       { ...nothing, status: "would-generate", dryRun: true },
@@ -497,8 +584,10 @@ describe("renderGenerationReport", () => {
   it("shows a generated project with its place, commit and checks", () => {
     const report = renderGenerationReport(GENERATED);
     expect(report).toContain("# NEXORA project generation: Acme\n\n> **GENERATED** — ");
-    for (const part of ["- Project: `acme`\n", "- Files: 2, in the first commit `", "contract version 1", "- Run: `0123456789ab`, engine 0.2.0, Node.js `v24.22.3`, 21.3 s", "- Place: `/home/me/nexora_projects/acme`", "- Result and logs: `/home/me/nexora_projects/.nexora/results/acme`", "planned without a date", "`.env`, which Git ignores; ", `\`${"b".repeat(40)}\``, "| install | passed | 1.0 s |", "| design | passed | 1.0 s |", "it needs `CONTENT_KEY`", "- Nothing is finished", "- Scaffold: `astro`, version 1 (framework `7.5.3`, static)", "- Hosting: not-chosen — No hosting is chosen yet"]) expect(report).toContain(part);
-    expect(report).not.toMatch(/## (?:Problem|Warnings)/);
+    for (const part of ["- Project: `acme`\n", "- Files: 2, in the first commit `", "contract version 1", "- Run: `0123456789ab`, engine 0.2.0, Node.js `v24.22.3`, 21.3 s", "- Place: `/home/me/nexora_projects/acme`", "- Result and logs: `/home/me/nexora_projects/.nexora/results/acme`", "planned without a date", "`.env`, which Git ignores; ", `\`${"b".repeat(40)}\``, "| install | passed | 1.0 s |", "| design | passed | 1.0 s |", "it needs `CONTENT_KEY`", "- Scaffold: `astro`, version 1 (framework `7.5.3`, static)", "- Hosting: not-chosen — No hosting is chosen yet"]) expect(report).toContain(part);
+    expect(report).not.toMatch(/## (?:Problem|Warnings|Functions|Connections|Texts)/);
+    expect(report).toContain("## Pages\n\n1 pages in 1 versions, with 0 forms: 1 complete, 0 to be configured, 0 incomplete, 0 with a part that a plan alone cannot build, 0 missing.\n\n## Limitations\n\n| What | Effect | Severity | What happens next |\n| --- | --- | --- | --- |\n| No hosting is chosen yet | It cannot be put online | medium | somebody has to decide |\n");
+    expect(report).toContain("- Unit tests of the project: 12 of 12 passed\n");
     expect(renderGenerationReport({ ...GENERATED, stack: GENERATED.stack && { ...GENERATED.stack, runtime: "server" } })).toContain("(framework `7.5.3`, server)");
   });
 
@@ -508,12 +597,30 @@ describe("renderGenerationReport", () => {
     expect(report).toContain("\n- Design: `warm`, with the client's main colour `#ffd400`\n  - Dark text\n  - A darker \\*border\\*\n- Files: ");
   });
 
+  it("shows what is open of the plan, each part under its own heading and at most forty lines of each", () => {
+    const report = renderGenerationReport({ ...GENERATED, ...Object.assign({}, ...Object.values(OPEN)) as Partial<GenerationResult>, status: "generated-with-warnings" });
+    expect(report.match(/^## .*/gm)).toEqual(["## Checks", "## Pages", "## Functions", "## Connections", "## Texts, files and languages", "## Limitations"]);
+    for (const part of [
+      "every check passed. Read what is still open below.",
+      "| home | en | / | incomplete: not built yet | introduction \\(not-built\\) |",
+      "| contact-form | incomplete: not built yet | home | no |",
+      "| cms-access | sanity | needs-configuration | CONTENT\\_TOKEN | home |",
+      "- Texts: 0 missing, 0 drafts; titles: 1 missing\n- Files: 1 places, 0 filled \\(home, gallery: picture\\)\n- is: incomplete, 0 open texts, 0 open titles, no words of the interface\n",
+      "| home | — | en | title missing |",
+    ]) expect(report).toContain(part);
+
+    const versions = Array.from({ length: 43 }, (_, index) => ({ ...START, page: `page-${index}`, state: "missing" as const }));
+    const long = renderGenerationReport({ ...GENERATED, status: "generated-with-warnings", pages: { planned: { pages: 43, versions: 43, forms: 0 }, complete: 0, needsConfiguration: 0, incomplete: 0, unsupported: 0, missing: 43, versions } });
+    expect(long.match(/^\| page-\d+ /gm)).toHaveLength(40);
+    expect(long).toContain("\n\nand 3 more\n");
+  });
+
   it("shows the warnings, the planning date, secrets that Git does not ignore and why a check was skipped", () => {
     const checks = GENERATED.checks.map((check) => (check.id === "links" ? { ...check, status: "skipped" as const, details: ["there is no build"] } : check));
     const plan = GENERATED.plan && { ...GENERATED.plan, planningDate: "2026-12-23" };
     // A check that passed can say something, too; that stands in result.json only.
     checks[1] = { id: "project", status: "passed", durationMs: 1, details: ["all well"], log: null };
-    checks[7] = { id: "responsive", status: "skipped", durationMs: 1, details: [], log: null };
+    checks[8] = { id: "responsive", status: "skipped", durationMs: 1, details: [], log: null };
     const report = renderGenerationReport({ ...GENERATED, status: "generated-with-warnings", warnings: ["careful"], plan, checks, secrets: { exampleFile: ".env.example", ignored: false, variables: [] } });
     for (const part of ["> **GENERATED WITH WARNINGS** — ", "## Warnings\n\n- careful\n", "planned on 2026-12-23", "which Git does **not** ignore; it needs none yet (`.env.example`)", "links:\n\n- there is no build\n"]) expect(report).toContain(part);
     for (const part of ["all well", "responsive:"]) expect(report).not.toContain(part);
@@ -526,8 +633,9 @@ describe("renderGenerationReport", () => {
     expect(failed).toContain("> **FAILED** — no project was made.");
     for (const part of ["Place it would have: `/p/acme`", "| build | failed |", "build:\n\n- error in page", "Not every check passed (`checks-failed`)"]) expect(failed).toContain(part);
     expect(renderGenerationReport({ ...GENERATED, status: "blocked" })).toContain("> **BLOCKED**");
-    const dry = renderGenerationReport({ ...GENERATED, status: "would-generate", dryRun: true, commit: null });
-    for (const part of ["> **DRY RUN**", "- Files it would write: 2\n"]) expect(dry).toContain(part);
+    const dry = renderGenerationReport({ ...GENERATED, ...NOT_COMPARED, status: "would-generate", dryRun: true, commit: null });
+    expect(dry).not.toContain("## Pages");
+    for (const part of ["> **DRY RUN**", "- Planned: 1 pages in 1 versions, with 0 forms\n", "- Files it would write: 2\n"]) expect(dry).toContain(part);
     expect(failed).not.toContain("GENERATED");
   });
 
@@ -543,14 +651,15 @@ describe("renderGenerationReport", () => {
       problem: { code: "checks-failed", message: hostile, details: [hostile] },
       checks: [{ id: "build", status: "failed", durationMs: 1, details: [hostile], log: null }],
       warnings: [hostile],
-      limitations: [hostile],
+      pages: GENERATED.pages && { ...GENERATED.pages, complete: 0, missing: 1, versions: [{ ...START, state: "missing", address: hostile }] },
+      limitations: GENERATED.limitations.map((limitation) => ({ ...limitation, description: hostile })),
     });
-    expect(report.match(/^#+ .*/gm)).toEqual([expect.stringMatching(/^# NEXORA project generation: \\# &lt;img/), "## Problem", "## Checks", "## Warnings", "## Limitations"]);
+    expect(report.match(/^#+ .*/gm)).toEqual([expect.stringMatching(/^# NEXORA project generation: \\# &lt;img/), "## Problem", "## Checks", "## Pages", "## Warnings", "## Limitations"]);
     expect(report).not.toMatch(/<img|(?<!\\)\[a|(?<!\\)`c(?!hecks-failed|alm)/);
   });
 
   it("can be made of a run that ended before it knew anything", () => {
-    const nothing = { project: null, plan: null, stack: null, scaffold: null, design: null, destination: null, files: [], commit: null, secrets: null, checks: [], results: null, limitations: [] };
+    const nothing = { ...NOT_COMPARED, planned: null, tests: null, project: null, plan: null, stack: null, scaffold: null, design: null, destination: null, files: [], commit: null, secrets: null, checks: [], results: null, limitations: [] };
     const report = renderGenerationReport({ ...GENERATED, ...nothing, status: "failed", problem: { code: "plan-invalid", message: "No plan", details: ["it is empty"] } });
     expect(report).toContain("## Problem\n\nNo plan (`plan-invalid`)\n\n- it is empty\n");
     expect(report).not.toMatch(/null|undefined/);

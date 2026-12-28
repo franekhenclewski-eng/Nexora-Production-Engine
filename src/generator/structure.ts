@@ -1,4 +1,5 @@
-import type { PlannedBlock, PlannedPage, PlannedSite, ProjectPlan } from "../types.js";
+import { addressOf, pagesWithoutLink } from "../plan/completeness.js";
+import type { PlannedBlock, ProjectPlan } from "../types.js";
 
 /** The data file of a project: its pages, what stands on them and its forms. No template holds it. */
 export const STRUCTURE_FILE = "src/structure/pages.ts";
@@ -27,38 +28,26 @@ export const structure: Structure = ${JSON.stringify(structure, null, 2)};
 `;
 }
 
-/**
- * The pages that no link of a project leads to: they are opened by a control, such as the basket, or by another system. Header and
- * footer name the pages of the top level that have a place there, and each page those below it. A page of an entry is none of them.
- */
-export function pagesWithoutLink({ pages }: PlannedSite): PlannedPage[] {
-  const isLinked = ({ type, navigation, parent }: PlannedPage): boolean => {
-    if (type === "home" || (parent === null && navigation !== "none")) return true;
-    const above = pages.find(({ id }) => id === parent);
-    return above !== undefined && isLinked(above);
-  };
-  return pages.filter((page) => page.type !== "entry" && !isLinked(page));
-}
-
+interface ProjectBlock { id: string; form: string | null; needs: string[] }
 export interface ProjectPages {
-  pages: { id: string; type: string; access: string; versions: { locale: string; address: string }[]; blocks: string[]; forms: string[] }[];
-  /** Ids of the blocks that stand on every page. */
-  everywhere: string[];
+  pages: { id: string; type: string; access: string; linked: boolean; versions: { locale: string; address: string }[]; blocks: ProjectBlock[] }[];
+  /** The blocks that stand on every page. */
+  everywhere: ProjectBlock[];
 }
 
 /** The pages for nexora.project.json: by their ids, without a title. The page of an entry has ":entry" in its address. */
 export function projectPages({ site, profile: { locales } }: ProjectPlan): ProjectPages {
-  const formsOf = (blocks: readonly PlannedBlock[]): string[] => blocks.flatMap(({ form }) => form ?? []);
+  const withoutLink = pagesWithoutLink(site);
+  const partsOf = (blocks: readonly PlannedBlock[]): ProjectBlock[] => blocks.map(({ id, form, needs }) => ({ id, form, needs }));
   return {
-    pages: site.pages.map(({ id, type, access, versions, blocks }) => ({
-      id,
-      type,
-      access,
-      // The start page of the first language is "/", of any other one "/<language>/".
-      versions: versions.map(({ locale, path }) => ({ locale, address: ["", ...(locale === locales[0] ? [] : [locale.toLowerCase()]), ...(path === "" ? [] : [path]), ""].join("/") })),
-      blocks: blocks.map((block) => block.id),
-      forms: formsOf(blocks),
+    pages: site.pages.map((page) => ({
+      id: page.id,
+      type: page.type,
+      access: page.access,
+      linked: !withoutLink.includes(page),
+      versions: page.versions.map(({ locale, path }) => ({ locale, address: addressOf(locale, path, locales) })),
+      blocks: partsOf(page.blocks),
     })),
-    everywhere: site.everywhere.map(({ id }) => id),
+    everywhere: partsOf(site.everywhere),
   };
 }

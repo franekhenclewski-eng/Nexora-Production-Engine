@@ -1,0 +1,41 @@
+/**
+ * What has to be reported of a site with the defects of plant.ts, each line exactly once: the page with its language and address, and
+ * the reason. `check` is the check "pages", which knows only nexora.project.json; `comparison` holds the site to the plan itself, so
+ * it alone finds two titles that changed places, and a page that both files of the project lack.
+ */
+type Line = readonly [where: string, reason: string];
+export interface ExpectedReport { check: Line[]; comparison: Line[]; unplanned: string[] }
+
+/** The same words from both. */
+const BOTH: readonly Line[] = [
+  ["team@pl /zespol/", "answered with status 404"],
+  ["team@en /en/team/", "answered with status 404"],
+  ["prices@pl /cennik/", "answered with status 404"],
+  ["services@pl /uslugi/", 'the block "services" is missing'],
+  ["services@en /en/services/", 'the block "services" is missing'],
+  ["contact@pl /kontakt/", 'the form "contact-form" is missing'],
+  ["contact@en /en/contact/", 'the form "contact-form" is missing'],
+  ["home@pl /", 'the block "newsletter" does not name what it needs'],
+  ["home@en /en/", 'the block "newsletter" does not name what it needs'],
+  ["faq@en /en/faq/", "answered with status 404"],
+  ["history@pl /historia/", "no link leads to it"],
+  ["history@en /en/history/", "no link leads to it"],
+];
+/** What the server makes at each request, without the route that does it. */
+const WITH_SERVER: readonly Line[] = [
+  ["payment-result@pl /wynik-platnosci/", "answered with status 404"],
+  ["payment-result@en /en/payment-result/", "answered with status 404"],
+];
+const COMPARISON_ONLY: readonly Line[] = [
+  ["partners@pl /partnerzy/", "its heading is not the title in the plan"],
+  ["partners@en /en/partners/", "its heading is not the title in the plan"],
+  ["certificates@pl /certyfikaty/", "its heading is not the title in the plan"],
+  ["certificates@en /en/certificates/", "its heading is not the title in the plan"],
+  ["careers@pl /kariera/", "the check did not look for it"],
+  ["careers@en /en/careers/", "the check did not look for it"],
+];
+
+export function expectedPages(runtime: string): ExpectedReport {
+  const both = [...BOTH, ...(runtime === "server" ? WITH_SERVER : [])];
+  return { check: both, comparison: [...both, ...COMPARISON_ONLY], unplanned: ["/cennik-x/"] };
+}

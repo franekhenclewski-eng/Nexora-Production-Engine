@@ -51,15 +51,15 @@ export function plant(project: string, framework: string): void {
   replaceIn(join(project, "src/design/classes.ts"), LOOKS);
 }
 
-/** What the check has reported although it is no mistake, and the mistakes that it has not reported exactly once. */
-export function misreported(findings: readonly string[]): string[] {
+/** What a check has reported although it is no mistake, and the mistakes that it has not reported exactly once. */
+export function misreported(findings: readonly string[], all: readonly (readonly [mark: string, reason: string])[] = EXPECTED): string[] {
   const isAbout = (finding: string, [mark, reason]: readonly [string, string]): boolean => {
     const [subject = "", explanation = ""] = finding.split(" :: ");
     return subject.includes(mark) && explanation.includes(reason);
   };
   return [
-    ...findings.filter((finding) => EXPECTED.filter((expected) => isAbout(finding, expected)).length !== 1).map((finding) => `reported by mistake: ${finding}`),
-    ...EXPECTED.map((expected) => ({ expected, count: findings.filter((finding) => isAbout(finding, expected)).length }))
+    ...findings.filter((finding) => all.filter((expected) => isAbout(finding, expected)).length !== 1).map((finding) => `reported by mistake: ${finding}`),
+    ...all.map((expected) => ({ expected, count: findings.filter((finding) => isAbout(finding, expected)).length }))
       .filter(({ count }) => count !== 1)
       .map(({ expected, count }) => `reported ${count} times: ${expected.join(" :: ")}`),
   ];

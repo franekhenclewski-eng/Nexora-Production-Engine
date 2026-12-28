@@ -1,10 +1,11 @@
 // A scaffold for the tests of the generator. Its one package lies in the project itself, so npm ci needs no network, and its
 // harness does what harness/behaviour.json says.
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { gzipSync } from "node:zlib";
 import type { Scaffold } from "../src/generator/scaffold.js";
+import type { BlockState, FoundPages } from "../src/plan/completeness.js";
 
 export interface Behaviour {
   /** Checks that fail; "build" also has the checks that need it skipped. */
@@ -17,11 +18,34 @@ export interface Behaviour {
   hang?: boolean;
   /** A message with which it ends before its first check. */
   crash?: string;
+  /** The state of every block that it finds; "complete" without it. */
+  state?: BlockState;
 }
+
+/**
+ * What the check "pages" finds in the project in this folder when all of it is there: code for a harness, which has no package. The
+ * addresses, blocks, forms and needs come from nexora.project.json, the headings from the pages of the project. Each list has one entry.
+ */
+export const FOUND_IN = `function foundIn(folder, readFileSync, state = "complete") {
+  const { name, pages, everywhere } = JSON.parse(readFileSync(folder + "/nexora.project.json", "utf8"));
+  const data = readFileSync(folder + "/src/structure/pages.ts", "utf8");
+  const own = JSON.parse(data.slice(data.indexOf(" = {") + 3, data.lastIndexOf(";"))).pages;
+  const headingOf = ({ id, type }, locale) => (type === "home" ? name : own.find((page) => page.id === id)?.versions.find((version) => version.locale === locale)?.title) ?? id;
+  return {
+    versions: pages.flatMap((page) => page.versions.map(({ locale, address }) => ({
+      page: page.id, locale, address, status: 200, lang: locale, heading: headingOf(page, locale), linked: page.linked, noindex: false, description: false,
+      blocks: [...page.blocks, ...everywhere].map(({ id, form, needs }) => ({ id, state, form: form === null ? null : { id: form, place: "notice" }, needs })),
+      entries: page.type === "entry" ? { found: 1, looked: [address.replace(":entry", "first")] } : null,
+    }))),
+    unplanned: { pages: [], forms: [] },
+  };
+}`;
+export const foundIn = (folder: string): FoundPages => (new Function(`${FOUND_IN}\nreturn foundIn;`)() as (folder: string, read: typeof readFileSync) => FoundPages)(folder, readFileSync);
 
 const HARNESS = `
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-const { fail = [], result, print = "", hang = false, crash } = JSON.parse(readFileSync("harness/behaviour.json", "utf8"));
+${FOUND_IN}
+const { fail = [], result, print = "", hang = false, crash, state } = JSON.parse(readFileSync("harness/behaviour.json", "utf8"));
 readFileSync("node_modules/test-framework/package.json");
 if (crash) throw new Error(crash);
 mkdirSync(".harness", { recursive: true });
@@ -29,12 +53,14 @@ console.log("harness started", print);
 writeFileSync(".harness/build.log", print);
 if (hang) setTimeout(() => {}, 300_000);
 else {
-  const checks = ["project", "types", "lint", "test", "build", "links", "responsive", "design"].map((id) => {
-    const status = fail.includes(id) ? "failed" : fail.includes("build") && ["links", "responsive", "design"].includes(id) ? "skipped" : "passed";
+  const checks = ["project", "types", "lint", "test", "build", "links", "pages", "responsive", "design"].map((id) => {
+    const status = fail.includes(id) ? "failed" : fail.includes("build") && ["links", "pages", "responsive", "design"].includes(id) ? "skipped" : "passed";
     return { id, status, durationMs: 5, details: status === "passed" ? [] : [id + " says no " + print], ...(id === "build" && { log: ".harness/build.log" }) };
   });
   const status = checks.every((check) => check.status === "passed") ? "passed" : "failed";
-  const own = JSON.stringify({ schemaVersion: 2, status, startedAt: new Date().toISOString(), node: process.version, checks });
+  const pages = checks.find(({ id }) => id === "pages").status === "skipped" ? null : foundIn(".", readFileSync, state);
+  const findings = fail.includes("project") ? [{ kind: "guard-rail", message: "project says no " + print }] : [];
+  const own = JSON.stringify({ schemaVersion: 3, status, startedAt: new Date().toISOString(), node: process.version, checks, pages, findings, tests: { total: 3, passed: 3 }, open: null });
   if (result !== null) writeFileSync(".harness/result.json", own);
   process.exit(status === "passed" ? 0 : 1);
 }

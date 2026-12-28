@@ -30,7 +30,8 @@ import { STRUCTURE_FILE, structureFile } from "../src/generator/structure.js";
 import type { ProjectPlan } from "../src/index.js";
 import { buildPlan, DESIGN_CHARACTERS, digestPlan, generateProject, loadBriefFile, validateBrief } from "../src/index.js";
 import { inline } from "../src/report/markdown.js";
-import { testScaffold } from "./generator-scaffold.js";
+import { exampleBriefs, isChosen, VARIANTS } from "./example-briefs.js";
+import { FOUND_IN, testScaffold } from "./generator-scaffold.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const base = realpathSync(mkdtempSync(join(tmpdir(), "nexora-scaffolds-")));
@@ -290,13 +291,14 @@ describe("a secret in the files of a project", { timeout: 60_000 }, () => {
     );
     const harness = `
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+${FOUND_IN}
 const { status, stdout, stderr } = spawnSync(process.execPath, ["harness/project.ts"], { encoding: "utf8" });
 const good = status === 0;
 mkdirSync(".harness");
 writeFileSync(".harness/project.log", stdout + stderr);
-const checks = ["project", "types", "lint", "test", "build", "links", "responsive", "design"].map((id) => ({ id, status: id === "project" && !good ? "failed" : "passed", durationMs: 1, details: [] }));
-writeFileSync(".harness/result.json", JSON.stringify({ schemaVersion: 2, status: good ? "passed" : "failed", startedAt: new Date().toISOString(), node: process.version, checks }));
+const checks = ["project", "types", "lint", "test", "build", "links", "pages", "responsive", "design"].map((id) => ({ id, status: id === "project" && !good ? "failed" : "passed", durationMs: 1, details: [] }));
+writeFileSync(".harness/result.json", JSON.stringify({ schemaVersion: 3, status: good ? "passed" : "failed", startedAt: new Date().toISOString(), node: process.version, checks, pages: foundIn(".", readFileSync), findings: [], tests: null, open: null }));
 process.exit(good ? 0 : 1);
 `;
     const run = (id: string, files: Record<string, string>) => {
@@ -414,8 +416,8 @@ describe("what else names the scaffolds", () => {
     expect(jobs["generated-projects"]).toStrictEqual({
       name: "Generated projects",
       "runs-on": "ubuntu-latest",
-      "timeout-minutes": 20,
-      strategy: { "fail-fast": false, matrix: { framework: SCAFFOLDS.map(({ id }) => id) } },
+      "timeout-minutes": 12,
+      strategy: { "fail-fast": false, matrix: { framework: SCAFFOLDS.map(({ id }) => id), runtime: ["static", "server"] } },
       steps: [
         { uses: action("checkout"), with: { "persist-credentials": false } },
         { uses: action("setup-node"), with: { "node-version-file": ".nvmrc", cache: "npm", "cache-dependency-path": "package-lock.json\ntemplates/${{ matrix.framework }}/**/package-lock.json\n" } },
@@ -434,8 +436,22 @@ npm ci --ignore-scripts
 npm run harness:browser -- --with-deps
 `,
         },
-        { name: "Every example project of the framework", run: "npm run check:projects -- --framework ${{ matrix.framework }}" },
+        { name: "Every example project of the variant", run: "npm run check:projects -- --framework ${{ matrix.framework }} --runtime ${{ matrix.runtime }}" },
       ],
     });
+    // The jobs are every pair of the two lists: each variant of each scaffold, and nothing else.
+    const { framework, runtime } = (jobs["generated-projects"] as { strategy: { matrix: Record<"framework" | "runtime", string[]> } }).strategy.matrix;
+    expect(framework.flatMap((id) => runtime.map((name) => `${id} ${name}`)).sort()).toEqual(variants.map(([name]) => name).sort());
+  });
+
+  it("the jobs together make a project of every brief once, and each has one that it can clone", () => {
+    const chosen = VARIANTS.map((variant) => ({ variant, briefs: exampleBriefs().map(({ name, brief }) => ({ name, plan: buildPlan(brief) })).filter(({ plan }) => isChosen(plan, variant)) }));
+    expect(chosen).toHaveLength(6);
+    expect(chosen.flatMap(({ briefs }) => briefs.map(({ name }) => name)).sort()).toEqual(exampleBriefs().map(({ name }) => name).sort());
+    expect(chosen.filter(({ briefs }) => briefs.every(({ plan }) => plan.readiness === "blocked"))).toEqual([]);
+    // One option alone, or none, leaves out nothing of what it names.
+    const [plan] = chosen[0]?.briefs.map((one) => one.plan) ?? [];
+    if (plan === undefined) throw new Error("no brief for the first variant");
+    expect([{}, { framework: "astro" }, { runtime: "static" }, { framework: "next-js" }, { runtime: "server" }].map((options) => isChosen(plan, options))).toEqual([true, true, true, false, false]);
   });
 });
