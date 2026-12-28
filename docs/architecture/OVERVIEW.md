@@ -321,8 +321,8 @@ The design has two closed values ([ADR-0008](adr/0008-design-system-of-a-project
 | `design.primaryColor` | The main colour of the brand as `#rrggbb` in lower case, from the brief's `design.primaryColor`; `null` when the brief gives none: the gap `brand-colors` then asks for it (`important` when the client has brand guidelines), and the design starts from the default colours of its character |
 
 The pages stand in `site` ([ADR-0009](adr/0009-pages-of-a-generated-project.md)). The report shows them in the section "Pages", so the
-client approves them with the plan. The generator does not build them yet: that comes with P6b of
-[Stage II Part III](../roadmap/stage-2/PART-III.md#pull-request-sequence), and until then the result of a run says so.
+client approves them with the plan. The generator writes them into the project as data; what stands on them comes with the further steps of
+[Stage II Part III](../roadmap/stage-2/PART-III.md#pull-request-sequence), and until then a notice stands in its place and the result of a run says so.
 
 | Field | Content |
 | --- | --- |
@@ -423,7 +423,8 @@ before the push. Text with other fonts, such as all text of the character `edito
 
 The same few files change in every project (`src/generator/render.ts`): the name in `package.json` and `package-lock.json`, the
 name and languages in `src/site.ts`, `{{name}}` and `{{slug}}` in `README.md`. The name is the client's text, so it reaches
-code only as a JSON string and the README only escaped. Three files have another name in the templates: `_gitignore`, `_npmrc`
+code only as a JSON string and the README only escaped. Every other file that the generator writes is new (`brand.css`, the favicon,
+`src/structure/pages.ts`, `nexora.project.json`), and a template with the path of one is refused. Three files have another name in the templates: `_gitignore`, `_npmrc`
 and `_eslint.config.js`.
 
 **The look** of a project stands in `src/design/`, the same way for every framework. `tokens.css` (spacing, widths, line
@@ -448,26 +449,51 @@ as much as one colour can have on both. The digest of a scaffold covers `brand.c
 the palette or of a character needs a new `version` of all three. A template folder is not a project by itself: only the
 generator adds `brand.css`, which `design.css` imports.
 
-**The components** stand in `src/components/` of a project (SvelteKit: `src/lib/components/`): 20 of them, with the same
-names, properties and HTML in each framework, and `Field`, the inner frame of `Input`, `Textarea` and `Select`. What they share is in
+**The components** stand in `src/components/` of a project (SvelteKit: `src/lib/components/`): 25 of them, with the same
+names, properties and HTML in each framework, and `Field`, the inner frame of `Input`, `Textarea`, `Select` and `FileField`. What they share is in
 `common/`: classes (`src/design/classes.ts`), properties (`props.ts`), what the fields have in common (`field.ts`) and the
 attributes of a picture (`picture.ts`), which stops the build at a picture without an address or a size, or without a text
 that does not say that it is decoration. A picture that the page does not have yet is a box with a text and `data-missing-asset`,
-never an `<img>`; one without an id or a text stops the build, too.
+never an `<img>`; one without an id or a text stops the build, too. `table.ts` stops it at a table without a caption, a name of a column
+or row, a text for its empty cells or the address of a link, `pagination.ts` at a page that the list does not have, and `field.ts` at a field for files that does not
+say what it takes and at a free choice that has the value of another one, or a field with the name or id of the group.
 `tests/components.test.ts` gives the expected HTML of each one, with the names of its looks, and holds the components on
 disk, in this contract and in `tests/catalogue.ts` to the same set; only `tests/render.ts` differs per framework. The
 test writes the catalogue, every component in every look, to `.harness/catalogue/`. There the check `responsive` shows
 it in the styles of the built site (`harness/catalogue.ts`), measures it like a page, wants everything in it to be
 visible and no text or field to be cut off by its box, and keeps the pictures; no built file holds it.
 Every page gets a tab of its own at each width, which is closed after it. The check `design` reads the catalogue, too,
-so a look that no page uses is held to the design system as well. The frame, the start pages and the 404 pages are built
+so a look that no page uses is held to the design system as well. The frame, the pages and the page for unknown addresses are built
 from the components. `npm run check:projects` plants mistakes in the components of a clone of each variant and wants
 exactly those reported, and the types have to refuse a class, a style, the browser's names of a first value and a picture
-without a text. It also builds pages of its own and tries in a browser what no unit test runs: in every framework that without scripts the
+without a text, a group of checkboxes that has to be answered and a file that the page chooses. It also builds pages of its own and tries in a browser what no unit test runs: in every framework that without scripts the
 header, the labels and the heading of the page show their texts, the menu opens, a link leads on and the start page of
 the project shows its heading, that a link of the menu closes it, also one to a part of the same page, and for
-SvelteKit and Next.js what a form with every kind of field holds when it is filled in early, sent or reset, or gets other
+SvelteKit and Next.js what a form with every kind of field that has a first value holds when it is filled in early, sent or reset, or gets other
 values or options.
+
+**The pages** are data ([ADR-0009](adr/0009-pages-of-a-generated-project.md), decision 3). `structureFile` (`src/generator/structure.ts`) writes the `site` of
+the plan into `src/structure/pages.ts` as JSON in a TypeScript file, with the runtime and whether it is a site of one page. The titles in it can be the client's text; nothing
+else of the brief is there. Tailwind makes a rule of every word that could be a class, such as "border-3", the address of a page called "Border 3", so `design.css`
+tells it to leave out `src/structure/` and `src/site.ts`, and a test wants that of every file with words of the client. What reads it stands beside it and is the same for every framework:
+
+| File | Content |
+| --- | --- |
+| `types.ts` | The type of the data; `tests/project-structure.test.ts` here holds its closed lists to those of the plan |
+| `addresses.ts` | The address of each page and entry, the same page in other languages, which pages the server makes for each request. `placesOf` stops at two pages with one address, and `requestedAddress` reads the path of a request, in which letters can be encoded |
+| `navigation.ts` | Header (seven entries at most), footer, choice of the language, the pages above and below. The way up to the start page is not shown yet, as its component is still to come |
+| `words.ts` | The words of the interface in Polish, English and German; every other language gets the English ones with their `lang` and `dir` |
+| `view.ts` | Everything that a page shows, as plain data: title, frame, and for each block its title and the notice in its place. `blockStates` says of each closed kind of block whether it is built, and a test names those that are not |
+
+A framework adds its routes, its layout and one renderer (`src/blocks/`, in SvelteKit `src/lib/blocks/`), which take such a view and know no plan. One catch-all route
+builds the pages in advance. With a server a second one makes those for each request that are not public or show what became of a payment, and no cache keeps them; it protects nothing by itself. An unknown address on a server gets
+the status 404 and the page in the language of its first part. A static host has one file for all of them, so that page speaks every language of the site; with Astro
+and Next.js the address of a missing file gets it on a server, too. In Next.js `src/proxy.ts` gives the status, so a page that somebody adds in a folder of its own has to
+be named there.
+
+A block that is not built, or has no content yet, is a section with the id of the block and a `Notice` with `data-unfinished`: `no-content`, `not-built` or `unsupported`, with the id of its form in `data-form`.
+`nexora.project.json` holds the pages by their ids, types, access, addresses, blocks and forms, without a title. It is written from the plan and read by no route, so that a check can hold the built site to it (P7).
+`tests/structure.test.ts`, `tests/view.test.ts` and `tests/pages.test.*` of a project try the functions with languages of their own, and every page of the site in its frame.
 
 **No other server** is needed for the checks `responsive` and `design`: the browser refuses what a page asks one for. A
 WebSocket of a page is closed at once. Only a redirect from the site itself is followed, and what a Worker asks for can

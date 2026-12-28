@@ -23,6 +23,7 @@ import type { CheckResult, GenerationResult } from "./result.js";
 import { PROJECT_NODE, SCAFFOLDS } from "./scaffold.js";
 import type { Scaffold } from "./scaffold.js";
 import { resolveStack } from "./stack.js";
+import { pagesWithoutLink } from "./structure.js";
 
 const INSTALL_LIMIT_MS = 10 * 60_000;
 const HARNESS_LIMIT_MS = 10 * 60_000;
@@ -79,12 +80,19 @@ function assertNode(version: string): void {
 const SITE_BUILDERS = KNOWN_PLATFORMS.filter(({ layer }) => layer === "builder").map(({ name }) => platformId(name));
 
 /** What stays to be done, from ids and closed values of the plan; a custom feature is only counted, as its name is the client's text. */
-function limitationsOf({ features, gaps, stack: { cms, cmsId, commerceId, constraintNotes }, profile: { capabilities } }: ProjectPlan): string[] {
+function limitationsOf({ features, gaps, site, stack: { cms, cmsId, commerceId, constraintNotes }, profile: { capabilities, locales } }: ProjectPlan): string[] {
   const custom = features.filter((feature) => feature.custom).length;
-  const parts = ["pages", ...(capabilities.length > 0 ? [`features (${capabilities.join(", ")})`] : []), ...(custom > 0 ? [`${custom} custom feature${custom === 1 ? "" : "s"}`] : [])];
+  // The languages are there, unless the plan does not know them all.
+  const open = capabilities.filter((capability) => capability !== "multilingual" || locales.length === 1);
+  const entryPages = site.pages.filter(({ type }) => type === "entry");
+  const unlinked = pagesWithoutLink(site);
+  const idsOf = (pages: readonly { id: string }[]): string => pages.map(({ id }) => id).join(", ");
+  const parts = [...(open.length > 0 ? [`features (${open.join(", ")})`] : []), ...(custom > 0 ? [`${custom} custom feature${custom === 1 ? "" : "s"}`] : [])];
   // Without an id "not settled", not "still to be chosen": the brief may require one that the engine does not know.
   return [
-    `The project is a start without content: its ${new Intl.ListFormat("en-GB").format(parts)} are still to be built`,
+    `The pages of the plan are there without content: a notice stands in the place of each part${parts.length > 0 ? `. Still to be built: ${parts.join(" and ")}` : ""}`,
+    ...(entryPages.length > 0 ? [`The page of a single entry of a list (${idsOf(entryPages)}) is not there: such pages come with the entries`] : []),
+    ...(unlinked.length > 0 ? [`No link leads to these pages until the control that opens them is built, and until then they open by their address only: ${idsOf(unlinked)}`] : []),
     ...(cmsId !== null
       ? [`The CMS "${cmsId}" is not connected yet${SITE_BUILDERS.includes(cmsId) ? ", and it is still open whether the site is built in it instead of this project" : ""}`]
       : cms !== null ? ["The CMS is not settled and not connected yet"] : []),

@@ -70,6 +70,36 @@ export interface RowsProps {
   }[];
 }
 
+/** In a table a text can lead to a page of its own, such as an order, a talk or a document. One that has none is written as a text alone. */
+export type TableCell = string | { text: string; href: string };
+
+/**
+ * Values with a name in two directions: sizes, a timetable, a programme, a league table, the orders of an account. Two columns of a
+ * short list are Rows. Where it is wider than its place, it scrolls by itself. Every cell belongs to one row and one column; what stands
+ * over several is several tables. Without rows, nothing is written.
+ */
+export interface TableProps {
+  /** Says what the table shows. */
+  caption: string;
+  columns: readonly {
+    label: string;
+    /**
+     * Numbers stand below each other by their last digit, and are not torn, except on paper where a row of them is wider than the sheet.
+     * Give each the same number of decimals.
+     */
+    number?: boolean;
+    /** Its cells name their rows, as the team in a league table does. Without one, those of the first column do; two are refused. */
+    names?: boolean;
+  }[];
+  /** As many cells in each row as there are columns. */
+  rows: readonly (readonly TableCell[])[];
+  /**
+   * Stands in a cell without a text, because an empty one leaves open whether something is missing: "no course", "closed", "sold out". A
+   * sign such as a dash says nothing to a screen reader. Without it, a cell without a text is refused.
+   */
+  empty?: string;
+}
+
 /**
  * A question that opens its answer, without a script. Several stand in a Stack. The title is no heading, so the outline of the page
  * does not hold it. With the same "name", only one of several is open at a time.
@@ -116,6 +146,61 @@ export interface SelectProps extends FieldProps {
   size?: never;
 }
 
+interface Choice {
+  value: string;
+  label: string;
+}
+/**
+ * Choices that all stand on the page: one of several, or with "multiple" as many as the visitor likes. The label is the question above
+ * them. For a long list with one choice there is Select, and for a consent Checkbox.
+ */
+export type ChoicesProps = FieldProps & {
+  /** "row" puts short ones, such as amounts or sizes, side by side. */
+  look?: "list" | "row";
+  options: readonly (Choice & {
+    hint?: string;
+    /** Such as a time that is taken: let the hint say why. The "disabled" of the whole group closes them all. */
+    disabled?: boolean;
+  })[];
+  /**
+   * The last choice, with a field of its own: another amount than those given, or an answer in the visitor's own words. No script
+   * ties the two together. So whoever reads the form can find this field filled in beside another choice, or empty beside this one:
+   * then ask again, and never guess an amount. It has a value that no other choice has, and its field a name that is not that of the group.
+   */
+  free?: Choice & { field: InputProps & { min?: number | string; max?: number | string; step?: number | string; required?: never } };
+} & (
+    | {
+        multiple?: false;
+        /** What is chosen at first. A later one replaces it in an untouched group, and never a choice of the visitor. */
+        value?: string;
+        required?: boolean;
+      }
+    | {
+        multiple: true;
+        /** As for one choice. */
+        value?: readonly string[];
+        /** A browser knows no "at least one of these": the label says it, and whoever reads the form checks it. */
+        required?: never;
+      }
+  );
+
+/**
+ * For files from the visitor's device. It only lets them choose: the form around it needs method="post", enctype="multipart/form-data"
+ * and an address that takes files. The browser writes the words on its button, in its own language, and forgets the files when the page
+ * loads anew, so an error has to ask for them again.
+ */
+export interface FileFieldProps extends FieldProps {
+  /** In words, for people: the kinds it takes, the greatest size, and with "multiple" how many. The address that takes the files has to check all of it. */
+  limits: string;
+  /** The kinds once more, for the browser, such as ".pdf,.jpg" or "image/*". A visitor can choose others all the same. */
+  accept?: string;
+  /** Several files at once. */
+  multiple?: boolean;
+  /** No browser takes a file from the page. */
+  value?: never;
+  type?: never;
+}
+
 /** Its label is its content, because a consent often holds a link. */
 export interface CheckboxProps extends Omit<FieldProps, "label"> {
   checked?: boolean;
@@ -131,6 +216,32 @@ export interface NavigationProps {
   /** On the link that leads past it, to <main id="main">. */
   skip: string;
   items: readonly { href: string; label: string }[];
+}
+
+/** The way from the start page to a page below it. Without a page above, nothing is written. */
+export interface BreadcrumbsProps {
+  /** The name of this navigation, for a screen reader. */
+  label: string;
+  /** The pages above, the start page first. */
+  items: readonly { href: string; label: string }[];
+  /** The title of the page itself. */
+  current: string;
+}
+
+/**
+ * The pages of a long list. It shows the first and the last one, the current one with its neighbours, and a gap for the others. With one
+ * page, nothing is written.
+ */
+export interface PaginationProps {
+  /** The name of this navigation, for a screen reader, such as "Pages of the archive". */
+  label: string;
+  /** Every page in its order. The label is mostly its number, but it can be a year, too. */
+  pages: readonly { href: string; label: string }[];
+  /** The place of the page itself among them; the first one is 1. Answer an address with a page that does not exist before, as not found. */
+  current: number;
+  /** On the links to the page before and the one behind. */
+  previous: string;
+  next: string;
 }
 
 export interface HeaderProps {

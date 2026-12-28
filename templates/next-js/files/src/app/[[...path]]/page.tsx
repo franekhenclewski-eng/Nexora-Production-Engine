@@ -1,11 +1,6 @@
-import { Heading } from "../../components/heading.tsx";
-import { Section } from "../../components/section.tsx";
-import { name } from "../../site.ts";
+import { Content } from "../../blocks/content.tsx";
+import { viewAt } from "./view.ts";
 
-export default function StartPage() {
-  return (
-    <Section>
-      <Heading level={1}><bdi>{name}</bdi></Heading>
-    </Section>
-  );
+export default async function Page({ params }: PageProps<"/[[...path]]">) {
+  return <Content view={await viewAt(params)} />;
 }

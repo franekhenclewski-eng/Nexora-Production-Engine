@@ -1,0 +1,24 @@
+---
+import Content from "../blocks/Content.astro";
+import Layout from "../layouts/Layout.astro";
+import { isMadeOnRequest, partsOf, type Place, placesOf } from "../structure/addresses.ts";
+import { structure } from "../structure/pages.ts";
+import { viewOf } from "../structure/view.ts";
+
+/** Every page of src/structure/pages.ts that is the same for everybody, built in advance. */
+export const prerender = true;
+
+export function getStaticPaths() {
+  return placesOf(structure)
+    .filter(({ page }) => !isMadeOnRequest(structure, page))
+    .map((place) => ({ params: { path: partsOf(place.address).join("/") || undefined }, props: { place } }));
+}
+
+interface Props {
+  place: Place;
+}
+
+const view = viewOf(structure, Astro.props.place);
+---
+
+<Layout view={view}><Content view={view} /></Layout>

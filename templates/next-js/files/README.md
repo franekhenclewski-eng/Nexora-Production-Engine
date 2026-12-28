@@ -77,20 +77,44 @@ path is not supported.
 | --- | --- |
 | `src/site.ts` | Name and languages of the site |
 | `src/locales.ts` | Address, name and writing direction of each language |
-| `src/app/` | Pages by address; `[[...path]]` is the start page in every language. A page in another folder needs a `layout.tsx` there that returns `SiteDocument` |
-| `src/layouts/` | The common frame of the pages |
+| `src/structure/` | The pages of the site and what follows from them (below) |
+| `src/app/`, `src/layouts/` | The routes that show them, their common frame |
+| `src/blocks/` | What stands on a page, block by block |
 | `src/components/` | The components that pages are built from (below) |
 | `src/design/` | The look of every page (below) |
 | `src/env.ts`, `.env.example` | Environment variables |
 | `public/` | Files served as they are |
 | `tests/`, `harness/` | Unit tests; the checks of `npm run verify` |
-| `nexora.project.json` | The plan and the versions this project was generated from |
+| `nexora.project.json` | The plan and the versions this project was generated from, and the pages that it should have |
+
+## Pages
+
+`src/structure/pages.ts` holds every page of the site: its title and address in each language, its place in the navigation
+and its blocks. Header, footer, language switch, titles and the page for unknown addresses follow from it.
+`src/blocks/content.tsx` shows a page, one section for each block, whose id in the HTML is that of the block.
+
+- **Nothing is made up.** A title that is missing, a text that is missing and a function that is not built yet show a notice,
+  so the site is not ready to go online before the last one is gone. `src/structure/view.ts` says which kinds of blocks are
+  not built yet.
+- **To add, change or remove a page,** change it in `src/structure/pages.ts` and its entry in `nexora.project.json`, where
+  the pages of the site stand by their ids and addresses. Two pages with one address stop the build. A page or a title in a
+  language that is new also needs that language in `src/site.ts`.
+- **Pages without a link:** a page such as the basket or the search is opened by a control. Until that control is built no link
+  leads to the page, and it opens by its address only. The page of a single entry of a list comes with the entries.
+- **Which route shows a page:** `src/app/[[...path]]/` builds every page in advance, and `global-not-found.tsx` is the page
+  for unknown addresses. On a site with a server `src/app/on-request/` makes the pages for each request that are not the same
+  for everybody, such as the result of a payment, and shows the page for every address without one; `next.config.ts` leads
+  there, and `src/proxy.ts` gives the status 404.
+- **A page with a file of its own** stands in a folder of its own in `src/app/`, with a `layout.tsx` that returns
+  `SiteDocument` with the frame of its address: `view={frameOf(structure, "/prices/", "Prices")}`. Its title stands in the same
+  file: `export const metadata = { title: "Prices", icons: "/favicon.svg" };`. No navigation leads to it by itself, and on a
+  site with a server its address has to stand in the list `otherPages` of `src/proxy.ts`, or it gets the status 404.
 
 ## The look
 
 The colours, fonts, larger text sizes and corners of this site stand in `src/design/brand.css`: change them there. The
 spacing, widths, line heights, the forms of pictures and the width of a line are in `tokens.css`, the styles of plain
-elements, of a `Prose` text, of the arrow of a list that opens, of a checkbox and of a picture in its box in `design.css`.
+elements, of a `Prose` text, of the arrow of a list that opens, of a checkbox and a radio button, of a table on paper and of a picture in its box in `design.css`.
 `public/favicon.svg` is a dot in the shade of the main colour that is seen on light and dark tabs alike. It does not change
 with `brand.css`; replace it by a sign of the client. Pages are built from the components (below).
 Where none fits, they use the names of these values and hold none:
@@ -116,8 +140,9 @@ a component. Nobody sees it anywhere else.
 
 Build pages from the components in `src/components/`: `Header`, `Section`, `Stack`, `Cluster`, `Grid`, `Heading`,
 `Text`, `Link`, `Button`, `Badge`, `Card`, `Figure`, `Rows` (prices, opening hours), `Accordion` (questions and
-answers), `Prose` (a text from a CMS or a file), `Notice`, `Input`, `Textarea`, `Select` and `Checkbox`. The start page,
-for example, imports one with `import { Button } from "../../components/button.tsx"`. What each one takes stands in
+answers), `Table`, `Breadcrumbs`, `Pagination`, `Prose` (a text from a CMS or a file), `Notice`, `Input`, `Textarea`,
+`Select`, `Choices` (radio buttons or checkboxes), `FileField` and `Checkbox`. A page in
+`src/app/prices/` imports one with `import { Button } from "../../components/button.tsx"`. What each one takes stands in
 `src/design/props.ts`; the other attributes of its element pass through, except for a class or a style, and `Header`
 takes no others. How they look is in `src/design/classes.ts`. They have no text of their own and work without a script
 in the browser. Where there is one, `next/link` opens a link between two pages below the same `layout.tsx` without
@@ -136,6 +161,26 @@ given nothing, or only what a condition leaves when it does not hold (`{photo &&
 gets `eager`; every other one loads when the visitor comes near. Where a picture is not there yet, `missing={{ id: "oven", text: "Picture of the oven" }}` keeps its place with a box that
 nobody takes for a picture. It stands in place of a picture between the tags of the `Figure`, too, so take it out when
 that one is there.
+
+**Tables, choices and files.** Their texts are all yours:
+
+- `Table` is for facts in rows and columns, such as times, sizes or prices. A name stands above each column and at the start of
+  each row; mark the column that names the rows with `names` if it is not the first. `number: true` puts the digits of a column below each
+  other. An empty cell shows the text of `empty`, such as "closed", because nobody can tell nothing from something forgotten;
+  the build, or a page that a server writes, stops at a cell without either. Wider than its place, the table scrolls in its own box, which
+  the keyboard can reach. On paper nothing scrolls: there a long word of a table with many columns can break at any letter. A number does so
+  only where a row of them is wider than an upright sheet of A4, such as amounts for twelve months: give those in thousands, or in two tables.
+- `Choices` shows all answers to one question: one of them, or with `multiple` as many as the visitor likes. `free` adds a last choice with a
+  field of its own, such as another amount; give that field a name of its own, too. No script ties the two together, so whoever reads
+  the form has to ask again when the field and the choice do not agree. A closed choice (`disabled`) is struck through, unless it is the
+  chosen one: say why in its `hint`.
+- `FileField` lets a visitor choose files and sends nothing. Its form needs `method="post"`, `enctype="multipart/form-data"` and an address that
+  takes files, and that address has to check the kind, the size and the number again: `accept` is only a proposal to the browser. The
+  browser writes the button in its own language.
+
+**Ways through the site.** `Breadcrumbs` gets the pages above and the title of the page itself. `Pagination` gets the address of every
+page of a list and the place of the current one, and shows the first, the last and those beside it. Answer an address behind the last
+page as not found: the component stops there.
 
 `npm run verify` draws every component in every look into `.harness/catalogue/`, one picture for each language and width,
 such as `en-360.png`, and `en-360-open.png` with the menu and every closed answer open. The pictures are for people, for example a

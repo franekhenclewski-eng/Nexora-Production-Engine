@@ -1,77 +1,86 @@
 import { createRawSnippet } from "svelte";
 import { render } from "svelte/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import ErrorPage from "../src/lib/ErrorPage.svelte";
-import { localePath } from "../src/locales.ts";
-import { params } from "../src/params.ts";
+import { describe, expect, it, vi } from "vitest";
+import { defaultLocale, localePath } from "../src/locales.ts";
+import ErrorPage from "../src/routes/+error.svelte";
 import { load } from "../src/routes/+layout.server.ts";
 import Layout from "../src/routes/+layout.svelte";
-import StartPage from "../src/routes/[[locale=locale]]/+page.svelte";
-import { entries } from "../src/routes/[[locale=locale]]/+page.ts";
+import { entries, load as loadPage } from "../src/routes/[...path]/+page.server.ts";
+import Page from "../src/routes/[...path]/+page.svelte";
 import { locales, name } from "../src/site.ts";
-import { elements, languageLinks, shown } from "./html.ts";
+import { addressFrom, isMadeOnRequest, partsOf, placesOf } from "../src/structure/addresses.ts";
+import { structure } from "../src/structure/pages.ts";
+import { notFoundView, type View, viewOf } from "../src/structure/view.ts";
+import { checkPage, elements, shown, timeFor } from "./html.ts";
 
 /** What SvelteKit tells the components about the page. */
-const page = vi.hoisted(() => ({ url: new URL("https://example.com/"), params: {} as { locale?: string } }));
+const page = vi.hoisted(() => ({ status: 200, data: {} as { view?: unknown } }));
 vi.mock("$app/state", () => ({ page }));
-beforeEach(() => {
-  page.url.pathname = "/";
-  page.params = {};
-});
 
-describe("the start page", () => {
-  it("has the address of its language, and no other one", async () => {
-    const segments = (await entries()).map(({ locale }) => locale);
-    expect(segments.map((segment) => (segment ? `/${segment}/` : "/"))).toEqual(locales.map(localePath));
-    const accepts = (segment: string) => !("issues" in params.locale["~standard"].validate(segment));
-    expect(segments.filter((segment) => segment && !accepts(segment))).toEqual([]);
-    expect(accepts("no-such-language")).toBe(false);
+/** What the layout loads for an address. */
+const dataFor = (address: string): { view: View } => load({ url: new URL(address, "https://example.com") } as Parameters<typeof load>[0]);
+/** A page in its frame. */
+function inFrame(content: { head: string; body: string }, data: { view: View }): string {
+  const children = createRawSnippet(() => ({ render: () => `<div>${content.body}</div>` }));
+  return `<!doctype html><title></title>${render(Layout, { props: { children, data, params: {} } }).body}`;
+}
+function showError(status: number, data: { view: View }): { head: string; body: string } {
+  Object.assign(page, { status, data });
+  return render(ErrorPage);
+}
+
+describe("the pages that are built in advance", () => {
+  const places = placesOf(structure).filter(({ page: one }) => !isMadeOnRequest(structure, one));
+
+  it("are those of src/structure/pages.ts that are the same for everybody, and no other address is served", async () => {
+    const paths = (await entries()).map(({ path }) => path);
+    expect(paths.map((path) => addressFrom(partsOf(path)))).toEqual(places.map(({ address }) => address));
+    expect(paths.length).toBeGreaterThan(0);
+    const ask = (path: string) => () => loadPage({ params: { path } } as Parameters<typeof loadPage>[0]);
+    for (const path of paths) expect(ask(path)).not.toThrow();
+    expect(ask("no-such-page")).toThrow(expect.objectContaining({ status: 404 }));
   });
 
-  it("shows the name of the site", () => {
-    const { head, body } = render(StartPage);
-    expect(elements(head, "title")).toMatchObject([{ text: shown(name) }]);
-    expect(elements(body, "h1")).toMatchObject([{ text: shown(name) }]);
-    // Of its own direction, also on a page that is written the other way.
-    expect(elements(body, "bdi")).toMatchObject([{ text: shown(name) }]);
-  });
+  it("show their title, blocks and links, in their language", () => {
+    for (const place of places) {
+      const data = dataFor(place.address);
+      expect(data.view).toEqual(viewOf(structure, place));
+      const content = render(Page, { props: { data, params: { path: partsOf(place.address).join("/") }, form: null } });
+      expect(elements(content.head, "title")).toMatchObject([{ text: shown(data.view.title) }]);
+      checkPage(inFrame(content, data), data.view);
+    }
+  }, timeFor(places.length));
 });
 
 describe("the frame of a page", () => {
-  const children = createRawSnippet(() => ({ render: () => "<p>content</p>" }));
-  const frame = (data = load()) => render(Layout, { props: { children, data, params: {} } }).body;
-
-  it("shows the page", () => {
-    expect(elements(frame(), "p")).toMatchObject([{ text: "content" }]);
-  });
-
-  it.each(locales)("leads from the name of the site to the start page in the same language: %s", (locale) => {
-    page.params.locale = localePath(locale).slice(1, -1) || undefined;
-    expect(elements(frame(), "a")[0]).toMatchObject({ href: localePath(locale), text: shown(name) });
-  });
-
-  it.each(locales)("links every language when there are several, and marks that of the page: %s", (locale) => {
-    page.url.pathname = localePath(locale);
-    const links = elements(frame(), "a").filter(({ hreflang }) => hreflang);
-    expect(links).toMatchObject(languageLinks);
-    const marked = links.filter((link) => link["aria-current"] === "page");
-    expect(marked.map(({ hreflang }) => hreflang)).toEqual(locales.length > 1 ? [locale] : []);
-  });
-
   it("loads the whole page of another language, so that its lang and dir are right", () => {
-    expect(elements(frame(), "nav").every((nav) => "data-sveltekit-reload" in nav)).toBe(true);
-  });
-
-  it("shows the names of the languages that the server has made", () => {
-    const languages = ["pl", "en"].map((locale) => ({ locale, name: `made-up ${locale}`, dir: "ltr" as const }));
-    expect(elements(frame({ languages }), "a").filter(({ hreflang }) => hreflang).map(({ text }) => text)).toEqual(["made-up pl", "made-up en"]);
+    const { view } = dataFor("/");
+    const reloads = elements(inFrame({ head: "", body: "" }, { view }), "nav").filter((nav) => "data-sveltekit-reload" in nav);
+    expect(reloads.map((nav) => nav["aria-label"])).toEqual(locales.length > 1 ? [view.words.languages] : []);
   });
 });
 
-it("the page for errors shows the status, and leads to the start page", () => {
-  const { head, body } = render(ErrorPage, { props: { status: 503 } });
-  expect(elements(head, "title")).toMatchObject([{ text: "503" }]);
-  expect(elements(body, "h1")).toMatchObject([{ text: "503" }]);
-  expect(elements(body, "a")).toContainEqual(expect.objectContaining({ href: "/", text: shown(name) }));
-  expect(elements(body, "bdi")).toMatchObject([{ text: shown(name) }]);
+describe("the page for errors", () => {
+  it("says at an unknown address that no page is there, in its language where a server knows it", () => {
+    for (const address of locales.map((locale) => `${localePath(locale)}no-such-page/`)) {
+      const data = dataFor(address);
+      expect(data.view).toEqual(notFoundView(structure, address));
+      const content = showError(404, data);
+      expect(elements(content.head, "title")).toMatchObject([{ text: shown(data.view.title) }]);
+      checkPage(inFrame(content, data), data.view);
+    }
+  }, timeFor(locales.length));
+
+  // The layout knows the start page. A page with a file of its own and an address that cannot be read are unknown to it.
+  it.each([[500, "/"], [404, "/"], [500, "/a-page-of-its-own/"], [400, "/%E0%A4%A/"]])("says of a request that fails that it does, and leads to the start page: %i at %s", (status, address) => {
+    const data = dataFor(address);
+    const { words, wordsLang: lang, wordsDir: dir } = data.view;
+    const [title, text] = status === 404 ? [words.notFoundTitle, words.notFoundText] : [words.failedTitle, words.failedText];
+    const { head, body } = showError(status, data);
+    expect(elements(head, "title")).toMatchObject([{ text: `${title} – ${shown(name)}` }]);
+    expect(elements(body, "h1")).toMatchObject([{ text: title }]);
+    expect(elements(body, "section")).toMatchObject([{ lang, dir }]);
+    expect(elements(body, "p").map((element) => element["text"])).toEqual([text, words.toStart]);
+    expect(elements(body, "a")).toMatchObject([{ href: localePath(defaultLocale), text: words.toStart }]);
+  });
 });

@@ -1,0 +1,58 @@
+---
+import Cluster from "../components/Cluster.astro";
+import Heading from "../components/Heading.astro";
+import Link from "../components/Link.astro";
+import Notice from "../components/Notice.astro";
+import Section from "../components/Section.astro";
+import Stack from "../components/Stack.astro";
+import Text from "../components/Text.astro";
+import type { View } from "../structure/view.ts";
+
+/** What stands between the header and the footer of a page, one section for each of its blocks. */
+interface Props {
+  view: View;
+}
+
+const { view } = Astro.props;
+---
+
+{
+  view.type === "page" ? (
+    <>
+      <Section>
+        <Stack>
+          <Heading level={1} lang={view.heading.lang}><bdi>{view.heading.text}</bdi></Heading>
+          {view.below.length > 0 && (
+            <Stack as="ul" gap="tight">
+              {view.below.map(({ href, label, current }) => (
+                <li><Link href={href} lang={label.lang} aria-current={current}><bdi>{label.text}</bdi></Link></li>
+              ))}
+            </Stack>
+          )}
+        </Stack>
+      </Section>
+      {view.blocks.map(({ id, title, state, notice, form }) => (
+        <Section id={id}>
+          <Stack>
+            {title && <Heading level={2} lang={title.lang}><bdi>{title.text}</bdi></Heading>}
+            <Notice data-unfinished={state} data-form={form}><p lang={view.wordsLang} dir={view.wordsDir}>{notice}</p></Notice>
+          </Stack>
+        </Section>
+      ))}
+    </>
+  ) : (
+    view.parts.map(({ lang, dir, title, text, starts }, index) => (
+      <Section lang={lang} dir={dir}>
+        <Stack>
+          <Heading level={index === 0 ? 1 : 2}>{title}</Heading>
+          <Text>{text}</Text>
+          <Cluster as="ul">
+            {starts.map((start) => (
+              <li><Link href={start.href} hreflang={start.locale} lang={start.lang} dir={start.dir}>{start.label}</Link></li>
+            ))}
+          </Cluster>
+        </Stack>
+      </Section>
+    ))
+  )
+}

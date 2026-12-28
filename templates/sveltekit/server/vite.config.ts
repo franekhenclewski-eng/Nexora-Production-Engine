@@ -12,6 +12,8 @@ export default defineConfig({
       adapter: adapter(),
       // The page for unknown addresses is shown at any depth, where a relative address leads nowhere.
       paths: { relative: false },
+      // Which pages the server makes for each request is in src/params.ts, and the browser asks for that instead of getting the whole list.
+      router: { resolution: "server" },
     }),
   ],
   // Given here, even if empty: otherwise Vite may use a PostCSS configuration from a folder above the project.

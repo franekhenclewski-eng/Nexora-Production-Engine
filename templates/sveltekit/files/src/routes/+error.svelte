@@ -1,6 +1,33 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import ErrorPage from "#lib/ErrorPage.svelte";
+  import Content from "#lib/blocks/Content.svelte";
+  import Heading from "#lib/components/Heading.svelte";
+  import Link from "#lib/components/Link.svelte";
+  import Section from "#lib/components/Section.svelte";
+  import Stack from "#lib/components/Stack.svelte";
+  import Text from "#lib/components/Text.svelte";
+  import { name } from "../site.ts";
+  import type { View } from "../structure/view.ts";
+
+  /** Of the layout, which has asked for it before the page failed. It says only whether the address is one of pages.ts, and not why the request failed. */
+  const view = $derived(page.data.view as View);
+  const words = $derived(view.words);
+  const isMissing = $derived(page.status === 404);
+  const title = $derived(isMissing ? words.notFoundTitle : words.failedTitle);
 </script>
 
-<ErrorPage status={page.status} />
+<svelte:head>
+  <title>{title} – {name}</title>
+</svelte:head>
+
+{#if isMissing && view.type === "not-found"}
+  <Content {view} />
+{:else}
+  <Section lang={view.wordsLang} dir={view.wordsDir}>
+    <Stack>
+      <Heading level={1}>{title}</Heading>
+      <Text>{isMissing ? words.notFoundText : words.failedText}</Text>
+      <p><Link href={view.header.home}>{words.toStart}</Link></p>
+    </Stack>
+  </Section>
+{/if}

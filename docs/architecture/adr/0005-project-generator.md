@@ -23,6 +23,13 @@ it a second time. It also creates folders and runs programs, while the planning 
 - `nexora generate <plan.json>` is the command: exit code 0 for a project or a dry run without a problem, 2 when the plan is
   blocked or its stack is refused, 1 for any other error.
 
+## Addition of 2026-12-27 (ADR-0009)
+- Beside ids and closed values the generator reads the titles of the pages and blocks in `site`. They are meant for visitors and can be the client's
+  words, and they are written only as JSON into `src/structure/pages.ts`. Wishes, purpose, goals, audience, brand context and notes stay forbidden; a
+  test holds every text of the example briefs to that (`tests/scaffolds.test.ts`).
+- A file that the generator writes and a template also holds is refused. The generator changes four template files and no other: `package.json`,
+  `package-lock.json`, `src/site.ts` and `README.md`.
+
 ## Consequences
 + A new framework is its folders and an entry; the pipeline does not change.
 + The pipeline is tested in seconds with a scaffold made for the tests.

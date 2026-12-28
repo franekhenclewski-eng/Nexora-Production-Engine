@@ -11,7 +11,7 @@
 <div class={field.choice}>
   <input {...parts.control} type="checkbox" defaultChecked={checked} class={field.checkbox} />
   <div class={field.root}>
-    <label for={parts.control.id}>{@render children?.()}</label>
+    <label for={parts.control.id} class={field.choiceLabel}>{@render children?.()}</label>
     {#if hint}<p id={parts.hint} class={text.note}>{hint}</p>{/if}
     {#if error}<p id={parts.error} class={field.error}>{error}</p>{/if}
   </div>

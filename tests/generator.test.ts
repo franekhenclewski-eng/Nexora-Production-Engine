@@ -267,7 +267,9 @@ const NOTES = "The plan has notes on what the brief requires or prefers (stack.c
     });
     expect(result.warnings).toEqual(expect.arrayContaining([expect.stringMatching(/^It is not certain that the client's hosting runs the site/), "The deadline of the brief, 2026-01-02, has passed"]));
     expect(result.limitations).toEqual([
-      expect.stringMatching(/^The project is a start without content/),
+      expect.stringMatching(/^The pages of the plan are there without content/),
+      "The page of a single entry of a list (shop-entry, blog-entry) is not there: such pages come with the entries",
+      "No link leads to these pages until the control that opens them is built, and until then they open by their address only: cart, checkout, payment-result, sign-in, account, search",
       'The CMS "sanity" is not connected yet',
       'The shop platform "shopify" is not connected yet',
       UNSETTLED,
@@ -298,14 +300,15 @@ const NOTES = "The plan has notes on what the brief requires or prefers (stack.c
   });
 
   it.each<[string, string, (brief: ProjectPlan["brief"]) => void, string[]]>([
-    ["no hosting", "pl-bakery-website.yaml", () => undefined, ["No hosting is chosen yet; the site needs a host for static files", "The project is a start without content: its pages and features (contact-form, gallery, maps) are still to be built"]],
+    ["no hosting", "pl-bakery-website.yaml", () => undefined, ["No hosting is chosen yet; the site needs a host for static files", "The pages of the plan are there without content: a notice stands in the place of each part. Still to be built: features (contact-form, gallery, maps)"]],
     ["custom features, only counted, and a hosting it does not know", "pl-bakery-website.yaml", (brief) => (brief.features.push("Drone racing league table", "Sourdough starter diary"), void (brief.constraints = { hosting: "home.pl" })), [
-      "The brief settles on no hosting that the engine knows; the site needs a host for static files", "The project is a start without content: its pages, features (contact-form, gallery, maps) and 2 custom features are still to be built",
+      "The brief settles on no hosting that the engine knows; the site needs a host for static files", "The pages of the plan are there without content: a notice stands in the place of each part. Still to be built: features (contact-form, gallery, maps) and 2 custom features",
     ]],
     ["one custom feature and another adapter", "member-portal.yaml", (brief) => void (brief.constraints = { hosting: "Cloudflare", preferredStack: "Astro" }), [
-      'The hosting "cloudflare" can run the site, but not the Node.js server that the project builds: exchange the adapter of Test before the deployment', "The project is a start without content: its pages, features (user-accounts) and 1 custom feature are still to be built",
+      'The hosting "cloudflare" can run the site, but not the Node.js server that the project builds: exchange the adapter of Test before the deployment', "The pages of the plan are there without content: a notice stands in the place of each part. Still to be built: features (user-accounts) and 1 custom feature",
     ]],
-    ["only pages, when every feature is one", "pl-bakery-website.yaml", (brief) => void (brief.features = ["About us", "FAQ"]), ["The project is a start without content: its pages are still to be built"]],
+    ["only pages, when every feature is one", "pl-bakery-website.yaml", (brief) => void (brief.features = ["About us", "FAQ"]), ["The pages of the plan are there without content: a notice stands in the place of each part"]],
+    ["no word about the languages, which are there", "clinic-modernization.yaml", (brief) => void (brief.constraints = { preferredStack: "Astro" }), ["The pages of the plan are there without content: a notice stands in the place of each part. Still to be built: features (booking)"]],
     ["a CMS", "pl-bakery-website.yaml", (brief) => void (brief.constraints = { mustUse: ["Sanity"], hosting: "Vercel" }), ['The CMS "sanity" is not connected yet']],
     ["a site builder", "pl-bakery-website.yaml", (brief) => void (brief.constraints = { mustUse: ["Wix"], hosting: "Vercel" }), [
       'The CMS "wix" is not connected yet, and it is still open whether the site is built in it instead of this project',
@@ -320,7 +323,7 @@ const NOTES = "The plan has notes on what the brief requires or prefers (stack.c
     const { status, limitations } = await generate(examplePlan(file, change), { dryRun: true });
     expect(status).toBe("would-generate");
     expect(limitations).toEqual(expect.arrayContaining(expected));
-    if (file.startsWith("pl-")) expect(limitations.join("\n")).not.toMatch(/The (?:CMS|shop platform) is not settled/);
+    if (file.startsWith("pl-")) expect(limitations.join("\n")).not.toMatch(/The (?:CMS|shop platform) is not settled|single entry of a list|No link leads to/);
     expect(limitations.includes(UNSETTLED)).toBe(expected.includes(UNSETTLED));
     // Such an entry is the client's text.
     expect(limitations.join("\n")).not.toMatch(/Craft|HubSpot/);
@@ -657,7 +660,7 @@ describe("a dry run", () => {
       if (plan.readiness === "blocked") expect(result.status, file).toBe("blocked");
       else {
         expect(result, file).toMatchObject({ status: "would-generate", problem: null, destination: { path: join(base, "never-made", plan.project.slug), created: false }, secrets: null });
-        expect(result.files).toEqual(expect.arrayContaining(["package.json", "public/favicon.svg", "src/design/brand.css", "src/site.ts", METADATA_FILE]));
+        expect(result.files).toEqual(expect.arrayContaining(["package.json", "public/favicon.svg", "src/design/brand.css", "src/site.ts", "src/structure/pages.ts", METADATA_FILE]));
       }
       const { character, primaryColor } = plan.design;
       if (plan.readiness === "blocked") expect(result.design, file).toBeNull();
@@ -685,7 +688,7 @@ describe("nexora generate", RUNS, () => {
     expect(code).toBe(EXIT_OK);
     const result = GenerationResultSchema.parse(JSON.parse(stdout));
     expect(result.destination).toEqual({ path: join(root, SLUG), created: true });
-    expect(stderr).toMatch(/^Writing 16 files \.\.\.\nInstalling the packages \.\.\.\nChecking the project: .* \.\.\.\n$/);
+    expect(stderr).toMatch(/^Writing 17 files \.\.\.\nInstalling the packages \.\.\.\nChecking the project: .* \.\.\.\n$/);
     expect(listeners()).toBe(before);
   });
 

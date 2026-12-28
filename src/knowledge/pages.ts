@@ -178,11 +178,14 @@ export const USUAL_PAGES: Readonly<Record<ProjectType, readonly (readonly [Topic
 };
 
 /** First words of an address that a framework, the harness or the host uses. */
-export const RESERVED_PATHS: readonly string[] = ["404", "500", "api", "assets", "favicon", "index", "robots", "sitemap"];
+export const RESERVED_PATHS: readonly string[] = ["404", "500", "api", "assets", "favicon", "index", "on-request", "robots", "sitemap"];
+/** Ids that the frame of every page uses, so no block may have them: the link past the navigation leads to "main". */
+export const RESERVED_IDS: readonly string[] = ["main"];
 /** The id of the page of one entry, from that of its list. */
 export const entryId = (list: string): string => `${list}-entry`;
 const TOPIC_WORDS = new Set<string>([
   ...RESERVED_PATHS,
+  ...RESERVED_IDS,
   ...TOPIC_IDS,
   ...TOPIC_IDS.flatMap((id) => NAMED_LANGUAGES.map((language) => addressIn(id, language))),
   ...TOPIC_IDS.filter((id) => topicPlace(id).type === "collection").map(entryId),
