@@ -153,7 +153,8 @@ describe("planning time", () => {
     expect(slow).toEqual([]);
   });
 
-  it("the largest list of ordinary features is planned within five seconds", () => {
+  // The five seconds are the processor's; by the clock of a busy machine the same work takes longer.
+  it("the largest list of ordinary features is planned within five seconds", { timeout: 60_000 }, () => {
     expect(planningTime(features(PLAIN, " ", 200, 2000))).toBeLessThan(5000);
   });
 
