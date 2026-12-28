@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { needsAccounts, readAccess } from "../analysis/access.js";
 import { classifyProject } from "../analysis/classify.js";
 import { designDirection } from "../analysis/design.js";
 import { collectCapabilities, normalizeFeatures } from "../analysis/features.js";
@@ -54,7 +55,7 @@ function isIsoDate(value: string): boolean {
 
 /**
  * Turn a validated brief into a complete project plan (the NEXORA intake pipeline):
- * features → capabilities → classification → locales → profile → gaps → stack →
+ * features → who may see them → capabilities → classification → locales → profile → gaps → stack →
  * adaptive workflow plan → external dependencies → pages of the site → client documents.
  *
  * Deterministic: the same brief, catalog, registry and planning date (`today`) always produce the
@@ -73,12 +74,14 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
     throw new Error(`Invalid planning date "${options.today}": expected an ISO date (YYYY-MM-DD).`);
   }
   const brief = validated.brief;
-  const features = settleRefusals(normalizeFeatures(brief.features, { translator: isTranslator(brief) }));
+  const { access, features: read } = readAccess(brief, normalizeFeatures(brief.features, { translator: isTranslator(brief) }));
+  const features = settleRefusals(read);
   const capabilities = collectCapabilities(features);
   const classification = classifyProject(brief, capabilities);
   const { locales } = resolveLocales(brief, capabilities, features);
-  const profile = buildProfile(brief, classification, features, locales, constraintCapabilities(brief));
-  const requirementGaps = analyzeGaps(brief, profile, classification, features, { today: options.today });
+  const required = [...constraintCapabilities(brief), ...(needsAccounts(access) ? (["user-accounts"] as const) : [])];
+  const profile = buildProfile(brief, classification, features, locales, required, access);
+  const requirementGaps = analyzeGaps(brief, profile, classification, features, { today: options.today, access });
   const stack = selectStack(brief, profile);
   const hostingConflict = hostingConflictGap(brief, profile, stack);
   if (hostingConflict) requirementGaps.push(hostingConflict);
@@ -86,13 +89,14 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
     filterWorkflowDocuments(planWorkflows(options.catalog === undefined ? loadCatalog() : checkedCatalog(options.catalog), profile, features), profile, features),
     stack,
   );
-  const dependencies = orderByPlannedWorkflows(detectDependencies(brief, profile, stack, features, workflows), workflows);
+  const dependencies = orderByPlannedWorkflows(detectDependencies(brief, profile, stack, features, workflows, access), workflows);
   const site = planSite({
     profile,
     features,
     wording: wordingLanguages(features.map(subjectWording), profile.locales),
     dependencies: new Set(dependencies.map((dependency) => dependency.id)),
     systems: externalSystems(dependencies),
+    access,
   });
   // Only now is it known which constraints.mustUse entries the plan took up.
   const unplanned = mustUseGap(brief, { gaps: requirementGaps, stack, dependencies, workflows });

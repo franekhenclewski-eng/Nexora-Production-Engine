@@ -524,15 +524,23 @@ function webAppStack(profile: ProjectProfile, excluded: ReadonlySet<string>): Dr
 }
 
 /**
- * Content site that takes payments (donations, deposits, vouchers) without a shop or accounts:
- * Astro stays, but checkout-session and webhook endpoints need on-demand (server) routes, so the
- * site is deployed with a serverless adapter instead of as purely static output.
+ * Content site that takes payments (donations, deposits, vouchers) without a shop or accounts, or that
+ * asks guests for a password: Astro stays, but checkout-session and webhook endpoints and the protected
+ * pages need on-demand (server) routes, so the site is deployed with a serverless adapter instead of as
+ * purely static output.
  */
 function serverContentStack(profile: ProjectProfile, excluded: ReadonlySet<string>): Draft {
   const draft = contentSiteStack(profile, excluded);
   draft.hosting = SERVERLESS_HOSTING;
-  draft.rationale[1] =
-    "Payments need server endpoints (checkout session, provider webhooks, refunds): Astro with a serverless adapter renders those routes on demand while content pages stay prerendered.";
+  const reasons = [
+    ...(has(profile, "payments")
+      ? ["Payments need server endpoints (checkout session, provider webhooks, refunds): Astro with a serverless adapter renders those routes on demand while content pages stay prerendered."]
+      : []),
+    ...(profile.access === "guests"
+      ? ["A password for guests has to be checked on a server: Astro with a serverless adapter renders the protected pages on demand, and the public ones stay prerendered."]
+      : []),
+  ];
+  draft.rationale.splice(1, 1, ...reasons);
   return draft;
 }
 

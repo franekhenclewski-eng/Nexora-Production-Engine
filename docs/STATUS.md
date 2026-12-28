@@ -2,7 +2,7 @@
 
 _Last updated: 2026-12-28_
 
-## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part III in progress (v0.3.0)
+## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part III in progress (v0.4.0)
 
 The product roadmap is [`docs/roadmap/MASTER-ROADMAP.md`](roadmap/MASTER-ROADMAP.md) (`NEXORA-RM-1`, adopted
 2026-12-20, version 1.8 since 2026-12-27). Under its execution rules (§4), every stage starts with an assessment of
@@ -151,6 +151,11 @@ the [final engineering report](roadmap/stage-2/PART-II.md#3-final-engineering-re
 after the closing corrections of Part II (on `main` since d7013cc, #43): nothing in the plan of the work changed. The feature rules are split into ten modules (NX-AUD-078), and the 13
 drafts of new example briefs stand in `tests/draft-briefs.ts`. Since engine 0.3.0 a plan lists the pages of its site with their addresses,
 blocks and forms, the report shows them, and a plan whose pages do not agree with its features is refused.
+Since engine 0.4.0 a plan also says who may see each page (everybody, guests with one password, people with an account) and whether
+search engines may list the site (the planning half of P8): an intranet, a wedding for guests, galleries of clients or a price list for
+dealers get a server, the dependency and the question that belong to them. A generated project does not follow this yet: its pages stand open,
+and the result of the run says so in a warning and in a limitation of high severity. They have no `noindex`, and in Next.js a closed start page
+has no route, until the second half of P8. Nothing protects such pages before P23a and P23b.
 A project now has these pages in the three frameworks (P6a and P6b), except for the page of a single entry of a list, such as a product or an article, which comes with the entries: the generator writes them as data, one route builds them in advance and, with a server, a
 second one makes the pages that belong to one request. Each page has its title, the header and footer, the choice of the language and a section for
 each of its blocks; an unknown address gets a page in the words of its language. The interface speaks Polish, English and German, and English for every other language.

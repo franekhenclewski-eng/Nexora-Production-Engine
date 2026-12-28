@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "engineVersion": "0.3.0",
+  "engineVersion": "0.4.0",
   "planningDate": "2026-12-01",
   "project": {
     "name": "Ridgeline Outfitters",
@@ -163,7 +163,9 @@
       "de"
     ],
     "budgetTier": "high",
-    "contentReadiness": "partial"
+    "contentReadiness": "partial",
+    "access": "accounts",
+    "indexing": "allowed"
   },
   "gaps": [
     {
@@ -890,7 +892,7 @@
         "topic": "account",
         "parent": null,
         "navigation": "none",
-        "access": "public",
+        "access": "accounts",
         "sources": [
           {
             "from": "feature",
@@ -1453,7 +1455,8 @@
       "mode": "configure",
       "notes": [
         "User accounts — build registration or invitation, sign-in and sign-out, password reset (or provider login) and the protected pages on the chosen auth provider and database; a shop's customer accounts are those of its commerce platform.",
-        "Site search — build the search index, the search field and the results page, with an empty state, over the published content; a shop's product search is that of its commerce platform."
+        "Site search — build the search index, the search field and the results page, with an empty state, over the published content; a shop's product search is that of its commerce platform.",
+        "Restricted pages — check the access on the server for each request of a page and of its files; a hidden link or a check in the browser protects nothing."
       ],
       "steps": [
         "Implement layouts and shared page sections",
@@ -1634,7 +1637,8 @@
       "phase": "seo-accessibility",
       "mode": "configure",
       "notes": [
-        "Multiple locales — add hreflang annotations, localized metadata and per-locale sitemaps."
+        "Multiple locales — add hreflang annotations, localized metadata and per-locale sitemaps.",
+        "Restricted pages — only public pages stand in the sitemap; every page behind a sign-in has `noindex` and no structured data."
       ],
       "steps": [
         "Add titles, meta descriptions, canonical URLs and Open Graph tags",
@@ -1670,8 +1674,10 @@
       "id": "quality-assurance",
       "name": "Quality assurance and visual validation",
       "phase": "testing",
-      "mode": "reuse",
-      "notes": [],
+      "mode": "configure",
+      "notes": [
+        "Restricted pages — ask for each one without a session, with a wrong password and with an ended session."
+      ],
       "steps": [
         "Run the full unit and end-to-end test suites",
         "Execute critical user journeys in Chromium, Firefox and WebKit",

@@ -305,6 +305,7 @@ describe("a project that is made", RUNS, () => {
     expect(descriptionsOf(result)).toEqual([
       CONTENT,
       "No link leads to these pages until the control that opens them is built, and until then they open by their address only: cart, checkout, payment-result, sign-in, account, search",
+      "Not everybody may open these pages, but nothing protects them yet: account",
       'The CMS "sanity" is not connected yet',
       'The shop platform "shopify" is not connected yet',
       UNSETTLED,
@@ -437,10 +438,7 @@ describe("what a made project has of its plan", RUNS, () => {
   });
 
   it("warns that a page for some people only stands open", async () => {
-    planned.change = (plan) => {
-      titled(plan);
-      for (const page of plan.site.pages) if (page.id === "account") page.access = "accounts";
-    };
+    planned.change = titled;
     const plan = examplePlan("member-portal.yaml", (brief) => void (brief.constraints = { hosting: "VPS", preferredStack: "Astro" }));
     const result = await run(plan);
     expect(result.status).toBe("generated-with-warnings");

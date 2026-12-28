@@ -1,3 +1,4 @@
+import { asksGuests, OPEN_SITE, type SiteAccess } from "../analysis/access.js";
 import { bookingChannels, bookingContext, namedProviders, providerCandidates } from "../analysis/gaps.js";
 import type { ProjectBrief } from "../brief/schema.js";
 import { mayCollectPersonalData, PERSONAL_DATA_CAPABILITIES } from "../knowledge/capabilities.js";
@@ -92,7 +93,8 @@ function compareDependencies(a: Dependency, b: Dependency): number {
  * the normalized features of the brief, the ones the profile was built from. `workflows` are the
  * planned ones: a custom feature that works with an external system needs access to it before its own
  * generated workflow, so without them that access is not listed. It comes last here, because only the plan knows
- * where that workflow stands: buildPlan orders the list by it (orderByPlannedWorkflows). Its ids are unique because
+ * where that workflow stands: buildPlan orders the list by it (orderByPlannedWorkflows). `access` is what the brief
+ * says about who may see the site; without it everything is public. The ids are unique because
  * normalizeFeatures drops a feature that is listed twice.
  */
 export function detectDependencies(
@@ -101,6 +103,7 @@ export function detectDependencies(
   stack: StackRecommendation,
   features: readonly NormalizedFeature[],
   workflows: readonly { id: string; name: string }[] = [],
+  access: SiteAccess = OPEN_SITE,
 ): ExternalDependency[] {
   const found = new Map<string, Dependency>();
   // First registration wins — guarantees no duplicate ids even if rules overlap.
@@ -315,6 +318,19 @@ export function detectDependencies(
       requiresUser: true,
       neededBy: "core-development",
       policyRef: POLICY_FINANCIAL,
+    });
+  }
+  if (asksGuests(access)) {
+    add({
+      id: "guest-password",
+      kind: "credential",
+      title: "Password for guests",
+      reason:
+        "One password opens the closed pages: the client chooses it and gives it to the guests. It is stored as a secret, never in the repository.",
+      cost: "free",
+      requiresUser: true,
+      neededBy: "core-development",
+      policyRef: POLICY_SECRETS,
     });
   }
   if (has(profile, "maps")) {

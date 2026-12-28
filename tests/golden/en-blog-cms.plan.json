@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "engineVersion": "0.3.0",
+  "engineVersion": "0.4.0",
   "planningDate": "2026-12-01",
   "project": {
     "name": "Northbound Notes",
@@ -108,7 +108,9 @@
       "en"
     ],
     "budgetTier": "medium",
-    "contentReadiness": "ready"
+    "contentReadiness": "ready",
+    "access": "public",
+    "indexing": "allowed"
   },
   "gaps": [
     {

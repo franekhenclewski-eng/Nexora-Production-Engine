@@ -25,7 +25,7 @@ so it cannot make the list itself. And a check that compares the project's page 
 | `type` | Closed: `home`, `content`, `collection`, `entry`, `function`, `legal` | Layout, indexing |
 | `topic` | Open id such as `about` or `prices`, or `null` | Wording and components of known subjects. The order is the client's; only the contact page stands last in the menu, or seventh where the menu is longer than the header |
 | `parent`, `navigation` | Id of a page or `null`; `primary`, `footer` or `none` | Addresses, breadcrumbs, navigation, reachability |
-| `access` | Closed: `public`, `guests`, `accounts`. It is `public` everywhere until the rules for restricted sites exist | Route, protection, indexing |
+| `access` | Closed: `public`, `guests` (one password for all), `accounts` (each person signs in). An entry has that of its list; the sign-in and the legal pages are always `public`. `profile.access` is the strictest of all pages, and `profile.indexing` says whether search engines may list the site: `refused` when the client does not want it or the start page is not public. Without a server no page is anything but `public`. A generated project does not follow these values yet: a server makes such a page for each request and lets everybody in, and the result of the run says so (P8) | Route, protection, indexing |
 | `sources` | Why the page is there: the site itself, a feature, a capability without a feature, or a legal need, named by the id of its dependency | Completeness |
 | `blocks[]` | Id, closed kind, topic, `titles` (one for each language, or `null`; empty for a kind without a heading, such as an entry or the live chat), capability, sources, form (also of a `checkout`), ids of the dependencies it needs | Sections, functions, state of the integrations, the menu of a one-page site; the id is the mark that the check looks for |
 | `versions[]` | Language, address, title or `null` | Routes, language switch. `null` means that the engine does not know the title: the page shows a marked gap |
@@ -99,7 +99,7 @@ so it cannot make the list itself. And a check that compares the project's page 
   (what became of a payment, where the visitor comes back to); all four are in the list. If another value is needed later all the same, all of them
   come in one step.
 - **Versions:** `schemaVersion` stays 1, as [OVERVIEW](../OVERVIEW.md#plan-contract-projectplan) says for an added field. `ENGINE_VERSION` rises to 0.3.0, and
-  again with each later change that adds a field to the plan. `verifyPlan` compares it before the structure, so an older plan is refused with its
+  again with each later change that adds a field to the plan (0.4.0 with `profile.access` and `profile.indexing`). `verifyPlan` compares it before the structure, so an older plan is refused with its
   version and the advice to plan again, and not with a missing field.
 - **In the plan it is checked** that each wanted feature and capability is delivered and no refused one is; that ids and addresses are unique and none
   is reserved; that each page has the languages it must have; that there is one start page; that parents, forms and needs exist; and that no page is

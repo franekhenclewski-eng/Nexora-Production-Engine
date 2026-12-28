@@ -300,8 +300,10 @@ describe("a function beside a capability that does not bring it", () => {
     expect(ids(feature)).not.toContain("payment-unplanned");
   });
 
-  it.each(["Password protected galleries for clients", "Galeria chroniona hasłem", "Photo gallery with a password for parents"])("%s may need a login", (feature) => {
-    expect(ids(feature)).toContain("accounts-unplanned");
+  it.each(["Password protected galleries for clients", "Galeria chroniona hasłem", "Photo gallery with a password for parents"])("%s has a door of its own", (feature) => {
+    // Who may see it is one question (site-access); that it is open to every visitor would be wrong beside it.
+    expect(ids(feature)).toContain("site-access");
+    expect(ids(feature)).not.toContain("accounts-unplanned");
   });
 });
 

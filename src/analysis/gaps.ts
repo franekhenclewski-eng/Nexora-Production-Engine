@@ -40,6 +40,7 @@ import {
 import { clientHosting, siteHostOf } from "../stack/hosting.js";
 import { canonicalLocale, furtherLanguageFeatures, languageDoubt, languageName, languagesAside, languagesGuessed, languagesOfAudience, nameLanguages, unplannedLanguages, wishesLanguage } from "./locale.js";
 import { pageWish } from "./page-languages.js";
+import { siteAccessGap, type SiteAccess } from "./access.js";
 import { featurePartsGap, notesGap, silentReadingGaps, unlistedCapabilitiesGap } from "./unplanned.js";
 
 /**
@@ -690,6 +691,8 @@ export interface AnalyzeGapsOptions {
    * deadline-feasibility gap is produced, so the analysis stays deterministic.
    */
   today?: string;
+  /** What the brief says about who may see the site (readAccess); without it nothing is asked about it. */
+  access?: SiteAccess;
 }
 
 /** Shortest lead time (days) NEXORA plans a website launch in; a closer deadline is flagged. */
@@ -1480,6 +1483,9 @@ export function analyzeGaps(
       assumption: productCatalogAssumption(brief, classification),
     });
   }
+
+  const siteAccess = options.access && siteAccessGap(options.access);
+  if (siteAccess) gaps.push(siteAccess);
 
   if (has("user-accounts")) {
     gaps.push({
