@@ -349,12 +349,15 @@ const IN_PLACE_OF = /^(.*?\S)\s(instead\sof|rather\sthan|zamiast)\s(?:(?:an?|the
 const IN_PLACE_FIRST = /^\s?(instead\sof|rather\sthan|zamiast)\s(?:(?:an?|the|any|our)\s)?([^\s,;:.!()][^,;:.!()\n]{0,59}?)\s?,\s?/iu;
 /** What people do instead of something else, and no function of the site. */
 const ACTIVITY = /^(?:buying|purchas(?:e|ing)|ordering|paying|booking|kupn[ao]|kupowania|zakupu|zamawiania|placenia|rezerwowania)$/;
+/** Nothing on a site has a longer name, and each word more would read a long clause once more. */
+const MAX_REFUSED_WORDS = 40;
 /** What a clause refuses, in the words of the client ("Contact form" of "Contact form not required"). */
 function refusedAsWritten(clause: string): string | undefined {
   const thing = refusedThing(clause);
   if (thing === undefined || thing === "") return undefined;
   const words = clause.trim().split(/\s+/);
   const length = thing.split(" ").length;
+  if (length > MAX_REFUSED_WORDS) return undefined;
   return words.map((_, at) => words.slice(at, at + length).join(" ")).find((part) => normalizeText(part) === thing);
 }
 /** The end of a wish that only says how much it is wanted ("..., but nice to have"): a remark on the thing before it, and no thing itself. */
@@ -370,7 +373,7 @@ const notRequired = (clause: string): string | undefined => NOT_REQUIRED.exec(cl
 const TWO_THINGS = /[,;:.!?()\n/|&+]|\s[-–—]\s/u;
 /** What is no second thing: "Menu (PDF)". */
 const CODE_BEHIND = /\s\(\p{Lu}{2,4}\)$/u;
-const END_MARKS = /[\s,;:(–—-]+$/u;
+const END_MARKS = /(?<![\s,;:(–—-])[\s,;:(–—-]+$/u;
 /** Begins with a refusal or a sentence of its own, or sets one thing against another: "FAQ but blog". */
 const SETS_AGAINST = /^(?:no|not|without|bez|brak|nie|we|i) | (?:but|although|though|unless|if|when|ale|lecz|choc|chociaz|chyba|jesli|jezeli|gdy|a) /;
 /** Words that join two things, and not a thing to its detail ("of", "for", "about"). */
@@ -413,7 +416,14 @@ export function withoutHowMuch(feature: string): string {
   return comesBack ? `${lead}${thing}` : `${before}${/\([^()]*$/.test(before) && /\)[\s.!]*$/.test(feature) ? ")" : ""}`;
 }
 /** A clause that a refusal is alone in. Behind a full stop it is a wish of its own; behind a colon or in brackets it may be a detail of what stands before it. */
-const OWN_CLAUSE = /^(.*(?:([.!?]\s|\n)|:\s|\())([^()\n]+)$/su;
+const CLAUSE_STARTS = /([.!?]\s|\n)|:\s|\(/gu;
+function ownClause(text: string): { lead: string; own: string; isBehindStop: boolean } | undefined {
+  const start = [...text.matchAll(CLAUSE_STARTS)].filter(({ 0: mark, index }) => index + mark.length < text.length).at(-1);
+  if (start === undefined) return undefined;
+  const lead = text.slice(0, start.index + start[0].length);
+  const own = text.slice(lead.length);
+  return /[()\n]/.test(own) ? undefined : { lead, own, isBehindStop: start[1] !== undefined };
+}
 /** A wish without the remark at its end, and what the clause before it says is not required and the remark takes back. */
 function takenBack(feature: string): { before: string; lead: string; thing?: string; detail?: string } {
   const text = squeezed(feature);
@@ -421,13 +431,13 @@ function takenBack(feature: string): { before: string; lead: string; thing?: str
   if (end === undefined || end === 0) return { before: feature, lead: "" };
   const before = text.slice(0, end);
   const takesBack = TAKES_BACK.test(text.slice(end));
-  const [, lead = "", stop, own = ""] = takesBack ? (OWN_CLAUSE.exec(before) ?? []) : [];
-  const alone = notRequired(own.trim())?.replace(END_MARKS, "");
-  if (alone !== undefined && stop !== undefined) return { before, lead, thing: alone };
+  const clause = takesBack ? ownClause(before) : undefined;
+  const alone = clause === undefined ? undefined : notRequired(clause.own.trim())?.replace(END_MARKS, "");
+  if (clause?.isBehindStop === true && alone !== undefined) return { before, lead: clause.lead, thing: alone };
   const thing = ((takesBack ? refusedAsWritten(before) : undefined) ?? notRequired(before.trim()))?.replace(END_MARKS, "");
   return { before, lead: "", ...(thing !== undefined && { thing }), ...(alone !== undefined && { detail: alone }) };
 }
-const BEFORE_DETAIL = /[\s.!?:(]+$/u;
+const BEFORE_DETAIL = /(?<![\s.!?:(])[\s.!?:(]+$/u;
 /** Between the things of a list. What a thing goes with may be a function of its own as well: "Event calendar with ticket sales". */
 const BETWEEN_THINGS = /\s?[,;/&+]\s?(?:(?:and|or|i|oraz|lub)\s)?|\s(?:and|or|nor|plus|with|i|oraz|lub|albo|z|ze)\s/iu;
 const ARTICLES = /(^|[,;/&+]\s?|\s(?:and|or|plus|with)\s)an?\s/giu;

@@ -1143,7 +1143,7 @@ describe("wishes about a language that no rule may pass over", () => {
     const plan = planned(["About us", feature], told);
     expect(plan.profile.locales).toHaveLength(1);
     expect(gap(plan, "locales")).toMatchObject({ severity: "important" });
-    expect(gap(plan, "locales")?.question).toMatch(new RegExp(`"${feature.replace(/[()]/g, "\\$&")}" may ask for [^.]*${language}`));
+    expect(gap(plan, "locales")?.question).toMatch(new RegExp(`"${feature.replace(/[\\()]/g, "\\$&")}" may ask for [^.]*${language}`));
   });
 
   it.each(["Books in Polish", "Guided tours in German", "All guided tours in German", "Every menu in German", "Only Polish cuisine", "German courses", "Kurs: język angielski", "First aid course", "Content strategy"])("%s is none", (feature) => {
@@ -1544,7 +1544,7 @@ describe("what holds for every wording", () => {
         const plan = planned([told === POLISH ? "O nas" : "About us", feature], told);
         return (asksAbout(plan, "locales", "page-languages") || plan.profile.locales.join() !== (told === POLISH ? "pl" : "en")) === heard;
       });
-    const cross = (wordings: readonly string[], behind: readonly string[]): string[] => wordings.flatMap((wording) => behind.map((end) => wording.replace("*", end)));
+    const cross = (wordings: readonly string[], behind: readonly string[]): string[] => wordings.flatMap((wording) => behind.map((end) => wording.replaceAll("*", end)));
 
     it("content in it is planned or asked about", () => {
       const wordings = [
