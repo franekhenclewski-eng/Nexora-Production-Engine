@@ -958,6 +958,8 @@ const SUMMARY_A46 = [
   "1 of 2 earlier findings resolved · Review 5 · last reviewed `a46cac6`",
 ].join("\n");
 const SUMMARY_5FA = "**Since the last review:** 1 of 8 fixed, 7 open\n\n**Merge confidence: 2/5 · Fix before merging** · High impact\n\n2 P1, 5 P2, 2 P3 bugs\n\n8 not re-checked · Review 4 · last reviewed `5fa82a2`";
+/** PR #46's head fcbc074: how Graphify words the findings line of a review with one bug since December 2026. */
+const SUMMARY_FCB = "**Since the last review:** 0 of 1 fixed, 1 open\n\n**Merge confidence: 2/5 · Fix before merging** · High impact\n\n1 P1 bug checked against the code\n\n1 not re-checked · Review 6 · last reviewed `fcbc074`";
 const SUMMARY_4B2 = "**Since the last review:** 0 of 1 fixed, 1 open\n\n**Merge confidence: 2/5 · Fix before merging** · High impact\n\n2 P1, 4 P2, 2 P3 bugs · 1 cleanup suggestion\n\n0 of 1 earlier findings resolved · Review 2";
 
 describe("graphifyReviewNumber: Graphify's number of a review and the commit it names", () => {
@@ -982,12 +984,18 @@ describe("parseGraphifyCounts: the counts of a Graphify review's summary (fail c
     expect(gateModule.parseGraphifyCounts(SUMMARY_5FA)).toMatchObject({ ok: true, counts: { open: 7, findings: 9 } });
     // A cleanup suggestion on the findings line counts as a finding.
     expect(gateModule.parseGraphifyCounts(SUMMARY_4B2)).toMatchObject({ ok: true, counts: { open: 1, findings: 9 } });
+    // One bug: Graphify adds that it checked it, which changes no count.
+    expect(gateModule.parseGraphifyCounts(SUMMARY_FCB)).toEqual({
+      ok: true,
+      counts: { fixed: 0, previous: 1, open: 1, findings: 1, sinceLine: "**Since the last review:** 0 of 1 fixed, 1 open", findingsLine: "1 P1 bug checked against the code" },
+    });
   });
 
   it.each([
     ["Since the last review: 0 of 3 fixed, 3 open\n2 P2 bugs", 2],
     ["**Since the last review:** 2 of 3 fixed, 1 open\n1 P1 bug", 1],
     ["**Since the last review:** 0 of 4 fixed, 4 open\n1 P1, 3 P3 bugs", 4],
+    ["**Since the last review:** 0 of 2 fixed, 2 open\n1 P2 bug checked against the code · 1 cleanup suggestion", 2],
   ])("reads any subset of priorities (%#)", (summary, findings) => {
     expect(gateModule.parseGraphifyCounts(summary)).toMatchObject({ ok: true, counts: { findings } });
   });
@@ -1000,6 +1008,8 @@ describe("parseGraphifyCounts: the counts of a Graphify review's summary (fail c
     ["no findings line", "**Since the last review:** 1 of 9 fixed, 8 open\n\n8 issues found", /0 lines that count findings/],
     ["two findings lines", `${SUMMARY_A46}\n2 P1 bugs`, /2 lines that count findings/],
     ["a findings line in another form", "**Since the last review:** 1 of 9 fixed, 8 open\n1 P1, 5 P2, 2 P3 bugs and more", /is not "N P1, N P2, N P3 bugs"/],
+    ["other words behind the bugs", "**Since the last review:** 0 of 1 fixed, 1 open\n1 P1 bug not checked against the code", /is not "N P1, N P2, N P3 bugs"/],
+    ["more words behind the known ones", "**Since the last review:** 0 of 1 fixed, 1 open\n1 P1 bug checked against the code, 2 more to read", /is not "N P1, N P2, N P3 bugs"/],
     ["a priority named twice", "**Since the last review:** 1 of 9 fixed, 8 open\n1 P1, 1 P1 bugs", /names a priority twice/],
     ["no finding counted", "**Since the last review:** 1 of 9 fixed, 8 open\n0 P1 bugs", /counts no finding/],
     ["an empty summary", "", /0 "Since the last review" lines/],
@@ -1042,6 +1052,20 @@ describe("merge readiness: a head review that reports only findings carried from
     expect(result.ready).toBe(true);
     expect(result.graphify).toEqual({ reviewedCommit: HEAD, headReviewed: true });
     expect(detail(input, "graphify-reviewed")).toMatch(/the head.*only findings carried from earlier reviews.*1 of 9 fixed, 8 open.*all 8 finding\(s\) carried.*eeeeeee.*graphify-triaged/);
+  });
+
+  it("is ready when the one finding carried is worded as checked against the code (PR #46's head fcbc074), and refuses when it is new", () => {
+    const one = (previous: string) => carried({
+      checkRuns: [run(VERIFY_CHECK), headRun(SUMMARY_FCB)],
+      prCommitRuns: [{ sha: EARLIER, checkRuns: [earlierRun(previous)] }],
+    });
+    expect(failing(one("1 P1 bug checked against the code"))).toEqual([]);
+    const fresh = carried({
+      checkRuns: [run(VERIFY_CHECK), headRun(SUMMARY_FCB.replace("0 of 1 fixed, 1 open", "1 of 1 fixed, 0 open"))],
+      prCommitRuns: [{ sha: EARLIER, checkRuns: [earlierRun("1 P1 bug checked against the code")] }],
+    });
+    expect(failing(fresh)).toEqual(["graphify-reviewed"]);
+    expect(detail(fresh, "graphify-reviewed")).toMatch(/at least 1 is new/);
   });
 
   it("refuses when a finding is new: the total exceeds the findings still open (5fa82a2, 4b2688a)", () => {

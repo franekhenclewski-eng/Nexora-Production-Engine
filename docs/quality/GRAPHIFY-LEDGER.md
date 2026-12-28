@@ -336,7 +336,7 @@ false "known" could hide a real defect, a false "new" costs one investigation.
   which refuses with exit 1), then refuses (exit 1) while a findings review's inline findings are missing or when the head's review was made for
   another PR only, and needs the head review's findings in the ledger like any other. A head review that reports
   only findings carried from earlier reviews of the PR needs no inline-findings review of the head: it counts when
-  its summary's "Since the last review: X of Y fixed, Z open" and findings line ("N P1, N P2, N P3 bugs") read, the
+  its summary's "Since the last review: X of Y fixed, Z open" and findings line ("N P1, N P2, N P3 bugs", for one bug also "1 P1 bug checked against the code") read, the
   findings total is at most Z, every Graphify verdict on the PR's commits (superseded runs and the head's
   included) is made for this PR, concluded success or neutral, and has an inline-findings review of its commit
   that belongs to it (the newest verdict completed before the review was submitted), is clean or itself only carries
