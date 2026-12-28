@@ -122,6 +122,8 @@ describe("the pages of a plan in a project", () => {
     const header = navigationOf(structure, start, "en").header.map(({ href }) => href);
     expect(header).toHaveLength(MAX_HEADER_ENTRIES);
     expect(header.filter((href) => !href.includes("#"))).toEqual(["/blog/"]);
+    // The parts stand first all the same: they are what the page itself is about.
+    expect(header.at(-1)).toBe("/blog/");
   });
 
   it("name the start page once above a page that somebody puts below it", async () => {
@@ -132,5 +134,21 @@ describe("the pages of a plan in a project", () => {
     const place = placesOf({ ...structure, pages }).find(({ page }) => page.id === "team");
     if (!place) throw new Error("no page of the team");
     expect(navigationOf({ ...structure, pages }, place, "en").trail.map(({ href }) => href)).toEqual(["/", "/team/"]);
+  });
+
+  it("lead to the pages beside one whose own pages its language does not have, and never to that one alone", async () => {
+    const plan = buildPlan({ project: { name: "Fabrikam", purpose: "Company website", type: "marketing-site", locales: ["en", "pl"] }, goals: { primaryOutcome: "More enquiries" }, audience: { primary: "Clients" }, features: ["Team", "Blog", "Careers", "About us"] });
+    const { placesOf, navigationOf } = await functionsFor(["en", "pl"]);
+    const structure = structureOf(plan);
+    // As somebody orders the pages later: the blog and the careers below the team, and a page in English alone below the blog.
+    const parents: Record<string, string> = { blog: "team", careers: "team", about: "blog" };
+    const pages = structure.pages.map((page) => ({ ...page, parent: parents[page.id] ?? page.parent, versions: page.id === "about" ? page.versions.filter(({ locale }) => locale === "en") : page.versions }));
+    const below = (id: string, locale: string, without = ""): number => {
+      const site = { ...structure, pages: pages.filter((page) => page.id !== without) };
+      const place = placesOf(site).find((one) => one.page.id === id && one.locale === locale);
+      if (!place) throw new Error(`no page ${id}`);
+      return navigationOf(site, place, locale).below.length;
+    };
+    expect([below("team", "pl"), below("blog", "en"), below("blog", "pl"), below("blog", "pl", "careers")]).toEqual([2, 1, 2, 0]);
   });
 });

@@ -177,17 +177,20 @@ interface BriefLanguage {
  * An English name of a trade in the purpose does not make English of a brief that is otherwise in another language (besidePurpose).
  */
 export function briefLanguage(brief: ProjectBrief): BriefLanguage {
-  let known = readLanguages.get(brief);
-  if (known === undefined) {
-    known = readLanguage(brief, false);
-    // The technology is mostly named in English, whatever the client speaks ("Laravel with Vue and MySQL"), so it is asked last.
-    if (known.language === undefined && brief.constraints?.preferredStack !== undefined) known = readLanguage(brief, true);
-  }
-  readLanguages.set(brief, known);
+  const told = JSON.stringify(brief);
+  const last = readLanguages.get(brief);
+  if (last?.told === told) return last.known;
+  let known = readLanguage(brief, false);
+  // The technology is mostly named in English, whatever the client speaks ("Laravel with Vue and MySQL"), so it is asked last.
+  if (known.language === undefined && brief.constraints?.preferredStack !== undefined) known = readLanguage(brief, true);
+  readLanguages.set(brief, { told, known });
   return known;
 }
-/** A plan asks four times for the language of its brief, and with the longest wishes each answer took a sixth of its time. */
-const readLanguages = new WeakMap<ProjectBrief, BriefLanguage>();
+/**
+ * A plan asks four times for the language of its brief, and with the longest wishes each answer took a sixth of its time. `told`: what
+ * the brief said then, since it can be changed afterwards.
+ */
+const readLanguages = new WeakMap<ProjectBrief, { told: string; known: BriefLanguage }>();
 function readLanguage(brief: ProjectBrief, withStack: boolean): BriefLanguage {
   const { texts, own, names } = briefTexts(brief, withStack);
   const { purpose } = brief.project;

@@ -6922,14 +6922,14 @@
       ],
       "firstSeenAt": "2026-12-28",
       "lastSeenAt": "2026-12-28",
-      "rootCauseCategory": "security",
-      "severityLevel": "high",
       "resolution": "No plan of this version has such a page: the planner gives every page the access `public`, and verifyPlan, which the generator asks before it makes a project, refuses a plan whose pages are not those that the engine plans. The route is the place where the protection will stand, and says that it protects nothing itself. Restricted pages come with P8 and their protection with P23a (PART-III.md); whatever makes a page restricted before that has to be looked at again there. Graphify's gate for this review (review_status for PR #46 at c907e66): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/site.test.ts › an access of 'public' everywhere, as no rule for restricted sites exists yet",
         "doc:docs/architecture/adr/0009-pages-of-a-generated-project.md › without a session it has to be refused",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697486"
-      ]
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "high"
     },
     {
       "id": "GF-0236",
@@ -6952,13 +6952,13 @@
       ],
       "firstSeenAt": "2026-12-28",
       "lastSeenAt": "2026-12-28",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "The rewrite of the language detection had left the field out. It is read again where the rest of the brief shows no language: technology is mostly named in English, whatever the client speaks, so it must not outvote the other texts.",
       "evidence": [
         "test:tests/site-languages.test.ts › reads what is said about the technology as well",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697499"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0237",
@@ -6981,13 +6981,13 @@
       ],
       "firstSeenAt": "2026-12-28",
       "lastSeenAt": "2026-12-28",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "These words stand in the table of English words, which is asked before the endings. The ending stays, because it carries Polish texts typed without marks (\"klientow\").",
       "evidence": [
         "test:tests/site-languages.test.ts › takes neither the pronoun I, a brand nor a loan word for a sign",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697540"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0238",
@@ -7010,13 +7010,13 @@
       ],
       "firstSeenAt": "2026-12-28",
       "lastSeenAt": "2026-12-28",
-      "rootCauseCategory": "documentation",
-      "severityLevel": "medium",
       "resolution": "The rule was right and its comment was not: \"Careers only in Polish\" beside \"Careers only in German\" wants the page in both languages, and what all the limits share would be none. The comment says so now, and a test holds the rule.",
       "evidence": [
         "test:tests/site-languages.test.ts › has all of them together where each wish behind a page names another one",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697545"
-      ]
+      ],
+      "rootCauseCategory": "documentation",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0239",
@@ -7039,13 +7039,13 @@
       ],
       "firstSeenAt": "2026-12-28",
       "lastSeenAt": "2026-12-28",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "The block is drawn by the frame, as the choice of the language, wherever the site has several. It stays among the blocks only where the site has one language although a choice was planned, and there nothing of it is built: the notice is meant, and a test of each project asks for it. Graphify's gate for this review (review_status for PR #46 at c907e66): advisory, blocking_count 0.",
       "evidence": [
         "doc:templates/common/tests/view.test.ts › shows a notice where the choice of the language was planned",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697555"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0240",
@@ -7068,13 +7068,13 @@
       ],
       "firstSeenAt": "2026-12-28",
       "lastSeenAt": "2026-12-28",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "The other pages have their places in the header first, and the parts of the start page take those that are left: they can be scrolled to as well.",
       "evidence": [
         "test:tests/project-structure.test.ts › stand in the header of a site of one page before the parts of the start page that find no place there",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697565"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0241",
@@ -7097,12 +7097,99 @@
       ],
       "firstSeenAt": "2026-12-28",
       "lastSeenAt": "2026-12-28",
-      "rootCauseCategory": "functional",
-      "severityLevel": "low",
       "resolution": "The plan never puts a page below the start page, but whoever changes the pages of a project may. The start page is named once now.",
       "evidence": [
         "test:tests/project-structure.test.ts › name the start page once above a page that somebody puts below it",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697585"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0242",
+      "title": "A page without children lists itself among the pages below it",
+      "aliases": [],
+      "graphifyKeys": [
+        "5e615d33c89eba4d8df0d97d7eb3999fc6a35a2d7d60b5d26ea610d64d7ab89b"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5073211555"
+      ],
+      "file": "templates/common/src/structure/navigation.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "f438227e287b5b2cc5347ae8ce6514d3d33e29700eb408c61c5b3809fb794704"
+      ],
+      "firstSeenAt": "2026-12-28",
+      "lastSeenAt": "2026-12-28",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "A page whose own pages do not exist in the language now leads to the pages beside it. The page stands in that list itself, marked as the current one, as decided in ADR-0009: the list is then the same on each of these pages. Where the page would be the only entry, there is no list.",
+      "evidence": [
+        "test:tests/project-structure.test.ts › lead to the pages beside one whose own pages its language does not have, and never to that one alone",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5073211555"
+      ]
+    },
+    {
+      "id": "GF-0243",
+      "title": "Editing a brief can leave its detected language stale",
+      "aliases": [],
+      "graphifyKeys": [
+        "812124f2eec10efe756e94f8968e7518ac8142a3813b1ffe6faab7136178678d"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5073211572"
+      ],
+      "file": "src/analysis/locale.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "f438227e287b5b2cc5347ae8ce6514d3d33e29700eb408c61c5b3809fb794704"
+      ],
+      "firstSeenAt": "2026-12-28",
+      "lastSeenAt": "2026-12-28",
+      "rootCauseCategory": "reliability",
+      "severityLevel": "medium",
+      "resolution": "No caller changes a brief after it was read, but nothing forbids it. The language is kept with what the brief said then, and read again when that has changed.",
+      "evidence": [
+        "test:tests/site-languages.test.ts › reads a brief again that was changed since",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5073211572"
+      ]
+    },
+    {
+      "id": "GF-0244",
+      "title": "Header lists page parts before primary pages, contrary to the comment on that line",
+      "aliases": [],
+      "graphifyKeys": [
+        "d70be7a30ec8b67e07bb5aff5bed937fae3eeb514a5c2272a84c04a69c43b870"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5073211586"
+      ],
+      "file": "templates/common/src/structure/navigation.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p3",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "f438227e287b5b2cc5347ae8ce6514d3d33e29700eb408c61c5b3809fb794704"
+      ],
+      "firstSeenAt": "2026-12-28",
+      "lastSeenAt": "2026-12-28",
+      "rootCauseCategory": "documentation",
+      "severityLevel": "low",
+      "resolution": "The order is meant: the parts of the start page stand first and take only the places that the other pages leave; the footer names every page. The comment says both now, and the test asks for the order as well.",
+      "evidence": [
+        "test:tests/project-structure.test.ts › stand in the header of a site of one page before the parts of the start page that find no place there",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5073211586"
       ]
     }
   ]

@@ -35,7 +35,10 @@ export interface Navigation {
   footer: NavigationEntry[];
   /** From the start page down to this one; empty at the top level. */
   trail: NavigationEntry[];
-  /** The pages below this one, or those beside it where it is below another one itself. */
+  /**
+   * The pages below this one, or where the language has none, those that lie below the same page: this one among them, marked, so that
+   * the list is the same on each. Empty where it would be this one alone.
+   */
   below: NavigationEntry[];
   /** This page in the languages that it exists in; empty on a site in one language. */
   languages: LanguageEntry[];
@@ -82,13 +85,14 @@ export function navigationOf(
   const top = pages.filter(({ parent, navigation }) => parent === null && navigation !== "none");
   const main = top.filter(({ navigation }) => navigation === "primary").flatMap(entry);
   const children = (id: string): Page[] => pages.filter(({ parent, type }) => parent === id && type !== "entry");
-  const under = place ? children(place.page.id) : [];
+  const under = place ? children(place.page.id).flatMap(entry) : [];
+  const beside = under.length === 0 && place?.page.parent ? children(place.page.parent).flatMap(entry) : [];
   return {
-    // A part of the start page can be scrolled to as well, so the other pages have their places first.
+    // The parts of the start page stand first, but take only the places that the other pages leave: they can be scrolled to as well.
     header: [...parts.slice(0, Math.max(0, MAX_HEADER_ENTRIES - main.length)), ...main].slice(0, MAX_HEADER_ENTRIES),
     footer: top.flatMap(entry),
     trail: place && way.length > 0 ? [...start, ...way.filter((page) => !start.includes(page)), place.page].flatMap(entry) : [],
-    below: (under.length > 0 || !place?.page.parent ? under : children(place.page.parent)).flatMap(entry),
+    below: beside.some(({ current }) => current !== "page") ? beside : under,
     languages:
       locales.length === 1
         ? []

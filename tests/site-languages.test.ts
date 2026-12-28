@@ -323,6 +323,14 @@ describe("the language of a brief", () => {
     expect([briefLanguage(told).language, briefLanguage({ ...told, constraints: { preferredStack } }).language]).toEqual([language, language]);
   });
 
+  it("reads a brief again that was changed since", () => {
+    const told = brief(["Blog"], { purpose: "Portfolio", outcome: "Sales", audience: "Families" });
+    const before = briefLanguage(told).language;
+    Object.assign(told.project, { purpose: "Strona dla piekarni" });
+    Object.assign(told.audience, { primary: "Rodziny z okolicy" });
+    expect([before, briefLanguage(told).language]).toEqual(["en", "pl"]);
+  });
+
   it("takes neither the pronoun I, a brand nor a loan word for a sign", () => {
     expect(languageSigns("I").map(({ word }) => word)).toEqual([]);
     expect(languageSigns("WhatsApp WooCommerce")).toEqual([]);
