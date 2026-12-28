@@ -228,6 +228,9 @@ const PUBLIC_THING = "stron\\w*|witryn\\w*|galeri\\w*|album\\w*|zdjeci\\w*";
 const NOT_THING = `(?:${SHOWN_THING}|${PUBLIC_THING})`;
 const BE = "is|are|to be|must be|should be|will be|shall be|has to be|have to be|needs? to be|stays?";
 const BYC = "(?:ma|maja|powinn\\w*|musi|musza|moze|moga) byc|jest|sa|bedzie|beda";
+/** "Nie mogą być widoczne dla obcych", "mają nie być pokazywane": what stands between the refusal and the people. */
+const NIE_BYC = "ma|maja|moze|moga|powinn\\w*|jest|sa|beda|bedzie|byc|byly|byla|bylo";
+const POKAZANE = "dostepn|widoczn|pokazywan|udostepnian|publikowan";
 /** People from outside; "języki obce" are languages. */
 const STRANGERS = "strangers|outsiders|the public|the outside|unauthori[sz]ed(?: people| persons?| users?)?|(?<!jezyk\\w{0,4} )obc(?:y|ych|ym)|(?:osob\\w* )?(?:postronn\\w*|niepowolan\\w*|nieupowaznion\\w*|nieuprawnion\\w*|z zewnatrz)";
 /** Says it by a refusal: "not public", "Nikt obcy nie może wejść". */
@@ -240,7 +243,7 @@ const NOT_PUBLIC = words(
     `${NOT_THING} (?:\\w+ ){0,2}?nie (?:(?:ma|maja|powinn\\w*|moze|moga|jest|sa|byc) ){0,2}publiczn\\w*|` +
     `not (?:be )?(?:seen|visible|accessible|available|shown|open|viewed) (?:to|by|for) (?:\\w+ )?(?:${STRANGERS})|(?:do not|don t|never|not) (?:let|allow|show) (?:\\w+ ){0,3}?(?:${STRANGERS})|hide (?:\\w+ ){1,4}?from (?:\\w+ )?(?:${STRANGERS})|` +
     "(?:do not|don t|never) make (?:\\w+ ){0,3}?public|nie (?:udostepnia|pokazywa|publikowa)\\w* (?:\\w+ ){0,3}?publicznie|nie upubliczniac|" +
-    `nie(?:dostepn|widoczn)\\w* (?:\\w+ )?(?:dla|przez) (?:\\w+ )?(?:${STRANGERS})|z zewnatrz (?:\\w+ )?niedostepn\\w*|nie (?:pokazywac|udostepniac) (?:\\w+ ){0,3}?(?:${STRANGERS})|` +
+    `nie(?:dostepn|widoczn|(?: (?:${NIE_BYC})){0,3} (?:${POKAZANE}))\\w* (?:\\w+ )?(?:dla|przez) (?:\\w+ )?(?:${STRANGERS})|nie (?:moze|moga|powinn\\w*|ma|maja) byc (?:${POKAZANE})\\w* dla (?:wszystkich|kazdego)(?=$| (?:i|a|ale|na|tylko))|z zewnatrz (?:\\w+ )?niedostepn\\w*|nie (?:pokazywac|udostepniac) (?:\\w+ ){0,3}?(?:${STRANGERS})|` +
     `(?:nie chcemy|nie chce|do not want|don t want) (?:\\w+ ){0,4}?(?:${PUBLIC_THING}|sites?|website|pages?|gallery|photos?|albums?) (?:\\w+ ){0,2}?(?:public|publiczn\\w*)(?! (?:holidays?|transport|sector))|` +
     "(?:nobody|no one|no strangers|nikt obcy|nikt z zewnatrz|nikt poza|nobody else|strangers (?:must not|should not|cannot|can t)|obcy nie) (?:\\w+ ){0,5}?(?:see|enter|open|widz\\w*|zobacz\\w*|wejsc|wejdzie)",
 );
