@@ -69,7 +69,9 @@ whole project.
 The ninth check, `pages` ([ADR-0009](0009-pages-of-a-generated-project.md), decision 4), asks the running site for each page that `nexora.project.json`
 names, in each language, also for one that no link leads to. It knows a page only by its HTML: status, language, title, first heading, and the marks of
 each block (its id, `data-unfinished`, `data-form`, `data-needs`). `links` tells it what the links alone lead to from the start pages. A page or form that
-the list does not name is written down and is no error, because the owner may add one. The check needs `build` and not `links`, so a broken link does not
+the list does not name is written down and is no error, because the owner may add one. One page is an exception: directly below a list, as `/blog/archive/`,
+it counts as an entry and needs the block of an entry, until the check gets the ids of the entries (P16). There the owner names the page in
+`nexora.project.json`, and the message says so. The check needs `build` and not `links`, so a broken link does not
 hide a missing page.
 
 The result has version 3. New in it are what the check found (`pages`), a kind for each finding of the check `project` (`findings`), the number of unit

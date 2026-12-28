@@ -77,7 +77,7 @@ The phases are those of the assignment.
 | G | Integrations | P19b, P20, P22b, P22c, P23b | Planned |
 | H | Website types, formats, modernization | P8, P9, P12, P16, P17, P21, P22a, P23a, P23b | In progress: restricted sites in the plan, and in a project without their protection (P8). Open: the protection (P23a, P23b) and the other pull requests of this row |
 | I | Place in the pipeline | P6b, P7, P14 | In progress: a run writes the pages (P6b) and compares them with the plan before the commit (P7). Open: content and files of the client (P14) |
-| J | Verification of pages and functions | P7, then every pull request | In progress: the check `pages`, the comparison with the plan and thirteen planted defects in each variant, fourteen with a server (P7) |
+| J | Verification of pages and functions | P7, then every pull request | In progress: the check `pages`, the comparison with the plan and fourteen planted defects in each variant, sixteen with a server (P7, P8) |
 | K | Report of the generation | P7, then every pull request | In progress: result of version 3 with the state of each page, function, connection, file, text and language (P7) |
 | L | Documents, matrix, final report and verdict | P1, every pull request, the closing change | Planned |
 

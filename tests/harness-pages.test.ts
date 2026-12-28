@@ -301,6 +301,7 @@ describe("the check of the planned pages", () => {
 
 describe("the page of an entry", () => {
   const POST: Page = { id: "post", type: "entry", access: "public", linked: true, versions: [{ locale: "pl", address: "/blog/:entry/" }], blocks: [{ id: "post", form: null, needs: [] }] };
+  const HINT = ". Every page directly below a list counts as an entry of it, unless nexora.project.json names it as a page";
   const post = (state = "") => html({ main: `<p id="post"${state && ` data-unfinished="${state}"`}>x</p>` });
 
   it("is not missing while there is no entry", async () => {
@@ -337,8 +338,21 @@ describe("the page of an entry", () => {
     expect(problems).toEqual(["post@pl /blog/gone/: answered with status 404, not 200"]);
     expect(found.versions[0]).toMatchObject({ status: 404, blocks: [] });
     const { found: both, problems: missing } = await check(site, [POST]);
-    expect(missing).toEqual(['post@pl /blog/two/: the block "post" is missing']);
+    expect(missing).toEqual([`post@pl /blog/two/: the block "post" is missing${HINT}`]);
     expect(both.versions[0]?.blocks.map(({ id }) => id)).toEqual(["languages"]);
+  });
+
+  it("is held to its blocks also when it belongs to no entry, and the message says how to name a page of another kind", async () => {
+    const [site, linked] = [{ "/blog/archive/": html({ main: "<p>x</p>" }), "/blog/one/": post() }, ["/blog/archive/", "/blog/one/"]];
+    expect((await check(site, [POST], { linked })).problems).toEqual([`post@pl /blog/archive/: the block "post" is missing${HINT}`]);
+    // As the message says, with no more than the check asks of any page.
+    const archive: Page = { id: "archive", type: "content", access: "public", linked: true, versions: [{ locale: "pl", address: "/blog/archive/" }], blocks: [] };
+    const { found, problems } = await check(site, [POST, archive], { linked });
+    expect(problems).toEqual([]);
+    expect(found.versions[0]?.entries).toEqual({ found: 1, looked: ["/blog/one/"] });
+    // An entry that has one of its blocks is one, and a page that is no entry gets no such advice.
+    const two = { ...POST, blocks: [...POST.blocks, { id: "price", form: null, needs: [] }] };
+    expect((await check({ "/blog/one/": post() }, [two])).problems).toEqual(['post@pl /blog/one/: the block "price" is missing']);
   });
 
   it("is not a planned page whose address looks like one", async () => {

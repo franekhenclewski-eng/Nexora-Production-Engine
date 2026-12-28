@@ -8,6 +8,9 @@ process.env.NEXT_TELEMETRY_DISABLED = "1";
 // And after it has read .env.
 readEnv(requiredEnv);
 
+/** The address "index", in which a visitor may have encoded any of the letters: "%69ndex". */
+const INDEX = [..."index"].map((letter) => `(?:${letter}|%${letter.charCodeAt(0).toString(16)})`).join("");
+
 const nextConfig: NextConfig = {
   trailingSlash: true,
   // What src/app/[[...path]]/ does not build in advance comes from src/app/on-request/, because two such routes cannot stand at one place.
@@ -15,8 +18,9 @@ const nextConfig: NextConfig = {
     beforeFiles: [
       // The address of that folder is that of no page.
       { source: "/on-request/:path*", destination: "/on-request/on-request/:path*/" },
-      // Next.js itself takes this one for the start page. No page has it either, nor the address that it gets here.
-      { source: "/index", destination: "/on-request/on-request/index/" },
+      // Next.js itself takes this one for the start page. No page has it either, nor the address that it gets here. Next.js reads the
+      // encoded letters only after these rules.
+      { source: `/:path(${INDEX})`, destination: "/on-request/on-request/index/" },
       // With the last rule alone these pages would open, but not when a link of the site asks for them without a new document. The
       // address goes on as it was asked for, because a source also matches it in capital letters.
       ...placesOf(structure)

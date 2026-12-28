@@ -1417,8 +1417,8 @@ try {
     if (!plain.startsWith("200 ") || encoded !== plain) wrong.push(address + " is answered with " + plain + ", and encoded with " + encoded);
   }
   say(wrong.join() || "every page at its address");
-  const [nothing, index, files] = [await answer("/no-such-page/"), await answer("/index/"), await answer("/_next/no-such-page/")];
-  say(nothing.startsWith("404 ") && index === nothing && files.startsWith("404 ") ? "no page at /index/" : "/index/ is answered with " + index + ", and /_next/no-such-page/ with " + files);
+  const [nothing, index, encoded, files] = [await answer("/no-such-page/"), await answer("/index/"), await answer("/%69ndex/"), await answer("/_next/no-such-page/")];
+  say(nothing.startsWith("404 ") && index === nothing && encoded === nothing && files.startsWith("404 ") ? "no page at /index/" : "/index/ is answered with " + index + ", with an encoded letter with " + encoded + ", and /_next/no-such-page/ with " + files);
   await plain.goto(origin + "/trial/a/");
   say(await texts());
   await plain.click("#trial summary");

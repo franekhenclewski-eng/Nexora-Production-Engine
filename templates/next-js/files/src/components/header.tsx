@@ -13,9 +13,9 @@ export function Header({ name, home, logo, navigation, action, languages }: Head
   const close = () => menu.current?.removeAttribute("open");
   return (
     <header className={header.root}>
-      {navigation && <a href="#main" lang={navigation.lang} className={header.skip}><bdi dir={navigation.dir}>{navigation.skip}</bdi></a>}
+      {navigation && <a href="#main" lang={navigation.lang} onClick={close} className={header.skip}><bdi dir={navigation.dir}>{navigation.skip}</bdi></a>}
       <div className={header.bar}>
-        <NextLink href={home} className={header.name}>
+        <NextLink href={home} onClick={close} className={header.name}>
           {/* The file is shown as it is: next/image would refuse an SVG, which most logos are (eslint.config.js). */}
           {logo ? <img src={logo.src} width={logo.width} height={logo.height} alt={name} className={header.logo} /> : <bdi>{name}</bdi>}
         </NextLink>
@@ -23,8 +23,8 @@ export function Header({ name, home, logo, navigation, action, languages }: Head
           <div className={header.rest}>
             {navigation && (
               <nav aria-label={navigation.label} lang={navigation.lang} className={header.navigation}>
-                {/* This header stays while the pages change: made anew, and so closed, on every page, and closed by each of its links,
-                    because one can lead to another part or choice of the same page. */}
+                {/* This header stays while the pages change: made anew, and so closed, on every page, and closed by each link of
+                    the header, because one can lead to the same page, or to another part or choice of it. */}
                 <details key={path} ref={menu} className={header.menu}>
                   <summary className={header.button}><bdi dir={navigation.dir}>{navigation.menu}</bdi></summary>
                 </details>

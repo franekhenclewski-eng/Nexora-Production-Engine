@@ -169,11 +169,15 @@ try {
         await toggle();
         await compare("open,", [...start, navigation.menu, ...inside, ...end]);
         if (!javaScriptEnabled) continue;
-        // One of the entries, one of the languages, and the action. All lead to a part of this page, so nothing is loaded anew.
-        for (const label of [navigation.items.at(-1).label, languages.items[0].label, action.label]) {
+        // The way to the content, one of the entries, one of the languages, the action, and the name. All but the name lead to a part of
+        // this page, so nothing is loaded anew. The name leads to the page itself, which Astro loads again, so it is the last one.
+        for (const label of [navigation.skip, navigation.items.at(-1).label, languages.items[0].label, action.label, site]) {
           if (!(await isOpen())) await toggle();
-          await tab.locator("#trial a").filter({ hasText: label }).last().click();
-          if (await isOpen()) say("the menu stays open after the link " + label);
+          const links = tab.locator("#trial a");
+          const link = label === site ? links.nth(1) : links.filter({ hasText: label }).last();
+          // Only the keyboard finds the way to the content.
+          await (label === navigation.skip ? link.press("Enter") : link.click());
+          await tab.waitForFunction(() => !document.querySelector("#trial details").open, undefined, { timeout: 10_000 }).catch(() => say("the menu stays open after the link " + label));
         }
       }
       await context.close();

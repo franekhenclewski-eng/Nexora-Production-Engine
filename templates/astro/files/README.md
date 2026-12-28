@@ -45,6 +45,8 @@ the built site:
   from a start page where `linked` is `true`. A block that has the attribute `hidden`, or nothing in it, is an error, and so is
   a page that sends its visitors on at once. A notice in the place of something that is not finished is no error when
   `data-unfinished` says so, and neither is a page that the list does not name: `.harness/result.json` holds both under `pages`.
+  But a page directly below a list, such as `/blog/archive/`, counts as an entry of it and needs the block of an entry. When you
+  add a page of another kind there, name it as a page in `nexora.project.json`.
   A page that search engines may not list has to say so (`noindex`), and no other page of the list may; on a site that is
   not to be listed at all the page for unknown addresses has to say it too.
 - It opens every page at 360, 768, 1024 and 1440 px, and at 320 px with text of twice its size, as a visitor with weak eyes

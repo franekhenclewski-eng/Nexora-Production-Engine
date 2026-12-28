@@ -14,7 +14,7 @@
 </script>
 
 <header class={header.root}>
-  {#if navigation}<a href="#main" lang={navigation.lang} class={header.skip}><bdi dir={navigation.dir}>{navigation.skip}</bdi></a>{/if}
+  {#if navigation}<a href="#main" lang={navigation.lang} onclick={close} class={header.skip}><bdi dir={navigation.dir}>{navigation.skip}</bdi></a>{/if}
   <div class={header.bar}>
     <a href={home} class={header.name}>{#if logo}<img src={logo.src} width={logo.width} height={logo.height} alt={name} class={header.logo} />{:else}<bdi>{name}</bdi>{/if}</a>
     {#if navigation || action || languages}

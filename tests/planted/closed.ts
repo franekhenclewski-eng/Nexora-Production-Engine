@@ -74,14 +74,15 @@ const { found, problems } = await checkPlanned(site.origin, expected, { all: lin
 const wrong = [...links.problems.map(({ from, to, problem }) => from + ": " + to + " (" + problem + ")"), ...problems];
 for (const { page, locale, noindex } of found.versions) if (!noindex) wrong.push(page + "@" + locale + " has no noindex");
 // A robots.txt that forbids would hide the mark, and a sitemap would name what is not to be found.
-for (const address of ["/robots.txt", "/sitemap.xml", "/index/", "/on-request/"]) {
+for (const address of ["/robots.txt", "/sitemap.xml", "/index/", "/%69ndex/", "/on-request/"]) {
   const { status } = await fetch(site.origin + address);
   if (status !== 404) wrong.push(address + " is answered with the status " + status);
 }
 if (${runtime === "server"}) {
   const holds = async (address) => (await (await fetch(site.origin + address)).text()).includes(${JSON.stringify(CONFIDENTIAL)});
   for (const { address, page } of found.versions) if ((await holds(address)) !== (page === "home")) wrong.push(address + (page === "home" ? " does not show its own part" : " names a part of the closed page"));
-  for (const address of ["/no-such-page/", "/pl/no-such-page/", "/no-such-page.html"]) if (await holds(address)) wrong.push(address + " names a part of the closed page");
+  // Next.js by itself shows the start page at "/index/", also with letters of it encoded, and all the same with the status 404.
+  for (const address of ["/no-such-page/", "/pl/no-such-page/", "/no-such-page.html", "/index/", "/%69ndex/", "/i%6Edex/", "/%69%6e%64%65%78/"]) if (await holds(address)) wrong.push(address + " names a part of the closed page");
   const tab = await (await launch()).newPage();
   tab.on("pageerror", (error) => wrong.push(String(error)));
   await tab.goto(site.origin + "/sign-in/");

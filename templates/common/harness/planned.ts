@@ -73,7 +73,7 @@ export interface FoundVersion {
 
 export interface FoundPages {
   versions: FoundVersion[];
-  /** Pages and forms that nexora.project.json does not name. They are no mistake: a page may be added later. */
+  /** Pages and forms that nexora.project.json does not name. They are no mistake: a page may be added later. One directly below a list is not among them: it counts as an entry. */
   unplanned: { pages: string[]; forms: string[] };
 }
 
@@ -207,7 +207,7 @@ export async function checkPlanned(origin: string, expected: Expected, reached: 
   const known = new Set(jobs.filter(({ entriesOf }) => entriesOf === null).map(({ address }) => pathOf(address)));
 
   /** One address of one page. */
-  const lookAt = async (address: string, { access, blocks, linked: hasToBeLinked }: ExpectedPage, locale: string, report: (problem: string) => void): Promise<Look> => {
+  const lookAt = async (address: string, { type, access, blocks, linked: hasToBeLinked }: ExpectedPage, locale: string, report: (problem: string) => void): Promise<Look> => {
     const isLinked = linked && linked.has(pathOf(address));
     const nothing: Look = { status: null, lang: null, heading: null, linked: isLinked, noindex: false, description: false, blocks: [] };
     const answer = await load(origin + address).catch(reasonOf);
@@ -232,8 +232,10 @@ export async function checkPlanned(origin: string, expected: Expected, reached: 
     if (headings.length !== 1) report(`has ${headings.length} headings of the first level, not 1`);
     const isUnlisted = access !== "public" || indexing === "refused";
     if (noindex !== isUnlisted) report(isUnlisted ? "search engines may list it, because it has no noindex" : "search engines may not list it, because it has noindex");
+    // It may be a page of its own that somebody has added below the list: from its address nobody can tell.
+    const hint = type === "entry" && blocks.every(({ id }) => !elements.has(id)) ? ". Every page directly below a list counts as an entry of it, unless nexora.project.json names it as a page" : "";
     const found = [
-      ...blocks.flatMap((block) => findBlock(block, elements, true, report) ?? []),
+      ...blocks.flatMap((block) => findBlock(block, elements, true, report, hint) ?? []),
       ...everywhere.flatMap((block) => findBlock(block, elements, false, report) ?? []),
     ];
     if (hasToBeLinked && isLinked === false) report("no link leads to it from a start page");
@@ -308,10 +310,10 @@ function badnessOf({ status, blocks }: Look, page: ExpectedPage): number {
 }
 
 /** Looks for a block and what belongs to it. One that is not there gives no second line for its form or for what it needs, and an empty one none for its form. */
-function findBlock({ id, form, needs }: ExpectedBlock, elements: PageMarks["elements"], hasToBeInMain: boolean, report: (problem: string) => void): FoundBlock | undefined {
+function findBlock({ id, form, needs }: ExpectedBlock, elements: PageMarks["elements"], hasToBeInMain: boolean, report: (problem: string) => void, hint = ""): FoundBlock | undefined {
   const [marks, ...others] = elements.get(id) ?? [];
   if (!marks) {
-    report(`the block "${id}" is missing`);
+    report(`the block "${id}" is missing${hint}`);
     return undefined;
   }
   if (others.length > 0) report(`the block "${id}" is there ${others.length + 1} times`);

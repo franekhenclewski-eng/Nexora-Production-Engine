@@ -174,7 +174,7 @@ rows for prices and hours, badges, questions with their answers and large number
 choices, a field for files, breadcrumbs and pagination; the components are now 25. But for the breadcrumbs, these
 stand in the catalogue only, because no block has content yet. The
 [document](roadmap/stage-2/PART-III.md) of the Part has the decisions, the sequence of pull requests, the completion criteria and the
-28 defects that the assessment found (NX-AUD-167 to NX-AUD-194): eight are fixed (167 to 171, 186, 188 and 193), and each of the other 20, like the six that reviews of the first steps added (195 to 199, 201), has its pull request in
+28 defects that the assessment found (NX-AUD-167 to NX-AUD-194): nine are fixed (167 to 172, 186, 188 and 193), and each of the other 19, like the six that reviews of the first steps added (195 to 199, 201), has its pull request in
 the sequence. One more (200) was found and fixed in P6a. The first five decisions are in
 [ADR-0009](architecture/adr/0009-pages-of-a-generated-project.md): the plan lists the pages, and a check compares them
 with the built site. For exit criterion 2 the document proposes a new wording about functions that wait for the client or that the
