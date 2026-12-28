@@ -464,6 +464,18 @@ it("every look has its markup in the contract", () => {
   expect(looksIn(contract.map(([, html]) => html).join(""))).toEqual([...nameOf.values()].sort());
 });
 
+/** A browser prints no grounds unless the visitor asks for them. The text on the main colour, often white, would then be on white. */
+it("every look with a text on the main colour gives it a dark one on paper, prints its ground, or stays off the paper", () => {
+  const pale = looks.flatMap(([look, name]) => {
+    const own = look.split(" ");
+    const isDark = (state: string): boolean => own.some((css) => css.startsWith("print:") && css.endsWith(`${state}text-ink`));
+    // The tick and the dot are printed with their ground (design.css).
+    if (["tick", "dot", "print:hidden"].some((css) => own.includes(css))) return [];
+    return own.filter((css) => css.endsWith("text-on-primary") && !isDark(css.replace("text-on-primary", ""))).map((css) => `${name}: ${css}`);
+  });
+  expect(pale, "add print:bg-surface and print:text-ink, with the state before them, as in button.primary").toEqual([]);
+});
+
 it("every component stands in the catalogue", () => {
   expect([...new Set(namesIn(catalogue("en")))].sort()).toEqual(components);
 });

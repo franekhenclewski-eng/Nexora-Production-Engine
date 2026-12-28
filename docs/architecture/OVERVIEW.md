@@ -460,7 +460,9 @@ disk, in this contract and in `tests/catalogue.ts` to the same set; only `tests/
 test writes the catalogue, every component in every look, to `.harness/catalogue/`. There the check `responsive` shows
 it in the styles of the built site (`harness/catalogue.ts`), measures it like a page, wants everything in it to be
 visible and no text or field to be cut off by its box, and keeps the pictures; no built file holds it.
-Every page gets a tab of its own at each width, which is closed after it. The check `design` reads the catalogue, too,
+It opens every page at the four widths of the workflow `responsive-implementation` and, with text of twice its size, at 320 px
+(WCAG 2.2, 1.4.4 and 1.4.10): the browser's own text size is set there, so the breakpoints change with it, as for a visitor. Of that view
+there is no picture. Every page gets a tab of its own in each of the five views, which is closed after it. The check `design` reads the catalogue, too,
 so a look that no page uses is held to the design system as well. The frame, the start pages and the 404 pages are built
 from the components. `npm run check:projects` plants mistakes in the components of a clone of each variant and wants
 exactly those reported, and the types have to refuse a class, a style, the browser's names of a first value and a picture

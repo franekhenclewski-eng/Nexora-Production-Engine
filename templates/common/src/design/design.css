@@ -41,6 +41,8 @@
     -webkit-hyphenate-limit-before: 7;
     -webkit-hyphenate-limit-after: 7;
     hyphenate-limit-chars: 15 5 5;
+    /* On paper it goes to the next sheet with what stands below it, such as a card that has no room there. */
+    break-after: avoid;
   }
 
   /* Two rings, a light and a dark one, so that one of them shows on every ground. */
@@ -217,6 +219,74 @@
   width: 100cqi;
 }
 
+/* A table that becomes the box that it scrolls in, because nothing stands around it.
+   The height that an editor wrote into a table is a least height, but a box would hide the last rows below it. */
+@utility table-scrolls {
+  display: block;
+  height: auto !important;
+  overflow-x: auto;
+
+  :is(th, td) {
+    /* The box would cut off the ring around a link that has the focus. */
+    padding-inline-start: var(--spacing-1);
+  }
+  /* An empty caption as wide as the box: with it a small table fills the box too, and each column still gets the room that its
+     text needs. In a place that is as wide as its content, such a box needs a width of its own. */
+  &:not(table table) {
+    container-type: inline-size;
+    contain-intrinsic-inline-size: var(--container-cells);
+
+    &::before {
+      content: "";
+      display: table-caption;
+      width: 100cqi;
+    }
+  }
+}
+
+/* Each column of a table is at least as wide as its longest word. Chinese, Japanese and Korean may break between any two letters, so
+   there it has room for three of them, which is a name such as that of a weekday. */
+@utility columns-by-word {
+  :is(th, td) {
+    min-width: 0;
+    overflow-wrap: break-word;
+
+    &:lang(zh, ja, ko) {
+      min-width: calc(var(--spacing-12) + var(--spacing-6));
+    }
+  }
+}
+
+/* The same in a table of three columns or more, in a box that is a container. A number needs less room than a name, and nothing here
+   tells the two apart. So with up to eight columns none asks for more than a share of the box that leaves room for the others, and the
+   first one, which often holds names, has the largest. A table with more of them gets only the room that its text asks for. */
+@utility columns-by-share {
+  :is(th, td):lang(zh, ja, ko) {
+    min-width: 0;
+  }
+  &:not(:has(tr > :nth-child(9))) :is(th, td):lang(zh, ja, ko) {
+    min-width: min(var(--spacing-12) + var(--spacing-6), 100cqi / 10);
+
+    &:first-child {
+      min-width: min(var(--spacing-12) + var(--spacing-6), 100cqi / 7);
+    }
+  }
+  &:not(:has(tr > :nth-child(7))) :is(th, td):lang(zh, ja, ko) {
+    min-width: min(var(--spacing-12) + var(--spacing-6), 100cqi / 8);
+
+    &:first-child {
+      min-width: min(var(--spacing-12) + var(--spacing-6), 100cqi / 6);
+    }
+  }
+  /* Up to four always have room for two letters, also in a text of twice its size. */
+  &:not(:has(tr > :nth-child(5))) :is(th, td):lang(zh, ja, ko) {
+    &,
+    &:first-child {
+      min-width: clamp(var(--spacing-8) + var(--spacing-2), 100cqi / 5, var(--spacing-12) + var(--spacing-6));
+    }
+  }
+}
+
 /* The widths of a table on paper, in a box that is a container. */
 @utility table-on-paper {
   /* Nothing scrolls on paper. There up to eight columns keep room for a short word and up to thirteen for a number, but never more
@@ -381,7 +451,7 @@
     min-width: 0 !important;
     max-width: 100%;
   }
-  /* Two columns always fit a phone: each has room for a usual word, and a longer one, such as an address, breaks. */
+  /* Two columns fit a phone: each has room for a usual word, and a longer one, such as an address, breaks. */
   th,
   td {
     min-width: var(--container-cell);
@@ -391,9 +461,51 @@
     text-align: start;
     vertical-align: top;
   }
-  /* More of them do not, counted with the cells that stand over several. There a column is never narrower than its longest word, and
-     what has no room is scrolled in the box that the table becomes, at every width, because a text can stand in half of a wide page.
-     The height that an editor wrote into a table is a least height, but a box would hide the last rows below it. */
+  /* An editor can also forbid a line to break. That holds only in a table that scrolls at every width, and not on paper. In one of two
+     columns a field is no wider than its cell either. */
+  table:not(:has(tr > :nth-child(3))) {
+    :is(th, td, nobr, [style*="nowrap"]) {
+      white-space: normal !important;
+    }
+    :is(input, select, textarea) {
+      width: 100%;
+      max-width: max-content;
+    }
+  }
+  @media print {
+    table :is(th, td, nobr, [style*="nowrap"]) {
+      white-space: normal !important;
+    }
+  }
+  /* A narrower place has no room for them: a phone whose text is twice as large, or a small card. There a column is as wide as its
+     longest word, and what is still too wide is scrolled in the box that the table becomes. On paper the two share the place. */
+  table:not(table table) {
+    @container (width < theme(--container-cells)) {
+      @media screen {
+        @apply table-scrolls columns-by-word;
+      }
+      @media print {
+        :is(th, td) {
+          min-width: 40cqi;
+        }
+      }
+    }
+  }
+  /* A table in a cell beside another one needs the room of three columns or more. */
+  table:has(> * > tr > :nth-child(2)):has(table):not(table table) {
+    @container (width < theme(--container-prose)) {
+      @media screen {
+        @apply table-scrolls;
+      }
+      @media print {
+        :is(th, td) {
+          min-width: min(var(--container-cell), 100cqi / 6);
+        }
+      }
+    }
+  }
+  /* More columns do not fit a phone, counted with the cells that stand over several. There a column is never narrower than its longest
+     word, and what has no room is scrolled at every width, because a text can stand in half of a wide page. */
   table:has(
     tr > :nth-child(3),
     tr > [colspan]:not([colspan="1"], [colspan="2"]),
@@ -401,28 +513,7 @@
     tr > * + [colspan="2"]
   ) {
     @media screen {
-      display: block;
-      height: auto !important;
-      overflow-x: auto;
-
-      :is(th, td) {
-        min-width: 0;
-        /* The box would cut off the ring around a link that has the focus. */
-        padding-inline-start: var(--spacing-1);
-        overflow-wrap: break-word;
-      }
-      /* An empty caption as wide as the box: with it a small table fills the box too, and each column still gets the room that its
-         text needs. In a place that is as wide as its content, such a box needs a width of its own. */
-      &:not(table table) {
-        container-type: inline-size;
-        contain-intrinsic-inline-size: calc(var(--container-cell) + var(--container-cell));
-
-        &::before {
-          content: "";
-          display: table-caption;
-          width: 100cqi;
-        }
-      }
+      @apply table-scrolls columns-by-word columns-by-share;
     }
     @media print, (width < theme(--breakpoint-md)) {
       font-size: var(--text-sm);
@@ -434,13 +525,26 @@
     }
     @apply table-on-paper;
   }
-  /* In a row of things, such a text is as wide as it can be and not as its content. */
-  &:has(tr > :nth-child(3), tr > [colspan]:not([colspan="1"])) {
+  /* A table asks how wide the text is, or the item of a list, the quote or the explanation in it that the table stands in, which is
+     narrower. For that, a text with one is in a row of things as wide as it can be and not as its content, and gives way there. */
+  &:has(table),
+  :is(li, blockquote, dd):has(table):not(table *) {
+    container-type: inline-size;
+    contain-intrinsic-inline-size: var(--container-cells);
+  }
+  &:has(table) {
     width: 100%;
+    min-width: 0;
+  }
+  /* Beside other things in a Cluster, a table of two columns has room on a wide page, and the text stays as wide as its content. */
+  .flex-wrap > &:not(:has(tr > :nth-child(3), tr > [colspan]:not([colspan="1"]))) {
+    @media print, (width >= theme(--breakpoint-md)) {
+      width: auto;
 
-    @media print {
-      container-type: inline-size;
-      contain-intrinsic-inline-size: calc(var(--container-cell) + var(--container-cell));
+      &,
+      :is(li, blockquote, dd) {
+        container-type: normal;
+      }
     }
   }
 }

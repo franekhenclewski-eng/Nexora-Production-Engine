@@ -15,7 +15,8 @@ frameworks and readable by a program. The full quality automation is Stage III.
 - **Links:** every internal link, asset and `#` target of the built and running site is followed. Links to other sites are listed,
   never opened, so a foreign server cannot fail a project.
 - **Responsive:** the site must not be wider than the window at 360, 768, 1024 and 1440 px, the widths of the
-  `responsive-implementation` workflow, measured in a real browser through `playwright-core`. Each page also needs a viewport
+  `responsive-implementation` workflow, measured in a real browser through `playwright-core`, and (added on 2026-12-28) at
+  320 px with text of twice its size, the least room that WCAG 2.2 asks for (1.4.4 and 1.4.10). Each page also needs a viewport
   declaration, a title and a language.
 - **Design** (added on 2026-12-24): every visual value that the built pages and the catalogue of the components show has to
   come from `src/design/`, and every text in the HTML needs enough contrast on its ground, read in the same browser. The head

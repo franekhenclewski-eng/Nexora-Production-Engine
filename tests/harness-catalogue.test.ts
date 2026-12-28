@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 interface Catalogue {
   serveCatalogue(context: unknown, origin: string, pages: readonly string[]): Promise<string[]>;
   photograph(tab: unknown, url: string, width: number): Promise<void>;
-  findUnseen(tab: unknown, url: string, width: number): Promise<string[]>;
+  findUnseen(tab: unknown, url: string, width?: number): Promise<string[]>;
 }
 const ORIGIN = "http://127.0.0.1:1";
 const engine = process.cwd();
@@ -119,6 +119,8 @@ describe("the catalogue of the components", () => {
     expect(await findUnseen(tab(1), `${ORIGIN}/en/`, 360)).toEqual({ unseen: [], cutOff: [] });
     expect(await findUnseen(tab(0), `${ORIGIN}/.catalogue/pl`, 1440)).toEqual(found);
     expect(await findUnseen(tab(1), `${ORIGIN}/.catalogue/pl`, 360)).toEqual(found);
+    // With large text the harness gives no width, and keeps no picture.
+    expect(await findUnseen(tab(1), `${ORIGIN}/.catalogue/pl`)).toEqual(found);
     expect(taken).toEqual([".harness/catalogue/pl-360-open.png"]);
   });
 });
