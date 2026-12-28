@@ -25,8 +25,8 @@
       {/if}
     </Stack>
   </Section>
-  {#each view.blocks as { id, title, state, notice, form } (id)}
-    <Section {id}>
+  {#each view.blocks as { id, title, state, notice, form, needs } (id)}
+    <Section {id} data-needs={needs}>
       <Stack>
         {#if title}<Heading level={2} lang={title.lang}><bdi>{title.text}</bdi></Heading>{/if}
         <Notice data-unfinished={state} data-form={form}><p lang={view.wordsLang} dir={view.wordsDir}>{notice}</p></Notice>

@@ -6,6 +6,8 @@ import { wordsFor } from "./words.ts";
 
 /** Most entries of the header. The footer names every page of the top level. */
 export const MAX_HEADER_ENTRIES = 7;
+/** Most languages that the header names; their names stand in one line on a phone. For more of them it leads to the list in the footer. */
+export const MAX_HEADER_LANGUAGES = 3;
 
 export interface Label {
   text: string;

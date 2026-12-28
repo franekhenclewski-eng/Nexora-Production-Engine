@@ -32,28 +32,75 @@ describe("what a page shows", () => {
     expect(at(home, "ar")).toMatchObject({ locale: "ar", dir: "rtl", wordsLang: "en", wordsDir: "ltr" });
   });
 
-  it("has the header of its language, in which only the page itself is current", () => {
+  it("has the header of its language, in which the page itself is current, and the entry above it is marked as such", () => {
     expect(at(contact, "en").header).toEqual({
       name: site.name,
       home: "/en/",
-      current: "/en/contact/",
-      navigation: { label: "Main navigation", menu: "Menu", skip: "Skip to content", items: [{ href: "/en/contact/", label: "contact en" }] },
+      navigation: { label: "Main navigation", menu: "Menu", skip: "Skip to content", items: [{ href: "/en/contact/", label: "contact en", current: "page" }] },
+      // There are four, and the header has room for the names of three.
+      languages: { label: "Languages", items: [{ href: "#languages", label: "Languages" }] },
     });
-    expect(at(home, "en").header.current).toBeUndefined();
-    const alone = frameOf({ ...structure, pages: [home] }, "/", "x");
-    expect(alone.header).toEqual({ name: site.name, home: "/", current: undefined, navigation: undefined });
+    const branch = page("branch", [], { parent: "contact" });
+    const itemsOf = (one: Page) => viewOf({ ...structure, pages: [home, contact, branch] }, placeOf(one, "en") ?? expect.fail()).header.navigation?.items.map(({ href, current }) => [href, current]);
+    expect([home, branch].map(itemsOf)).toEqual([[["/en/contact/", undefined]], [["/en/contact/", "true"]]]);
+  });
+
+  it("writes no part of the header that has nothing to say", () => {
+    const alone = frameOf({ ...structure, pages: [home], everywhere: [] }, "/", "x").header;
+    expect(Object.entries(alone)).toEqual([["name", site.name], ["home", "/"]]);
+  });
+
+  it("says in the header which text is in another language than what stands around it, and which runs in another direction than the page", () => {
+    const { navigation, languages } = at(contact, "ar").header;
+    // The words are English on this page, its titles are Arabic.
+    expect(navigation).toMatchObject({ menu: "Menu", lang: "en", dir: "ltr" });
+    expect(navigation?.items).toEqual([{ href: "/ar/contact/", label: "contact ar", lang: "ar", current: "page" }]);
+    expect(languages).toEqual({ label: "Languages", lang: "en", dir: "ltr", items: [{ href: "#languages", label: "Languages" }] });
+    // In Ukrainian the title is missing, too, and the note says so in the language of the words around it.
+    expect(at(contact, "uk").header.navigation).toMatchObject({ lang: "en", items: [{ href: "/uk/contact/", label: "Title missing (contact)", current: "page" }] });
+    expect(at(contact, "uk").header.navigation?.items[0]).not.toHaveProperty("lang");
+    expect(at(contact, "pl").header.navigation).not.toHaveProperty("lang");
+  });
+
+  it("names up to three languages in the header, each in its own, and none on a page that exists in one alone", () => {
+    const only = (...languages: string[]): Page => ({ ...contact, versions: contact.versions.filter(({ locale }) => languages.includes(locale)) });
+    const headerOf = (one: Page, locale: string) => viewOf({ ...structure, pages: [home, one] }, placeOf(one, locale) ?? expect.fail()).header.languages;
+    expect(headerOf(only("pl", "ar", "uk"), "pl")).toEqual({
+      label: "Języki",
+      items: [
+        { href: "/contact/", hreflang: "pl", label: "polski", current: true },
+        { href: "/ar/contact/", hreflang: "ar", label: "العربية", lang: "ar", dir: "rtl" },
+        { href: "/uk/contact/", hreflang: "uk", label: "українська", lang: "uk" },
+      ],
+    });
+    // From an Arabic page, whose words are English: the English name needs no language, but its direction.
+    expect(headerOf(only("en", "ar"), "ar")?.items).toEqual([
+      { href: "/en/contact/", hreflang: "en", label: "English", dir: "ltr" },
+      { href: "/ar/contact/", hreflang: "ar", label: "العربية", lang: "ar", current: true },
+    ]);
+    expect(headerOf(only("en"), "en")).toBeUndefined();
+    // Without a list in the footer that has an id, there is nothing to lead to.
+    expect(frameOf({ ...structure, everywhere: [] }, "/", "x").header.languages).toBeUndefined();
+  });
+
+  it("names what a block and the choice of the language need", () => {
+    const newsletter = block("newsletter", "form", { needs: ["newsletter-provider", "email"] });
+    const choice = block("languages", "languages", { titles: [], needs: ["translations"] });
+    const view = viewOf({ ...structure, pages: [page("contact", [newsletter, block("text", "text")])], everywhere: [choice] }, { page: page("contact", [newsletter, block("text", "text")]), locale: "en", address: "/en/contact/", entry: null });
+    expect(view.blocks.map(({ id, needs }) => [id, needs])).toEqual([["newsletter", "newsletter-provider email"], ["text", null]]);
+    expect([view.languagesNeeds, at(contact, "en").languagesNeeds]).toEqual(["translations", null]);
   });
 
   it("holds each block in its order with a notice in its place, then those that stand on every page", () => {
     expect(at(contact, "en").blocks).toEqual([
       // It has the title of the page, which stands there as the heading already.
-      { id: "contact", title: null, state: "not-built", notice: "This part of the page does not work yet.", form: null },
-      { id: "enquiry", title: { text: "enquiry en", lang: "en", missing: false }, state: "not-built", notice: "This part of the page does not work yet.", form: "enquiry-form" },
-      { id: "introduction", title: { text: "introduction en", lang: "en", missing: false }, state: "unsupported", notice: "This part of the page does not work yet.", form: null },
+      { id: "contact", title: null, state: "not-built", notice: "This part of the page does not work yet.", form: null, needs: null },
+      { id: "enquiry", title: { text: "enquiry en", lang: "en", missing: false }, state: "not-built", notice: "This part of the page does not work yet.", form: "enquiry-form", needs: null },
+      { id: "introduction", title: { text: "introduction en", lang: "en", missing: false }, state: "unsupported", notice: "This part of the page does not work yet.", form: null, needs: null },
       // Without a title, the notice says which part it stands for.
-      { id: "analytics", title: null, state: "not-built", notice: "This part of the page does not work yet. (analytics)", form: null },
+      { id: "analytics", title: null, state: "not-built", notice: "This part of the page does not work yet. (analytics)", form: null, needs: null },
     ]);
-    expect(at(home, "pl").blocks[0]).toEqual({ id: "introduction", title: { text: "Brak tytułu (introduction)", lang: "pl", missing: true }, state: "no-content", notice: "Brakuje jeszcze tego tekstu.", form: null });
+    expect(at(home, "pl").blocks[0]).toEqual({ id: "introduction", title: { text: "Brak tytułu (introduction)", lang: "pl", missing: true }, state: "no-content", notice: "Brakuje jeszcze tego tekstu.", form: null, needs: null });
   });
 
   it("has the choice of the language in the frame, with the id of its block", () => {
@@ -94,7 +141,7 @@ describe("the page for unknown addresses", () => {
 
   it.each([["whose address nobody knows", structure, null], ["of a host of files", { ...structure, runtime: "static" as const }, "/404"]])("speaks every language of the site: one %s", (_, own, address) => {
     const { locale, parts, languages, header } = notFoundView(own, address);
-    expect([locale, header.current, languages.some(({ current }) => current)]).toEqual(["pl", undefined, false]);
+    expect([locale, header.navigation?.items.some(({ current }) => current), languages.some(({ current }) => current)]).toEqual(["pl", false, false]);
     expect(parts.map(({ lang, title }) => [lang, title])).toEqual([["pl", "Nie znaleziono strony"], ["en", "Page not found"]]);
     expect(parts[0]?.starts).toEqual([{ href: "/", locale: "pl", label: "Przejdź do strony głównej", lang: "pl", dir: "ltr" }]);
     // The languages that share the English words are told apart by their own names.

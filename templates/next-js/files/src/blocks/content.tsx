@@ -27,8 +27,8 @@ function Page({ heading, below, blocks, wordsLang, wordsDir }: PageView) {
           )}
         </Stack>
       </Section>
-      {blocks.map(({ id, title, state, notice, form }) => (
-        <Section key={id} id={id}>
+      {blocks.map(({ id, title, state, notice, form, needs }) => (
+        <Section key={id} id={id} data-needs={needs}>
           <Stack>
             {title && <Heading level={2} lang={title.lang}><bdi>{title.text}</bdi></Heading>}
             <Notice data-unfinished={state} data-form={form}><p lang={wordsLang} dir={wordsDir}>{notice}</p></Notice>

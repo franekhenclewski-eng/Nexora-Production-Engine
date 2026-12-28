@@ -208,16 +208,6 @@ export interface CheckboxProps extends Omit<FieldProps, "label"> {
   type?: never;
 }
 
-export interface NavigationProps {
-  /** The name of the navigation, for a screen reader. */
-  label: string;
-  /** On the button that opens it on a small screen. */
-  menu: string;
-  /** On the link that leads past it, to <main id="main">. */
-  skip: string;
-  items: readonly { href: string; label: string }[];
-}
-
 /** The way from the start page to a page below it. Without a page above, nothing is written. */
 export interface BreadcrumbsProps {
   /** The name of this navigation, for a screen reader. */
@@ -244,14 +234,53 @@ export interface PaginationProps {
   next: string;
 }
 
+/** The language of a text, where it is another one than that of what stands around it, and its direction, where it is another one than that of the page. */
+interface Told {
+  lang?: string;
+  dir?: "ltr" | "rtl";
+}
+
+/**
+ * What stands above every page: whose site it is, where its pages are, its languages, and the one thing that it wants its visitors to
+ * do. On a small screen the entries and the languages wait behind a button, and the action is always seen. A part that is left out
+ * writes nothing.
+ */
 export interface HeaderProps {
   name: string;
   /** The address of the start page in the language of the page. */
   home: string;
-  /** The address of the page itself. */
-  current?: string;
-  /** A site of one page has none. */
-  navigation?: NavigationProps;
+  /** Stands in place of the name, which is then its text for those who do not see it. Its width and height, in pixels, give its form. */
+  logo?: { src: string; width: number; height: number };
+  /** A site of one page may have none. */
+  navigation?: Told & {
+    /** The name of the navigation, for a screen reader. */
+    label: string;
+    /** On the button that opens it on a small screen. */
+    menu: string;
+    /** On the link that leads past it, to <main id="main">. */
+    skip: string;
+    /** An entry without a language of its own has that of the navigation. */
+    items: readonly (Told & {
+      href: string;
+      label: string;
+      /** For aria-current: "page" on the page itself, "true" on a page above it. */
+      current?: "page" | "true";
+    })[];
+  };
+  /** What the site is for, such as a booking or a call. It needs an address that exists. */
+  action?: Told & { href: string; label: string };
+  /** Up to three stand here by their own names; more of them are one entry that leads to the whole list. */
+  languages?: Told & {
+    /** The name of this navigation, for a screen reader. */
+    label: string;
+    items: readonly (Told & {
+      href: string;
+      label: string;
+      /** The language of the page that it leads to. */
+      hreflang?: string;
+      current?: boolean;
+    })[];
+  };
 }
 
 export interface TextProps {

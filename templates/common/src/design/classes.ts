@@ -7,11 +7,12 @@ import type { Columns, Gap, Level, Look } from "./props.ts";
  * A component that has a ground of its own names the text on it, too.
  */
 const disabled = "disabled:border-line disabled:bg-surface-muted disabled:text-ink-muted";
-const action = `inline-flex min-h-control items-center justify-center rounded-control border px-6 py-2 text-center font-bold ${disabled}`;
+const action = "inline-flex min-h-control items-center justify-center rounded-control border px-6 py-2 text-center font-bold";
+const primary = "border-primary-edge bg-primary text-on-primary hover:bg-primary-hover";
 /** "secondary" is readable on every ground; "primary" stands on "plain" and "muted" only. */
 export const button: Record<Look, string> = {
-  primary: `${action} border-primary-edge bg-primary text-on-primary hover:bg-primary-hover`,
-  secondary: `${action} border-field bg-surface text-ink hover:border-ink hover:bg-surface-muted`,
+  primary: `${action} ${disabled} ${primary}`,
+  secondary: `${action} ${disabled} border-field bg-surface text-ink hover:border-ink hover:bg-surface-muted`,
 };
 /** The padding makes it easier to hit, and moves nothing: in a line of text it takes no place. */
 export const link = "py-1 underline underline-offset-link hover:no-underline aria-[current]:font-bold";
@@ -170,18 +171,36 @@ export const pagination = {
   steps: "flex flex-wrap gap-2",
 };
 
+/**
+ * On a small screen: the name and the button of the menu, then what the menu opens, then the action over the whole width. On a wide
+ * one all of it stands in one row, and what has no room beside the name goes below it together. Six entries or more with something
+ * behind them seldom fit there: they get a row of their own, and the rest stands beside the name. The keyboard goes from the name
+ * through the entries to the rest in each case.
+ */
 export const header = {
-  root: "border-b border-line",
-  skip: "sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-2 focus:z-10 focus:rounded-control focus:bg-primary focus:px-6 focus:py-3 focus:font-bold focus:text-on-primary",
-  bar: `${width} flex flex-wrap items-center gap-x-6 py-3 md:justify-between`,
+  root: "group border-b border-line",
+  // It has its place at the start of the row also while it is hidden: its margin of -1 px would stand out of a page that runs the other way.
+  skip: "sr-only start-4 focus:not-sr-only focus:absolute focus:top-2 focus:z-10 focus:rounded-control focus:bg-primary focus:px-6 focus:py-3 focus:font-bold focus:text-on-primary",
+  bar: `${width} flex flex-wrap items-center gap-x-6 gap-y-3 py-3 md:gap-x-12`,
   // Beside the button of the menu a long name breaks; it keeps half of the width at least.
-  name: "grow basis-1/2 py-2 font-heading text-lg font-bold text-balance md:grow-0 md:basis-auto",
-  // On a small screen the open list takes a row of its own below the name and the button.
-  navigation: "contents md:block",
+  name: "min-w-0 grow basis-1/2 py-2 font-heading text-lg font-bold text-balance has-[img]:py-0 md:me-auto md:grow-0 md:basis-auto",
+  // As high as the name with its padding. One that is more than four times as wide as high gets no wider, and is lower.
+  logo: "h-12 w-auto max-w-full object-contain object-left rtl:object-right md:max-w-sentence",
+  // Entries alone stand at the end of the row. With something behind them they begin after the name. On paper nobody can follow them.
+  rest: "contents md:flex md:flex-wrap md:items-center md:justify-between md:gap-x-12 md:gap-y-3 md:has-[>div]:grow md:not-print:has-[>div]:has-[li:nth-child(6)]:contents print:hidden",
+  // On a small screen the open list takes a row of its own below the name and the button. On a wide one the entries break into more
+  // lines down to two thirds of the row, before what stands behind them goes below them.
+  navigation: "contents md:block md:max-w-max md:grow md:basis-2/3 md:group-has-[li:nth-child(6)]:not-last:order-1 md:group-has-[li:nth-child(6)]:not-last:max-w-none md:group-has-[li:nth-child(6)]:not-last:basis-full",
   menu: "peer md:hidden",
   button: "min-h-control cursor-pointer chevron rounded-control border border-field py-2 ps-4 pe-12 font-bold hover:border-ink",
-  items: "mt-3 hidden w-full flex-col peer-open:flex md:mt-0 md:flex md:flex-row md:flex-wrap md:gap-x-6",
-  item: "block border-t border-line py-3 underline-offset-link hover:underline aria-[current]:font-bold aria-[current]:underline md:border-0 md:py-2",
+  items: "hidden w-full flex-col peer-open:flex md:flex md:flex-row md:flex-wrap md:gap-x-6",
+  // The mark of the current entry stands before its text on a small screen and below it on a wide one, and moves no other entry.
+  item: "relative block border-t border-line py-3 underline-offset-link hover:underline max-md:aria-[current]:font-bold aria-[current]:before:absolute aria-[current]:before:border-primary-edge max-md:aria-[current]:before:inset-y-3 max-md:aria-[current]:before:-start-3 max-md:aria-[current]:before:border-s-mark md:border-0 md:py-2 md:aria-[current]:before:inset-x-0 md:aria-[current]:before:bottom-0 md:aria-[current]:before:border-b-mark",
+  aside: "contents md:ms-auto md:flex md:flex-wrap md:items-center md:justify-end md:gap-x-6 md:gap-y-3",
+  // They open and close with the entries. Without a menu nothing could open them, and they are always seen.
+  languages: "max-md:group-has-[details]:w-full max-md:group-has-[details:not([open])]:hidden",
+  language: "block py-3 text-sm text-ink-muted underline-offset-link hover:text-ink hover:underline aria-[current]:font-bold aria-[current]:text-ink md:py-2",
+  action: `${action} ${primary} max-md:grow max-md:group-has-[details]:w-full`,
 };
 
 /** "note" is also the hint of a field. A "figure" is never torn between its digits, and one of seven has room in a compact grid. */

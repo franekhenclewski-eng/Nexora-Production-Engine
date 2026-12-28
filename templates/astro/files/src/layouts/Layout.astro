@@ -42,7 +42,7 @@ const { footer, languages, words, wordsLang } = view;
               </nav>
             )}
             {languages.length > 0 && (
-              <nav id={view.languagesId} aria-label={words.languages} lang={wordsLang}>
+              <nav id={view.languagesId} data-needs={view.languagesNeeds} aria-label={words.languages} lang={wordsLang}>
                 <Cluster as="ul">
                   {languages.map(({ href, locale, name, dir, current }) => (
                     <li><Link href={href} hreflang={locale} lang={locale} dir={dir} aria-current={current ? "page" : undefined}>{name}</Link></li>
