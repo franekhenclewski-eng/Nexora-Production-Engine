@@ -34,7 +34,8 @@ the built site:
   addresses. The page of such a form has to answer without its fields too; a form that sends data is not tried. Links to
   other sites are listed, never opened. A link that runs code (`javascript:`) is an error: check an address from a CMS or
   a visitor before a page uses it. So is a link to an address of this computer (`localhost`).
-- It opens every page at 360, 768, 1024 and 1440 px. Nothing may be wider than the window, also where `overflow-x` hides
+- It opens every page at 360, 768, 1024 and 1440 px, and at 320 px with text of twice its size, as a visitor with weak eyes
+  sets it in the browser (WCAG 2.2, 1.4.4 and 1.4.10). Nothing may be wider than the window, also where `overflow-x` hides
   it, and every page needs a viewport declaration, a title and a language. Each page is measured as it loads, and again
   with each part that opens by a click (`<details>`), such as the menu of a phone. The catalogue of the components is
   measured in the same way, and each of its texts, pictures and fields has to be visible, at least with the menu open; a
@@ -125,6 +126,10 @@ a line in `tests/design.test.ts`.
 `npm test` names the two colours when a text or the edge of a control is no longer readable on its ground (WCAG 2.2 AA). The
 fonts are those a computer or phone already has, so the site looks a little different from one device to another.
 
+A browser prints no grounds unless the visitor asks for them, and a white text would then stand on white paper. So every look with
+a text on the main colour needs a dark one there, with `print:bg-surface print:text-ink` as the main button has it; `npm test` names
+one that lacks it.
+
 A heading breaks a word of 15 letters or more with a hyphen, and a badge or the title of a compact card one of 10, where
 the browser knows the language of the page. Chrome does not know Polish, for example, and breaks a word that is wider than
 its line at any letter. Say in such a word where it may break: with `&shy;` between two tags, as in
@@ -169,21 +174,22 @@ when there is none.
   the build, or a page that a server writes, stops at a cell without either. Wider than its place, the table scrolls in its own box, which
   the keyboard can reach. On paper nothing scrolls: there a long word of a table with many columns can break at any letter. A number does so
   only where a row of them is wider than an upright sheet of A4, such as amounts for twelve months: give those in thousands, or in two tables.
+  A table in a `Prose` text scrolls in the same way where its columns have no room.
 - `Choices` shows all answers to one question: one of them, or with `multiple` as many as the visitor likes. `free` adds a last choice with a
   field of its own, such as another amount; give that field a name of its own, too. No script ties the two together, so whoever reads
   the form has to ask again when the field and the choice do not agree. A closed choice (`disabled`) is struck through, unless it is the
   chosen one: say why in its `hint`.
 - `FileField` lets a visitor choose files and sends nothing. Its form needs `method="post"`, `enctype="multipart/form-data"` and an address that
   takes files, and that address has to check the kind, the size and the number again: `accept` is only a proposal to the browser. The
-  browser writes the button in its own language.
+  browser writes the button in its own language, and the name of a long file goes on below it.
 
 **Ways through the site.** `Breadcrumbs` gets the pages above and the title of the page itself. `Pagination` gets the address of every
 page of a list and the place of the current one, and shows the first, the last and those beside it. Answer an address behind the last
 page as not found: the component stops there.
 
 `npm run verify` draws every component in every look into `.harness/catalogue/`, one picture for each language and width,
-such as `en-360.png`, and `en-360-open.png` with the menu and every closed answer open. The pictures are for people, for example a
-client who has to approve the look. They are no part of the site. Names of months stand for the texts: Node.js has them in
+such as `en-360.png`, and `en-360-open.png` with the menu and every closed answer open; there are none with
+large text. The pictures are for people, for example a client who has to approve the look. They are no part of the site. Names of months stand for the texts: Node.js has them in
 nearly every language, so that nothing is made up, and joined together they make the long words that show whether a text
 leaves its box. There is always a language written from right to left.
 

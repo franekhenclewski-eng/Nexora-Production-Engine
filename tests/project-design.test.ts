@@ -191,6 +191,17 @@ describe("the looks of the components", async () => {
     expect(found.sort()).toEqual(edges.sort());
   });
 
+  it("are dark on paper where they stand on the main colour, because a browser leaves out that ground there", () => {
+    // Printed with their ground, or not at all.
+    const apart = /^(?:field\.checkbox|choices\.radio|header\.skip)$/;
+    const found = looksOf({ ...classes }).filter(([name, look]) => !apart.test(name) && look.includes("text-on-primary"));
+    expect(found.map(([name]) => name).sort()).toEqual(["button.primary", "pagination.page", "section.brand"]);
+    for (const [name, look] of found) {
+      const paper = look.split(" ").filter((css) => css.startsWith("print:")).map((css) => css.slice(css.lastIndexOf(":") + 1));
+      expect(paper, name).toEqual(expect.arrayContaining(["bg-surface", "text-ink"]));
+    }
+  });
+
   it.each([
     ["button.primary", ["border", "border-primary-edge"]],
     ["button.secondary", ["border", "border-field"]],

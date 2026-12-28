@@ -35,6 +35,8 @@
 
   /* The least width of the first column of a table, and of both when it has two: a name such as that of a weekday does not break. */
   --container-cell: 7.5rem;
+  /* What two such columns need. In a narrower place a table of two is scrolled. */
+  --container-cells: 15rem;
   /* The least width of a column of a Table that holds whole sentences, which would otherwise be as narrow as its longest word. */
   --container-sentence: 12rem;
   --container-prose: 42rem;

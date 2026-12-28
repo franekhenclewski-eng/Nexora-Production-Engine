@@ -99,9 +99,9 @@ file of the client by its first bytes (P20, P21, P22a, P24), may be bundled.
 | --- | --- | --- | --- | --- |
 | A | P1, P2 | Graphify reviews no change that only touches documents, and the merge gate needs its review | — | — |
 | B | P3, P4 | Independent: the plan contract, and components in the templates | A | — |
-| C | P5, P6a, P6b | P6 is one topic, the pages in a project; P5 does not depend on it | B | — |
+| C | P5, P6a, P6b, P15 | P6 is one topic, the pages in a project; P5 (languages) and P15 (components) do not depend on it | B | — |
 | D | P7, P8, P10 | Independent of each other: the check `pages`, restricted sites in the plan, and the `Header` | C | — |
-| E | P9, P11, P15 | Independent of each other: planning rules, the content model, components | D | — |
+| E | P9, P11 | Independent of each other: planning rules, and the content model | D | — |
 | F | P12, P16 | One topic: the kinds of pages and formats that a plan can have | E | G |
 | G | P13, P14 | One topic, alone: the client's content folder, how it is read and how it stays out of this repository. Untrusted input | E | F |
 | H | P18 | Alone: forms receive personal data | F | I |
@@ -132,10 +132,10 @@ The next bundle is built while the one before it is reviewed, on a branch of its
 | P12 | An ordinary page by default, several pages in one feature, legal pages as drafts for approval without a text of the engine (decision 6), a public school as a public body, the marks of a refused page and of a wish about the whole site, a list with "/" (151, 175, 176, 194 to 199, 201) | `src/analysis/features/pages.ts`, `unplanned.ts`, `src/knowledge/industries.ts`, golden plans; brief `pl-parafia` | Each test that changes its result is read by itself; wordings that the drafts do not use | 1, 7, 12 |
 | P13 | `check:policy` knows a client's content folder and refuses it in this repository. It changes a required check, so it is reviewed by itself | `scripts/check-policy.mjs` | Good and bad folders | 8 |
 | P14 | `--content <folder>`: reading rules, manifest with origin and basis of use, pictures, logo, documents; alternative texts in the check `links` (177, 178, 190, 192); three made-up sample folders; the Skill `nexora-intake` knows the folder. Security review of its own | `src/cli.ts`, new module in `src/generator/`, `templates/common/harness/links.ts`, `examples/`, `.claude/skills/nexora-intake/` | Path out of the folder, link, pipe, wrong type, SVG with code, too large, missing picture, missing alternative text, no origin; texts that look like a secret to the check `project`; the folder is unchanged after a run | 4, 8 |
-| P15 | `Table`, `Choices`, `FileField`, `Breadcrumbs`, `Pagination` (154). `navigationOf` gives the way up to the start page since P6a (`trail`); no page shows it with `Breadcrumbs` before P10 | As P4 | As P4 | 3, 12 |
+| P15 | `Table`, `Choices`, `FileField`, `Breadcrumbs`, `Pagination` (154); every page and component at 320 px with text of 200 %, and the main button on paper. `navigationOf` gives the way up to the start page since P6a (`trail`); no page shows it with `Breadcrumbs` before P10 | As P4, and `templates/common/harness/` | As P4 | 3, 12 |
 | P16 | `format` with its reason and the structured data that belongs to it (organization, local business, event, article, product), made only from confirmed facts; collections with list and entry page (150, 152, 179). The plan asks how many entries there are, how often they change, who edits them, and which system supplies them, and chooses a CMS or an import from a file; it names one editor for a Git-based CMS and not two. Blocks for documentation (code, contents, links to other versions), a way to another system. A sample of equal entries: the first, the last and the longest at all widths, status and links for all | `src/analysis/`, `src/knowledge/`, `src/stack/select.ts`, renderers, `templates/common/harness/`, golden plans; briefs `pl-gmina-urzad`, `en-conference-tickets`, `en-software-docs` | A plan names each format and its reason; no structured data from a missing fact; a made-up collection of 300 entries in two languages stays inside the time limit, and the report says how many were measured | 1, 4, 7, 12 |
 | P17 | Way to the main outcome (158), `business.contact` in the brief, public name of the site (180), what only the purpose promises (181), the question about the files of logo and pictures (177), public contact data in the instruction of the implementer (189) | `src/brief/schema.ts`, `src/analysis/gaps.ts`, header and footer data, golden plans, `.claude/skills/nexora-intake/`, `.claude/agents/nexora-implementer.md`; brief `pl-hydraulik` | No `tel:` or `mailto:` without a value; the question when nothing delivers the outcome | 4, 5, 12 |
-| P18 | Form contract, `endpoint`, the second route of the frameworks with a server, optional variables, local test receiver (183). The id of a field begins with that of its form, so that it is never the id of a block of the page. Contributions of visitors (review, guest book, condolence, petition, report) as a purpose of a form: they go to the client, who reads and publishes them, and the page says so | `templates/common/src/`, `src/env.ts` twice, `server/` folders, renderers, `harness/` | Empty and wrong values, focus, success with the entry in the receiver, refusal, no answer, no script; each static form of the matrix once without an address and once with the receiver; a form with GET and a "sent" without a request are found | 5, 6 |
+| P18 | Form contract, `endpoint`, the second route of the frameworks with a server, optional variables, local test receiver (183). The id of a field begins with that of its form, so that it is never the id of a block of the page. Files (`FileField`): where they go, and the check of their kind, size and number by the address that takes them. The checks of `Choices` that no browser does: "at least one" of several checkboxes, and that the free field and the choice beside it agree. Contributions of visitors (review, guest book, condolence, petition, report) as a purpose of a form: they go to the client, who reads and publishes them, and the page says so | `templates/common/src/`, `src/env.ts` twice, `server/` folders, renderers, `harness/` | Empty and wrong values, focus, a file of the wrong kind, one that is too large and one too many, no choice where one is needed, a free field without its choice and the other way round, success with the entry in the receiver, refusal, no answer, no script; each static form of the matrix once without an address and once with the receiver; a form with GET and a "sent" without a request are found | 5, 6 |
 | P23a | One password for guests, for the whole site or a part of it, without accounts. Security review of its own. It stands here, directly after the first route with a server, because until then restricted pages are open | `server/` folders, renderers, `harness/`; brief `en-wedding-guests` | Wrong password, many attempts, no session, end of the session, refusal in production without a secret; the check asks with and without a session; no protected page in the built files | 5, 8, 12 |
 | P19a | Functions of the site itself: search, filter, gallery, downloads. With the search comes the control that leads to its page, because since P6b no link does. Above 200 pages the search index holds titles and descriptions only, and the report says so | `templates/common/src/`, components, renderers; brief `pl-ogloszenia-nieruchomosci` | Browser trial of each function in each variant, with and without a script | 5, 6, 12 |
 | P19b | Content from elsewhere: `Embed` for map, media, booking page and chat after a click, captions; analytics after consent (157, 184) | components, renderers, `src/dependencies/detect.ts`, golden plans | Browser trial in each variant; no request to another server before the click | 5, 6, 12 |
@@ -189,7 +189,7 @@ merge.
 | P12 | Ordinary pages and legal pages | P9 | F | Planned |
 | P13 | Policy check for content folders | P11 | G | Planned |
 | P14 | Client content and files | P10, P13 | G | Planned |
-| P15 | Second set of components | P4 | E | In progress |
+| P15 | Second set of components | P4 | C | In progress |
 | P16 | Formats and collections | P11, P12, P15 | F | Planned |
 | P17 | Way to the main outcome and contact data | P10, P14, P16 | I | Planned |
 | P18 | Forms | P16 | H | Planned |
@@ -358,9 +358,24 @@ P15 built `Table`, `Choices`, `FileField`, `Breadcrumbs` and `Pagination`. None 
 - `Choices` does not tie its free field to the choice beside it, and a browser knows no "at least one" of several checkboxes. The code that
   reads a form has to check both (P18).
 - `FileField` only lets a visitor choose. The address that takes the files, and its checks of kind, size and number, belong to the form contract
-  (P18), whose row names no files yet. The browser writes the words on the button, in its own language and not in that of the site.
+  (P18). The browser writes the words on the button, in its own language and not in that of the site.
 - `Pagination` gets every address from the page, so a list of many thousand pages hands over as many entries. Which address a page has is
   decided with the collections (P16).
+
+P15 also closed two gaps of the design system that the first components had left. At 320 px with text of 200 % (WCAG 2.2, 1.4.4 and 1.4.10) a table of
+two columns in a client's text made the page 192 px wider than the window: each of its columns is at least 7.5rem wide. Now a table that has no
+room scrolls in its own box, also one that stands in a cell, a list or a quote, a cell that an editor forbade to break its line does so all the
+same where the table cannot scroll, and the check `responsive` opens every page in this view too. On paper
+the text of the main button was nearly white on white, as a browser prints no grounds unless it is asked to. It is dark there now, and a test
+in each project wants that of every look on the main colour. Cards and buttons are not torn between two sheets, and a heading
+goes to the next one with the card below it.
+
+Left as it is: on paper a long word in the first row of a table of a client's text can still break at any letter. A table there whose
+frame is a cell of another one inside a compact card can stand out of the card by a few pixels, and one of six or more columns in such a card
+on paper, where nothing scrolls, by more. Before a card that is longer than a sheet the rest of the sheet stays empty: CSS cannot ask how long a card is.
+Something with a fixed width that an editor put into a cell of a table of two columns, such as a player for sound, can be wider than a phone.
+A table in Chinese, Japanese or Korean with more than four columns, one of them a long text, can have only one letter in a line on a narrow phone: CSS cannot tell a column
+of names from one of numbers, and those must not scroll where they have room.
 
 | Component | Needed by |
 | --- | --- |
