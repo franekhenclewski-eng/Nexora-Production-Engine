@@ -231,7 +231,11 @@ place of accounts that the brief refuses ("Members only, no accounts"). What onl
 for dealers", "On a password until we open") closes nothing: it is planned open and asked about, and so is what the audience or the goal says. A
 door that the client refuses ("The website must not be password protected") closes nothing either. "Everything except the home page for members
 only" closes everything and asks which pages stay open. A wording that keeps the search engines away with two refusals in it may mean the
-opposite, so it is followed and asked about. Where the question names a feature, `accounts-unplanned` and `content-pages` do not name it again.
+opposite, so it is followed and asked about. One that may only say how it is today ("Our website is invisible on Google") leaves the site listed
+and is asked about, in whatever field it stands. So is what may limit the entry to the client's house and not to its site ("Website of a club for
+members only"), and "private" or "hidden" where it may be part of a name ("Private prices", "Hidden pages of the town"): the page stays open. The
+value of a password or a code that a wish gives away becomes no title, address or id of a page; two wishes that only such a value tells apart are
+numbered. Where the question names a feature, `accounts-unplanned`, `refused-features` and `content-pages` do not name it again.
 
 Two more gaps of `src/analysis/gaps.ts` ask about what the engine only assumes: `industry-requirements` (the topics that the
 client has to confirm because of the trade, without saying what a law asks) and `design-character` (which character was
@@ -544,7 +548,7 @@ once, also one that only the `<head>` or the styles of the start page bring. The
 before they are asked for, so a foreign script is not reported. That policy does not reach into a frame with a page of
 the site: there a foreign script is refused only when it is asked for, and goes unreported, as does what loads late.
 
-**What nobody sees is not there.** The check `pages` reports a block with the attribute `hidden` on it or around it, one without a text, picture, field or frame, and a notice in place of a form
+**What nobody sees is not there.** The check `pages` reports a block or a form with the attribute `hidden` on it or around it, a block without a text, picture, field or frame, and a notice in place of a form
 whose block does not say that it is unfinished; none of them counts as complete. What only the styles hide is seen in a browser: `responsive` gets the ids of the blocks of each planned page and reports one of
 which nothing is drawn at a width, also after everything was opened that a visitor can open. A static site has no status for a redirect, so a page with a refresh of 0 seconds counts as one.
 
@@ -626,7 +630,10 @@ its fields, and both are kept and passed on, so replacing it in one output would
 - after "pass:", alone or with a usual system ("FTP pass:"), next to a line such as "Login: jan" or "FTP user: jan": any
   single value of four or more characters that is no description and no plain number; after "PIN", "door code", "gate code",
   "alarm code", "entry code", "kod do drzwi", "kod do domofonu" and the like: a number of four or more digits. After another
-  word ("Shop pass:") only a value that looks like a password counts, and "code for the door" is not read.
+  word ("Shop pass:") only a value that looks like a password counts, and "code for the door" is not read;
+- after the words that open a page, without a colon ("protected by the password …", "chronione hasłem …", "with access code …", "na kod …"): letters
+  mixed with digits after a password, four to eight digits after a code, unless the line speaks of a discount, a contest or a campaign. A plain word
+  there is accepted, but stands in no title or address of the site.
 
 **What is not promised:** a pattern cannot recognize every secret. A password that nothing introduces ("swordfish" alone
 in a line) looks like any other word and is accepted, and so is a plain word after "login", "API key", an unusual label

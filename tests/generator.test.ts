@@ -205,7 +205,8 @@ async function refused(input: string | ProjectPlan, more: GenerateOptions = {}):
 }
 
 describe("a project that is made", RUNS, () => {
-  const CONTENT = "The pages of the plan are there without content: a notice stands in the place of each part";
+  /** Of a dry run: nothing is there yet. */
+  const CONTENT = "The plan gives the pages no content: a notice will stand in the place of each part";
   const UNSETTLED = "The brief requires something that the plan has not settled (constraints.mustUse): see the open questions of the plan";
   const NOTES = "The plan has notes on what the brief requires or prefers (stack.constraintNotes): read them before the work goes on";
   const git = (...args: string[]): string => execFileSync("git", ["-C", join(root, SLUG), ...args], { encoding: "utf8", env: { PATH: process.env["PATH"], GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } }).trim();
@@ -303,7 +304,7 @@ describe("a project that is made", RUNS, () => {
     expect(result.warnings).toEqual(expect.arrayContaining([expect.stringMatching(/^It is not certain that the client's hosting runs the site/), "The deadline of the brief, 2026-01-02, has passed"]));
     // The harness of the test finds every part and an entry of each list, so nothing is said of these; the start page lacks a title.
     expect(descriptionsOf(result)).toEqual([
-      CONTENT,
+      "These pages are there, but without all of their content: where a part has none, a notice stands in its place",
       "No link leads to these pages until the control that opens them is built, and until then one that is for everybody opens by its address only: cart, checkout, payment-result, sign-in, account, search",
       "These pages are not for everybody, and they are closed to all until their protection is built: account",
       'The CMS "sanity" is not connected yet',

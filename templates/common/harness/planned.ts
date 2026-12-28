@@ -98,7 +98,8 @@ interface Marks {
   heading: string | null;
   needs: string[];
   states: string[];
-  forms: { id: string; place: "form" | "notice" }[];
+  /** Also one that is hidden inside a block that is not. */
+  forms: { id: string; place: "form" | "notice"; isHidden: boolean }[];
 }
 
 export interface PageMarks {
@@ -106,6 +107,8 @@ export interface PageMarks {
   title: string;
   /** The text of each <h1> that has any. */
   headings: string[];
+  /** The text of every heading as a whole: a text can stand in several parts ("Our <em>best</em> work"). */
+  titles: string[];
   noindex: boolean;
   description: boolean;
   /** By id; more than one where the page gives an id twice. */
@@ -145,6 +148,24 @@ const HTML = "http://www.w3.org/1999/xhtml";
 const CONTENTS: ReadonlySet<string> = new Set(["img", "svg", "canvas", "video", "audio", "iframe", "embed", "object", "input", "select", "textarea", "button", "meter", "progress"]);
 
 const cut = (text: string, length = MAX_TEXT): string => text.slice(0, length);
+/** What a character is written as in code: "\\u0026" for "&", also in JSON inside a text of code, and as it stands in HTML. */
+const ESCAPE = /\\(?:u([\da-f]{4})|x([\da-f]{2})|([^\s]))|&(?:#(\d{1,6})|#x([\da-f]{1,5})|(amp|lt|gt|quot|apos));/gi;
+const NAMED: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+/** Code writes a text that it hands on inside another text, so a character can be escaped more than once. */
+const MAX_ESCAPED = 3;
+const withoutEscapes = (text: string): string => {
+  let plain = text;
+  for (let turn = 0; turn < MAX_ESCAPED; turn++) {
+    const next = plain.replace(ESCAPE, (_, long?: string, short?: string, one?: string, decimal?: string, hex?: string, name = "") => {
+      if (one !== undefined) return /[nrt]/.test(one) ? " " : one;
+      const code = decimal === undefined ? Number.parseInt(long ?? short ?? hex ?? "", 16) : Number(decimal);
+      return Number.isNaN(code) ? (NAMED[name.toLowerCase()] ?? "") : code > 0x10ffff ? "" : String.fromCodePoint(code);
+    });
+    if (next === plain) break;
+    plain = next;
+  }
+  return plain;
+};
 const inOneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
 /** The worse one of two states. */
 const worseOf = (one: BlockState, other: BlockState): BlockState => (BLOCK_STATES.indexOf(one) > BLOCK_STATES.indexOf(other) ? one : other);
@@ -223,12 +244,12 @@ export async function checkClosed(origin: string, asked: readonly ClosedPage[]):
       const { status: ofHead } = await ask(origin + address, "HEAD");
       if (ofHead !== 403) report(`is not for everybody, but a request for its head is answered with status ${ofHead}, not 403`);
       if (!/\bno-store\b/i.test(headers.get("cache-control") ?? "")) report("is closed, but a cache may keep the answer");
-      const { noindex, elements, texts, parts } = readPlannedPage(html);
+      const { noindex, elements, parts, ...shown } = readPlannedPage(html);
       if (!noindex) report("is closed, but search engines may list it, because it has no noindex");
       for (const block of blocks) if (elements.has(block) || parts.includes(`#${block}`) || parts.includes(`${address}#${block}`)) report(`is closed, but names its block "${block}"`);
       // A word such as "Menu" can also stand in the frame, which is the same at an address that no page has.
-      const { texts: ofFrame } = readPlannedPage((await ask(origin + address + NO_PAGE)).html);
-      for (const title of titles) if (!ofFrame.some((text) => holds(text, title)) && texts.some((text) => holds(text, title))) report(`is closed, but shows the title "${title}" of a block`);
+      const [ofPage, ofFrame] = [shown, readPlannedPage((await ask(origin + address + NO_PAGE)).html)].map(({ texts, titles: headings }) => [...texts, ...headings].map((text) => ({ text, plain: withoutEscapes(text) })));
+      for (const title of titles) if (!ofFrame?.some((text) => holds(text, title)) && ofPage?.some((text) => holds(text, title))) report(`is closed, but shows the title "${title}" of a block`);
     } catch (error) {
       report(reasonOf(error));
     }
@@ -236,8 +257,8 @@ export async function checkClosed(origin: string, asked: readonly ClosedPage[]):
   return problems;
 }
 
-/** Whether a text is this title, which can be cut, or is code in which a string begins with it. */
-const holds = (text: string, title: string): boolean => cut(text) === title || text.includes(JSON.stringify(title).slice(0, -1));
+/** Whether a text is this title, which can be cut, or is code in which a string begins with it, however its characters are written there. */
+const holds = ({ text, plain }: { text: string; plain: string }, title: string): boolean => cut(text) === title || plain.includes(`"${withoutEscapes(title)}`);
 
 /** The ids of the blocks that belong on each of these pages of the site; a page that is not planned is left out. */
 export function blocksOf({ pages, everywhere }: Expected, all: readonly string[]): Map<string, string[]> {
@@ -390,7 +411,13 @@ function findBlock({ id, form, needs }: ExpectedBlock, elements: PageMarks["elem
     // What nobody understands must not pass for something better.
     state = worseOf(state, known ?? "unsupported");
   }
-  const own = marks.forms.filter((one) => one.id === form);
+  const all = marks.forms.filter((one) => one.id === form);
+  // One that nobody sees counts only where there is no other.
+  const own = all.some((one) => !one.isHidden) ? all.filter((one) => !one.isHidden) : all;
+  if (!marks.isHidden && own.length > 0 && own.every((one) => one.isHidden)) {
+    report(`the form "${form}" is hidden`);
+    state = worseOf(state, "not-built");
+  }
   const isNotice = own.length > 0 && own.every(({ place }) => place === "notice");
   if (isNotice && state === "complete") {
     report(`the block "${id}" has only a notice in place of the form "${form}", and no state that says so`);
@@ -398,11 +425,12 @@ function findBlock({ id, form, needs }: ExpectedBlock, elements: PageMarks["elem
   }
   if (form !== null && own.length === 0 && !marks.isEmpty) report(`the form "${form}" is missing in the block "${id}"`);
   if (marks.needs.join(" ") !== needs.join(" ")) report(`the block "${id}" does not name what it needs: ${needs.join(" ") || "nothing"}`);
+  // The form itself counts, also where a notice stands beside it.
+  const shown = own.find(({ place }) => place === "form") ?? own[0] ?? marks.forms.find((one) => ID.test(one.id));
   return {
     id,
     state,
-    // The form itself counts, also where a notice stands beside it.
-    form: own.find(({ place }) => place === "form") ?? own[0] ?? marks.forms.find((one) => ID.test(one.id)) ?? null,
+    form: shown ? { id: shown.id, place: shown.place } : null,
     needs: marks.needs.filter((need) => ID.test(need)).slice(0, MAX_NEEDS),
     heading: marks.heading === null ? null : cut(marks.heading),
   };
@@ -410,7 +438,7 @@ function findBlock({ id, form, needs }: ExpectedBlock, elements: PageMarks["elem
 
 /** What a page says about itself. What stands in a <template> is not on the page. */
 export function readPlannedPage(html: string): PageMarks {
-  const page: PageMarks = { lang: null, title: "", headings: [], noindex: false, description: false, elements: new Map(), forms: [], texts: [], parts: [] };
+  const page: PageMarks = { lang: null, title: "", headings: [], titles: [], noindex: false, description: false, elements: new Map(), forms: [], texts: [], parts: [] };
   let hasTitle = false;
   /** `around` are the marks of the elements with an id in which the node stands. */
   const visit = (node: DefaultTreeAdapterTypes.Node, around: readonly Marks[], isInMain: boolean, isHidden: boolean): void => {
@@ -436,15 +464,18 @@ export function readPlannedPage(html: string): PageMarks {
         around = [...around, marks];
       }
       if (CONTENTS.has(tagName) && !(tagName === "input" && attributes.get("type")?.toLowerCase() === "hidden")) fill();
-      if (isHtml && /^h[1-6]$/.test(tagName) && !isHidden) {
+      if (isHtml && /^h[1-6]$/.test(tagName)) {
         const text = inOneLine(textOf(node));
-        if (text !== "") for (const marks of around) marks.heading ??= text;
+        if (text !== "") {
+          page.titles.push(text);
+          if (!isHidden) for (const marks of around) marks.heading ??= text;
+        }
       }
       const [state, form] = [attributes.get("data-unfinished"), attributes.get("data-form")];
       if (state !== undefined) for (const { states } of around) states.push(state);
       if (form !== undefined) {
         page.forms.push(form);
-        for (const { forms } of around) forms.push({ id: form, place: tagName === "form" ? "form" : "notice" });
+        for (const { forms } of around) forms.push({ id: form, place: tagName === "form" ? "form" : "notice", isHidden });
       }
       if (isHtml && tagName === "html") page.lang = attributes.get("lang") ?? null;
       if (isHtml && tagName === "main") isInMain = true;

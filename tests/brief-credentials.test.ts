@@ -224,6 +224,16 @@ const OTHERS: [string, string, string][] = [
   ["a signed address", `https://klon.example/a.pdf?X-Amz-Signature=${hex}`, hex],
   ["a code for a door", "PIN do domofonu: 4821", "4821"],
   ["a code for an alarm", "Kod do alarmu: 4821", "4821"],
+  // The words that open a closed page, given in the wish for it.
+  ["a gallery and its password", "Gallery protected by the password Rose77", "Rose77"],
+  ["a gallery behind its password", "Gallery behind the password Rose77", "Rose77"],
+  ["documents and their password", "Documents protected with the password Rose77, please", "Rose77"],
+  ["a gallery and its password in Polish", "Galeria chroniona hasłem Kalina77", "Kalina77"],
+  ["a page on a password", "Strona na hasło Kalina77 dla gości", "Kalina77"],
+  ["a gallery and its access code", "Gallery with access code 4711", "4711"],
+  ["a gallery and its code in Polish", "Galeria na kod 4711", "4711"],
+  ["a gallery and its PIN", "Galeria z pinem 4711.", "4711"],
+  ["photos and their code", "Zdjęcia zabezpieczone kodem 4711 dla rodziny", "4711"],
 ];
 
 const ALL = [...HISTORICAL, ...OTHERS];
@@ -466,6 +476,9 @@ describe("ordinary texts are no credentials", () => {
     "Konto Instagram: @piekarnia_klos2026", "Konto: @studio.ruch24", "Konto Allegro: MotoCzesci24", "Our account on Etsy: HandmadeByAnna85", "Rezerwacje:rezerwacje24@hotel.pl", "Kontakt: jan@klon.pl, Klon2026",
     "Hosting: OVH, plan Pro2026", "Hosting: Vercel, Next.js15", "Ski pass: Zakopane", "SkiPass: Zakopane", "MasterPass: płatności", "PIN badges 2026", "Brelok i klucz: 868.35MHz", "Access: 1000Mbps",
     ["secret", "garden_wedding_venue_2026_photos"].join("_"), "Authorization: OAuth2.0/OpenIDConnect", "Konto: pl61109010140000071219812874",
+    // A door without its key, and codes for a discount.
+    "Gallery protected by the password from the invitation", "Galeria na kod z zaproszenia", "Galeria chroniona hasłem dla rodziny", "Gallery with an access code for 1500 guests", "Access by PIN 1500 PLN", "Login with password SHA256",
+    "Pages protected with password OAuth2", "Rabat na hasło Lato26", "Konkurs pod hasłem Wiosna26", "Rabat 10% na kod 2026", "Zniżka z hasłem LATO2026", "Discount with the password SPRING26", "Codes with 4 digits, access code 24/7",
   ])("%s", (text) => {
     expect(findCredential(text)).toBeUndefined();
   });

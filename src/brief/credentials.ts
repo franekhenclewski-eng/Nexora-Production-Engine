@@ -226,6 +226,14 @@ const PIN =
 const PIN_VALUE =
   /^(?:\s+(?:do\s+)?(?:karty|domofonu|alarmu|drzwi|bramy|furtki|sejfu|telefonu|sim|terminala|konta|kont|bankowości|banku|aplikacji|panelu|kasy|komputera))?\s{0,3}(?:[:=–—-]\s{0,3}|(?:is|to)\s)?(.*)$/isu;
 
+/** A password or a code beside the words that say it opens something, where no colon stands: "protected by the password Rose77", "na kod 4711". */
+const OPENS =
+  /(?<![\p{L}\p{N}])(?:(?:(?:by|with|behind|using) (?:(?:the|a|an|one) )?(?:password|passcode)|(?:chronion|zabezpieczon)\p{L}{0,4} hasłem|(?:z|za) hasłem|na hasło)\s+["'„“]?(?<word>(?=\p{L}{0,40}\d)(?=\d{0,40}\p{L})[\p{L}\d]{5,40})(?![\p{L}\d]|[-./@]\S)|(?:access code|(?:with|by|behind|using) (?:(?:the|a|an|one) )?(?:pin(?: code)?|passcode)|(?:chronion|zabezpieczon)\p{L}{0,4} (?:kodem|pinem)|(?:z|za) (?:kodem|pinem)|na (?:kod|pin)|kodem dostępu|pinem)\s+["'„“]?\d{4,8}(?![\p{L}\d]|[-./@%]\S)(?<rest>.{0,30}))/giu;
+/** A code for a lower price or a slogan is for everybody. */
+const FOR_EVERYBODY = /(?<!\p{L})(?:rabat|zniżk|promocj|kupon|voucher|discount|coupon|konkurs|kampani|akcj|contest|campaign)/iu;
+const opensWithValue = (line: string): boolean =>
+  !FOR_EVERYBODY.test(line) && [...line.matchAll(OPENS)].some(({ groups }) => (groups?.["word"] === undefined ? !COUNTED.test((groups?.["rest"] ?? "").trim()) : !isTechnical(groups["word"]) && !isOrdinary(groups["word"])));
+
 /** "hasło" is a slogan, too, and a crossword entry. */
 const SLOGAN =
   /^\s*(?:reklamow|kampani|przewodni|promocyjn|wyborcz|dnia|miesiąca|roku|krzyżów|marketingow|(?:na|w) (?:baner|plaka[tc]|ulot[kc]|slajd|okład[kc]|nagłówku|stopce)|sezonu|akcji|\((?:slogan|motto|claim)\))/iu;
@@ -441,7 +449,7 @@ export function findCredential(text: string): CredentialFinding | undefined {
         ? "a key in a known format"
         : addressWithPassword(line)
           ? "a web address with a password or a key"
-          : SETTING.test(line) || COMMAND.test(line) || labelled(line, next, afterNext) || passOfLogin(line, [lines[above] ?? "", next])
+          : SETTING.test(line) || COMMAND.test(line) || labelled(line, next, afterNext) || opensWithValue(line) || passOfLogin(line, [lines[above] ?? "", next])
             ? "a password or a key"
             : undefined;
     if (kind !== undefined && index + 1 <= (found?.line ?? Infinity)) found = { line: index + 1, kind };

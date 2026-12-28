@@ -117,6 +117,6 @@ export function isDynamicProfile(profile: DynamicProfile): boolean {
 export function serverNeeds(profile: DynamicProfile): string[] {
   if (!isDynamicProfile(profile)) return [];
   const capabilities = DYNAMIC_CAPABILITIES.filter((capability) => profile.capabilities.includes(capability));
-  if (capabilities.length > 0) return capabilities;
-  return profile.access === "guests" ? ["the password for guests"] : [`the project type "${profile.type}"`];
+  const needs = [...capabilities, ...(profile.access === "guests" ? ["the password for guests"] : [])];
+  return needs.length > 0 ? needs : [`the project type "${profile.type}"`];
 }

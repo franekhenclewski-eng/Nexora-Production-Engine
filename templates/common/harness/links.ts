@@ -229,24 +229,27 @@ export function readPage(html: string): Omit<Resource, "status" | "failure"> {
   const ids = new Set<string>();
   let base: string | undefined;
   let redirect: string | undefined;
-  const addWay = (to: string): void => {
+  /** What stands in a <template> or in something hidden leads no visitor anywhere, but its address has to be right all the same. */
+  const addWay = (to: string, isUnseen: boolean): void => {
     references.push(to);
-    ways.push(to);
+    if (!isUnseen) ways.push(to);
   };
   /** The method of each form with an id: a button can name its form, before or behind it. */
   const forms = new Map<string, string>();
-  const buttons: { action: string; form?: string | undefined; method?: string | undefined; around?: string | undefined }[] = [];
-  /** `around` is the method of the form that the node stands in; `scriptless` says that it stands in a <noscript>. */
-  const visit = (node: DefaultTreeAdapterTypes.Node, around?: string, scriptless = false): void => {
+  const buttons: { action: string; form?: string | undefined; method?: string | undefined; around?: string | undefined; isUnseen: boolean }[] = [];
+  /** `around` is the method of the form that the node stands in; `scriptless` says that it stands in a <noscript>, `isUnseen` that no visitor sees it. */
+  const visit = (node: DefaultTreeAdapterTypes.Node, around?: string, scriptless = false, isUnseen = false): void => {
     if ("attrs" in node) {
       const { tagName } = node;
       scriptless ||= tagName === "noscript";
       const attributes = new Map(node.attrs.map(({ name, value }) => [name, value]));
+      // With "until-found" a search in the page opens it, so a visitor can reach it as in a closed <details>.
+      if (attributes.has("hidden") && attributes.get("hidden")?.toLowerCase() !== "until-found") isUnseen = true;
       if (tagName === "base") base ??= attributes.get("href");
       else {
         for (const [name, value] of attributes) {
           if (name === "id" || (name === "name" && tagName === "a")) ids.add(value);
-          else if (/^(?:a|area) href$/.test(`${tagName} ${name}`)) addWay(value.trim());
+          else if (/^(?:a|area) href$/.test(`${tagName} ${name}`)) addWay(value.trim(), isUnseen);
           else if (addressAttributes.test(`${tagName} ${name}`)) references.push(value.trim());
           else if (sourceSetAttributes.test(`${tagName} ${name}`)) references.push(...readSourceSet(value));
           else if (name === "style") references.push(...readStylesheet(value));
@@ -256,10 +259,10 @@ export function readPage(html: string): Omit<Resource, "status" | "failure"> {
         around = attributes.get("method") ?? "get";
         const [id, action] = [attributes.get("id"), attributes.get("action")];
         if (id !== undefined && !forms.has(id)) forms.set(id, around);
-        if (action !== undefined && isLink(action, around)) addWay(action.trim());
+        if (action !== undefined && isLink(action, around)) addWay(action.trim(), isUnseen);
       }
       const action = attributes.get("formaction");
-      if (action !== undefined) buttons.push({ action: action.trim(), form: attributes.get("form"), method: attributes.get("formmethod"), around });
+      if (action !== undefined) buttons.push({ action: action.trim(), form: attributes.get("form"), method: attributes.get("formmethod"), around, isUnseen });
       if (tagName === "link" && /(?:^|\s)canonical(?:\s|$)/i.test(attributes.get("rel") ?? "")) canonical.push(attributes.get("href") ?? "");
       if (tagName === "meta") {
         const content = attributes.get("content") ?? "";
@@ -268,22 +271,22 @@ export function readPage(html: string): Omit<Resource, "status" | "failure"> {
           const { delay = "", next = "" } = readRefresh(content);
           // After a while, the visitor has seen this page too; and with scripting, one in a <noscript> does nothing.
           if (next && Number(delay) === 0 && !scriptless) redirect ??= next;
-          else if (next) addWay(next);
+          else if (next) addWay(next, isUnseen);
         }
       }
     }
     if (node.nodeName === "#text" && "value" in node && node.parentNode?.nodeName === "style") {
       references.push(...readStylesheet(node.value));
     }
-    if ("content" in node) visit(node.content, around, scriptless);
-    if ("childNodes" in node) for (const child of node.childNodes) visit(child, around, scriptless);
+    if ("content" in node) visit(node.content, around, scriptless, true);
+    if ("childNodes" in node) for (const child of node.childNodes) visit(child, around, scriptless, isUnseen);
   };
   // Without scripting, the content of <noscript> is read as elements.
   visit(parse(html, { scriptingEnabled: false }));
-  for (const { action, form, method, around } of buttons) {
+  for (const { action, form, method, around, isUnseen } of buttons) {
     const ofForm = form === undefined ? around : forms.get(form);
     // A button without a form does nothing.
-    if (ofForm !== undefined && isLink(action, method ?? ofForm)) addWay(action);
+    if (ofForm !== undefined && isLink(action, method ?? ofForm)) addWay(action, isUnseen);
   }
   return { references, ways, canonical, ids, base, redirect };
 }

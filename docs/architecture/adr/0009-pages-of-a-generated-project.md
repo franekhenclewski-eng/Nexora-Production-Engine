@@ -225,7 +225,7 @@ Each of the two gets its addition in the pull request that builds the change.
 | --- | --- | --- |
 | [0005](0005-project-generator.md) | The generator reads ids and closed values, never a sentence of the plan | It also reads named text fields that are meant for visitors (titles of pages and blocks, and contact data once the brief has them), and only as data (decision 3). Wishes, purpose, goals, audience, brand context and notes stay forbidden |
 | 0005 | A verified plan is the only input | A folder with the client's content becomes a second, optional input. Its rules and its security review come with the pull request that adds it |
-| 0005 | No rule for a generated file that has the path of a template | It is refused, with the four exceptions of decision 3 |
+| 0005 | No rule for a generated file that has the path of a template | It is refused, with the exceptions of the closed list in decision 3 |
 | [0007](0007-minimal-quality-harness.md) | Eight checks, results of version 2 | Nine checks with `pages`, results of version 3 |
 | 0007 | A page that a server makes for each request is checked only when another page leads to it, because no list names such pages | The list names every page of the plan, and `pages` asks for each address, also with a development session |
 

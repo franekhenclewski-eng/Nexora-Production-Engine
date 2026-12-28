@@ -756,7 +756,8 @@
       "phase": "seo-accessibility",
       "mode": "configure",
       "notes": [
-        "Restricted pages — only public pages stand in the sitemap; every page behind a sign-in has `noindex` and no structured data."
+        "Restricted pages — every page behind a sign-in has `noindex` and no structured data.",
+        "Restricted pages — only public pages stand in the sitemap."
       ],
       "steps": [
         "Add titles, meta descriptions, canonical URLs and Open Graph tags",

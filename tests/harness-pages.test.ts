@@ -164,12 +164,21 @@ describe("the check of the planned pages", () => {
     ["an empty block without its form, which gives one line", { main: `<p id="team">x</p><p id="ask" data-needs="mail captcha"></p>` }, ['the block "ask" is empty']],
     ["a notice in place of a form that does not say so", { main: `<p id="team">x</p><p id="ask" data-needs="mail captcha"><b data-form="contact-form">later</b></p>` }, ['the block "ask" has only a notice in place of the form "contact-form", and no state that says so']],
     ["no form", { main: `<p id="team">x</p><p id="ask" data-needs="mail captcha">x</p>` }, ['the form "contact-form" is missing in the block "ask"']],
+    ["a form that nobody sees", { main: `<p id="team">x</p><p id="ask" data-needs="mail captcha">x<span hidden><b data-form="contact-form" data-unfinished="not-built">x</b></span></p>` }, ['the form "contact-form" is hidden']],
+    ["a hidden form beside its notice, which says nothing of itself", { main: `<p id="team">x</p><div id="ask" data-needs="mail captcha"><form hidden data-form="contact-form"><input></form><b data-form="contact-form">later</b></div>` }, ['the block "ask" has only a notice in place of the form "contact-form", and no state that says so']],
     ["the form in another block", { main: `<p id="team" data-form="contact-form">x</p><p id="ask" data-needs="mail captcha">x</p>` }, ['the form "contact-form" is missing in the block "ask"']],
     ["no word of what it needs", { main: `<p id="team">x</p><p id="ask"><b data-form="contact-form" data-unfinished="not-built">x</b></p>` }, ['the block "ask" does not name what it needs: mail captcha']],
     ["what it needs in another order", { main: `<p id="team">x</p><p id="ask" data-needs="captcha mail"><b data-form="contact-form" data-unfinished="not-built">x</b></p>` }, ['the block "ask" does not name what it needs: mail captcha']],
     ["a need that the block does not have", { main: `<p id="team" data-needs="mail">x</p>${FORM}` }, ['the block "team" does not name what it needs: nothing']],
   ])("finds %s", async (_name, parts, problems) => {
     expect((await check({ "/zespol/": html(parts) })).problems).toEqual(problems.map((problem) => `${where}: ${problem}`));
+  });
+
+  it("gives no better state than not-built to a block whose form nobody sees, and names no mark for it that the results do not have", async () => {
+    const { found } = await check({ "/zespol/": html({ main: `<p id="team">x</p><div id="ask" data-needs="mail captcha"><h2>Ask</h2><form hidden data-form="contact-form"><input></form></div>` }) });
+    expect(found.versions[0]?.blocks[1]).toEqual({ id: "ask", state: "not-built", form: { id: "contact-form", place: "form" }, needs: ["mail", "captcha"], heading: "Ask" });
+    // As in a closed <details>, a visitor can reach this one.
+    expect((await check({ "/zespol/": html({ main: `<p id="team">x</p><div id="ask" data-needs="mail captcha"><h2>Ask</h2><form hidden="until-found" data-form="contact-form"><input></form></div>` }) })).problems).toEqual([]);
   });
 
   it("gives no better state than not-built to a block that nobody sees, is empty or has a notice for its form", async () => {
@@ -382,9 +391,9 @@ describe("the check of the pages that are not for everybody", () => {
   const SHUT = html({ head: HEAD, heading: "<h1>Closed</h1>", main: "" });
   const unknown = html({ heading: "<h1>Gone</h1>", main: "" });
   /** The page as it was found open, and what a server that opens nothing says of it. */
-  async function ask(listener: RequestListener, page = MEMBERS): Promise<string[]> {
+  async function ask(listener: RequestListener, page = MEMBERS, open = OPEN): Promise<string[]> {
     const expected: Expected = { indexing: "allowed", pages: [page], everywhere: [LANGUAGES] };
-    const origin = await serve(({ url = "/" }, response) => void response.writeHead(url === "/zespol/" ? 200 : 404).end(url === "/zespol/" ? OPEN : unknown));
+    const origin = await serve(({ url = "/" }, response) => void response.writeHead(url === "/zespol/" ? 200 : 404).end(url === "/zespol/" ? open : unknown));
     const { found } = await checkPlanned(origin, expected, { all: ["/zespol/"], linked: ["/zespol/"] });
     return checkClosed(await serve(listener), closedIn(expected, found));
   }
@@ -408,6 +417,28 @@ describe("the check of the pages that are not for everybody", () => {
     ["may be listed and kept", guarded(html({ main: "" }), { "content-type": "text/html" }), ["a cache may keep the answer", "search engines may list it, because it has no noindex"]],
   ])("finds an answer that %s", async (_name, listener, wrong) => {
     expect(await ask(listener)).toEqual(wrong.map((problem) => `${where}: is closed, but ${problem}`));
+  });
+
+  // What code writes for these characters, and a heading that the page has in several texts.
+  const flight = (title: string): string => `<script>self.__next_f.push([1,${JSON.stringify(`7:["$","h2",null,{"children":${JSON.stringify(title).replace(/[&<>]/g, (letter) => `\\u00${letter.charCodeAt(0).toString(16)}`)}}]`)}])</script>`;
+  it.each([
+    ["Fees & fines", "Fees &amp; fines"],
+    ["The \"inner\" circle", "The &quot;inner&quot; circle"],
+    ["Debts < 100 > 50", "Debts &lt; 100 &gt; 50"],
+    ["It's the members' plan", "It's the members' plan"],
+    ["Our secret plan", "Our <em>secret</em> plan"],
+  ])("finds the title %s in the data of a closed page, in a heading and in the text of a script", async (title, written) => {
+    const open = html({ head: `<title>x</title><meta name="robots" content="noindex">`, main: `<section id="team"><h2>${written}</h2>${NOTICE}</section>${FORM}` });
+    const lines = [`${where}: is closed, but shows the title "${title}" of a block`];
+    const inJson = JSON.stringify([{ title }]);
+    const inHtml = JSON.stringify([{ title }]).replace(/[&<>]/g, (letter) => `\\u00${letter.charCodeAt(0).toString(16).toUpperCase()}`);
+    for (const main of [flight(title), `<script type="application/json">${inJson}</script>`, `<script>self.data = ${inHtml}</script>`, `<h2>${written}</h2>`]) {
+      expect(await ask(guarded(html({ head: HEAD, main })), MEMBERS, open)).toEqual(lines);
+    }
+    expect(await ask(guarded(), MEMBERS, open)).toEqual([]);
+    // The frame has the same words in as many parts.
+    const footer = `${EVERYWHERE}<h2>${written}</h2>${flight(title)}`;
+    expect(await ask(({ url }, response) => void response.writeHead(url === "/zespol/" ? 403 : 404, HEADERS).end(html({ head: HEAD, main: "", footer })), MEMBERS, open)).toEqual([]);
   });
 
   it.each([302, 404, 500])("takes the status %i for no refusal", async (status) => {

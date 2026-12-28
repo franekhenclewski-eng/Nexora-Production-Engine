@@ -5,6 +5,7 @@ import { handlesHealthData, isGoods, requirementTopics, TOPIC_ORDER, topicText, 
 import { nameReader } from "../knowledge/names.js";
 import { KNOWN_PLATFORMS, platformId, platformsIn, type KnownPlatform } from "../knowledge/platforms.js";
 import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS, providerTermId } from "../knowledge/providers.js";
+import { namesServerFeature, SHOWING_CAPABILITIES } from "../knowledge/server-features.js";
 import { SERVICES, SUITES } from "../knowledge/services.js";
 import { containsTerm, escapeRegExp, normalizeText, removeTerms, withoutRefusals } from "../knowledge/text.js";
 import { DESIGN_CHARACTERS } from "../knowledge/vocabulary.js";
@@ -564,48 +565,14 @@ export function statedProductCount(brief: ProjectBrief): number | undefined {
   return undefined;
 }
 
-/** Where visitors meet or vote: no capability brings it, whichever stands beside it ("Contact form and a forum"). */
-const MEETING_TERMS = ["forum*", "message board*", "voting", "glosowan*"];
-/** Wording of a feature that keeps data of many visitors, sends them news of it or shows it live: no static page does. */
-const SERVER_FEATURE_TERMS = [
-  ...MEETING_TERMS,
-  ...["dashboard*", "admin panel*", "api", "real time*", "role based*", "audit log*", "saved search*", "user generated*"],
-  ...["upload*", "posting", "post ad*", "post job*", "post listing*", "post offer*", "post comment*", "post question*", "post a", "post their", "post your"],
-  ...["add a", "add an", "add their", "add your", "list their", "alert*", "notification*", "private messag*", "direct messag*"],
-  ...["comments", "commenting", "realtime"],
-  ...["kokpit*", "panel klient*", "panel uzytkownik*", "panel pracodawc*", "panel administr*", "panel zarzadz*", "czasie rzeczywistym"],
-  ...["wgrywan*", "wgrani*", "wgraj*", "przesylan* plik*", "przeslani* plik*", "przeslij plik*", "dodaj", "dodawan*", "dodani*", "publikowan* ogloszen*", "powiadom*"],
-  ...["od czytelnik*", "od mieszkanc*", "od uzytkownik*", "komentarz*", "komentowan*", "prywatn* wiadomosc*", "wiadomosc* prywatn*", "dziennik* zdarzen*", "zapisane wyszukiwan*"],
-];
-
 /**
- * The same words in what the client writes, such as the documentation of an API or a comment on a law, and in what it
- * sells or does elsewhere ("Dashboard cameras", "Fire alert service", "Posting workers abroad"). Only wordings that visitors
- * hardly mean: a question too many costs less than a static site for "Job alert service" or "Comments by our members".
- */
-const NO_SERVER_FEATURE = [
-  ...["api doc*", "api reference*", "api guide*", "dokumentacj* api", "dokumentacj* rest api"],
-  ...["customer comments", "client comments", "expert comments", "comments from customers", "komentarz* klient*", "komentarz* ekspert*"],
-  ...["bible comments", "comments on the law", "comments on the act", "comments on the gospel", "comments by the coach*", "comments by the editor*"],
-  ...["ewangel*", "biblii", "czytan*", "ustaw*", "kodeks*", "orzecz*", "wyrok*"].map((text) => `komentarz* do ${text}`),
-  ...["api development", "api integration service*", "programowan* api", "tworzen* api", "dashboard camera*", "dashboard repair*", "dashboard design*", "dashboard installation*", "car dashboard*", "installation of dashboard*", "kokpit* samochod*"],
-  ...["fire alert*", "alert system* installation*", "installation of alert system*", "posting worker*", "posting of worker*", "real time pcr", "dodawan* rusztowan*", "upload speed*"],
-  ...["voting location*", "voting station*", "voting result*", "wyniki glosowan*", "forum romanum", "role based training*"],
-];
-
-/** Capabilities that show content only. Of the others a form or a newsletter sends notifications, and a CMS has a panel. */
-const SHOWING_CAPABILITIES: readonly Capability[] = ["blog", "gallery", "maps", "file-downloads", "search"];
-
-/**
- * Gap for a static site with a feature that sounds like an application (SERVER_FEATURE_TERMS), custom or beside a capability
+ * Gap for a static site with a feature that sounds like an application (namesServerFeature), custom or beside a capability
  * that only shows content ("Gallery where guests upload photos"): no rule plans a server for it, and a plan that is silent
  * about it would be taken for settled.
  */
 function serverNeedGap(brief: ProjectBrief, profile: ProjectProfile, features: readonly NormalizedFeature[]): RequirementGap | undefined {
   const asking = features.filter(({ source, custom, standardPage, excluded, capabilities }) => {
-    if (standardPage || excluded) return false;
-    const terms = custom || capabilities.some((capability) => SHOWING_CAPABILITIES.includes(capability)) ? SERVER_FEATURE_TERMS : MEETING_TERMS;
-    return containsTerm(removeTerms(withoutRefusals(source), NO_SERVER_FEATURE), terms);
+    return !standardPage && !excluded && namesServerFeature(withoutRefusals(source), custom || capabilities.some((capability) => SHOWING_CAPABILITIES.includes(capability)));
   });
   if (asking.length === 0 || selectStack(brief, profile).runtime !== "static") return undefined;
   const list = asking.map((feature) => `"${feature.source}"`).join(", ");

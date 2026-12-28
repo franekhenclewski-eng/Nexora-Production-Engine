@@ -407,7 +407,37 @@ describe("the limitations", () => {
     for (const { blocks } of found.versions) for (const block of blocks) if (block.id === "languages") block.state = "complete";
     for (const { id, blocks } of plan.site.pages) for (const block of blocks) if (block.capability !== null) for (const { locale } of plan.site.pages[0]?.versions ?? []) blockAt(found, id, block.id, locale).state = "not-built";
     const built = limitationsOf(plan, hosting, completenessOf(plan, found).completeness);
-    expect(built.map(({ id, description }) => [id, description])).toEqual(dry.map(({ id, description }) => [id, description]));
+    const others = (limitations: typeof dry) => limitations.map(({ id, description }) => [id, id === "texts-missing" ? "" : description]);
+    expect(others(built)).toEqual(others(dry));
+    const texts = [dry, built].map((limitations) => limitations.find(({ id }) => id === "texts-missing")?.description);
+    expect(texts).toEqual(["The plan gives the pages no content: a notice will stand in the place of each part", "These pages are there, but without all of their content: where a part has none, a notice stands in its place"]);
+  });
+
+  it("name no page as one without content that is not there at all", () => {
+    const plan = planOf(["Contact form", "Our history"]);
+    const found = foundFor(plan, "no-content");
+    for (const { title } of plan.site.pages.flatMap(({ versions }) => versions)) expect(title).toBeDefined();
+    const [history] = plan.site.pages.filter(({ id }) => id === "history");
+    for (const version of history?.versions ?? []) version.title = null;
+    const gone = found.versions.filter(({ page }) => page === "history");
+    expect(gone).toHaveLength(1);
+    const about = (): string[] => limitationsOf(plan, { status: "compatible", hostingId: "vercel", message: "" }, completenessOf(plan, found).completeness).find(({ id }) => id === "texts-missing")?.about ?? [];
+    expect(about()).toContain("history");
+    for (const version of gone) Object.assign(version, { status: 404, blocks: [] });
+    expect(about()).toContain("home");
+    expect(about()).not.toContain("history");
+  });
+
+  it("wait for a decision only where the system is not settled, and say otherwise when it is connected", () => {
+    const plan = planOf(["Online shop", "News"]);
+    const settled = (stack: Partial<ProjectPlan["stack"]>) =>
+      limitationsOf({ ...plan, stack: { ...plan.stack, ...stack } }, { status: "compatible", hostingId: "vercel", message: "" }, null)
+        .filter(({ id }) => /^(?:cms|commerce)-/.test(id)).map(({ id, disposition, planned }) => [id, disposition, planned]);
+    expect(settled({ cms: null, cmsId: null, commerceId: null })).toEqual([["commerce-open", "needs-decision", null]]);
+    expect(settled({ cms: "A CMS", cmsId: null, commerceId: "shopify" })).toEqual([["cms-open", "needs-decision", null], ["commerce-unconnected", "later-stage", "Stage III"]]);
+    expect(settled({ cms: "Sanity", cmsId: "sanity", commerceId: "shopify" })).toEqual([["cms-source", "later-part", "Stage II, Part III"], ["commerce-unconnected", "later-stage", "Stage III"]]);
+    expect(settled({ cms: "Contentful", cmsId: "contentful", commerceId: null })).toEqual([["cms-unconnected", "later-stage", "Stage III"], ["commerce-open", "needs-decision", null]]);
+    expect(settled({ cms: "Webflow", cmsId: "webflow", commerceId: null })[0]).toEqual(["cms-builder", "needs-decision", null]);
   });
 
   it("name nothing to build where every function works", () => {

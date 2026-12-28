@@ -279,6 +279,18 @@ describe("the files of a project", { timeout: 60_000 }, () => {
     });
   });
 
+  it("say what the first page that is not for everybody needs, in the words of their own src/env.ts, and what a very large site needs in CI", () => {
+    for (const scaffold of SCAFFOLDS) {
+      const { files } = renderScaffold(scaffold, buildPlan(exampleBriefs()[0]?.brief ?? expect.fail()));
+      const textOf = (path: string): string => String(files.find((file) => file.path === path)?.content ?? "").replace(/\s+/g, " ");
+      const [readme, env] = [textOf("README.md"), textOf("src/env.ts")];
+      const declared = env.includes("defineEnvVars") ? "`OPEN_CLOSED_PAGES: { schema: optional }` in `src/env.ts`" : "`OPEN_CLOSED_PAGES` in the list `optionalEnv` of `src/env.ts`";
+      expect(readme, scaffold.id).toContain("`OPEN_CLOSED_PAGES=` in `.env.example`");
+      expect(readme, scaffold.id).toContain(declared);
+      expect(readme, scaffold.id).toContain("raise `timeout-minutes` of the job `verify`");
+    }
+  });
+
   it("says of the hosts with a platform of their own which of them run the server of Next.js as it is", () => {
     const adapterNeeded = (scaffold: Scaffold): string[] =>
       ["Vercel", "Netlify", "Cloudflare"].filter((hosting) => {

@@ -125,7 +125,9 @@ and its blocks. Header, footer, language switch, titles and the page for unknown
 - **To look at closed pages on your own computer,** set `OPEN_CLOSED_PAGES=only-on-this-computer` in `.env` and start
   `npm run dev` or `npm run preview` again. No other value opens them, and the server says so in its log. **Never set it where others reach the site:**
   everybody could read these pages. `npm run verify` sets it itself to look at them, and then asks a second server without it
-  whether each one is closed. A site without such pages does not have this variable.
+  whether each one is closed. A site without such pages does not have this variable:
+  with the first page that is not for everybody, write `OPEN_CLOSED_PAGES=` in `.env.example` and
+  `OPEN_CLOSED_PAGES: { schema: optional }` in `src/env.ts`.
 - **A page with a file of its own** stands in a folder of its own in `src/routes/` and writes its own title:
   `<svelte:head><title>Prices</title></svelte:head>`. It gets the frame of the site from `+layout.svelte`. No navigation
   leads to it by itself.
@@ -246,6 +248,8 @@ In `.env`, SvelteKit replaces `$NAME` by the value of the variable `NAME`. Write
   through a branch and a pull request.
 - `.claude/settings.json` denies Claude Code destructive Git commands and reading `.env`.
 - `.github/workflows/ci.yml` runs `npm run verify` and, as a check that is not required, `npm audit` for every pull request.
+  A very large site, of about 400 pages counted in every language, can need more than the 20 minutes that it gives them: then
+  raise `timeout-minutes` of the job `verify`.
 - `.github/main-ruleset.json` protects `main` on GitHub. After the first push, import it once: **Settings > Rules >
   Rulesets > New ruleset > Import a ruleset**.
 

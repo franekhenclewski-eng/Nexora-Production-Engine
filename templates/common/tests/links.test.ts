@@ -186,6 +186,18 @@ describe("checkLinks", () => {
 describe("what links lead to from the start pages", () => {
   const linkedFrom = async (site: Record<string, string | Resource>, starts = ["/"]) => (await check(site, Object.keys(site), starts)).linked;
 
+  it("counts no link that no visitor sees as a way, but follows its address", async () => {
+    const site = {
+      "/": `<template><a href="/a/">x</a></template><nav hidden><p><a href="/b/">x</a></p></nav><a hidden="" href="/c/">x</a><form hidden action="/d/"><button formaction="/e/">x</button></form>
+        <div hidden="until-found"><a href="/f/">x</a></div><details><a href="/g/">x</a></details><noscript><a href="/h/">x</a></noscript><template><a href="/gone/">x</a></template>`,
+      ...Object.fromEntries(["a", "b", "c", "d", "e", "f", "g", "h"].map((name) => [`/${name}/`, ""])),
+    };
+    const { linked, problems, pages } = await check(site, ["/"], ["/"]);
+    expect(linked).toEqual(["/", "/f/", "/g/", "/h/"]);
+    expect(problems.map(({ to }) => to)).toEqual(["/gone/"]);
+    expect(pages).toEqual(expect.arrayContaining(["/a/", "/b/", "/c/", "/d/", "/e/"]));
+  });
+
   it("is each page that a visitor can come to, also over others, from the start page of any language", async () => {
     const site = {
       "/": `<a href="/a/">x</a>`,

@@ -45,6 +45,10 @@ const SITE_GUESTS = [
   ...["Members only, no accounts", "Only for employees, but no login", "No login, but only for our guests", "Not accessible to the public"],
   ...["Zamknięty serwis dla mieszkańców osiedla Pod Lipami", "Private website for our book club", "Prywatna strona rodziny Kowalskich"],
   ...["We don't need a shop, password protected site"],
+  ...["No login, but a password for guests", "Bez logowania, hasło dla gości", "Without registration, password from the invitation"],
+  ...["One password for all guests", "Jedno hasło dla wszystkich gości", "Hasło dla każdego gościa", "Strona pod hasłem", "Cała strona pod hasłem"],
+  ...["Goście logują się hasłem z zaproszenia", "Dostęp po haśle", "Website locked until guests enter the password", "Strona zamknięta do momentu podania hasła"],
+  ...["Site hidden until you type the code", "Strona zamknięta do czasu wpisania kodu"],
 ];
 const SITE_ACCOUNTS = [
   ...["Access only for invited investors", "Tylko dla pracowników", "Only for employees", "Employees only", "Members only", "Intranet dla pracowników"],
@@ -62,6 +66,7 @@ const SITE_ACCOUNTS = [
   ...["Strona musi być dostępna tylko dla pracowników.", "The website should only be visible to our members."],
   ...["Strona nie jest dla wszystkich, tylko dla klubowiczów.", "Website that only our members can use"],
   ...["Portal for our investors, access only by invitation", "Platforma dla pracowników firmy, dostęp po zalogowaniu", "Access for members only"],
+  ...["Strona zamknięta do czasu zalogowania", "Only for members of the club", "Website only for members of our golf club"],
   ...["Trzeba się zalogować, żeby zobaczyć stronę", "Strona publiczna, reszta tylko dla członków", "Intranet: news, documents, rotas"],
   ...["Intranet z ofertami pracy", "Do strony dostęp mają tylko pracownicy"],
 ];
@@ -75,6 +80,9 @@ const PART_GUESTS = [
   ...["The blog is private", "Blog jest prywatny", "Our price list is private", "The documents are private"],
   ...["Photos of the children must not be seen by strangers", "Do not let strangers see the photos", "Hide prices from the public"],
   ...["Gallery with access codes for each client", "Client gallery with PIN", "Gallery protected by a pin", "Do not make the photos public"],
+  ...["Galeria pod hasłem", "Galeria zabezpieczona kodem", "Dokumenty pod hasłem dla rodziców", "Galeria zamknięta do momentu podania hasła", "Gallery closed until the PIN is entered"],
+  ...["Zdjęć dzieci nie może widzieć nikt obcy", "Do not show photos of children to strangers", "Never show the photos of the children on the site to strangers"],
+  ...["Private album of the family", "Hidden gallery of the wedding", "Private price list with a password", "Private family page"],
   ...["Course materials password protected", "The gallery should not be password protected, only the documents should be password protected"],
 ];
 const PART_ACCOUNTS = [
@@ -88,6 +96,8 @@ const PART_ACCOUNTS = [
   ...["Prices only shown to registered dealers", "Cennik widzą tylko partnerzy", "Only the board can read the minutes"],
   ...["Protokoły zarządu niedostępne dla osób postronnych", "Each couple sees only their own gallery", "Klient widzi tylko swoje dokumenty"],
   ...["Prices for dealers only", "Only members are shown prices", "Do not show prices until login", "Price list only for dealers, the rest is public"],
+  ...["Rodzice widzą tylko zdjęcia swojego dziecka", "Rodzice mają widzieć tylko zdjęcia swojego dziecka", "Parents see only photos of their own child"],
+  ...["Parents see only the photos of their child", "Private prices only for members"],
   ...["Wszystko publiczne oprócz cennika tylko dla dealerów", "Documents only for members, updated monthly", "Only staff can edit and view the documents"],
 ];
 const DOUBTFUL = [
@@ -109,12 +119,24 @@ const DOUBTFUL = [
   ...["Hosting offer: websites with a password", "Konkurs z hasłem", "Krzyżówki z hasłem", "Escape room with a pin code", "Closed section of the trail"],
   ...["Kids menu only for families", "Private website of an author", "Prywatna strona pisarza", "Open all days except Sundays, parking only for guests"],
   ...["Medicine for internal use only", "Website of a holiday resort only for families", "Not everyone should see the site", "Strona nie dla każdego"],
+  // The house, and not the site, may be the one that is not for everybody.
+  ...["Website of a private members-only club", "Website of a club for members only", "Strona klubu, wstęp tylko dla członków", "Strona biura dostępnego tylko dla klientów"],
+  ...["Wstęp tylko dla członków", "Entry by invitation only", "Entrance only for members", "Wejście tylko dla członków", "Klub tylko dla członków", "Members-only club"],
+  ...["Website of a members-only golf club", "Strona klubu tenisowego tylko dla członków", "Private club for members only"],
+  // Private as the opposite of public health care, or as a kind of client; hidden as a word of a guide.
+  ...["Private prices", "Cennik prywatny", "Private section", "Sekcja prywatna i NFZ", "Private client page", "Private client section", "Private customers prices"],
+  ...["Ukryte strony Krakowa", "Hidden gallery of street art", "Tajne strony historii", "Secret pages of the city"],
+  // A slogan and a password are one word in Polish.
+  ...["Strona pod hasłem Razem", "Hasło dla wszystkich"],
   ...["Szkolenia tylko dla lekarzy", "Only for dog owners", "Intranet for schools", "Website with login"],
 ];
 const NOT_LISTED = [
   ...["Strona niewidoczna dla wyszukiwarek", "Not to be found by search engines", "Hidden from Google", "Nie ma być widoczna w Google", "Nie indeksować"],
   ...["noindex", "Please keep it out of Google", "Strona ukryta przed wyszukiwarkami", "The site should not appear in search results of Google"],
   ...["Bez indeksowania", "Do not index", "Nie chcemy być w Google", "Block search engines", "Nie pokazywać strony w wyszukiwarkach"],
+  ...["Strona nie ma być w Google", "Strona nie ma być w Google ani w innych wyszukiwarkach", "Proszę, żeby strony nie było w Google", "Strona nie powinna być w Google"],
+  ...["Nobody should find the site on Google", "The site is not to come up in Google", "Nikt nie powinien znaleźć strony w Google", "Never in Google"],
+  ...["No one should be able to find us on Google", "Strona ma nie być w Google", "Strona ma być niewidoczna w Google", "Proszę, żeby strona była niewidoczna w Google"],
   ...["Hide the site from search engines", "Keep the website off Google", "Zablokować indeksowanie", "Nie chcemy, żeby strona była w Google"],
 ];
 const NOT_CONCERNED = [
@@ -148,6 +170,16 @@ const NOT_CONCERNED = [
   ...["Map with pins for our shops", "Gallery with a QR code", "No hidden prices", "Portal zarządzania flotą", "Integration with the supplier portal"],
   ...["Only staff can edit the news", "Strona widoczna w Google, nie blokować", "Photos are private property", "Whole site in English only"],
   ...["Log in to view your orders"],
+  ...["No login and no password", "Bez logowania i hasła", "No login, no password for guests", "No login, Wi-Fi password for guests", "Konkurs pod hasłem Wiosna", "Kampania pod hasłem Razem"],
+  ...["Nie chcemy, żeby strona była niewidoczna w Google", "We don't want the site to be hidden from Google", "Our site does not come up in Google", "Strony nie ma w Google"],
+  ...["Nobody finds us on Google", "Nikt nas nie znajduje w Google", "Payments without Google Pay", "No Google reviews"],
+];
+/** How it is today, or a wish in words that may as well say so: the site stays listed, and it is asked about. */
+const MAYBE_LISTED = [
+  ...["Nasza strona jest niewidoczna w Google", "Our website is invisible on Google", "The website is hidden in Google", "Nasza strona jest zablokowana w Google"],
+  ...["Nasza firma jest niewidoczna w wyszukiwarkach", "The site is blocked by Google", "Our site has been removed and is hidden from Google", "Strona została zablokowana przez Google"],
+  ...["The site cannot be found on Google", "Nikt nie może nas znaleźć w Google", "Nobody finds the site on Google", "Our website is invisible on Google, please help"],
+  ...["We are not visible on Google, please", "Customers do not find the shop when they search on Google"],
 ];
 
 /** What keeps search engines away from a page of the site only: it never takes the whole site out of them. */
@@ -205,13 +237,19 @@ describe("the wordings", () => {
     expect(read.features).toEqual(features);
   });
 
+  it.each(MAYBE_LISTED)("%s: may be how it is today, so the site stays listed and it is asked about", (wording) => {
+    expect(reading(wording).access).toMatchObject({ site: null, indexing: "allowed", read: [], unlisted: [], partlyListed: [], maybeListed: [`"${wording}"`] });
+    const inNotes = readAccess(brief(["News"], { notes: `${wording}.` }), normalizeFeatures(["News"]));
+    expect(inNotes.access).toMatchObject({ indexing: "allowed", maybeListed: ["line 1 of the notes"] });
+  });
+
   it.each(PARTLY_LISTED)("%s: is about one page, so the site stays listed and it is asked about", (wording) => {
     expect(reading(wording).access).toMatchObject({ site: null, indexing: "allowed", read: [], partlyListed: [`"${wording}"`] });
   });
 
   it("takes as long as the text is", () => {
     const time = (length: number): number => {
-      const texts = ["only for ", "strona nie ma byc ", "private ", "not public ", "nobody except ", "hidden from google ", "strona nie jest ", "must log in to ", "only our members ", "not be a site ", "everything except ", "do not let us "].map((unit) => unit.repeat(length / unit.length));
+      const texts = ["only for ", "strona nie ma byc ", "private ", "not public ", "nobody except ", "hidden from google ", "strona nie jest ", "must log in to ", "only our members ", "not be a site ", "everything except ", "do not let us ", "nikt nie ma ", "nobody should ", "until guests ", "private client ", "club for members ", "strona pod haslem ", "not show the "].map((unit) => unit.repeat(length / unit.length));
       const start = worked();
       for (const text of texts) leftOutOfSearch(accessOf(text) === undefined ? text : `${text} `);
       return worked() - start;
@@ -259,6 +297,17 @@ describe("what else the brief says", () => {
   it.each(["We work with private clinics.", "The current site is password protected.", "Our old site was hidden from Google.", "Parking only for guests.", "Later we want an intranet for the staff."])("%s: notes that close nothing and ask nothing", (notes) => {
     expect(read(["News"], { notes })).toMatchObject({ site: null, indexing: "allowed", read: [], doubtful: [] });
   });
+  it.each(["Zdjęć dzieci nie może widzieć nikt obcy.", "Do not show photos of children to strangers.", "Rodzice mają widzieć tylko zdjęcia swojego dziecka.", "Secure gallery with codes", "No login, but a password for guests.", "Jedno hasło dla wszystkich gości."])(
+    "%s: a thing on the site is asked about in the notes, without the word site",
+    (notes) => {
+      expect(read(["Galeria"], { notes })).toMatchObject({ site: null, doubtful: ["line 1 of the notes"] });
+    },
+  );
+  it.each(["Website of a private members-only club", "Website of a club for members only", "Strona klubu, wstęp tylko dla członków", "Strona biura dostępnego tylko dla klientów"])("%s: the purpose names the house, so nothing is closed and it is asked about", (purpose) => {
+    const plan = planOf(["Events", "Menu", "Contact form"], { project: { purpose } });
+    expect(plan.profile).toMatchObject({ access: "public", indexing: "allowed" });
+    expect(gap(plan)?.question).toContain(`Is "${purpose}" meant for some people only`);
+  });
   it("a part, or the client's house, is only asked about there, and a line of the notes is never quoted", () => {
     expect(read(["News"], { notes: "The club is for members only." })).toMatchObject({ site: null, doubtful: ["line 1 of the notes"] });
     expect(read(["News"], { notes: "Zdjęcia dzieci tylko dla rodziców." })).toMatchObject({ site: null, doubtful: ["line 1 of the notes"] });
@@ -279,6 +328,32 @@ describe("what else the brief says", () => {
     const plan = planOf(["O nas", "Cennik niewidoczny w Google"]);
     expect([plan.profile.indexing, plan.stack.runtime]).toEqual(["allowed", "static"]);
     expect(gap(plan)?.question).toContain('Are search engines to leave out only what "Cennik niewidoczny w Google" names');
+  });
+});
+
+describe("what is said of the search engines", () => {
+  it("a complaint that nobody finds the site is asked about in the notes and in the purpose, and the site stays listed", () => {
+    for (const more of [{ notes: "Nasza strona jest niewidoczna w Google." }, { project: { purpose: "Strona dla stolarza. Firma jest niewidoczna w Google" } }]) {
+      const plan = planOf(["Oferta", "Kontakt"], more);
+      expect(plan.profile.indexing).toBe("allowed");
+      expect(gap(plan)?.question).toMatch(/^Does (?:line 1 of the notes|"Firma jest niewidoczna w Google") say how it is today, or are search engines to leave out the site or a part of it\?$/);
+      expect(gap(plan)?.assumption).toContain("Search engines may list the site");
+    }
+  });
+  it("such a complaint among the features is no page either", () => {
+    const plan = planOf(["Oferta", "Nasza strona jest niewidoczna w Google"]);
+    expect(Object.keys(accessOfPages(plan))).toEqual(["home", "offer"]);
+    expect(renderPlanMarkdown(plan)).toContain("| Nasza strona jest niewidoczna w Google | — | asked about: may search engines list the site |");
+  });
+  it("a wish beside a complaint settles it", () => {
+    expect(gap(planOf(["Oferta", "Nie indeksować"], { notes: "Our website is invisible on Google." }))).toBeUndefined();
+  });
+  it("a plain wish in the notes takes the whole site out", () => {
+    for (const notes of ["Strona nie ma być w Google.", "Proszę, żeby strony nie było w Google.", "Nobody should find the site on Google.", "The site is not to come up in Google."]) {
+      const plan = planOf(["Galeria", "RSVP"], { notes });
+      expect(plan.profile.indexing).toBe("refused");
+      expect(gap(plan)).toBeUndefined();
+    }
   });
 });
 
@@ -330,6 +405,16 @@ describe("a plan with a closed site", () => {
     expect(plan.profile.access).toBe("guests");
     expect(plan.profile.capabilities).not.toContain("user-accounts");
     expect(has(plan, "guest-password")).toBe(true);
+  });
+
+  it("a wish that closes the site is not called refused as well", () => {
+    const plan = planOf(["No accounts, one password for the family", "Photo gallery"]);
+    expect(gap(plan)?.question).toContain("No accounts, one password for the family");
+    expect(gap(plan, "refused-features")).toBeUndefined();
+  });
+  it("on a host for static files beside payments names both reasons", () => {
+    const plan = planOf(["Online payments with Stripe", "The whole site is protected by a password for guests"], { constraints: { hosting: "GitHub Pages" } });
+    expect(gap(plan, "hosting-conflict")?.question).toContain("payments, the password for guests");
   });
 
   it("on a host for static files is a conflict", () => {
@@ -433,6 +518,49 @@ describe("a plan with a closed part", () => {
     expect(pages.filter((access) => access === "guests")).toHaveLength(1);
   });
 
+  it.each(["Password protected forum", "Forum na hasło", "Forum chronione hasłem", "Password protected photo voting", "Order portal protected by a password", "Portal zamówień na hasło"])("%s: a function behind a door is still one to build", (wording) => {
+    const plan = planOf([wording, "Team"]);
+    expect(plan.features[0]).toMatchObject({ custom: true, standardPage: false });
+    expect(plan.site.pages.find(({ blocks }) => blocks.some(({ kind }) => kind === "custom"))?.access).toBe("guests");
+    expect(plan.workflows.some(({ id }) => id.startsWith("custom-feature-"))).toBe(true);
+    expect(gap(plan, "custom-features")).toBeDefined();
+  });
+  it.each(["Dokumenty na hasło dla rodziców", "Password protected page for dealers", "Protokoły pod hasłem", "Password protected price list"])("%s: what is only read behind the door is a page", (wording) => {
+    expect(planOf([wording, "Team"]).features[0]).toMatchObject({ custom: false });
+  });
+  it.each([
+    ["Gallery protected by the password: Correct Horse Battery", "horse", "gallery-protected-by-the-password"],
+    ["Gallery behind the password Rosemary", "Rosemary", "gallery-behind-the-password"],
+    ["Gallery with access code KLX", "KLX", "gallery-with-access-code"],
+    ["Documents protected with the password „Rose, for York”", "york", "documents-protected-with-the-password"],
+    ["Private gallery, password Kalina", "Kalina", "private-gallery-password"],
+    ["Galeria na kod K7 dla rodziny", "K7", "galeria-na-kod-dla-rodziny"],
+    ["Dokumenty chronione hasłem Kalina, tylko dla rodziców", "Kalina", "dokumenty-chronione-haslem-tylko-dla"],
+  ])("%s: the value of the key stands in no address, title or id", (wording, value, id) => {
+    const { site } = planOf([wording, "RSVP"]);
+    expect(JSON.stringify(site).toLowerCase()).not.toContain(value.toLowerCase());
+    expect(accessOfPages(planOf([wording, "RSVP"]))).toMatchObject({ [id]: "guests" });
+  });
+  it("two things that only the value of their key tells apart stay two pages, whatever their order", () => {
+    const wishes = ["Gallery with access code KLX", "Gallery with access code ABY"];
+    const paths = (features: string[]) => planOf(features).site.pages.filter(({ access }) => access === "guests").flatMap(({ id, sources }) => sources.map((source) => `${id} ${source.from === "feature" ? features[source.feature] : ""}`)).sort();
+    expect(paths(wishes)).toHaveLength(2);
+    expect(new Set(paths(wishes).map((line) => line.split(" ")[0])).size).toBe(2);
+    expect(paths(wishes.toReversed())).toEqual(paths(wishes));
+    expect(paths(wishes).join().toLowerCase()).not.toMatch(/code-(?:klx|aby)/);
+  });
+  it.each([[["Live chat for logged in clients only", "News"]], [["Live chat", "Live chat for logged in clients only"]]])("a chat for some people only stands on their page: %j", (features) => {
+    const { pages, everywhere } = planOf(features).site;
+    const restricted = features.indexOf("Live chat for logged in clients only");
+    const named = (sources: { from: string; feature?: number }[]) => sources.some((source) => source.feature === restricted);
+    expect(everywhere.filter(({ sources }) => named(sources))).toEqual([]);
+    expect(pages.filter(({ blocks }) => blocks.some(({ kind, sources }) => kind === "live-chat" && named(sources))).map(({ access }) => access)).toEqual(["accounts"]);
+  });
+  it("a sentence that closes the chat takes it from every page", () => {
+    const { pages, everywhere } = planOf(["Live chat", "The live chat is only for logged in clients"]).site;
+    expect(everywhere.filter(({ kind }) => kind === "live-chat")).toEqual([]);
+    expect(pages.filter(({ blocks }) => blocks.some(({ kind }) => kind === "live-chat")).map(({ access }) => access)).toEqual(["accounts"]);
+  });
   it("a bespoke function stays one", () => {
     const plan = planOf(["Kalkulator na hasło dla klientów", "O nas"]);
     expect(plan.features[0]).toMatchObject({ custom: true });
@@ -468,6 +596,17 @@ describe("a site that search engines leave out", () => {
     expect(seo?.notes.join(" ")).toContain("leave out the sitemap");
     expect(JSON.stringify(plan.workflows)).not.toContain(wording);
   });
+  it("a closed site gets one instruction about the sitemap, also in several languages", () => {
+    const notesOf = (features: string[], locales = ["en"]): string => planOf(features, { project: { locales } }).workflows.find(({ id }) => id === "seo-accessibility")?.notes.join(" ") ?? "";
+    for (const locales of [["en"], ["en", "pl"]]) {
+      expect(notesOf(["News", "Members only"], locales)).toContain("leave out the sitemap");
+      expect(notesOf(["News", "Members only"], locales)).not.toMatch(/stand in the sitemap|per-locale sitemaps/);
+      expect(notesOf(["News", "Members only"], locales)).toContain("no structured data");
+      expect(notesOf(["News", "Minutes for members only"], locales)).toContain("only public pages stand in the sitemap");
+    }
+    expect(notesOf(["News"], ["en", "pl"])).toContain("per-locale sitemaps");
+    expect(notesOf(["News", "Members only"], ["en", "pl"])).toContain("hreflang");
+  });
   it("keeps the search of the site itself", () => {
     expect(planOf(["Site search", "Not to be found by search engines"]).profile.capabilities).toEqual(["search"]);
   });
@@ -496,6 +635,11 @@ describe("a plan that contradicts itself about who may see it", () => {
     ["a closed way in", (plan) => void (page(plan, "sign-in").access = "guests"), "no public page lets people in"],
     ["a way in without its block", (plan) => page(plan, "sign-in").blocks.forEach((block) => (block.kind = "text")), "no public page lets people in"],
     ["the search engines", (plan) => void (plan.profile.indexing = "allowed"), "the start page is not open to everybody, but search engines may list the site"],
+    ["a chat of a closed part on every page", (plan) => {
+      plan.features.push({ source: "Live chat for logged in clients only", capabilities: ["live-chat"], standardPage: false, custom: false });
+      plan.profile.capabilities.push("live-chat");
+      plan.site.everywhere.push({ id: "live-chat", kind: "live-chat", topic: null, titles: [], capability: "live-chat", sources: [{ from: "feature", feature: 2 }], form: null, needs: [] });
+    }, 'block "live-chat" stands on every page, but the brief asks for it only behind a door'],
     ["an entry", (plan) => void (page(plan, "blog-entry").access = "public"), 'page "blog-entry" is open to "public", but its list to "guests"'],
   ])("%s", (_, change, problem) => {
     expect(problems(change)).toContain(problem);

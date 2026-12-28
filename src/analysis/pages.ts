@@ -53,7 +53,7 @@ import {
 } from "../knowledge/pages.js";
 import { normalizeText } from "../knowledge/text.js";
 import type { BlockKind, Capability, NormalizedFeature, PageAccess, PageType, PlannedBlock, PlannedPage, PlannedSite, ProjectProfile, RequirementGap, SiteSource } from "../types.js";
-import { isAboutAnother, saysWhoMaySee, type Door } from "./access-wording.js";
+import { accessOf, isAboutAnother, saysWhoMaySee, withoutKeyValues, type Door } from "./access-wording.js";
 import { asksGuests, leavesSomethingOpen, namesMoreThanAccount, namesMoreThanSite, statesIndexing, stricter, type SiteAccess } from "./access.js";
 import { asksForFunction, normalizeFeatures, siteLanguages, welcomeThings } from "./features.js";
 import { wantedInAnother } from "./languages.js";
@@ -242,13 +242,31 @@ const capitalized = (title: string): string => title.replace(/^\p{Ll}(?!\p{Lu})/
 /** "English only" is no page: it says in which language the whole site is (176). */
 export const statesLanguage = (feature: NormalizedFeature): boolean => feature.standardPage && siteLanguages([feature]).length > 0;
 
+/**
+ * The wordings without the value of a password that a wish for a door gives away: a title, an address and the menu are read by
+ * everybody. Wishes that only the value told apart are numbered, by the order of the alphabet and never by that of the brief.
+ */
+function withoutSecrets(wordings: readonly string[], hasDoor: (at: number) => boolean): string[] {
+  const bare = wordings.map((wording, at) => (hasDoor(at) ? withoutKeyValues(wording) : wording));
+  return bare.map((text, at) => {
+    const wording = wordings[at] ?? "";
+    if (text === wording) return text;
+    const same = [...new Set(wordings.filter((_, other) => bare[other] === text))].sort();
+    const place = same.indexOf(wording);
+    return place > 0 ? `${text} ${place + 1}` : text;
+  });
+}
+
 export function planSite({ profile, features, wording, dependencies, systems, access }: SiteInput): PlannedSite {
   const { locales } = profile;
   /** What the wishes for the start page list: each part has a wording of its own behind those of the features. */
   const listed = features.flatMap((feature, owner) => (readingOf(feature).start?.parts ?? []).map((part) => ({ ...part, owner })));
-  const words = [...features.map((feature) => readingOf(feature).wanted), ...listed.map(({ said }) => said)];
   /** The feature that a wording belongs to. */
   const ownerOf = (at: number): number => listed[at - features.length]?.owner ?? at;
+  const words = withoutSecrets([...features.map((feature) => readingOf(feature).wanted), ...listed.map(({ said }) => said)], (at) => {
+    const source = features[ownerOf(at)]?.source;
+    return source !== undefined && accessOf(source) !== undefined;
+  });
   const ids = titleIds(words, (slug) => isTakenWord(slug, locales));
   /** One feature for all that say the same, so that a wish that the brief repeats is one page: the shortest wording, whatever the order. */
   const shortest = new Map<string, number>();
@@ -415,7 +433,11 @@ export function planSite({ profile, features, wording, dependencies, systems, ac
       },
       cms: () => block(everywhere, "editing", capability, sources, { needs }),
       multilingual: () => block(everywhere, "languages", capability, sources, { needs }),
-      "live-chat": () => block(everywhere, "live-chat", capability, sources, { needs }),
+      // A chat for some people only would be open to everybody on every page.
+      "live-chat": () => {
+        const subject: Subject | null = own && { feature: own.feature };
+        block(subject === null ? everywhere : page(subject, sources).blocks, "live-chat", capability, sources, { subject, feature: own && own.feature, needs });
+      },
       analytics: () => block(everywhere, "analytics", capability, sources, { needs }),
     };
     from[capability]();
@@ -492,6 +514,14 @@ export function planSite({ profile, features, wording, dependencies, systems, ac
     for (const capability of feature.capabilities) {
       const isMeant = (one: DraftBlock): boolean => one.capability === capability;
       if (capability === "user-accounts" || !pages.some(({ blocks }) => blocks.some(isMeant))) deliver(capability, sources, null, feature.capabilities);
+      if (capability === "live-chat") {
+        // What stands on every page is closed on a page of its own: that of the wish for it, if there is one.
+        for (const one of everywhere.filter(isMeant)) {
+          const [wish = position] = one.sources.flatMap((source) => (source.from === "feature" ? [source.feature] : []));
+          page({ feature: firstSaying[wish] ?? wish }, one.sources).blocks.push(one);
+        }
+        everywhere.splice(0, everywhere.length, ...everywhere.filter((one) => !isMeant(one)));
+      }
       if (ON_ONE_PAGE.has(capability)) {
         for (const one of home.blocks.filter(isMeant)) if (one.subject !== null) page(one.subject, one.sources).blocks.push(one);
         home.blocks.splice(0, home.blocks.length, ...home.blocks.filter((one) => !isMeant(one)));

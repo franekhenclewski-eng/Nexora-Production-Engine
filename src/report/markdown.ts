@@ -14,6 +14,7 @@ import type {
   SiteSource,
   StackRecommendation,
 } from "../types.js";
+import { refusesIndexing } from "../analysis/access-wording.js";
 import { closesSiteOnly, statesIndexing, surelyClosed } from "../analysis/access.js";
 import { unreadTopics } from "../analysis/gaps.js";
 import { isRefused, statesLanguage } from "../analysis/pages.js";
@@ -150,7 +151,7 @@ function featureHandling(feature: NormalizedFeature): string {
   if (feature.custom) return "**custom** (bespoke workflow)";
   if (feature.standardPage) {
     if (statesLanguage(feature)) return "site language (see Locales)";
-    if (statesIndexing(feature)) return "not listed by search engines";
+    if (statesIndexing(feature)) return refusesIndexing(feature.source) ? "not listed by search engines" : "asked about: may search engines list the site";
     if (closesSiteOnly(feature)) return "decides who may see the pages";
     return `standard page (core-development)${surelyClosed(feature) ? ", not open to everybody" : ""}`;
   }

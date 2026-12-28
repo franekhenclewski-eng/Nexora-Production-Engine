@@ -18,7 +18,7 @@ import { requiresPlainly } from "./certainty.js";
 import { isPageOfVersion, pageWish, wishOf } from "./page-languages.js";
 import { LIST_MARK, withoutWishWords } from "./plain-wording.js";
 import { accessOf } from "./access-wording.js";
-import { statesIndexing } from "./access.js";
+import { statesIndexing, surelyClosed } from "./access.js";
 import { LATER_TERMS, list, OTHER_SITE_TERMS, quote, sentences } from "./prose.js";
 import { readWish, refusesKnown, refusesPage } from "./refused-wishes.js";
 import {
@@ -1024,7 +1024,8 @@ export function silentReadingGaps(profile: ProjectProfile, features: readonly No
     });
   }
 
-  const refused = features.filter((feature) => saysMoreThanRefusal(feature) && siteLanguages([feature]).length === 0);
+  // What closes the site or a part of it is met and has a question of its own ("No accounts, one password for the family").
+  const refused = features.filter((feature) => saysMoreThanRefusal(feature) && !surelyClosed(feature) && siteLanguages([feature]).length === 0);
   if (refused.length > 0) {
     gaps.push({
       id: "refused-features",

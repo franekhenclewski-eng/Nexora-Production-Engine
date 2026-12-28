@@ -1,4 +1,4 @@
-import { statesIndexing } from "../analysis/access.js";
+import { closesPart, statesIndexing } from "../analysis/access.js";
 import { calledPage, languagesOfPage } from "../analysis/page-languages.js";
 import { isRefused, statesLanguage } from "../analysis/pages.js";
 import {
@@ -149,7 +149,13 @@ export function siteProblems(plan: ProjectPlan): string[] {
     if (titled !== (UNTITLED_BLOCKS.includes(block.kind) ? "" : spoken)) problems.push(`${said} does not have the titles of its languages`);
   };
   twice("block for every page", everywhere.map(({ id }) => id));
-  for (const block of everywhere) checkBlock(block, "on every page", languages);
+  for (const block of everywhere) {
+    checkBlock(block, "on every page", languages);
+    const asking = block.sources.map((source) => (source.from === "feature" ? plan.features[source.feature] : undefined));
+    if (block.kind === "live-chat" && asking.length > 0 && asking.every((feature) => feature !== undefined && closesPart(feature))) {
+      problems.push(`block "${block.id}" stands on every page, but the brief asks for it only behind a door`);
+    }
+  }
   for (const page of pages) {
     const spoken = page.versions.map(({ locale }) => locale).join();
     twice(`page "${page.id}": block`, page.blocks.map(({ id }) => id));

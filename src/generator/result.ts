@@ -116,8 +116,8 @@ const CheckResultSchema = z.object({
 export type CheckResult = z.infer<typeof CheckResultSchema>;
 
 export const LIMITATION_IDS = [
-  "hosting", "texts-missing", "functions-not-built", "functions-bespoke", "entries-missing", "pages-without-link", "pages-closed", "cms-open", "cms-builder", "commerce-open", "interface-words",
-  "must-use-open", "constraint-notes",
+  "hosting", "texts-missing", "functions-not-built", "functions-bespoke", "entries-missing", "pages-without-link", "pages-closed", "cms-open", "cms-source", "cms-unconnected", "cms-builder",
+  "commerce-open", "commerce-unconnected", "interface-words", "must-use-open", "constraint-notes",
 ] as const;
 export type LimitationId = (typeof LIMITATION_IDS)[number];
 /** What the project does not have, or what is not settled, and what becomes of it (limitations.ts). */
