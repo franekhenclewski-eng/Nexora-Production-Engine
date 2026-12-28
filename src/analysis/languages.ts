@@ -307,6 +307,26 @@ export const tagOf = (word: string): string | undefined =>
 /** Whether any word of a text is the name of a language. */
 export const namesLanguage = (text: string): boolean => text.split(" ").some((word) => tagOf(word) !== undefined);
 
+/** What Polish texts shorten the names of languages to. */
+const SHORT_NAMES: Readonly<Record<string, string>> = { ang: "angielsk", niem: "niemieck", ukr: "ukraińsk", franc: "francusk", hiszp: "hiszpańsk", "wł": "włosk", ros: "rosyjsk" };
+const SHORT = `(${Object.keys(SHORT_NAMES).join("|")})`;
+const IN_SHORT = /(?<!\p{L})(w\s)?(?:j|jęz|jez)\.\s?(\p{L}+)(\.?)/giu;
+const BY_SHORT = new RegExp(`(?<!\\p{L})po ${SHORT}\\.`, "giu");
+const ALONE_SHORT = new RegExp(`(?<=[\\s([/,])${SHORT}(?:\\.(?=\\s?(?:[)\\]/,]|i\\s|$))|(?=[)\\]]))`, "giu");
+/** A wish with the names of languages written out, so that no full stop cuts it: "Oferta w jęz. ang." is one "w języku angielskim". */
+export function withLanguagesWritten(source: string): string {
+  if (!/[.)\]]/.test(source)) return source;
+  const stem = (short: string): string | undefined => SHORT_NAMES[short.toLowerCase()];
+  return source
+    .replace(IN_SHORT, (whole, within: string | undefined, name: string, dot: string) => {
+      const long = stem(name);
+      if (long === undefined && tagOf(normalizeText(name)) === undefined) return whole;
+      return `${within === undefined ? "języka" : "w języku"} ${long === undefined ? `${name}${dot}` : `${long}${within === undefined ? "iego" : "im"}`}`;
+    })
+    .replace(BY_SHORT, (whole, name: string) => (stem(name) === undefined ? whole : `po ${stem(name) ?? ""}u`))
+    .replace(ALONE_SHORT, (whole, name: string) => (stem(name) === undefined ? whole : `${stem(name) ?? ""}i`));
+}
+
 const EN_LANGUAGE_LIST = `${EN_LANGUAGE}(?: (?:and |& )?(?:in )?${EN_LANGUAGE})*`;
 const PL_IN = `(?:po ${PL_LANGUAGE}u|w (?:jezyku|jezykach) ${PL_LANGUAGE}im|w wersji(?: jezykowej)? ${PL_LANGUAGE}iej|w ${PL_LANGUAGE}iej wersji(?: jezykowej)?|wersja(?: jezykowa)? ${PL_LANGUAGE}a|${PL_LANGUAGE}a wersja(?: jezykowa)?)`;
 /**

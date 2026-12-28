@@ -281,6 +281,9 @@ The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details an
   word is known, or where the audience lives where another language is spoken, the question `locales` is important and says why. In
   a Polish or English brief a second language needs a word of its own for that. An English name of a trade as the purpose
   ("Office cleaning") proves no English: where the other texts do not show that they are in it, the question is important as well.
+  English names of pages ("About us") do not show it where the goal and the visitors are told in words that are not English.
+  Galician and Afrikaans have words of their own here; a Galician brief whose every word is Spanish or Portuguese too ("Casa rural",
+  "Reservas", "Cuartos") cannot be told from them and is planned in the larger language without a question.
   Everyday English words (`src/knowledge/english-words.ts`) keep plain English briefs out of that doubt, and a test limits the
   share that is asked all the same: seven of forty short briefs that were written after the list. Between languages that share many
   words (Spanish and Portuguese; Polish, Czech and Slovak; Croatian and Serbian) the question is important unless the brief has a
@@ -300,7 +303,9 @@ The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details an
   ("Englische Version", "Tłumaczenia na angielski i niemiecki" of a hotel), nothing is planned and the question `locales` quotes it. It does the same with
   a site or its texts beside languages ("Website: Polish, English", "Texts and images in German", "Please add German"), save texts that are made for others
   ("Content writing in German"), and with "AR version", which may be
-  augmented reality. "Second language: Spanish" is planned, and quoted as well, because it may be a subject of a school;
+  augmented reality. So it is with "German page", "Angielski cennik", "Switch to German" and "The website should support French", and with a
+  sentence of the purpose, the goal, the audience or the notes that wants a language ("Please also add a German page",
+  "Bilingual website for our hotel"), from which nothing is planned. "Second language: Spanish" is planned, and quoted as well, because it may be a subject of a school;
   it does so too for what a translator lists as the languages of the work. The start page and the legal pages have no title in other languages than these three; it is
   shown as open. That a page exists only in some languages is read only from its own wish in Polish or English, not from the
   notes. A wish that limits something else to a language ("Online booking, English only"), or refuses one ("Blog nie po
