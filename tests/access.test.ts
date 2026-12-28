@@ -11,6 +11,7 @@ import type { ProjectBrief } from "../src/brief/schema.js";
 import { buildPlan, readPlan, renderPlanMarkdown } from "../src/index.js";
 import { verifyPlan } from "../src/plan/verify.js";
 import type { PageAccess, ProjectPlan } from "../src/types.js";
+import { worked } from "./worked.js";
 
 const brief = (features: string[], more: Partial<Omit<ProjectBrief, "project">> & { project?: Partial<ProjectBrief["project"]> } = {}): ProjectBrief => ({
   goals: { primaryOutcome: "People find what they need" },
@@ -211,9 +212,9 @@ describe("the wordings", () => {
   it("takes as long as the text is", () => {
     const time = (length: number): number => {
       const texts = ["only for ", "strona nie ma byc ", "private ", "not public ", "nobody except ", "hidden from google ", "strona nie jest ", "must log in to ", "only our members ", "not be a site ", "everything except ", "do not let us "].map((unit) => unit.repeat(length / unit.length));
-      const start = performance.now();
+      const start = worked();
       for (const text of texts) leftOutOfSearch(accessOf(text) === undefined ? text : `${text} `);
-      return performance.now() - start;
+      return worked() - start;
     };
     time(2_000);
     // Four times the text: about four times the time, where a pattern that goes back would take sixteen times or more.
