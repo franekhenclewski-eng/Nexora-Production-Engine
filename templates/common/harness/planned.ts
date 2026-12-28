@@ -133,6 +133,8 @@ type Look = Omit<FoundVersion, "page" | "locale" | "address" | "entries">;
 const AT_ONCE = 4;
 /** Longest text of a page that a result repeats. */
 const MAX_TEXT = 200;
+/** Longest address of an entry in the result. The closed pages are asked for by it, so a cut one would be another page. */
+const MAX_ADDRESS = 2000;
 const MAX_UNPLANNED = 40;
 const MAX_NEEDS = 50;
 const ENTRY = ":entry/";
@@ -342,7 +344,7 @@ export async function checkPlanned(origin: string, expected: Expected, reached: 
     return {
       ...version,
       ...(worst ?? { status: null, lang: null, heading: null, linked: null, noindex: false, description: false, blocks: [] }),
-      entries: { found: entries.length, looked: looked.map((entry) => cut(entry)) },
+      entries: { found: entries.length, looked: looked.map((entry) => cut(entry, MAX_ADDRESS)) },
     };
   };
 

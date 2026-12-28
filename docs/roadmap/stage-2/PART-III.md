@@ -89,7 +89,8 @@ carries several. Numbers in brackets are findings (§2 here, and those of Part I
 and 10 hold for each.
 
 **Pull requests.** The steps P1 to P25 were planned as 29 pull requests and a closing one. On 2026-12-27 the user asked for a structure that takes
-less time, so 15 bundles and the closing one carry them. Each pull request costs a review of its head and a gated merge, whatever its size. A bundle
+less time, so 15 bundles and the closing one carry them. Bundle D joined the pull request of bundle C, because P8 closes a finding that
+Graphify had on the pages of P6b. Each pull request costs a review of its head and a gated merge, whatever its size. A bundle
 joins steps that do not depend on each other, or steps of one topic (`NEXORA-OP-1` §2.3). The steps keep their content, their commits and their
 tests, and the review before the push covers each step by itself. Online payments, sign-in, the password for guests, the form contract and the
 reading of the client's content folder share no pull request with another topic. Later steps that use the form contract or that reader, or check a
@@ -100,7 +101,7 @@ file of the client by its first bytes (P20, P21, P22a, P24), may be bundled.
 | A | P1, P2 | Graphify reviews no change that only touches documents, and the merge gate needs its review | — | — |
 | B | P3, P4 | Independent: the plan contract, and components in the templates | A | — |
 | C | P5, P6a, P6b, P15 | P6 is one topic, the pages in a project; P5 (languages) and P15 (components) do not depend on it | B | — |
-| D | P7, P8, P10 | Independent of each other: the check `pages`, restricted sites in the plan, and the `Header` | C | — |
+| D | P7, P8, P10 | Independent of each other: the check `pages`, restricted sites in the plan, and the `Header`. In the pull request of C | — | — |
 | E | P9, P11 | Independent of each other: planning rules, and the content model | D | — |
 | F | P12, P16 | One topic: the kinds of pages and formats that a plan can have | E | G |
 | G | P13, P14 | One topic, alone: the client's content folder, how it is read and how it stays out of this repository. Untrusted input | E | F |

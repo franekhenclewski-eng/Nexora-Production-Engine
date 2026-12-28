@@ -486,9 +486,11 @@ npm run harness:browser -- --with-deps
   });
 
   it("the jobs together make a project of every brief once, and each has one that it can clone", () => {
-    const chosen = VARIANTS.map((variant) => ({ variant, briefs: exampleBriefs().map(({ name, brief }) => ({ name, plan: buildPlan(brief) })).filter(({ plan }) => isChosen(plan, variant)) }));
+    // Planned once: the plan of a brief is the same for each variant.
+    const planned = exampleBriefs().map(({ name, brief }) => ({ name, plan: buildPlan(brief) }));
+    const chosen = VARIANTS.map((variant) => ({ variant, briefs: planned.filter(({ plan }) => isChosen(plan, variant)) }));
     expect(chosen).toHaveLength(6);
-    expect(chosen.flatMap(({ briefs }) => briefs.map(({ name }) => name)).sort()).toEqual(exampleBriefs().map(({ name }) => name).sort());
+    expect(chosen.flatMap(({ briefs }) => briefs.map(({ name }) => name)).sort()).toEqual(planned.map(({ name }) => name).sort());
     expect(chosen.filter(({ briefs }) => briefs.every(({ plan }) => plan.readiness === "blocked"))).toEqual([]);
     // One option alone, or none, leaves out nothing of what it names.
     const [plan] = chosen[0]?.briefs.map((one) => one.plan) ?? [];

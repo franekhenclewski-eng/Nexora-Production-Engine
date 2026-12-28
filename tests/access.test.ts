@@ -756,6 +756,19 @@ describe("a plan with a closed part", () => {
     }
   });
 
+  // A gallery on the start page and on its own page became two blocks with one id, which verifyPlan refuses.
+  it.each([
+    ["gallery", ["Home page with gallery", "Gallery", "The gallery must not be public"]],
+    ["gallery", ["Gallery", "Home page with gallery", "The gallery must not be public"]],
+    ["gallery", ["Strona główna z galerią", "Galeria", "Galeria nie może być publiczna"]],
+    ["gallery", ["Home page with gallery", "Gallery of weddings", "The gallery must not be public"]],
+    ["downloads", ["Home page with documents to download", "Documents to download", "The documents to download must not be public"]],
+  ])("the %s on the start page joins the closed one of its own page: %j", (kind, features) => {
+    const holding = planOf(features).site.pages.filter(({ blocks }) => blocks.some((one) => one.kind === kind));
+    expect(holding.length).toBeGreaterThan(0);
+    expect(holding.map(({ access }) => access)).toEqual(holding.map(() => "guests"));
+  });
+
   it("the same words once open and once closed are two pages", () => {
     const pages = Object.values(accessOfPages(planOf(["Photos of our work", "Photos of our work, not public"])));
     expect(pages.filter((access) => access === "guests")).toHaveLength(1);

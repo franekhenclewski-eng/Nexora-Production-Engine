@@ -721,7 +721,8 @@ functions of the project, each once: 19 of other modules and 7 local ones. Two m
 dependents, against 21 at the earlier review. That number of callees is the orchestration itself, one call per step of
 the planning process, so it is not split: the steps are modules of their own already, and a layer between them would
 only move the calls. The list of pages (Stage II Part III) added five calls: `settleRefusals`, `wordingLanguages`,
-`externalSystems`, `planSite` and `sitePageGaps`. The languages of the site added one: `isTranslator`.
+`externalSystems`, `planSite` and `sitePageGaps`. The languages of the site added one: `isTranslator`. Who may see the site added two:
+`readAccess` and `needsAccounts`.
 
 The other two functions with many callers are the same kind of thing. `loadBriefFile` (`src/brief/load.ts`) is the one
 way to read a brief from a file: only `src/cli.ts` calls it, and tests. `normalizeFeatures` (`src/analysis/features.ts`)

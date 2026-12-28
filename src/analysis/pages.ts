@@ -341,6 +341,13 @@ export function planSite({ profile, features, wording, dependencies, systems, ac
     addSources(same.sources, sources);
     for (const need of made.needs) if (!same.needs.includes(need)) same.needs.push(need);
   };
+  /** Puts a block that stands elsewhere on this page, or joins it to the one for the same thing that the page has. */
+  const move = (one: DraftBlock, { blocks }: DraftPage): void => {
+    const same = blocks.find((other) => other.kind === one.kind && other.capability === one.capability && sameSubject(other.subject, one.subject));
+    if (!same) return void blocks.push(one);
+    addSources(same.sources, one.sources);
+    for (const need of one.needs) if (!same.needs.includes(need)) same.needs.push(need);
+  };
   block(home.blocks, "text", null, [site]);
   const everywhere: DraftBlock[] = [];
 
@@ -519,12 +526,12 @@ export function planSite({ profile, features, wording, dependencies, systems, ac
         // What stands on every page is closed on a page of its own: that of the wish for it, if there is one.
         for (const one of everywhere.filter(isMeant)) {
           const [wish = position] = one.sources.flatMap((source) => (source.from === "feature" ? [source.feature] : []));
-          page({ feature: firstSaying[wish] ?? wish }, one.sources).blocks.push(one);
+          move(one, page({ feature: firstSaying[wish] ?? wish }, one.sources));
         }
         everywhere.splice(0, everywhere.length, ...everywhere.filter((one) => !isMeant(one)));
       }
       if (ON_ONE_PAGE.has(capability)) {
-        for (const one of home.blocks.filter(isMeant)) if (one.subject !== null) page(one.subject, one.sources).blocks.push(one);
+        for (const one of home.blocks.filter(isMeant)) if (one.subject !== null) move(one, page(one.subject, one.sources));
         home.blocks.splice(0, home.blocks.length, ...home.blocks.filter((one) => !isMeant(one)));
       }
       for (const on of pages) {

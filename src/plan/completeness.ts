@@ -52,7 +52,7 @@ const FoundVersionSchema = z.object({
   /** The blocks that this page, or every page, should have and that are there. */
   blocks: listOf(FoundBlockSchema, 1000),
   /** Only for the page of an entry: how many there are, and the addresses of those that were looked at. */
-  entries: z.object({ found: Count, looked: z.array(z.string().max(200)).max(3) }).nullable(),
+  entries: z.object({ found: Count, looked: z.array(z.string().max(2000)).max(3) }).nullable(),
 });
 
 /** What the check `pages` of a project found: `pages` in .harness/result.json. */

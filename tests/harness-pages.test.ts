@@ -470,6 +470,15 @@ describe("the check of the pages that are not for everybody", () => {
     expect(await ask(({ url }, response) => void response.writeHead(url === "/zespol/" ? 403 : 404, HEADERS).end(html({ head: HEAD, main: "", footer })))).toEqual([]);
   });
 
+  it("asks for the whole address of an entry that is longer than a text in the result", async () => {
+    const entry: Page = { ...MEMBERS, type: "entry", versions: [{ locale: "pl", address: "/blog/:entry/" }] };
+    const expected: Expected = { indexing: "allowed", pages: [entry], everywhere: [LANGUAGES] };
+    const address = `/blog/${"how-we-dry-the-oak-".repeat(12)}slowly/`;
+    const origin = await serve(({ url }, response) => void response.writeHead(url === address ? 200 : 404).end(url === address ? OPEN : unknown));
+    const { found } = await checkPlanned(origin, expected, { all: [address], linked: [address] });
+    expect(closedIn(expected, found).map((page) => page.address)).toEqual([address]);
+  });
+
   it("asks for the entries that were looked at in place of an address with a gap", () => {
     const entry: Page = { ...MEMBERS, type: "entry", versions: [{ locale: "pl", address: "/blog/:entry/" }] };
     const version: Version = { page: "team", locale: "pl", address: "/blog/:entry/", status: 200, lang: "pl", heading: "x", linked: true, noindex: true, description: false, blocks: [{ id: "team", state: "complete", form: null, needs: [], heading: "Secret plan" }], entries: { found: 2, looked: ["/blog/a/", "/blog/b/"] } };
