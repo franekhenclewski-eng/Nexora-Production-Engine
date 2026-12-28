@@ -16,6 +16,12 @@
   --text-xl--line-height: 1.35;
   --text-2xl--line-height: 1.25;
   --text-3xl--line-height: 1.15;
+  /* A result in numbers, such as 1,250,000: smaller where seven digits would not fit otherwise, in a narrow cell of a compact grid and
+     on a phone with large text. The widest digits of a script of its own, those of Bali, need 6.2 times their size, the usual ones 5.
+     On that phone there is room for each digit to be as wide as it is high, as those of Chinese are, and as a font of last resort
+     draws the others, such as those of Burmese. */
+  --text-figure: min(var(--text-xl), 100cqi / 6.2, (100vw - 2 * var(--spacing-gutter)) / 7.8);
+  --text-figure--line-height: 1.35;
   --text-underline-offset-link: 0.25em;
 
   --spacing-0: 0rem;

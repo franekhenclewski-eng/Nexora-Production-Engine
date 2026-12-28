@@ -500,10 +500,13 @@ it.each(attributed.map((part) => ({ part })))("$part.0 writes no attribute twice
   const write = async (given: object): Promise<string> => normal(await render([[name, { ...props, ...given }, children, media] as Part]));
   const plain = await write({ "data-passed": "1" });
   const own = [...(/<[^>]* data-passed="1"[^>]*>/.exec(plain)?.[0] ?? "").matchAll(/ ([a-z-]+)(?==")/g)].flatMap(([, attribute = ""]) => attribute);
+  // Another type would make another field of these two. What the other components set is a start that a page may replace.
+  const kept = ["Checkbox", "FileField"].includes(name) ? ["type"] : ["Table", "Breadcrumbs", "Pagination"].includes(name) ? own : [];
+  expect(own).toEqual(expect.arrayContaining(kept));
   // The look is never passed on, and what a page says of a control is added to its hint (above).
   for (const attribute of own.filter((one) => !["class", "data-passed", "aria-describedby", "aria-invalid"].includes(one) && !(one in (props ?? {})))) {
     const given = await write({ [attribute]: "x", "data-passed": "1" });
-    if (["Table", "Breadcrumbs", "Pagination"].includes(name)) expect(given, attribute).toBe(plain);
+    if (kept.includes(attribute)) expect(given, attribute).toBe(plain);
   }
 });
 
@@ -523,7 +526,9 @@ it("every look has its markup in the contract", () => {
 it("every look with a text on the main colour gives it a dark one on paper, prints its ground, or stays off the paper", () => {
   const pale = looks.flatMap(([look, name]) => {
     const own = look.split(" ");
-    const isDark = (state: string): boolean => own.some((css) => css.startsWith("print:") && css.endsWith(`${state}text-ink`));
+    // In the same state, and with the light ground that it is readable on. A button that is closed has a dark text on a screen, too.
+    const isDark = (state: string): boolean =>
+      [state, ...(state === "" && own.includes("disabled:text-ink-muted") ? ["not-disabled:"] : [])].some((when) => ["bg-surface", "text-ink"].every((css) => own.includes(`print:${when}${css}`)));
     // The tick and the dot are printed with their ground (design.css).
     if (["tick", "dot", "print:hidden"].some((css) => own.includes(css))) return [];
     return own.filter((css) => css.endsWith("text-on-primary") && !isDark(css.replace("text-on-primary", ""))).map((css) => `${name}: ${css}`);
