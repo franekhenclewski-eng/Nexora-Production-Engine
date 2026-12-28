@@ -160,7 +160,7 @@ describe("npm run verify", { timeout: 60_000 }, () => {
 
   it("keeps what the check of the pages has found when something is missing, asks for them although a link is broken, and says which blocks a browser has to show", () => {
     write({
-      "harness/links.ts": `export const checkLinks = async (site, load, starts) => ({ pages: ["/", "/x/"], external: [], problems: [{ from: "/", to: "/y/", problem: "gone" }], linked: starts });`,
+      "harness/links.ts": `export const checkLinks = async (site, load, starts) => ({ pages: ["/", "/x/"], external: [], problems: [{ from: "/", to: "/y/", problem: "gone" }], linked: starts, onlyHidden: ["/x/"] });`,
       "harness/planned.ts": `export const readExpected = JSON.parse; export const startsOf = ({ home }) => home; export const blocksOf = ({ home }, pages) => new Map(pages.map((page) => [page, home]));
         export const hasClosed = () => false; export const closedIn = () => [];
         export const checkPlanned = async (origin, expected, reached) => ({ found: { expected, reached }, problems: ["a block is missing"] });`,
@@ -169,7 +169,7 @@ describe("npm run verify", { timeout: 60_000 }, () => {
     });
     expect(run().status).toBe(1);
     expect(readChecks().filter(({ status }) => status !== "passed")).toMatchObject([{ id: "links" }, { id: "pages", status: "failed", details: ["a block is missing"] }, { id: "responsive", details: ['[["/","/x/"],true,["/",["/","/en/"]],["/x/",["/","/en/"]]]'] }]);
-    expect(readResult().pages).toEqual({ expected: { home: ["/", "/en/"] }, reached: { all: ["/", "/x/"], linked: ["/", "/en/"] } });
+    expect(readResult().pages).toEqual({ expected: { home: ["/", "/en/"] }, reached: { all: ["/", "/x/"], linked: ["/", "/en/"], onlyHidden: ["/x/"] } });
   });
 
   /** A site with one closed page. Its server says in "log" what it was started with. */

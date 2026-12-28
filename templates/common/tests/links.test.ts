@@ -198,6 +198,42 @@ describe("what links lead to from the start pages", () => {
     expect(pages).toEqual(expect.arrayContaining(["/a/", "/b/", "/c/", "/d/", "/e/"]));
   });
 
+  it("counts a link that React moves into the page itself, and one in what a button or a tab opens", async () => {
+    const waysOf = (html: string) => readPage(html).ways;
+    const link = `<a href="/a/">x</a>`;
+    // As renderToPipeableStream writes it, with a script behind it that puts the content in the place of the template.
+    expect(waysOf(`<main><!--$?--><template id="B:0"></template><p>…</p><!--/$--></main><div hidden id="S:0"><ul><li>${link}</li></ul></div><script>$RC("B:0","S:0")</script>`)).toEqual(["/a/"]);
+    expect(waysOf(`<table hidden id="S:1f"><tbody><tr><td>${link}</td></tr></tbody></table>`)).toEqual(["/a/"]);
+    for (const opened of [
+      `<button aria-expanded="false" aria-controls="m">Menu</button><nav id="m" hidden>${link}</nav>`,
+      `<nav id="m" hidden>${link}</nav><button aria-controls="x m">Menu</button>`,
+      `<button popovertarget="m">Menu</button><nav id="m" popover hidden>${link}</nav>`,
+      `<input type="button" popovertarget="m" value="Menu"><nav id="m" popover hidden>${link}</nav>`,
+      `<a href="#m" role="tab" aria-controls="m">Menu</a><nav id="m" hidden>${link}</nav>`,
+      // A menu in a menu, whose button stands in what the first one opens.
+      `<div id="n" hidden><p hidden id="m">${link}</p></div><nav id="o" hidden><button aria-controls="m">More</button></nav><button aria-controls="n o">Menu</button>`,
+    ]) expect(waysOf(opened)).toContain("/a/");
+  });
+
+  it("counts no link in what nothing opens that a visitor can use", () => {
+    const link = `<a href="/a/">x</a>`;
+    for (const closed of [
+      `<nav id="m" hidden>${link}</nav><button>Menu</button><button aria-controls="other">Menu</button><div id="other"></div>`,
+      `<nav id="m" hidden>${link}</nav><p aria-controls="m">Menu</p>`,
+      `<nav id="m" hidden>${link}<button aria-controls="m">Close</button></nav>`,
+      `<nav id="m" hidden>${link}</nav><button hidden aria-controls="m">Menu</button>`,
+      `<nav id="m" hidden>${link}</nav><template><button aria-controls="m">Menu</button></template>`,
+      `<nav id="m" hidden><p hidden>${link}</p></nav><button aria-controls="m">Menu</button>`,
+      `<div hidden><div hidden id="S:0">${link}</div></div>`,
+      `<div hidden id="S:menu">${link}</div>`,
+    ]) expect(readPage(closed)).toMatchObject({ ways: [], hiddenWays: ["/a/"], references: ["/a/"] });
+  });
+
+  it("names apart what a start page leads to only by way of a hidden link", async () => {
+    const site = { "/": `<a href="/a/">x</a><nav hidden><a href="/a/">x</a><a href="/b/">x</a></nav>`, "/a/": "", "/b/": `<a href="/c/">x</a>`, "/c/": "", "/d/": "" };
+    expect(await check(site, Object.keys(site), ["/"])).toMatchObject({ linked: ["/", "/a/"], onlyHidden: ["/b/", "/c/"] });
+  });
+
   it("is each page that a visitor can come to, also over others, from the start page of any language", async () => {
     const site = {
       "/": `<a href="/a/">x</a>`,

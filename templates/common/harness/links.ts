@@ -19,6 +19,8 @@ export interface Resource {
   references: string[];
   /** Those of them that a visitor can use: links, forms that ask for a page, and where the page leads after a while. */
   ways?: string[];
+  /** The same in what no visitor sees. */
+  hiddenWays?: string[];
   /** The addresses that the page gives itself in <link rel="canonical">, as written. */
   canonical?: string[];
   /** What the addresses are relative to, where the page says so. */
@@ -44,6 +46,8 @@ export interface LinkReport {
    * the check has stopped at its limit.
    */
   linked: string[] | null;
+  /** The further addresses that a start page leads to only by way of a hidden link, where there are any. */
+  onlyHidden?: string[];
 }
 
 /**
@@ -147,7 +151,7 @@ export async function checkLinks({ origin, pages }: Site, load = loadResource, s
     return problem ? [{ from, to, problem }] : [];
   });
 
-  const findLinked = (from: readonly string[]): string[] => {
+  const findLinked = (from: readonly string[], withHidden: boolean): string[] => {
     const reached = new Set<string>();
     const targets = from.map((start) => URL.parse(start, origin));
     // This list grows, too.
@@ -157,8 +161,8 @@ export async function checkLinks({ origin, pages }: Site, load = loadResource, s
       const resource = resources.get(address);
       if (!resource || reached.has(address)) continue;
       reached.add(address);
-      const { ways = [], redirect } = resource;
-      for (const to of redirect === undefined ? ways : [...ways, redirect]) targets.push(resolve(to, resource, address));
+      const { ways = [], hiddenWays = [], redirect } = resource;
+      for (const to of [...ways, ...(withHidden ? hiddenWays : []), ...(redirect === undefined ? [] : [redirect])]) targets.push(resolve(to, resource, address));
     }
     return [...reached].map((address) => address.slice(origin.length));
   };
@@ -166,7 +170,14 @@ export async function checkLinks({ origin, pages }: Site, load = loadResource, s
   const found = [...resources]
     .filter(([, { ids, redirect }]) => ids && redirect === undefined)
     .map(([address]) => address.slice(origin.length));
-  if (!isCut) return { pages: found, external: [...external].sort(), problems, linked: starts ? findLinked(starts) : null };
+  if (!isCut) {
+    const report: LinkReport = { pages: found, external: [...external].sort(), problems, linked: null };
+    if (!starts) return report;
+    const linked = findLinked(starts, false);
+    const seen = new Set(linked);
+    const onlyHidden = findLinked(starts, true).filter((address) => !seen.has(address));
+    return { ...report, linked, ...(onlyHidden.length > 0 ? { onlyHidden } : {}) };
+  }
   const last = [...resources.keys()].slice(-3).map((address) => address.slice(origin.length));
   problems.unshift({
     from: `the first ${MAX_ADDRESSES} addresses`,
@@ -222,34 +233,77 @@ async function loadResource(address: string): Promise<Resource> {
   return { status, redirect, references: [] };
 }
 
+/** An element with the attribute "hidden", or the content of a <template>, and the closest one around it. */
+interface Hidden {
+  id?: string | undefined;
+  around: Hidden | null;
+}
+
+/** The ids of what a control opens; `hidden` is what it stands in itself. */
+interface Control {
+  opens: readonly string[];
+  hidden: Hidden | null;
+}
+
+/** What React sends later waits in <div hidden id="S:0">, in a table also in a <table>, until its own script moves it to its place. */
+const STREAMED = /^S:[\da-f]+$/;
+
+/** What of the hidden a visitor comes to see: what React moves into the page, and what a control opens that can be seen itself. */
+function findOpened(all: readonly Hidden[], controls: readonly Control[]): ReadonlySet<Hidden> {
+  const opened = new Set<Hidden>();
+  const isSeen = (hidden: Hidden | null): boolean => hidden === null || opened.has(hidden);
+  // Once more as long as something opens: a menu can hold the button of a further one.
+  for (let known = -1; known < opened.size; ) {
+    known = opened.size;
+    const ids = new Set(controls.flatMap(({ opens, hidden }) => (isSeen(hidden) ? opens : [])));
+    for (const one of all) if (one.id !== undefined && isSeen(one.around) && (STREAMED.test(one.id) || ids.has(one.id))) opened.add(one);
+  }
+  return opened;
+}
+
+/** The ids of what a button or a tab opens, as it says itself; an element of another kind opens nothing by a click. */
+function opensOf(tagName: string, attributes: ReadonlyMap<string, string>): string[] {
+  const isButton = tagName === "button" || /^(?:button|tab)$/i.test(attributes.get(tagName === "input" ? "type" : "role")?.trim() ?? "");
+  return isButton ? [attributes.get("popovertarget") ?? "", ...(attributes.get("aria-controls") ?? "").split(/\s+/)].filter(Boolean) : [];
+}
+
 export function readPage(html: string): Omit<Resource, "status" | "failure"> {
   const references: string[] = [];
-  const ways: string[] = [];
+  const links: { to: string; hidden: Hidden | null }[] = [];
+  const allHidden: Hidden[] = [];
+  const controls: Control[] = [];
   const canonical: string[] = [];
   const ids = new Set<string>();
   let base: string | undefined;
   let redirect: string | undefined;
-  /** What stands in a <template> or in something hidden leads no visitor anywhere, but its address has to be right all the same. */
-  const addWay = (to: string, isUnseen: boolean): void => {
+  /** What stands in a <template> or in something hidden that nothing opens leads no visitor anywhere, but its address has to be right all the same. */
+  const addWay = (to: string, hidden: Hidden | null): void => {
     references.push(to);
-    if (!isUnseen) ways.push(to);
+    links.push({ to, hidden });
+  };
+  const hide = (around: Hidden | null, id?: string): Hidden => {
+    const hidden = { id, around };
+    allHidden.push(hidden);
+    return hidden;
   };
   /** The method of each form with an id: a button can name its form, before or behind it. */
   const forms = new Map<string, string>();
-  const buttons: { action: string; form?: string | undefined; method?: string | undefined; around?: string | undefined; isUnseen: boolean }[] = [];
-  /** `around` is the method of the form that the node stands in; `scriptless` says that it stands in a <noscript>, `isUnseen` that no visitor sees it. */
-  const visit = (node: DefaultTreeAdapterTypes.Node, around?: string, scriptless = false, isUnseen = false): void => {
+  const buttons: { action: string; form?: string | undefined; method?: string | undefined; around?: string | undefined; hidden: Hidden | null }[] = [];
+  /** `around` is the method of the form that the node stands in; `scriptless` says that it stands in a <noscript>, `hidden` is the closest hidden element around it. */
+  const visit = (node: DefaultTreeAdapterTypes.Node, around?: string, scriptless = false, hidden: Hidden | null = null): void => {
     if ("attrs" in node) {
       const { tagName } = node;
       scriptless ||= tagName === "noscript";
       const attributes = new Map(node.attrs.map(({ name, value }) => [name, value]));
       // With "until-found" a search in the page opens it, so a visitor can reach it as in a closed <details>.
-      if (attributes.has("hidden") && attributes.get("hidden")?.toLowerCase() !== "until-found") isUnseen = true;
+      if (attributes.has("hidden") && attributes.get("hidden")?.toLowerCase() !== "until-found") hidden = hide(hidden, attributes.get("id"));
+      const opens = opensOf(tagName, attributes);
+      if (opens.length > 0) controls.push({ opens, hidden });
       if (tagName === "base") base ??= attributes.get("href");
       else {
         for (const [name, value] of attributes) {
           if (name === "id" || (name === "name" && tagName === "a")) ids.add(value);
-          else if (/^(?:a|area) href$/.test(`${tagName} ${name}`)) addWay(value.trim(), isUnseen);
+          else if (/^(?:a|area) href$/.test(`${tagName} ${name}`)) addWay(value.trim(), hidden);
           else if (addressAttributes.test(`${tagName} ${name}`)) references.push(value.trim());
           else if (sourceSetAttributes.test(`${tagName} ${name}`)) references.push(...readSourceSet(value));
           else if (name === "style") references.push(...readStylesheet(value));
@@ -259,10 +313,10 @@ export function readPage(html: string): Omit<Resource, "status" | "failure"> {
         around = attributes.get("method") ?? "get";
         const [id, action] = [attributes.get("id"), attributes.get("action")];
         if (id !== undefined && !forms.has(id)) forms.set(id, around);
-        if (action !== undefined && isLink(action, around)) addWay(action.trim(), isUnseen);
+        if (action !== undefined && isLink(action, around)) addWay(action.trim(), hidden);
       }
       const action = attributes.get("formaction");
-      if (action !== undefined) buttons.push({ action: action.trim(), form: attributes.get("form"), method: attributes.get("formmethod"), around, isUnseen });
+      if (action !== undefined) buttons.push({ action: action.trim(), form: attributes.get("form"), method: attributes.get("formmethod"), around, hidden });
       if (tagName === "link" && /(?:^|\s)canonical(?:\s|$)/i.test(attributes.get("rel") ?? "")) canonical.push(attributes.get("href") ?? "");
       if (tagName === "meta") {
         const content = attributes.get("content") ?? "";
@@ -271,24 +325,26 @@ export function readPage(html: string): Omit<Resource, "status" | "failure"> {
           const { delay = "", next = "" } = readRefresh(content);
           // After a while, the visitor has seen this page too; and with scripting, one in a <noscript> does nothing.
           if (next && Number(delay) === 0 && !scriptless) redirect ??= next;
-          else if (next) addWay(next, isUnseen);
+          else if (next) addWay(next, hidden);
         }
       }
     }
     if (node.nodeName === "#text" && "value" in node && node.parentNode?.nodeName === "style") {
       references.push(...readStylesheet(node.value));
     }
-    if ("content" in node) visit(node.content, around, scriptless, true);
-    if ("childNodes" in node) for (const child of node.childNodes) visit(child, around, scriptless, isUnseen);
+    if ("content" in node) visit(node.content, around, scriptless, hide(hidden));
+    if ("childNodes" in node) for (const child of node.childNodes) visit(child, around, scriptless, hidden);
   };
   // Without scripting, the content of <noscript> is read as elements.
   visit(parse(html, { scriptingEnabled: false }));
-  for (const { action, form, method, around, isUnseen } of buttons) {
+  for (const { action, form, method, around, hidden } of buttons) {
     const ofForm = form === undefined ? around : forms.get(form);
     // A button without a form does nothing.
-    if (ofForm !== undefined && isLink(action, method ?? ofForm)) addWay(action, isUnseen);
+    if (ofForm !== undefined && isLink(action, method ?? ofForm)) addWay(action, hidden);
   }
-  return { references, ways, canonical, ids, base, redirect };
+  const opened = findOpened(allHidden, controls);
+  const waysOf = (isSeen: boolean): string[] => links.flatMap(({ to, hidden }) => ((hidden === null || opened.has(hidden)) === isSeen ? [to] : []));
+  return { references, ways: waysOf(true), hiddenWays: waysOf(false), canonical, ids, base, redirect };
 }
 
 /**

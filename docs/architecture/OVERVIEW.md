@@ -550,7 +550,8 @@ before they are asked for, so a foreign script is not reported. That policy does
 the site: there a foreign script is refused only when it is asked for, and goes unreported, as does what loads late.
 
 **What nobody sees is not there.** The check `pages` reports a block or a form with the attribute `hidden` on it or around it, a block without a text, picture, field or frame, and a notice in place of a form
-whose block does not say that it is unfinished; none of them counts as complete. What only the styles hide is seen in a browser: `responsive` gets the ids of the blocks of each planned page and reports one of
+whose block does not say that it is unfinished; none of them counts as complete. A link in an element with the attribute `hidden` is no way to a page, unless a button or a tab that can be seen opens that
+element (`aria-controls`, `popovertarget`) or React moves it into the page while it loads (`id="S:0"`). Where only such a hidden link leads to a page, the line says so. What only the styles hide is seen in a browser: `responsive` gets the ids of the blocks of each planned page and reports one of
 which nothing is drawn at a width, also after everything was opened that a visitor can open. A static site has no status for a redirect, so a page with a refresh of 0 seconds counts as one.
 
 **The comparison with the plan** (`completenessOf`, `src/plan/completeness.ts`) is pure and imports only the plan's types and `src/knowledge/`. It reads what the check

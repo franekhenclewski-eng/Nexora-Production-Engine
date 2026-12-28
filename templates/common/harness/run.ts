@@ -101,7 +101,7 @@ await check(
     const { checkLinks } = await import("./links.ts");
     const links = await checkLinks(site, undefined, await readPlanned(({ startsOf }, expected) => startsOf(expected)));
     pages = links.pages;
-    reached = { all: pages, linked: links.linked };
+    reached = { all: pages, linked: links.linked, onlyHidden: links.onlyHidden };
     // An address can hold a whole page. The end of the line, which says what is wrong, has to stay.
     const short = (address: string): string => (address.length > 200 ? `${address.slice(0, 200)}…` : address);
     const problems = links.problems.map(({ from, to, problem }) => `${short(from)}: ${short(to)} (${problem})`);

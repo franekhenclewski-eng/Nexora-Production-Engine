@@ -14,7 +14,6 @@ import type {
   SiteSource,
   StackRecommendation,
 } from "../types.js";
-import { refusesIndexing } from "../analysis/access-wording.js";
 import { closesSiteOnly, statesIndexing, surelyClosed } from "../analysis/access.js";
 import { unreadTopics } from "../analysis/gaps.js";
 import { isRefused, statesLanguage } from "../analysis/pages.js";
@@ -145,13 +144,20 @@ function siteRuntime({ runtime, frameworkId }: StackRecommendation): string {
   return frameworkId === null ? "static files, unless the framework needs a server" : "static files";
 }
 
+/** What the plan does with a wish about the search engines. The wording alone does not tell: another wish can have settled it. */
+function indexingHandling({ profile, gaps }: ProjectPlan): string {
+  if (profile.indexing === "refused") return "not listed by search engines";
+  const isAsked = gaps.some(({ id, question }) => id === "site-access" && question.includes("are search engines to leave out the site"));
+  return isAsked ? "asked about: may search engines list the site" : "search engines may list the site";
+}
+
 /** How a feature is delivered: catalog workflows (capabilities), a standard page, the site's language, custom, or not at all. */
-function featureHandling(feature: NormalizedFeature): string {
+function featureHandling(feature: NormalizedFeature, plan: ProjectPlan): string {
   if (isRefused(feature)) return "excluded (negated in the brief)";
   if (feature.custom) return "**custom** (bespoke workflow)";
   if (feature.standardPage) {
     if (statesLanguage(feature)) return "site language (see Locales)";
-    if (statesIndexing(feature)) return refusesIndexing(feature.source) ? "not listed by search engines" : "asked about: may search engines list the site";
+    if (statesIndexing(feature)) return indexingHandling(plan);
     if (closesSiteOnly(feature)) return "decides who may see the pages";
     return `standard page (core-development)${surelyClosed(feature) ? ", not open to everybody" : ""}`;
   }
@@ -422,7 +428,7 @@ export function renderPlanMarkdown(plan: ProjectPlan): string {
       plan.features.map((feature) => [
         feature.source,
         feature.capabilities.length > 0 ? feature.capabilities.join(", ") : "—",
-        markdown(featureHandling(feature)),
+        markdown(featureHandling(feature, plan)),
       ]),
     ),
     "",

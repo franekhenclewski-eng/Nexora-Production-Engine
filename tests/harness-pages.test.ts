@@ -52,12 +52,16 @@ interface ClosedPage {
 interface Planned {
   closedIn(expected: Expected, found: Outcome["found"]): ClosedPage[];
   checkClosed(origin: string, asked: ClosedPage[]): Promise<string[]>;
-  checkPlanned(origin: string, expected: Expected, reached: { all: string[]; linked: string[] | null }): Promise<Outcome>;
+  checkPlanned(origin: string, expected: Expected, reached: { all: string[]; linked: string[] | null; onlyHidden?: string[] }): Promise<Outcome>;
   readExpected(text: string): Expected;
   startsOf(expected: Expected): string[];
   blocksOf(expected: Expected, pages: string[]): Map<string, string[]>;
 }
 const { blocksOf, checkClosed, checkPlanned, closedIn, readExpected, startsOf } = (await import(pathToFileURL(join(process.cwd(), "templates/common/harness/planned.ts")).href)) as Planned;
+
+const { checkLinks } = (await import(pathToFileURL(join(process.cwd(), "templates/common/harness/links.ts")).href)) as {
+  checkLinks(site: { origin: string; pages: string[] }, load: undefined, starts: string[]): Promise<{ pages: string[]; linked: string[] | null; onlyHidden?: string[] }>;
+};
 
 const servers: Server[] = [];
 afterEach(() => {
@@ -101,12 +105,12 @@ const TEAM: Page = {
 const LANGUAGES: Block = { id: "languages", form: null, needs: [] };
 
 /** Checks a site of these pages, on which links lead to all of them; any other address is answered with 404 and the page `unknown`. */
-async function check(site: Record<string, string>, pages: Page[] = [TEAM], { all = Object.keys(site), linked = all as string[] | null, indexing = "allowed", unknown = undefined as string | undefined } = {}): Promise<Outcome> {
+async function check(site: Record<string, string>, pages: Page[] = [TEAM], { all = Object.keys(site), linked = all as string[] | null, onlyHidden = [] as string[], indexing = "allowed", unknown = undefined as string | undefined } = {}): Promise<Outcome> {
   const origin = await serve(({ url = "/" }, response) => {
     const page = site[url];
     response.writeHead(page === undefined ? 404 : 200, { "content-type": "text/html" }).end(page ?? unknown);
   });
-  return checkPlanned(origin, { indexing, pages, everywhere: [LANGUAGES] }, { all, linked });
+  return checkPlanned(origin, { indexing, pages, everywhere: [LANGUAGES] }, { all, linked, onlyHidden });
 }
 const where = "team@pl /zespol/";
 
@@ -162,6 +166,7 @@ describe("the check of the planned pages", () => {
     ["a block of empty boxes and code", { main: `<section id="team"> <p>&nbsp;</p><!-- x --><script>x</script><style>x</style><template>x</template><input type="hidden"></section>${FORM}` }, ['the block "team" is empty']],
     ["a block in which everything is hidden", { main: `<section id="team"><h2 hidden>x</h2><p hidden>x <img src="x"></p></section>${FORM}` }, ['the block "team" is empty']],
     ["an empty block without its form, which gives one line", { main: `<p id="team">x</p><p id="ask" data-needs="mail captcha"></p>` }, ['the block "ask" is empty']],
+    ["a block with nothing but its hidden form, which gives one line", { main: `<p id="team">x</p><section id="ask" data-needs="mail captcha"><form hidden data-form="contact-form"><input></form></section>` }, ['the block "ask" is empty']],
     ["a notice in place of a form that does not say so", { main: `<p id="team">x</p><p id="ask" data-needs="mail captcha"><b data-form="contact-form">later</b></p>` }, ['the block "ask" has only a notice in place of the form "contact-form", and no state that says so']],
     ["no form", { main: `<p id="team">x</p><p id="ask" data-needs="mail captcha">x</p>` }, ['the form "contact-form" is missing in the block "ask"']],
     ["a form that nobody sees", { main: `<p id="team">x</p><p id="ask" data-needs="mail captcha">x<span hidden><b data-form="contact-form" data-unfinished="not-built">x</b></span></p>` }, ['the form "contact-form" is hidden']],
@@ -209,6 +214,18 @@ describe("the check of the planned pages", () => {
     for (const head of [refresh("9;url=/team/"), refresh("60"), `<noscript>${refresh("0;url=/team/")}</noscript>`]) expect((await check({ "/zespol/": html({ head: `<title>x</title>${head}` }) })).problems).toEqual([]);
   });
 
+  it.each<[string, string, string[]]>([
+    ["React streams", `<!--$?--><template id="B:0"></template>…<!--/$--><div hidden id="S:0"><a href="/zespol/">x</a></div>`, []],
+    ["a button opens", `<button aria-expanded="false" aria-controls="menu">Menu</button><nav hidden id="menu"><a href="/zespol/">x</a></nav>`, []],
+    ["nothing opens", `<nav hidden id="menu"><a href="/zespol/">x</a></nav>`, [`${where}: a start page leads to it only by way of a hidden link`]],
+    ["is not there", "", [`${where}: no link leads to it from a start page`]],
+  ])("judges the link to a page in what %s", async (_name, start, problems) => {
+    const site: Record<string, string> = { "/": start, "/zespol/": html() };
+    const origin = await serve(({ url = "/" }, response) => void response.writeHead(site[url] === undefined ? 404 : 200, { "content-type": "text/html" }).end(site[url]));
+    const { pages, linked, onlyHidden = [] } = await checkLinks({ origin, pages: Object.keys(site) }, undefined, ["/"]);
+    expect((await check(site, [TEAM], { all: pages, linked, onlyHidden })).problems).toEqual(problems);
+  });
+
   it("names every version that is not there, with one line for each and in the order of the list", async () => {
     const versions = Array.from({ length: 9 }, (_, index) => ({ locale: "pl", address: `/${index}/` }));
     const { found, problems } = await check({ "/4/": html() }, [{ ...TEAM, versions }], { linked: [] });
@@ -231,7 +248,8 @@ describe("the check of the planned pages", () => {
   it("wants a link only to the pages that have to have one, and only when it is known what links lead to", async () => {
     const site = { "/zespol/": html() };
     expect((await check(site, [TEAM], { linked: [] })).problems).toEqual([`${where}: no link leads to it from a start page`]);
-    const unlinked = await check(site, [{ ...TEAM, linked: false }], { linked: [] });
+    expect((await check(site, [TEAM], { linked: [], onlyHidden: ["/zespol/"] })).problems).toEqual([`${where}: a start page leads to it only by way of a hidden link`]);
+    const unlinked = await check(site, [{ ...TEAM, linked: false }], { linked: [], onlyHidden: ["/zespol/"] });
     expect([unlinked.problems, unlinked.found.versions[0]?.linked]).toEqual([[], false]);
     const untold = await check(site, [TEAM], { linked: null });
     expect([untold.problems, untold.found.versions[0]?.linked]).toEqual([[], null]);

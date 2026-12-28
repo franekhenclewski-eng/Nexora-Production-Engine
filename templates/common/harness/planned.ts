@@ -40,6 +40,8 @@ export interface Expected {
 export interface Reached {
   all: readonly string[];
   linked: readonly string[] | null;
+  /** What they lead to only by way of a hidden link. */
+  onlyHidden?: readonly string[] | undefined;
 }
 
 /** From good to bad: where a block has several, the worst one counts. */
@@ -283,6 +285,7 @@ export async function checkPlanned(origin: string, expected: Expected, reached: 
   const problems: string[][] = [];
   const all = new Set(reached.all.map(pathOf));
   const linked = reached.linked && new Set(reached.linked.map(pathOf));
+  const onlyHidden = new Set(reached.onlyHidden?.map(pathOf));
   const plannedForms = new Set([...everywhere, ...pages.flatMap(({ blocks }) => blocks)].flatMap(({ form }) => form ?? []));
   /** The forms of all pages. */
   const forms = new Set<string>();
@@ -321,7 +324,7 @@ export async function checkPlanned(origin: string, expected: Expected, reached: 
       ...blocks.flatMap((block) => findBlock(block, elements, true, report, hint) ?? []),
       ...everywhere.flatMap((block) => findBlock(block, elements, false, report) ?? []),
     ];
-    if (hasToBeLinked && isLinked === false) report("no link leads to it from a start page");
+    if (hasToBeLinked && isLinked === false) report(onlyHidden.has(pathOf(address)) ? "a start page leads to it only by way of a hidden link" : "no link leads to it from a start page");
     return { status: 200, lang: lang === null ? null : cut(lang, 100), heading: headings[0] === undefined ? null : cut(headings[0]), linked: isLinked, noindex, description, blocks: found };
   };
 
@@ -414,7 +417,8 @@ function findBlock({ id, form, needs }: ExpectedBlock, elements: PageMarks["elem
   const all = marks.forms.filter((one) => one.id === form);
   // One that nobody sees counts only where there is no other.
   const own = all.some((one) => !one.isHidden) ? all.filter((one) => !one.isHidden) : all;
-  if (!marks.isHidden && own.length > 0 && own.every((one) => one.isHidden)) {
+  // In an empty block it is a part of the same mistake.
+  if (!marks.isHidden && !marks.isEmpty && own.length > 0 && own.every((one) => one.isHidden)) {
     report(`the form "${form}" is hidden`);
     state = worseOf(state, "not-built");
   }
