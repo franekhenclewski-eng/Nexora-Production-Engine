@@ -17,7 +17,7 @@ import type {
 import { requiresPlainly } from "./certainty.js";
 import { isPageOfVersion, pageWish, wishOf } from "./page-languages.js";
 import { LIST_MARK, withoutWishWords } from "./plain-wording.js";
-import { refusesKnown, refusesPage } from "./refused-wishes.js";
+import { readWish, refusesKnown, refusesPage } from "./refused-wishes.js";
 import {
   capabilitiesOfProse,
   excludedCapabilities,
@@ -829,7 +829,9 @@ export function featurePartsGap(brief: readonly NormalizedFeature[]): Requiremen
   const features = brief.map((feature) => ({ ...feature, source: withoutWishWords(feature.source.replace(LIST_MARK, "")), written: feature.source }));
   const plannedPages = features
     .filter((feature) => feature.standardPage)
-    .flatMap((feature) => [feature.source, ...feature.source.split(PART_SEPARATOR)].map(pageKey));
+    // Of several pages that are not required but welcome only what is left has one ("FAQ and prices not required, but nice to have").
+    .map(({ source }) => (welcomeThings(source) === undefined ? source : readWish(source).wanted))
+    .flatMap((source) => [source, ...source.split(PART_SEPARATOR)].map(pageKey));
   const planned = features.filter((feature) => feature.custom).map((feature) => normalizeText(feature.source));
   const all = features.flatMap((feature) => feature.capabilities);
   const privacy = has(all, ...PERSONAL_DATA_CAPABILITIES) || features.some(mayCollectPersonalData);

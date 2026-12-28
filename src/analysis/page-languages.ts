@@ -9,7 +9,7 @@ import { normalizeText } from "../knowledge/text.js";
 import type { BlockKind, Capability, NormalizedFeature, PageType, PlannedPage, RequirementGap, SiteSource } from "../types.js";
 import { asksForFunction, siteLanguages, thingsInLanguages } from "./features.js";
 import { isOffered, mayMeanSite, saysOnSite, thingInLanguage, wordingOf, type Wording } from "./language-wishes.js";
-import { isElsewhereCode, LANGUAGE_NAMES, LIMITS_LANGUAGES, namesLanguage, ONLY_SITE, saysOnly, splitLanguages, splitLanguagesInside, tagOf, wantedInAnother, withoutSeveralLanguages, type LanguagesOfWish } from "./languages.js";
+import { inWordsOf, isElsewhereCode, LANGUAGE_NAMES, LIMITS_LANGUAGES, namesLanguage, ONLY_SITE, saysOnly, splitLanguages, splitLanguagesInside, tagOf, wantedInAnother, withoutSeveralLanguages, type LanguagesOfWish } from "./languages.js";
 import { languageOf, nameLanguages } from "./locale.js";
 import { plainWording, quotedWording } from "./plain-wording.js";
 import { lastClause, readWish, type Wish } from "./refused-wishes.js";
@@ -110,10 +110,11 @@ function languagesBeside(said: string, capabilities: readonly Capability[]): Lan
   if (inAnother !== undefined && others.wanted === "") return { ...split, wording: name, wish, besideRefusal: true, elsewhere: false };
   return { ...split, languages: inAnother?.refused ?? split.languages, wording: name, only: false, negated: "refused", wish, besideRefusal: true };
 }
-/** What a wish refuses and what is left of it, without the languages of its page. The one reading for the list of pages and the questions. */
+/** What a wish refuses and what is left of it in the words of the client, without the languages of its page. The one reading for the list of pages and the questions. */
 export const wishOf = cached((feature: NormalizedFeature): Wish => {
   const wish = pageWish(feature)?.wish ?? readWish(plainWording(feature.source));
-  return thingsInLanguages(feature).length === 0 ? wish : { ...wish, wanted: withoutSeveralLanguages(wish.wanted) };
+  const wanted = thingsInLanguages(feature).length === 0 ? wish.wanted : withoutSeveralLanguages(wish.wanted);
+  return { ...wish, wanted: inWordsOf(feature.source, wanted) };
 });
 
 /** The page that a wish for a language version names beside it ("Kariera, wersja angielska"): it is planned, whatever becomes of the language. */
@@ -168,7 +169,7 @@ function limitsUnread(feature: NormalizedFeature, locales: readonly string[]): {
     const owner = said === "offer" && saysOnSite(text) ? "unsure" : said;
     // Services may be given in a language, so the name of such a page says no more than "may".
     // Alone in brackets it counts only behind a page or a function, as it may be what these are about: "Blog (German)", "Wine (German)".
-    if (inLanguage.bare ? owner === "site" : owner !== "offer") return { wanted: lacking, unsure: inLanguage.bare || owner === "unsure" || feature.standardPage, open: true };
+    if (inLanguage.weak ? feature.capabilities.length > 0 || HAS_WORDS.test(inLanguage.thing) : inLanguage.bare ? owner === "site" : owner !== "offer") return { wanted: lacking, unsure: inLanguage.bare || owner === "unsure" || feature.standardPage, open: true };
   }
   // "Menu PL i EN": several codes behind a known page, one of them that of the site, are hardly countries.
   const [, page = "", both = ""] = CODES_LISTED.exec(said) ?? [];
@@ -179,6 +180,8 @@ function limitsUnread(feature: NormalizedFeature, locales: readonly string[]): {
   const listed: string[] = CODES_BEHIND.exec(said)?.[1]?.toLowerCase().match(/[a-z]{2}/g) ?? [];
   return listed.length > 0 && listed.join() !== "uk" && listed.every(has) && !locales.every((locale) => listed.includes(languageOf(locale))) ? { wanted: listed } : undefined;
 }
+/** Pages and parts that are texts, so that a language beside them is that of the words even without an "in" ("Menu polsko-angielskie"). */
+const HAS_WORDS = /^(?:menu|karta dan|oferta|cennik|(?:pod)?strona|formularz|regulamin|katalog|faq)(?![a-z])|(?<![a-z])(?:pages?|forms?|menus?|price ?lists?|prices|offers?|catalogues?|faqs?)$/;
 /** Held in a language wherever no "only" speaks of their page: "Events in German". */
 const HELD_ALONE = /(?<![a-z])(?:events?|speakers?)$|^(?:[a-z]+(?:[ntw]e|[cs]kie) )?(?:wydarzeni[ea]|imprezy|prelegenci)(?![a-z])/;
 /**

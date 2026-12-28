@@ -368,6 +368,8 @@ const NOT_REQUIRED =
 const notRequired = (clause: string): string | undefined => NOT_REQUIRED.exec(clause)?.slice(1).find((part) => part !== undefined)?.trim();
 /** A mark inside of what is not required stands between two things ("Online booking / payment not required"); one at its end does not ("Live chat: not needed"). */
 const TWO_THINGS = /[,;:.!?()\n/|&+]|\s[-–—]\s/u;
+/** What is no second thing: "Menu (PDF)". */
+const CODE_BEHIND = /\s\(\p{Lu}{2,4}\)$/u;
 const END_MARKS = /[\s,;:(–—-]+$/u;
 /** Begins with a refusal or a sentence of its own, or sets one thing against another: "FAQ but blog". */
 const SETS_AGAINST = /^(?:no|not|without|bez|brak|nie|we|i) | (?:but|although|though|unless|if|when|ale|lecz|choc|chociaz|chyba|jesli|jezeli|gdy|a) /;
@@ -381,7 +383,7 @@ const namesPart = (words: readonly string[]): boolean => topicNamed(words.join("
  */
 function isOneThing(thing: string): boolean {
   const name = normalizeText(thing);
-  if (TWO_THINGS.test(thing) || SETS_AGAINST.test(name)) return false;
+  if (TWO_THINGS.test(thing.replace(CODE_BEHIND, "")) || SETS_AGAINST.test(name)) return false;
   const all = spanCapabilities(name);
   if (all.size === 0) return true;
   const { text, negated, spans } = stripTrailingNegation(`${name} not required`, true);
@@ -398,37 +400,53 @@ function isOneThing(thing: string): boolean {
 /**
  * A wish without such an end. A refusal that is the whole of it and is taken back is none: "Contact form not required, but nice to
  * have" wants the form, and so does "Contact form not required, nice to have". Any other one stays ("No contact form, nice to have",
- * "Online booking, no payments, nice to have", "No pets - welcome").
+ * "Online booking, no payments, nice to have", "No pets - welcome"). A remark that takes back is about its own sentence
+ * only: "We want an online shop. Blog not required, but nice to have" wants both.
  */
 export function withoutHowMuch(feature: string): string {
-  const { before, thing } = takenBack(feature);
-  return thing !== undefined && isOneThing(thing) ? thing : before;
+  const { before, lead, thing } = takenBack(feature);
+  // Behind another sentence only what a site can have: "Volunteering. Experience not required, but welcome" is about the volunteers.
+  const comesBack = thing !== undefined && isOneThing(thing) && (lead === "" || spanCapabilities(normalizeText(thing)).size > 0 || topicNamed(thing) !== undefined);
+  return comesBack ? `${lead}${thing}` : `${before}${/\([^()]*$/.test(before) && /\)[\s.!]*$/.test(feature) ? ")" : ""}`;
 }
+/** A clause that a refusal is alone in. Behind a full stop it is a wish of its own; behind a colon or in brackets it may be a detail of what stands before it. */
+const OWN_CLAUSE = /^(.*(?:([.!?]\s|\n)|:\s|\())([^()\n]+)$/su;
 /** A wish without the remark at its end, and what the clause before it says is not required and the remark takes back. */
-function takenBack(feature: string): { before: string; thing?: string } {
+function takenBack(feature: string): { before: string; lead: string; thing?: string; detail?: string } {
   const text = squeezed(feature);
   const end = HOW_MUCH_WANTED.exec(text)?.index;
-  if (end === undefined || end === 0) return { before: feature };
+  if (end === undefined || end === 0) return { before: feature, lead: "" };
   const before = text.slice(0, end);
-  const thing = ((TAKES_BACK.test(text.slice(end)) ? refusedAsWritten(before) : undefined) ?? notRequired(before.trim()))?.replace(END_MARKS, "");
-  return { before, ...(thing !== undefined && { thing }) };
+  const takesBack = TAKES_BACK.test(text.slice(end));
+  const [, lead = "", stop, own = ""] = takesBack ? (OWN_CLAUSE.exec(before) ?? []) : [];
+  const alone = notRequired(own.trim())?.replace(END_MARKS, "");
+  if (alone !== undefined && stop !== undefined) return { before, lead, thing: alone };
+  const thing = ((takesBack ? refusedAsWritten(before) : undefined) ?? notRequired(before.trim()))?.replace(END_MARKS, "");
+  return { before, lead: "", ...(thing !== undefined && { thing }), ...(alone !== undefined && { detail: alone }) };
 }
+const BEFORE_DETAIL = /[\s.!?:(]+$/u;
 /** Between the things of a list. What a thing goes with may be a function of its own as well: "Event calendar with ticket sales". */
 const BETWEEN_THINGS = /\s?[,;/&+]\s?(?:(?:and|or|i|oraz|lub)\s)?|\s(?:and|or|nor|plus|with|i|oraz|lub|albo|z|ze)\s/iu;
+const ARTICLES = /(^|[,;/&+]\s?|\s(?:and|or|plus|with)\s)an?\s/giu;
 /** What is no list: a detail of the thing, or a sentence about it ("Shop where registration"). */
 const TELLS_MORE = /[:.!?()\n|]|\s[-–—]\s|\s(?:where|which|whose|that|whether|as|so|while|because|even|gdzie|bo|kt[oó]r\p{L}*)\s/iu;
 /**
- * Several things that are not required and welcome all the same ("FAQ and blog not required, but nice to have"). Read as it stands, the
- * refusal takes some or all of them out of the plan (see isOneThing), so whoever makes the plan has to ask about those.
+ * What is not required and welcome all the same, where it is several things ("FAQ and blog not required, but nice to have") or stands
+ * behind another one ("Online shop (newsletter not required, but nice to have)"). Read as it stands, the
+ * refusal takes some or all of them out of the plan (see isOneThing), so whoever makes the plan has to ask about those. `first`: what
+ * the wish begins with, the name of a page where one is planned for it.
  */
-export function welcomeThings(feature: string): { said: string; things: string[] } | undefined {
-  const { thing } = takenBack(feature);
-  if (thing === undefined || TELLS_MORE.test(thing) || SETS_AGAINST.test(normalizeText(thing))) return undefined;
-  const things = thing.split(BETWEEN_THINGS).map((one) => one.trim()).filter((one) => one !== "");
-  return things.length > 1 ? { said: thing, things } : undefined;
+export function welcomeThings(feature: string): { first: string; things: string[] } | undefined {
+  const { before, lead, thing: said, detail } = takenBack(feature);
+  const thing = detail ?? said;
+  // The English article is no Polish "a" ("Online shop, a blog").
+  if (thing === undefined || TELLS_MORE.test(thing) || SETS_AGAINST.test(normalizeText(thing.replace(ARTICLES, "$1")))) return undefined;
+  const things = thing.split(BETWEEN_THINGS).map((one) => one.replace(ARTICLES, "$1").trim()).filter((one) => one !== "");
+  const [first = ""] = things;
+  if (detail !== undefined) return { first: before.slice(0, before.lastIndexOf(detail)).replace(BEFORE_DETAIL, ""), things };
+  return things.length > 1 ? { first: lead.replace(BEFORE_DETAIL, "") || first, things } : undefined;
 }
-/** A wording without the end that says it is not required: no title has it. */
-export const withoutNotRequired = (wording: string): string => notRequired(wording) ?? wording;
+export const saysNotRequired = (wording: string): boolean => notRequired(wording) !== undefined;
 /** "No blog in Polish, only in English" wants the blog, in English: "blog, only in English". */
 function wantedInOneLanguage(feature: string): string {
   if (!NEGATED_START.test(feature)) return feature;
