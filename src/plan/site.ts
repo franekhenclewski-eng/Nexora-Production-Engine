@@ -7,6 +7,8 @@ import {
   MAX_PAGE_VERSIONS,
   pageVersions,
   RESERVED_PATHS,
+  TOPIC_IDS,
+  topicPlace,
   UNTITLED_BLOCKS,
 } from "../knowledge/pages.js";
 import type { PlannedBlock, ProjectPlan, SiteSource } from "../types.js";
@@ -52,6 +54,7 @@ export function siteProblems(plan: ProjectPlan): string[] {
   if (starts !== 1) problems.push(`the site has ${starts} start pages, not one`);
   const prefixes = new Set(languagePrefixes(locales));
   const taken = new Map<string, string>();
+  const lists = pages.filter(({ type }) => type === "collection");
   for (const page of pages) {
     const said = `page "${page.id}"`;
     if (page.versions.map(({ locale }) => locale).join() !== languages) {
@@ -60,7 +63,10 @@ export function siteProblems(plan: ProjectPlan): string[] {
     const parent = page.parent === null ? undefined : byId.get(page.parent);
     if (page.parent !== null && parent === undefined) problems.push(`${said} lies below "${page.parent}", which is not planned`);
     if (page.parent !== null && page.navigation !== "none") problems.push(`${said} lies below another page, so it cannot stand in the navigation`);
-    if (page.parent === null && page.navigation === "none" && page.type !== "home" && page.type !== "function") {
+    const known = TOPIC_IDS.find((id) => id === page.topic);
+    // Basket, sign-in and the like: a control on other pages leads there. Nothing leads to a bespoke function but the menu.
+    const byControl = page.type === "function" && known !== undefined && topicPlace(known).navigation === "none";
+    if (page.parent === null && page.navigation === "none" && page.type !== "home" && !byControl) {
       problems.push(`${said} stands in no navigation and below no page, and it is no function that a control leads to: nobody would find it`);
     }
     if (page.type === "entry" && parent?.type !== "collection") problems.push(`${said} is an entry, but no collection stands above it`);
@@ -75,6 +81,8 @@ export function siteProblems(plan: ProjectPlan): string[] {
       if (RESERVED_PATHS.includes(first) || (locale === locales[0] && prefixes.has(first))) problems.push(`${where} is reserved`);
       if ((last === ":entry") !== (page.type === "entry")) problems.push(`${where}: only an entry page ends in ":entry", and each one does`);
       if (parent?.type === "collection" && /^\d+$/.test(last)) problems.push(`${where} is that of a further page of the list`);
+      const list = lists.find((one) => one.id !== page.parent && one.versions.some((version) => version.locale === locale && path.startsWith(`${version.path}/`)));
+      if (list !== undefined) problems.push(`${where} lies below the list "${list.id}", which is not above it: it would be that of an entry or of a further page`);
       // Both pages have the languages in one order, or that is a problem of its own.
       const above = parent?.versions[at];
       if (above?.locale === locale && !path.startsWith(`${above.path}/`)) problems.push(`${where} does not lie below that of "${page.parent ?? ""}"`);

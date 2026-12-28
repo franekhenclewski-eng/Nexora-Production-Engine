@@ -15,10 +15,14 @@ export function pictureAttributes({ src, alt, width, height, decorative }: Pictu
 }
 
 /**
- * The note for a picture that the page does not have yet. Without an id nobody could find what is missing, and without a text the
- * box would be empty.
+ * The note for a picture that the page does not have yet, or nothing where a Figure has an image or content. One that has none of
+ * the three stops the build, too: it would be an empty box. Without an id nobody could find what is missing, and without a text the
+ * note would be empty.
  */
-export function missingPicture({ id, text }: NonNullable<FigureProps["missing"]>) {
+export function missingPicture({ image, missing, caption }: Pick<FigureProps, "image" | "missing" | "caption">, hasContent: boolean) {
+  if (image || (hasContent && !missing)) return undefined;
+  if (!missing) throw new Error(`The Figure with the caption "${caption ?? ""}" has no picture. Give it one as "image" or as its content, or keep its place with "missing".`);
+  const { id, text } = missing;
   if (!id?.trim() || !text?.trim()) throw new Error(`The missing picture "${id ?? ""}" needs an id and a text that says what has to be shown.`);
   return { id, text };
 }

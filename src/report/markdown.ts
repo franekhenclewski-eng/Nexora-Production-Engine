@@ -307,7 +307,17 @@ function renderSite({ site, features, profile }: ProjectPlan): string[] {
     const known = page.versions.find((version) => version.title !== null)?.title;
     return `${known === undefined || known === null ? (page.type === "entry" ? "_title of the entry_" : "_title open_") : text(known)} (\`${page.id}\`)`;
   };
-  const block = ({ id, kind, needs }: PlannedBlock): string => `${id === kind ? kind : `${kind} \`${id}\``}${needs.length > 0 ? ` (needs ${needs.map((need) => `\`${need}\``).join(", ")})` : ""}`;
+  const name = ({ id, kind }: PlannedBlock): string => (id === kind ? kind : `${kind} \`${id}\``);
+  const needed = ({ needs }: PlannedBlock): string => (needs.length > 0 ? ` (needs ${needs.map((need) => `\`${need}\``).join(", ")})` : "");
+  const block = (one: PlannedBlock): string => `${name(one)}${needed(one)}`;
+  /** With its title: on a site of one page the menu leads to the sections, so the client has to see what they are called. */
+  const section = (one: PlannedBlock): string => {
+    const known = one.titles.find((version) => version.title !== null)?.title;
+    return `${name(one)}${known === undefined || known === null ? (isSection(one) ? " _title open_" : "") : ` "${text(known)}"`}${needed(one)}`;
+  };
+  /** The introduction, and what has no heading, is no section that a menu can name. */
+  const isSection = ({ id, titles }: PlannedBlock): boolean => id !== "introduction" && titles.length > 0;
+  const onePage = profile.type === "landing-page";
   const lines = [
     "## Pages",
     "",
@@ -321,7 +331,7 @@ function renderSite({ site, features, profile }: ProjectPlan): string[] {
         NAVIGATION_NAMES[page.navigation],
         markdown(firstOf(page.versions.map(({ locale, path }) => `\`${siteAddress(locale, path, locales)}\``), MAX_SHOWN_ADDRESSES).join(", ")),
         markdown(page.sources.map(reason).join("; ")),
-        markdown(page.blocks.map(block).join(", ")),
+        markdown(page.blocks.map(onePage && page.type === "home" ? section : block).join(", ")),
       ]),
     ),
     "",
@@ -331,8 +341,18 @@ function renderSite({ site, features, profile }: ProjectPlan): string[] {
   if (site.everywhere.length > 0) notes.push(`On every page: ${site.everywhere.map(block).join(", ")}.`);
   const beyond = site.pages.filter(({ navigation }) => navigation === "primary").slice(MAX_HEADER_ENTRIES);
   if (beyond.length > 0) notes.push(`The header has room for ${MAX_HEADER_ENTRIES} entries, so these stand in the footer only: ${names(beyond)}.`);
-  const open = site.pages.filter(({ type, versions }) => type !== "entry" && versions.some((version) => version.title === null));
-  if (open.length > 0) notes.push(`The client gives the title, which is not known in every language, of ${names(open)}.`);
+  const sections = onePage ? site.pages.filter(({ type }) => type === "home").flatMap(({ blocks }) => blocks.filter(isSection)).length : 0;
+  const entries = sections + site.pages.filter(({ navigation }) => navigation === "primary").length;
+  if (sections > 0 && entries > MAX_HEADER_ENTRIES) notes.push(`The header has room for ${MAX_HEADER_ENTRIES} entries, and the site has ${entries} sections and pages for it: not all of them can stand there.`);
+  const isOpen = (versions: readonly { title: string | null }[]): boolean => versions.some((version) => version.title === null);
+  const open = site.pages.flatMap((page) => {
+    const itself = page.type !== "entry" && isOpen(page.versions);
+    // A block that is called as its page is named with it.
+    const same = ({ titles }: PlannedBlock): boolean => itself && titles.every(({ title: said }, at) => said === page.versions[at]?.title);
+    const blocks = page.blocks.filter((one) => isSection(one) && isOpen(one.titles) && !same(one));
+    return [...(itself ? [title(page)] : []), ...blocks.map((one) => `${name(one)} on ${title(page)}`)];
+  });
+  if (open.length > 0) notes.push(`The client gives the title, which is not known in every language, of ${open.join(", ")}.`);
   const worded = site.pages.filter(({ topic }) => topic === null);
   if (worded.length > 0) notes.push(`The address comes from the words of the feature and changes with them: ${names(worded)}.`);
   if (notes.length > 0) lines.push(...notes.map((note) => `- ${note}`), "");

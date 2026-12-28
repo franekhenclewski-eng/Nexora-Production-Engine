@@ -5,7 +5,9 @@ import { verifyPlan } from "./verify.js";
 
 /**
  * Largest plan file loadPlanFile reads: 16 MiB. A plan repeats the text of its brief (a file of at most 1 MiB) about
- * six times, and JSON escapes some characters.
+ * six times, and JSON escapes some characters. The list of pages does not grow with that text but with features times
+ * languages. Only a site far beyond the limit of `site-size` can pass 16 MiB, such as 200 features in 200 languages that each add
+ * a form and a map, or that each give a title where the languages have long private tags: its plan is blocked anyway, and here it is refused as too large (docs/architecture/OVERVIEW.md, "Planning time").
  */
 export const MAX_PLAN_FILE_BYTES = 16 * 1024 * 1024;
 

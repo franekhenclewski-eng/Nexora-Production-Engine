@@ -108,7 +108,7 @@ describe("the looks of the components", async () => {
   /** Lines that nobody needs to see: around a disabled control (WCAG 2.2, 1.4.11, leaves it out), and for decoration. */
   const NEED_NONE = [
     ...["button.primary", "button.secondary", "field.control", "field.select", "field.file"].map((look) => `${look}: disabled:border-line`),
-    ...["card.root", "header.root", "header.item", "rows.root", "rows.row", ...TABLE_LINES].map((look) => `${look}: border-line`),
+    ...["card.root.normal", "card.root.compact", "header.root", "header.item", "rows.root", "rows.row", ...TABLE_LINES].map((look) => `${look}: border-line`),
   ];
 
   const looksOf = (value: unknown, name = ""): [name: string, look: string][] =>
@@ -156,7 +156,7 @@ describe("the looks of the components", async () => {
     // For many colours most of these edges have less than 3:1 there. WCAG 2.2, 1.4.11, asks for no edge where the text says what it is.
     const edges = [
       ...["border-field", "hover:border-ink", "disabled:border-line"].map((css) => `button.secondary: ${css}`),
-      ...["card.root", "rows.root", "rows.row", ...TABLE_LINES].map((look) => `${look}: border-line`),
+      ...["card.root.normal", "card.root.compact", "rows.root", "rows.row", ...TABLE_LINES].map((look) => `${look}: border-line`),
       ...["accordion.root", "badge", ...["wide", "square", "tall", "whole"].map((shape) => `figure.missing.${shape}`)].map((look) => `${look}: border-field`),
       ...["border-field", "aria-[current]:border-primary-edge"].map((css) => `pagination.page: ${css}`),
       ...["info: border-field", "success: border-success", "error: border-danger"].map((css) => `notices.${css}`),

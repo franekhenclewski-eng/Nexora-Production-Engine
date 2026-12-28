@@ -276,7 +276,7 @@ export type Picture = { src: string; width: number; height: number } & (
     }
 );
 
-/** Its picture is "image", or its content where a CMS or the framework writes the element. */
+/** Its picture is "image", or its content where a CMS or the framework writes the element. With neither, it needs "missing". */
 export interface FigureProps {
   caption?: string;
   image?: Picture;
@@ -284,8 +284,8 @@ export interface FigureProps {
   eager?: boolean;
   /**
    * Stands in place of a picture that the page needs and does not have yet: its id, and a text that says what has to be shown. An
-   * "image" counts more, but the content does not, because no framework can say whether that will show anything: leave this out as
-   * soon as the content holds the picture.
+   * "image" counts more, but the content does not, because not every framework can say whether that will show anything: leave this
+   * out as soon as the content holds the picture.
    */
   missing?: { id: string; text: string };
   /**

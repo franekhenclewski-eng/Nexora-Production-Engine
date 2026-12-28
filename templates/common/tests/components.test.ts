@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import * as classes from "../src/design/classes.ts";
 import { textDirection } from "../src/locales.ts";
 import { catalogue, namesIn, type Part, sampleLocales } from "./catalogue.ts";
-import { names, render } from "./render.ts";
+import { emptyFigures, names, render } from "./render.ts";
 
 const pagesOf = (count: number) => Array.from({ length: count }, (_, index) => ({ href: `/${index + 1}/`, label: String(index + 1) }));
 /** The markup of the pages that are written here, with the current one in brackets, and P and N for the page before and the next. */
@@ -72,13 +72,13 @@ const contract: [part: Exclude<Part, string>, html: string][] = [
   ]),
   [
     ["Card", { title: "T", level: 3 }, [["p", {}, ["B"]]]],
-    `<article class="card.root"><div class="card.body.normal"><h3 class="heading.4">T</h3><p>B</p></div></article>`,
+    `<article class="card.root.normal"><div class="card.body.normal"><h3 class="heading.4">T</h3><p>B</p></div></article>`,
   ],
   [
     ["Card", { title: "T", level: 2, href: "/a/" }, [], [["figure", {}, ["M"]]]],
-    `<article class="card.root"><figure>M</figure><div class="card.body.normal"><h2 class="heading.4"><a class="card.link" href="/a/">T</a></h2></div></article>`,
+    `<article class="card.root.normal"><figure>M</figure><div class="card.body.normal"><h2 class="heading.4"><a class="card.link" href="/a/">T</a></h2></div></article>`,
   ],
-  [["Card", { title: "T", level: 3, size: "compact" }], `<article class="card.root"><div class="card.body.compact"><h3 class="card.compactTitle">T</h3></div></article>`],
+  [["Card", { title: "T", level: 3, size: "compact" }], `<article class="card.root.compact"><div class="card.body.compact"><h3 class="card.compactTitle">T</h3></div></article>`],
   [["Rows", { items: [] }], ""],
   [
     // Two rows may have the same label.
@@ -414,6 +414,17 @@ it.each<[what: string, free: object, reason: string]>([
 
 it("a field for files that does not say what it takes is refused", async () => {
   await expect(render([["FileField", { name: "n", label: "L", limits: " " }]])).rejects.toThrow('The field for files "n" needs a text that says what it takes, as "limits"');
+});
+
+it.each<[what: string, props: Record<string, unknown>]>([["without properties", {}], ["whose image is null", { image: null }], ["whose image is undefined", { image: undefined }], ["with a caption alone", { caption: "C" }]])(
+  "a Figure %s is refused",
+  async (_, props) => {
+    await expect(render([["Figure", props]])).rejects.toThrow(/^The Figure with the caption "C?" has no picture\. .*"missing"/);
+  },
+);
+
+it.each(emptyFigures)("a Figure around a condition that leaves %s is refused", async (_, written) => {
+  await expect(written()).rejects.toThrow('has no picture. Give it one as "image" or as its content, or keep its place with "missing".');
 });
 
 it("fields of the same name on one page have ids of their own", async () => {

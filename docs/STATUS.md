@@ -107,7 +107,8 @@ page generation and scaffolding of Stage II. Its readiness matrix, limitations a
 | 4. The planning engine's output is pinned by golden example plans and a versioned plan contract that Stage II can consume, and findings have persistent identities, lifecycle states and recurrence records. | `tests/golden-plans.test.ts`, `tests/plan-schema.test.ts`, `tests/ledger-transitions.test.ts`. That Stage II can consume the contract is the verdict of [`PART-II.md` §5.1](roadmap/stage-1/PART-II.md#51-qualification-of-the-plan-contract), ready with documented limitations; `verifyPlan` is the entry point. When Stage I closed, reopens, recurrences and duplicates were shown on test data only; what has occurred since is under Known limitations | Met |
 
 **What Stage I leaves to Stage II**, each before the work that needs it: a newer Node version by 2027-04-30 (007, done in Stage II Part I),
-ids for the stack and the providers before scaffolding (030, 096, done in Stage II Part I), a list of pages before page generation (085), the
+ids for the stack and the providers before scaffolding (030, 096, done in Stage II Part I), a list of pages before page generation (085, done in
+Stage II Part III), the
 isolation of projects and client data in its first Part (008, 039, done in Stage II Part I), the shared constants in a module
 of their own (031, done in Stage II Part I), and the split of the feature rules before new ones (078, done in Stage II
 Part III). The full register is in
@@ -156,7 +157,7 @@ rows for prices and hours, badges, questions with their answers and large number
 choices, a field for files, breadcrumbs and pagination; the components are now 25. No page uses
 them yet. The
 [document](roadmap/stage-2/PART-III.md) of the Part has the decisions, the sequence of pull requests, the completion criteria and the
-28 defects that the assessment found (NX-AUD-167 to NX-AUD-194): three are fixed (170, 188 and 193), and each of the other 25, like the two that the review of P3 added (195 and 196), has its pull request in
+28 defects that the assessment found (NX-AUD-167 to NX-AUD-194): three are fixed (170, 188 and 193), and each of the other 25, like the five that reviews of the first steps added (195 to 199), has its pull request in
 the sequence. The first five decisions are in
 [ADR-0009](architecture/adr/0009-pages-of-a-generated-project.md): the plan lists the pages, and a new check will compare them
 with the built site. For exit criterion 2 the document proposes a new wording about functions that wait for the client or that the
