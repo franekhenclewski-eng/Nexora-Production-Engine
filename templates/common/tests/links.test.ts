@@ -210,6 +210,10 @@ describe("what links lead to from the start pages", () => {
       `<button popovertarget="m">Menu</button><nav id="m" popover hidden>${link}</nav>`,
       `<input type="button" popovertarget="m" value="Menu"><nav id="m" popover hidden>${link}</nav>`,
       `<a href="#m" role="tab" aria-controls="m">Menu</a><nav id="m" hidden>${link}</nav>`,
+      `<a href="#m" aria-expanded="false" aria-controls="m">Menu</a><nav id="m" hidden>${link}</nav>`,
+      `<ul role="menubar"><li role="menuitem" tabindex="0" aria-controls="m">Menu</li></ul><ul id="m" hidden><li>${link}</li></ul>`,
+      `<button role="combobox" aria-owns="m">Town</button><div id="m" hidden>${link}</div>`,
+      `<button style="display: flex; color: red" aria-controls="m">Menu</button><nav id="m" hidden>${link}</nav>`,
       // A menu in a menu, whose button stands in what the first one opens.
       `<div id="n" hidden><p hidden id="m">${link}</p></div><nav id="o" hidden><button aria-controls="m">More</button></nav><button aria-controls="n o">Menu</button>`,
     ]) expect(waysOf(opened)).toContain("/a/");
@@ -226,7 +230,27 @@ describe("what links lead to from the start pages", () => {
       `<nav id="m" hidden><p hidden>${link}</p></nav><button aria-controls="m">Menu</button>`,
       `<div hidden><div hidden id="S:0">${link}</div></div>`,
       `<div hidden id="S:menu">${link}</div>`,
+      `<nav id="m" hidden>${link}</nav><a aria-controls="m">Menu</a>`,
+      `<nav id="m" hidden>${link}</nav><button aria-owns="m">Menu</button>`,
+      `<nav id="m" hidden>${link}</nav><button disabled aria-controls="m">Menu</button>`,
+      `<nav id="m" hidden>${link}</nav><button aria-disabled="true" aria-controls="m">Menu</button>`,
+      `<nav id="m" hidden>${link}</nav><button style="color: red; display:none" aria-controls="m">Menu</button>`,
     ]) expect(readPage(closed)).toMatchObject({ ways: [], hiddenWays: ["/a/"], references: ["/a/"] });
+  });
+
+  it("counts a link in a shadow root that the page itself declares, where a browser makes one", () => {
+    const link = `<a href="/a/">x</a>`;
+    for (const drawn of [
+      `<x-menu><template shadowrootmode="open"><nav>${link}</nav></template></x-menu>`,
+      `<div><template shadowrootmode="closed">${link}</template></div>`,
+      `<x-menu><template shadowrootmode="open"><button aria-controls="m">Menu</button><nav id="m" hidden>${link}</nav></template></x-menu>`,
+    ]) expect(readPage(drawn)).toMatchObject({ ways: ["/a/"], hiddenWays: [] });
+    for (const kept of [
+      `<x-menu hidden><template shadowrootmode="open">${link}</template></x-menu>`,
+      `<x-menu><template shadowrootmode="open"></template><template shadowrootmode="open">${link}</template></x-menu>`,
+      `<x-menu><template shadowrootmode="none">${link}</template></x-menu>`,
+      `<ul><template shadowrootmode="open">${link}</template></ul>`,
+    ]) expect(readPage(kept)).toMatchObject({ ways: [], hiddenWays: ["/a/"], references: ["/a/"] });
   });
 
   it("names apart what a start page leads to only by way of a hidden link", async () => {

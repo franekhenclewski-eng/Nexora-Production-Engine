@@ -241,6 +241,16 @@ const OTHERS: [string, string, string][] = [
   ["free materials and their password", "Darmowe materiały na hasło Kalina77", "Kalina77"],
   ["a free way in and its password", "Free access with the password Kalina77", "Kalina77"],
   ["an access code of six digits", "Private gallery, access code 110001", "110001"],
+  ["an offer for a group and its password", "Offer for dealers with the password Dealer24", "Dealer24"],
+  ["an archive for partners and its password", "Offers for partners: archive with the password Rose77", "Rose77"],
+  ["free resources for a group and their password", "Free resources for teachers with the password Teach77", "Teach77"],
+  ["free scores for a choir and their password", "Free sheet music for the choir with the password Choir77", "Choir77"],
+  ["free templates for members and their password", "Bezpłatne wzory umów dla członków na hasło Umowy77", "Umowy77"],
+  ["free recorded lectures and their password", "Bezpłatne wykłady na hasło Wyklad24", "Wyklad24"],
+  ["a gift registry and its password", "Gift registry with the password Rose77", "Rose77"],
+  ["free materials of a course and their password", "Free course materials with the password Kalina77", "Kalina77"],
+  ["an offer beside a real password", "Kurs taniej na hasło WIOSNA25, nagrania na hasło Kalina77", "Kalina77"],
+  ["photos that are 100% private", "Zdjęcia z wesela 100% prywatne na hasło Kalina77", "Kalina77"],
 ];
 
 const ALL = [...HISTORICAL, ...OTHERS];
@@ -487,6 +497,10 @@ describe("ordinary texts are no credentials", () => {
     "Gallery protected by the password from the invitation", "Galeria na kod z zaproszenia", "Galeria chroniona hasłem dla rodziny", "Gallery with an access code for 1500 guests", "Access by PIN 1500 PLN", "Login with password SHA256",
     "Pages protected with password OAuth2", "Rabat na hasło Lato26", "Konkurs pod hasłem Wiosna26", "Rabat 10% na kod 2026", "Zniżka z hasłem LATO2026", "Discount with the password SPRING26",
     "Na hasło MAMA20 deser gratis", "10% taniej na hasło LATO25", "Free coffee with the password COFFEE1", "10% off with the password SUMMER25", "Darmowa dostawa na hasło DOSTAWA0", "Bon na hasło BON2025", "Get a gift with the password GIFT24",
+    // What is sold or given away, although its name speaks of photos, a course or an entry.
+    "Sesje zdjęciowe taniej na hasło LATO25", "Zdjęcia -20% na hasło LATO25", "Free photo shoot with the password SUMMER25", "Free delivery of photo prints with the password PRINT25",
+    "Kurs taniej na hasło WIOSNA25", "Free course with the password LEARN25", "Darmowa lekcja próbna na hasło START24", "Darmowy wstęp do muzeum na hasło NOC2025", "Tańsze bilety na hasło TEATR25",
+    "Darmowa dostawa dokumentów na hasło KURIER1", "20% off prints for members with the password PRINT25", "Kawa gratis dla gości na hasło KAWA24",
     "Delivery only to areas with pin code 110001", "Map with a pin 1200 m from the station", "Mapa z pinem 1200 m od dworca", "Zamki na kod 2024 rok", "Serwis zamków na kod 1000 modeli",
     "Codes with 4 digits, access code 24/7",
   ])("%s", (text) => {

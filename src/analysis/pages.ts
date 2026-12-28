@@ -51,6 +51,7 @@ import {
   USUAL_PAGES,
   type TopicId,
 } from "../knowledge/pages.js";
+import { isOfferForAll } from "../knowledge/offers.js";
 import { normalizeText } from "../knowledge/text.js";
 import type { BlockKind, Capability, NormalizedFeature, PageAccess, PageType, PlannedBlock, PlannedPage, PlannedSite, ProjectProfile, RequirementGap, SiteSource } from "../types.js";
 import { accessOf, isAboutAnother, saysWhoMaySee, withoutKeyValues, type Door } from "./access-wording.js";
@@ -244,7 +245,7 @@ const capitalized = (title: string): string => title.replace(/^\p{Ll}(?!\p{Lu})/
 export const statesLanguage = (feature: NormalizedFeature): boolean => feature.standardPage && siteLanguages([feature]).length > 0;
 
 /**
- * The wordings without the value of a password that a wish for a door gives away: a title, an address and the menu are read by
+ * The wordings without the value of a password that a wish for a door or an offer gives away: a title, an address and the menu are read by
  * everybody. Wishes that only the value told apart are numbered, by the order of the alphabet and never by that of the brief.
  */
 function withoutSecrets(wordings: readonly string[], hasDoor: (at: number) => boolean): string[] {
@@ -266,7 +267,7 @@ export function planSite({ profile, features, wording, dependencies, systems, ac
   const ownerOf = (at: number): number => listed[at - features.length]?.owner ?? at;
   const words = withoutSecrets([...features.map((feature) => readingOf(feature).wanted), ...listed.map(({ said }) => said)], (at) => {
     const source = features[ownerOf(at)]?.source;
-    return source !== undefined && accessOf(source) !== undefined;
+    return source !== undefined && (accessOf(source) !== undefined || isOfferForAll(source));
   });
   const ids = titleIds(words, (slug) => isTakenWord(slug, locales));
   /** One feature for all that say the same, so that a wish that the brief repeats is one page: the shortest wording, whatever the order. */

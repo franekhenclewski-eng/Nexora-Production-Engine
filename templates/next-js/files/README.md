@@ -42,12 +42,12 @@ the built site:
 - It asks for every page that `nexora.project.json` names, in every language, and wants there the status 200, the language, a
   title, one heading of the first level, each block of the page with its form and with what it needs, and a way to the
   page from a start page where `linked` is `true`. A link in an element with the attribute `hidden` is a way only when a
-  button opens the element and names its id in `aria-controls` or `popovertarget`, or when React itself moves the element
-  into the page. A block that has the attribute `hidden`, or nothing in it, is an error, and so is a page that sends its
-  visitors on at once. A notice in the place of something that is not finished is no error when `data-unfinished` says
-  so, and neither is a page that the list does not name: `.harness/result.json` holds both under `pages`. But a page
-  directly below a list, such as `/blog/archive/`, counts as an entry of it and needs the block of an entry. When you add
-  a page of another kind there, name it as a page in `nexora.project.json`.
+  button that can be used opens the element and names its id in `aria-controls` or `popovertarget`, or when React itself
+  moves the element into the page. A block that has the attribute `hidden`, or nothing in it, is an error, and so is a
+  page that sends its visitors on at once. A notice in the place of something that is not finished is no error when
+  `data-unfinished` says so, and neither is a page that the list does not name: `.harness/result.json` holds both under
+  `pages`. But a page directly below a list, such as `/blog/archive/`, counts as an entry of it and needs the block of
+  an entry. When you add a page of another kind there, name it as a page in `nexora.project.json`.
   A page that search engines may not list has to say so (`noindex`), and no other page of the list may; on a site that is
   not to be listed at all the page for unknown addresses has to say it too.
 - It opens every page at 360, 768, 1024 and 1440 px, and at 320 px with text of twice its size, as a visitor with weak eyes

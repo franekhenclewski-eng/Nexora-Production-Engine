@@ -233,7 +233,7 @@ async function loadResource(address: string): Promise<Resource> {
   return { status, redirect, references: [] };
 }
 
-/** An element with the attribute "hidden", or the content of a <template>, and the closest one around it. */
+/** An element with the attribute "hidden", or the content of a <template> that is no shadow root, and the closest one around it. */
 interface Hidden {
   id?: string | undefined;
   around: Hidden | null;
@@ -261,10 +261,35 @@ function findOpened(all: readonly Hidden[], controls: readonly Control[]): Reado
   return opened;
 }
 
-/** The ids of what a button or a tab opens, as it says itself; an element of another kind opens nothing by a click. */
+/** The names of a control in an attribute "role". A link is one, too, once it says whether something of its page is open. */
+const CONTROL_ROLE = /^(?:button|tab|menuitem|combobox)$/i;
+/** A style of the element itself that takes it off the page. What a stylesheet hides is seen in a browser only. */
+const NOT_DRAWN = /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\b/i;
+
+/** The ids of what a control opens, as it says itself; one that nobody can use, or an element of another kind, opens nothing by a click. */
 function opensOf(tagName: string, attributes: ReadonlyMap<string, string>): string[] {
-  const isButton = tagName === "button" || /^(?:button|tab)$/i.test(attributes.get(tagName === "input" ? "type" : "role")?.trim() ?? "");
-  return isButton ? [attributes.get("popovertarget") ?? "", ...(attributes.get("aria-controls") ?? "").split(/\s+/)].filter(Boolean) : [];
+  const role = attributes.get("role")?.trim() ?? "";
+  const isControl =
+    tagName === "button" ||
+    CONTROL_ROLE.test(role) ||
+    (tagName === "input" && /^button$/i.test(attributes.get("type")?.trim() ?? "")) ||
+    (tagName === "a" && attributes.has("aria-expanded"));
+  const isOff = (attributes.has("disabled") && /^(?:button|input)$/.test(tagName)) || attributes.get("aria-disabled")?.trim() === "true";
+  if (!isControl || isOff || NOT_DRAWN.test(attributes.get("style") ?? "")) return [];
+  // Older pages name the list of a combobox in "aria-owns".
+  const named = [attributes.get("aria-controls") ?? "", /^combobox$/i.test(role) ? (attributes.get("aria-owns") ?? "") : ""];
+  return [attributes.get("popovertarget") ?? "", ...named.flatMap((ids) => ids.split(/\s+/))].filter(Boolean);
+}
+
+/** What can hold a shadow root, besides the elements of a site's own. */
+const SHADOW_HOST = /^(?:article|aside|blockquote|body|div|footer|h[1-6]|header|main|nav|p|section|span|[a-z][^\s-]*-.*)$/;
+
+/** Whether a browser draws the content of a <template> in the place of its parent as soon as it reads it: the first with this attribute only. */
+function isShadowRoot(node: DefaultTreeAdapterTypes.Template): boolean {
+  const isDeclared = (one: DefaultTreeAdapterTypes.ChildNode): boolean =>
+    one.nodeName === "template" && "attrs" in one && one.attrs.some(({ name, value }) => name === "shadowrootmode" && /^(?:open|closed)$/i.test(value));
+  const host = node.parentNode;
+  return host !== null && SHADOW_HOST.test(host.nodeName) && isDeclared(node) && host.childNodes.find(isDeclared) === node;
 }
 
 export function readPage(html: string): Omit<Resource, "status" | "failure"> {
@@ -332,7 +357,7 @@ export function readPage(html: string): Omit<Resource, "status" | "failure"> {
     if (node.nodeName === "#text" && "value" in node && node.parentNode?.nodeName === "style") {
       references.push(...readStylesheet(node.value));
     }
-    if ("content" in node) visit(node.content, around, scriptless, hide(hidden));
+    if ("content" in node) visit(node.content, around, scriptless, isShadowRoot(node) ? hidden : hide(hidden));
     if ("childNodes" in node) for (const child of node.childNodes) visit(child, around, scriptless, hidden);
   };
   // Without scripting, the content of <noscript> is read as elements.
