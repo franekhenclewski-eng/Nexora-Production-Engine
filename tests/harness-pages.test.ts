@@ -26,6 +26,9 @@ interface Expected {
   everywhere: Block[];
 }
 interface Version {
+  page: string;
+  locale: string;
+  address: string;
   status: number | null;
   lang: string | null;
   heading: string | null;
@@ -39,13 +42,22 @@ interface Outcome {
   found: { versions: Version[]; unplanned: { pages: string[]; forms: string[] } };
   problems: string[];
 }
+interface ClosedPage {
+  page: string;
+  locale: string;
+  address: string;
+  blocks: string[];
+  titles: string[];
+}
 interface Planned {
+  closedIn(expected: Expected, found: Outcome["found"]): ClosedPage[];
+  checkClosed(origin: string, asked: ClosedPage[]): Promise<string[]>;
   checkPlanned(origin: string, expected: Expected, reached: { all: string[]; linked: string[] | null }): Promise<Outcome>;
   readExpected(text: string): Expected;
   startsOf(expected: Expected): string[];
   blocksOf(expected: Expected, pages: string[]): Map<string, string[]>;
 }
-const { blocksOf, checkPlanned, readExpected, startsOf } = (await import(pathToFileURL(join(process.cwd(), "templates/common/harness/planned.ts")).href)) as Planned;
+const { blocksOf, checkClosed, checkPlanned, closedIn, readExpected, startsOf } = (await import(pathToFileURL(join(process.cwd(), "templates/common/harness/planned.ts")).href)) as Planned;
 
 const servers: Server[] = [];
 afterEach(() => {
@@ -360,6 +372,60 @@ describe("the page of an entry", () => {
     const { found, problems } = await check({ "/blog/zespol/": html(), "/blog/one/": post() }, [team, POST]);
     expect(problems).toEqual([]);
     expect(found.versions[1]?.entries).toEqual({ found: 1, looked: ["/blog/one/"] });
+  });
+});
+
+describe("the check of the pages that are not for everybody", () => {
+  const MEMBERS: Page = { ...TEAM, access: "accounts" };
+  const OPEN = html({ head: `<title>x</title><meta name="robots" content="noindex">`, main: `<section id="team"><h2>Secret plan</h2>${NOTICE}</section>${FORM}` });
+  const [HEADERS, HEAD] = [{ "content-type": "text/html", "cache-control": "private, no-store" }, `<title>Closed</title><meta name="robots" content="noindex">`];
+  const SHUT = html({ head: HEAD, heading: "<h1>Closed</h1>", main: "" });
+  const unknown = html({ heading: "<h1>Gone</h1>", main: "" });
+  /** The page as it was found open, and what a server that opens nothing says of it. */
+  async function ask(listener: RequestListener, page = MEMBERS): Promise<string[]> {
+    const expected: Expected = { indexing: "allowed", pages: [page], everywhere: [LANGUAGES] };
+    const origin = await serve(({ url = "/" }, response) => void response.writeHead(url === "/zespol/" ? 200 : 404).end(url === "/zespol/" ? OPEN : unknown));
+    const { found } = await checkPlanned(origin, expected, { all: ["/zespol/"], linked: ["/zespol/"] });
+    return checkClosed(await serve(listener), closedIn(expected, found));
+  }
+  /** A site with the guard, whose closed page says this. */
+  const guarded = (page = SHUT, headers: Record<string, string> = HEADERS): RequestListener => ({ url }, response) => void response.writeHead(url === "/zespol/" ? 403 : 404, headers).end(url === "/zespol/" ? page : unknown);
+
+  it("accepts a page that is closed and says nothing of itself, and asks for no page that is for everybody", async () => {
+    expect(await ask(guarded())).toEqual([]);
+    expect(await ask(() => expect.fail(), TEAM)).toEqual([]);
+  });
+
+  it("finds the page that is shown when the guard is removed", async () => {
+    const removed: RequestListener = ({ url }, response) => void response.writeHead(url === "/zespol/" ? 200 : 404, HEADERS).end(url === "/zespol/" ? OPEN : unknown);
+    expect(await ask(removed)).toEqual([`${where}: is not for everybody, but answered with status 200, not 403`]);
+  });
+
+  it.each<[string, RequestListener, string[]]>([
+    ["shows the page with the status of a closed one", guarded(OPEN), ['names its block "team"', 'names its block "ask"', 'shows the title "Secret plan" of a block']],
+    ["leads to a part of it", guarded(html({ head: HEAD, heading: `<a href="/zespol/#ask">x</a>`, main: "" })), ['names its block "ask"']],
+    ["has a title of it in its data", guarded(html({ head: HEAD, main: `<script>self.data = [{"title":"Secret plan"}]</script>` })), ['shows the title "Secret plan" of a block']],
+    ["may be listed and kept", guarded(html({ main: "" }), { "content-type": "text/html" }), ["a cache may keep the answer", "search engines may list it, because it has no noindex"]],
+  ])("finds an answer that %s", async (_name, listener, wrong) => {
+    expect(await ask(listener)).toEqual(wrong.map((problem) => `${where}: is closed, but ${problem}`));
+  });
+
+  it.each([302, 404, 500])("takes the status %i for no refusal", async (status) => {
+    expect(await ask((_request, response) => void response.writeHead(status, { location: "/" }).end(SHUT))).toEqual([`${where}: is not for everybody, but answered with status ${status}, not 403`]);
+  });
+
+  it("asks for the head of the page, too, and does not take a word of the frame for one of the page", async () => {
+    const forgotten: RequestListener = (request, response) => (request.method === "HEAD" ? void response.writeHead(200, HEADERS).end() : guarded()(request, response));
+    expect(await ask(forgotten)).toEqual([`${where}: is not for everybody, but a request for its head is answered with status 200, not 403`]);
+    const footer = `${EVERYWHERE}<a href="/">Secret plan</a>`;
+    expect(await ask(({ url }, response) => void response.writeHead(url === "/zespol/" ? 403 : 404, HEADERS).end(html({ head: HEAD, main: "", footer })))).toEqual([]);
+  });
+
+  it("asks for the entries that were looked at in place of an address with a gap", () => {
+    const entry: Page = { ...MEMBERS, type: "entry", versions: [{ locale: "pl", address: "/blog/:entry/" }] };
+    const version: Version = { page: "team", locale: "pl", address: "/blog/:entry/", status: 200, lang: "pl", heading: "x", linked: true, noindex: true, description: false, blocks: [{ id: "team", state: "complete", form: null, needs: [], heading: "Secret plan" }], entries: { found: 2, looked: ["/blog/a/", "/blog/b/"] } };
+    const asked = closedIn({ indexing: "allowed", pages: [entry], everywhere: [] }, { versions: [version], unplanned: { pages: [], forms: [] } });
+    expect(asked).toEqual(["/blog/a/", "/blog/b/"].map((address) => ({ page: "team", locale: "pl", address, blocks: ["team", "ask"], titles: ["Secret plan"] })));
   });
 });
 

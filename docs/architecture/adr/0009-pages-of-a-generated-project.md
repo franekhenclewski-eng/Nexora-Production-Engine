@@ -25,7 +25,7 @@ so it cannot make the list itself. And a check that compares the project's page 
 | `type` | Closed: `home`, `content`, `collection`, `entry`, `function`, `legal` | Layout, indexing |
 | `topic` | Open id such as `about` or `prices`, or `null` | Wording and components of known subjects. The order is the client's; only the contact page stands last in the menu, or seventh where the menu is longer than the header |
 | `parent`, `navigation` | Id of a page or `null`; `primary`, `footer` or `none` | Addresses, breadcrumbs, navigation, reachability |
-| `access` | Closed: `public`, `guests` (one password for all), `accounts` (each person signs in). An entry has that of its list; the sign-in and the legal pages are always `public`. `profile.access` is the strictest of all pages, and `profile.indexing` says whether search engines may list the site: `refused` when the client does not want it or the start page is not public. Without a server no page is anything but `public`. A project tells search engines to leave such pages out (decision 3). Nothing protects them yet: a server makes such a page for each request and lets everybody in, and the result of the run says so (P23a, P23b) | Route, protection, indexing |
+| `access` | Closed: `public`, `guests` (one password for all), `accounts` (each person signs in). An entry has that of its list; the sign-in and the legal pages are always `public`. `profile.access` is the strictest of all pages, and `profile.indexing` says whether search engines may list the site: `refused` when the client does not want it or the start page is not public. Without a server no page is anything but `public`. A project tells search engines to leave such pages out (decision 3). Until their protection is built (P23a, P23b) they are closed: a server answers with the status 403 to everybody, and the result of the run says so | Route, protection, indexing |
 | `sources` | Why the page is there: the site itself, a feature, a capability without a feature, or a legal need, named by the id of its dependency | Completeness |
 | `blocks[]` | Id, closed kind, topic, `titles` (one for each language, or `null`; empty for a kind without a heading, such as an entry or the live chat), capability, sources, form (also of a `checkout`), ids of the dependencies it needs | Sections, functions, state of the integrations, the menu of a one-page site; the id is the mark that the check looks for |
 | `versions[]` | Language, address, title or `null` | Routes, language switch. `null` means that the engine does not know the title: the page shows a marked gap |
@@ -174,8 +174,9 @@ is that feature or capability.
   how many were looked at. An empty list says on the page that it is empty; its entry page is reported as incomplete and is no failure. Where a CMS
   gives the entries, the reader writes down the ids that it built from.
 - **A page that is not public** is asked for twice: without a session it has to be refused, and with a development session its blocks have to be
-  there. `links` and `responsive` use that session too. As long as the protection is not built, a plan with restricted pages gives a project with a
-  warning and a limitation of high severity, and never the status `generated`.
+  there. `links` and `responsive` use that session too. As long as the protection is not built, such a page is closed to everybody (status 403),
+  and only a variable for trials on the developer's own computer opens it: with it the harness looks for the blocks, and a second server without it has to
+  refuse the page. A plan with restricted pages gives a project with a warning and a limitation of high severity, and never the status `generated`.
 - **Proof of a function:** a mark in the HTML proves that a block is there, not that it works. What it does is tried by unit tests and in a browser.
   The result says for each capability where that was done: in this project (its own tests ran) or only in the trials of the engine.
 - **Status:** the five ids stay.

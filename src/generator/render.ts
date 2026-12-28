@@ -31,7 +31,7 @@ interface Manifest {
 }
 
 /** The only template files that the generator changes. Every other file it writes itself, and none of those may be in a template. */
-type ChangedFile = "package.json" | "package-lock.json" | "src/site.ts" | "README.md";
+type ChangedFile = "package.json" | "package-lock.json" | "src/site.ts" | "src/env.ts" | ".env.example" | "README.md";
 
 const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 
@@ -77,12 +77,32 @@ export function faviconSvg(design: DesignDirection): string {
 }
 
 /**
+ * The variable that opens the pages that are not for everybody, on the computer of a developer, and the one value that does
+ * (templates/common/src/structure/access.ts). Only a project with such pages names it.
+ */
+export const TRIAL = { variable: "OPEN_CLOSED_PAGES", value: "only-on-this-computer" } as const;
+
+const TRIAL_EXAMPLE = `
+# Optional. The pages that are not for everybody are closed until their protection is built. To look at them on your own
+# computer, give this the value ${TRIAL.value}; no other one opens them. Never set it at the host of the site:
+# everybody could read these pages then.
+${TRIAL.variable}=
+`;
+
+/** src/env.ts with the names of variables that the site can run without. In SvelteKit the framework reads them, in the others the file itself. */
+function withOptional(text: string, names: readonly string[]): string {
+  return text.includes("defineEnvVars({})")
+    ? replaceOnce(text, "defineEnvVars({})", `defineEnvVars({ ${names.map((name) => `${name}: { schema: optional }`).join(", ")} })`)
+    : replaceOnce(text, "optionalEnv: readonly string[] = []", `optionalEnv: readonly string[] = ${JSON.stringify(names)}`);
+}
+
+/**
  * The files of a project, in the order of their paths. It writes nothing. The name and the titles of the pages are the client's
  * text: they reach code only as JSON, and the name reaches the README only escaped. Of the brief nothing else is used but closed
  * values of the plan. A template file with the path of a file that the generator writes is refused: one would hide the other.
  */
 export function renderScaffold(scaffold: Scaffold, plan: ProjectPlan): RenderedScaffold {
-  const { project: { slug, name }, profile: { locales }, design, stack: { runtime } } = plan;
+  const { project: { slug, name }, profile: { locales }, design, site, stack: { runtime } } = plan;
   const files = new Map<string, string | Buffer>();
   for (const folder of scaffold.templates(runtime)) {
     for (const path of templateFiles(folder)) files.set(STORED_AS.get(path) ?? path, readFileSync(join(folder, path)));
@@ -110,6 +130,10 @@ export function renderScaffold(scaffold: Scaffold, plan: ProjectPlan): RenderedS
       `name: string = ${JSON.stringify(name)}`,
     ),
   );
+  if (site.pages.some(({ access }) => access !== "public")) {
+    change("src/env.ts", withOptional(read("src/env.ts"), [TRIAL.variable]));
+    change(".env.example", `${read(".env.example").trimEnd()}\n${TRIAL_EXAMPLE}`);
+  }
   add(BRAND_FILE, brandCss(design));
   add(`${scaffold.publicFolder}/favicon.svg`, faviconSvg(design));
   add(STRUCTURE_FILE, structureFile(plan));

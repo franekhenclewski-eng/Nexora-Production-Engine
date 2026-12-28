@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { TRIAL } from "../src/structure/access.ts";
 import { placeOf } from "../src/structure/addresses.ts";
 import type { Block, BlockKind, Page, Structure } from "../src/structure/types.ts";
-import { blockStates, frameOf, notFoundView, type PageView, viewOf } from "../src/structure/view.ts";
+import { blockStates, closedView, frameOf, notFoundView, type PageView, viewFor, viewOf } from "../src/structure/view.ts";
 
 // Languages of its own, whatever those of this site are: two with words of their own, and two that share the English ones.
 const site = vi.hoisted(() => ({ name: "Example & Sons", locales: ["pl", "en", "ar", "uk"] }));
@@ -46,6 +47,40 @@ describe("what a page shows", () => {
       expect(JSON.stringify(view)).toContain("party en");
       expect(JSON.stringify(view)).not.toContain("secret");
     }
+  });
+
+  describe("in place of a page that is closed", () => {
+    const secret = (id: string, more: Partial<Page> = {}) => page(id, [block("secret-place", "form", { titles: titles("secret title"), form: "secret-form", needs: ["secret-need"] })], { access: "guests", ...more });
+    const party = secret("party");
+    const start = secret("home", { type: "home", navigation: "none" });
+    const show = (one: Page, locale: string, trial: unknown, more: Partial<Structure> = {}) => viewFor({ ...structure, pages: [home, contact, party], ...more }, placeOf(one, locale) ?? expect.fail(), trial);
+
+    it("says that it is not open yet, in the language of its address, and leads to the start page", () => {
+      const view = show(party, "pl", undefined);
+      expect(view).toMatchObject({ type: "closed", locale: "pl", title: "Ta strona nie jest jeszcze otwarta – Example & Sons", head: { noindex: true } });
+      expect("parts" in view && view.parts).toEqual([
+        { lang: "pl", dir: "ltr", title: "Ta strona nie jest jeszcze otwarta", text: "Jest przeznaczona tylko dla wybranych osób. Na razie nikt nie może jej otworzyć.", starts: [{ href: "/", locale: "pl", label: "Przejdź do strony głównej", lang: "pl", dir: "ltr" }] },
+      ]);
+      expect(show(party, "ar", undefined)).toMatchObject({ locale: "ar", dir: "rtl", parts: [{ lang: "en", dir: "ltr", title: "This page is not open yet" }] });
+    });
+
+    it("gives away nothing but the title that every page names: no part of it, also not in the header of a site of one page", () => {
+      const pages = [start, contact, party];
+      for (const one of [start, party]) {
+        const view = show(one, "en", undefined, { pages, onePage: true });
+        expect(view.type).toBe("closed");
+        expect(JSON.stringify(view)).not.toContain("secret");
+        expect(view.header.navigation?.items).toEqual([{ href: "/en/contact/", label: "contact en" }, { href: "/en/party/", label: "party en" }]);
+        // A start page that is closed is no way out.
+        expect("parts" in view && view.parts.map(({ starts }) => starts)).toEqual([[]]);
+        expect(JSON.stringify(show(one, "en", TRIAL.value, { pages, onePage: true }))).toContain("secret");
+      }
+    });
+
+    it("stands there unless the variable has its one value, and never in place of a page for everybody", () => {
+      for (const trial of [undefined, "", "true"]) expect([home, contact, party].map((one) => show(one, "en", trial).type)).toEqual(["page", "page", "closed"]);
+      expect([home, contact, party].map((one) => show(one, "en", TRIAL.value).type)).toEqual(["page", "page", "page"]);
+    });
   });
 
   it("states its language and direction, and those of the words that it borrows", () => {
@@ -158,7 +193,7 @@ describe("what a page shows", () => {
   });
 
   it("is plain data, which a framework may send to the browser", () => {
-    for (const view of [at(contact, "ar"), notFoundView(structure, null)]) expect(structuredClone(view)).toEqual(view);
+    for (const view of [at(contact, "ar"), notFoundView(structure, null), closedView(structure, { address: "/ar/contact/", locale: "ar" })]) expect(structuredClone(view)).toEqual(view);
   });
 
   it("names the kinds that are not built yet: the list gets shorter with each one that works", () => {

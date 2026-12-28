@@ -1,7 +1,8 @@
 /**
  * The check "pages": asks for every page that nexora.project.json names, in every language, and looks for what has to stand on it.
  * It knows a page only by its HTML: the ids of the blocks, the attributes data-unfinished, data-form and data-needs, and what the
- * page says to search engines. It judges neither texts nor titles.
+ * page says to search engines. It judges neither texts nor titles. A page that is not for everybody is asked for twice: of a server that
+ * opens it for this check, and of one that does not (closed.ts), which has to refuse it.
  */
 import { type DefaultTreeAdapterTypes, parse } from "parse5";
 import { readPage, reasonOf, TIMEOUT_S, UNKNOWN } from "./links.ts";
@@ -77,6 +78,16 @@ export interface FoundPages {
   unplanned: { pages: string[]; forms: string[] };
 }
 
+/** A page that is not for everybody, as a server that nobody has told to open it is asked for it. */
+export interface ClosedPage {
+  page: string;
+  locale: string;
+  address: string;
+  /** The ids of its own blocks, and the headings that the open page has in them. */
+  blocks: string[];
+  titles: string[];
+}
+
 /** What stands on an element with an id, and inside it. */
 interface Marks {
   isInMain: boolean;
@@ -101,6 +112,10 @@ export interface PageMarks {
   elements: Map<string, Marks[]>;
   /** Every id in data-form. */
   forms: string[];
+  /** Each text in it as one line, also in its code. */
+  texts: string[];
+  /** The addresses with "#" to which its links lead, as written. */
+  parts: string[];
 }
 
 interface Answer {
@@ -176,6 +191,53 @@ export function readExpected(text: string): Expected {
 
 /** The addresses of the start page, one for each language. */
 export const startsOf = ({ pages }: Expected): string[] => pages.filter(({ type }) => type === "home").flatMap(({ versions }) => versions.map(({ address }) => address));
+
+/** Whether the site has a page that is not for everybody. */
+export const hasClosed = ({ pages }: Expected): boolean => pages.some(({ access }) => access !== "public");
+
+/** The pages that are not for everybody, with what must not be seen of them: checkPlanned has found it on the open ones. */
+export function closedIn({ pages }: Expected, { versions }: FoundPages): ClosedPage[] {
+  return pages.filter(({ access }) => access !== "public").flatMap(({ id, blocks }) => {
+    const own = blocks.map((block) => block.id);
+    return versions.filter(({ page }) => page === id).flatMap(({ locale, address, entries, blocks: found }) => {
+      const titles = found.flatMap(({ id: block, heading }) => (heading !== null && own.includes(block) ? [heading] : []));
+      return (entries ? entries.looked : [address]).map((at) => ({ page: id, locale, address: at, blocks: own, titles }));
+    });
+  });
+}
+
+/**
+ * Asks for each of these pages as a visitor does whom nobody has let in, and gives a line for what is wrong: another status than 403, an
+ * answer that a cache may keep or a search engine may list, and whatever it says of the page. One that is open gives one line.
+ */
+export async function checkClosed(origin: string, asked: readonly ClosedPage[]): Promise<string[]> {
+  const problems: string[] = [];
+  for (const { page, locale, address, blocks, titles } of asked) {
+    const report = (problem: string): void => void problems.push(`${page}@${locale} ${cut(address)}: ${problem}`);
+    try {
+      const { status, headers, html } = await ask(origin + address);
+      if (status !== 403) {
+        report(`is not for everybody, but answered with status ${status}, not 403`);
+        continue;
+      }
+      const { status: ofHead } = await ask(origin + address, "HEAD");
+      if (ofHead !== 403) report(`is not for everybody, but a request for its head is answered with status ${ofHead}, not 403`);
+      if (!/\bno-store\b/i.test(headers.get("cache-control") ?? "")) report("is closed, but a cache may keep the answer");
+      const { noindex, elements, texts, parts } = readPlannedPage(html);
+      if (!noindex) report("is closed, but search engines may list it, because it has no noindex");
+      for (const block of blocks) if (elements.has(block) || parts.includes(`#${block}`) || parts.includes(`${address}#${block}`)) report(`is closed, but names its block "${block}"`);
+      // A word such as "Menu" can also stand in the frame, which is the same at an address that no page has.
+      const { texts: ofFrame } = readPlannedPage((await ask(origin + address + NO_PAGE)).html);
+      for (const title of titles) if (!ofFrame.some((text) => holds(text, title)) && texts.some((text) => holds(text, title))) report(`is closed, but shows the title "${title}" of a block`);
+    } catch (error) {
+      report(reasonOf(error));
+    }
+  }
+  return problems;
+}
+
+/** Whether a text is this title, which can be cut, or is code in which a string begins with it. */
+const holds = (text: string, title: string): boolean => cut(text) === title || text.includes(JSON.stringify(title).slice(0, -1));
 
 /** The ids of the blocks that belong on each of these pages of the site; a page that is not planned is left out. */
 export function blocksOf({ pages, everywhere }: Expected, all: readonly string[]): Map<string, string[]> {
@@ -348,20 +410,25 @@ function findBlock({ id, form, needs }: ExpectedBlock, elements: PageMarks["elem
 
 /** What a page says about itself. What stands in a <template> is not on the page. */
 export function readPlannedPage(html: string): PageMarks {
-  const page: PageMarks = { lang: null, title: "", headings: [], noindex: false, description: false, elements: new Map(), forms: [] };
+  const page: PageMarks = { lang: null, title: "", headings: [], noindex: false, description: false, elements: new Map(), forms: [], texts: [], parts: [] };
   let hasTitle = false;
   /** `around` are the marks of the elements with an id in which the node stands. */
   const visit = (node: DefaultTreeAdapterTypes.Node, around: readonly Marks[], isInMain: boolean, isHidden: boolean): void => {
     const fill = (): void => {
       if (!isHidden) for (const marks of around) marks.isEmpty = false;
     };
-    if (node.nodeName === "#text" && "value" in node && node.value.trim() !== "") fill();
+    if (node.nodeName === "#text" && "value" in node && node.value.trim() !== "") {
+      fill();
+      page.texts.push(inOneLine(node.value));
+    }
     if ("attrs" in node) {
       const { tagName } = node;
       const isHtml = node.namespaceURI === HTML;
       const attributes = new Map(node.attrs.map(({ name, value }) => [name, value]));
       // With "until-found" a search in the page and a link to it open it, so a visitor can reach it as in a closed <details>.
       if (isHtml && attributes.has("hidden") && attributes.get("hidden")?.toLowerCase() !== "until-found") isHidden = true;
+      const href = attributes.get("href");
+      if (href?.includes("#")) page.parts.push(href);
       const id = attributes.get("id");
       if (id !== undefined) {
         const marks: Marks = { isInMain, isHidden, isEmpty: true, heading: null, needs: wordsOf(attributes.get("data-needs")), states: [], forms: [] };
@@ -397,7 +464,10 @@ export function readPlannedPage(html: string): PageMarks {
       }
     }
     // Their text is code.
-    if (node.nodeName === "script" || node.nodeName === "style") return;
+    if (node.nodeName === "script" || node.nodeName === "style") {
+      page.texts.push(...("childNodes" in node ? node.childNodes : []).flatMap((child) => ("value" in child ? inOneLine(child.value) : [])));
+      return;
+    }
     if ("childNodes" in node) for (const child of node.childNodes) visit(child, around, isInMain, isHidden);
   };
   // Without scripting, the content of <noscript> is read as elements.
@@ -410,6 +480,11 @@ function textOf(node: DefaultTreeAdapterTypes.Node): string {
   if (node.nodeName === "#text" && "value" in node) return node.value;
   if (node.nodeName === "script" || node.nodeName === "style" || !("childNodes" in node)) return "";
   return node.childNodes.map(textOf).join("");
+}
+
+async function ask(address: string, method = "GET"): Promise<Answer & { headers: Headers }> {
+  const response = await fetch(address, { method, redirect: "manual", headers: { accept: "text/html" }, signal: AbortSignal.timeout(TIMEOUT_S * 1000) });
+  return { status: response.status, headers: response.headers, html: await response.text() };
 }
 
 /** A redirect is an answer, too: whoever follows the plan has to find the page itself. */

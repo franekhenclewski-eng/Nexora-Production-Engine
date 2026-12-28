@@ -79,5 +79,6 @@ export function checkPage(html: string, view: View): void {
     expect(headings).toEqual([[first], others]);
     expect(elements(html, "section").map(({ lang, dir }) => [lang, dir])).toEqual(view.parts.map(({ lang, dir }) => [lang, dir]));
     for (const { text } of view.parts) expect(elements(html, "p").map((element) => element["text"])).toContain(text);
+    expect(notices).toEqual([]);
   }
 }

@@ -1,7 +1,7 @@
 /**
  * Who may see the site and whether search engines may list it (Stage II Part III, P8, the plan): which wordings close something,
- * which are only asked about and which are not concerned, and what a whole plan makes of them. A generated project does not follow
- * `access` yet, so nothing here is about one.
+ * which are only asked about and which are not concerned, and what a whole plan makes of them. What a generated project
+ * does with a page that is not public: project-structure.test.ts.
  */
 import { describe, expect, it } from "vitest";
 import { accessOf, leftOutOfSearch } from "../src/analysis/access-wording.js";

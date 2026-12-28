@@ -1,6 +1,7 @@
 import type { BreadcrumbsProps, HeaderProps } from "../design/props.ts";
 import { defaultLocale, languageName, localePath, textDirection } from "../locales.ts";
 import { locales, name } from "../site.ts";
+import { mayBeShown } from "./access.ts";
 import { localeAt, type Place } from "./addresses.ts";
 import { type Label, labelOf, type LanguageEntry, MAX_HEADER_LANGUAGES, type NavigationEntry, navigationOf } from "./navigation.ts";
 import type { Block, BlockKind, Page, Structure } from "./types.ts";
@@ -78,21 +79,28 @@ export interface PageView extends Frame {
   blocks: BlockView[];
 }
 
-/** What the page for unknown addresses says in one language. */
-export interface NotFoundPart {
+/** What a page without blocks says in one language. */
+export interface MessagePart {
   lang: string;
   dir: "ltr" | "rtl";
   title: string;
   text: string;
+  /** The ways to the start pages. */
   starts: { href: string; locale: string; label: string; lang: string; dir: "ltr" | "rtl" }[];
 }
 
 export interface NotFoundView extends Frame {
   type: "not-found";
-  parts: NotFoundPart[];
+  parts: MessagePart[];
 }
 
-export type View = PageView | NotFoundView;
+/** What stands at the address of a page that the visitor may not see. The answer has the status 403. */
+export interface ClosedView extends Frame {
+  type: "closed";
+  parts: MessagePart[];
+}
+
+export type View = PageView | NotFoundView | ClosedView;
 
 const titleOf = (text: string): string => `${text} – ${name}`;
 const idsOf = (needs: readonly string[] = []): string | null => (needs.length > 0 ? needs.join(" ") : null);
@@ -152,6 +160,10 @@ export function frameOf(structure: Structure, at: Place | string, title: string)
   };
 }
 
+/** What a server shows at a place: the page, or that it is closed. `trial` is the value of the variable in access.ts. */
+export const viewFor = (structure: Structure, place: Place, trial: unknown): PageView | ClosedView => (mayBeShown(place.page, trial) ? viewOf(structure, place) : closedView(structure, place));
+
+/** The page itself, whoever may see it. Only what is built in advance, and so is for everybody, takes it from here; a server asks viewFor. */
 export function viewOf(structure: Structure, place: Place): PageView {
   const { page, locale } = place;
   const isStart = page.type === "home";
@@ -197,20 +209,38 @@ export function notFoundView(structure: Structure, address: string | null): NotF
   return {
     ...frameOf(structure, address ?? "/", titleOf(words.notFoundTitle)),
     type: "not-found",
-    parts: notFoundParts(isForAll ? [locale, ...locales.filter((other) => other !== locale)] : [locale]),
+    parts: messageParts(isForAll ? [locale, ...locales.filter((other) => other !== locale)] : [locale], (words) => [words.notFoundTitle, words.notFoundText]),
+  };
+}
+
+/**
+ * The page at the address of one that is closed, in the language of the address. Of the page itself it says nothing: its frame is that of
+ * an address that no page has, so it does not even name the page as the current one.
+ */
+export function closedView(structure: Structure, { address, locale }: Pick<Place, "address" | "locale">): ClosedView {
+  const { words } = wordsFor(locale);
+  const frame = frameOf(structure, address, titleOf(words.closedTitle));
+  const isStartOpen = structure.pages.some(({ type, access }) => type === "home" && access === "public");
+  return {
+    ...frame,
+    head: { noindex: true },
+    type: "closed",
+    // A start page that is closed itself is no way out.
+    parts: messageParts([locale], (own) => [own.closedTitle, own.closedText]).map((part) => (isStartOpen ? part : { ...part, starts: [] })),
   };
 }
 
 /** One part for each language that has words; the languages without any share the English ones, and are named there. */
-function notFoundParts(languages: readonly string[]): NotFoundPart[] {
+function messageParts(languages: readonly string[], messageIn: (words: Words) => [title: string, text: string]): MessagePart[] {
   const groups = Map.groupBy(languages, (locale) => wordsFor(locale).words);
   return [...groups].map(([words, own]) => {
     const { lang, dir } = wordsFor(own[0] ?? defaultLocale);
+    const [title, text] = messageIn(words);
     return {
       lang,
       dir,
-      title: words.notFoundTitle,
-      text: words.notFoundText,
+      title,
+      text,
       starts: own.map((locale) => ({
         href: localePath(locale),
         locale,

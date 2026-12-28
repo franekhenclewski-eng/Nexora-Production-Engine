@@ -305,7 +305,7 @@ describe("a project that is made", RUNS, () => {
     expect(descriptionsOf(result)).toEqual([
       CONTENT,
       "No link leads to these pages until the control that opens them is built, and until then they open by their address only: cart, checkout, payment-result, sign-in, account, search",
-      "Not everybody may open these pages, but nothing protects them yet: account",
+      "These pages are not for everybody, and they are closed to all until their protection is built: account",
       'The CMS "sanity" is not connected yet',
       'The shop platform "shopify" is not connected yet',
       UNSETTLED,
@@ -437,13 +437,13 @@ describe("what a made project has of its plan", RUNS, () => {
     expect(result.limitations).toContainEqual(expect.objectContaining({ id: "interface-words", about: ["is"] }));
   });
 
-  it("warns that a page for some people only stands open", async () => {
+  it("warns that a page for some people only is closed to all", async () => {
     planned.change = titled;
     const plan = examplePlan("member-portal.yaml", (brief) => void (brief.constraints = { hosting: "VPS", preferredStack: "Astro" }));
     const result = await run(plan);
     expect(result.status).toBe("generated-with-warnings");
-    expect(ownWarnings(result)).toContain("These pages stand open to everybody, because their protection is not built yet: account");
-    expect(result.limitations).toContainEqual(expect.objectContaining({ id: "pages-open", severity: "high", disposition: "later-part", planned: "Stage II, Part III", about: ["account"] }));
+    expect(ownWarnings(result)).toContain("These pages are closed to everybody until their protection is built: account");
+    expect(result.limitations).toContainEqual(expect.objectContaining({ id: "pages-closed", severity: "high", disposition: "later-part", planned: "Stage II, Part III", about: ["account"] }));
   });
 
   it("is never all of it where a page is not open to everybody, whatever is built: a whole site or a part of it, also in a dry run", async () => {
@@ -458,8 +458,8 @@ describe("what a made project has of its plan", RUNS, () => {
     expect([part.profile.access, part.profile.indexing, part.site.pages.find(({ type }) => type === "home")?.access]).toEqual(["guests", "allowed", "public"]);
     for (const plan of [whole, part]) {
       const names = plan.site.pages.filter(({ access }) => access !== "public").map(({ id }) => id);
-      const warning = `These pages stand open to everybody, because their protection is not built yet: ${names.join(", ")}`;
-      const limitation: unknown = expect.objectContaining({ id: "pages-open", severity: "high", about: names });
+      const warning = `These pages are closed to everybody until their protection is built: ${names.join(", ")}`;
+      const limitation: unknown = expect.objectContaining({ id: "pages-closed", severity: "high", about: names });
       const dry = await generate(plan, { dryRun: true });
       expect([dry.status, dry.warnings.includes(warning)]).toEqual(["would-generate", true]);
       expect(dry.limitations).toContainEqual(limitation);
@@ -884,7 +884,7 @@ describe("nexora generate", RUNS, () => {
     expect(code).toBe(EXIT_OK);
     const result = GenerationResultSchema.parse(JSON.parse(stdout));
     expect(result.destination).toEqual({ path: join(root, SLUG), created: true });
-    expect(stderr).toMatch(/^Writing 17 files \.\.\.\nInstalling the packages \.\.\.\nChecking the project: .* \.\.\.\n$/);
+    expect(stderr).toMatch(/^Writing 18 files \.\.\.\nInstalling the packages \.\.\.\nChecking the project: .* \.\.\.\n$/);
     expect(listeners()).toBe(before);
   });
 

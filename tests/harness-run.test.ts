@@ -19,7 +19,7 @@ interface Check {
 const readResult = () => JSON.parse(readFileSync(resultFile(), "utf8")) as { checks: Check[] } & Record<"schemaVersion" | "pages" | "findings" | "tests" | "open", unknown>;
 const readChecks = () => readResult().checks;
 const scripts = Object.fromEntries(["types", "lint", "test", "build"].map((id) => [id, "node -e 0"]));
-const run = () => spawnSync(process.execPath, ["harness/run.ts"], { cwd: folder, encoding: "utf8", timeout: 50_000 });
+const run = (env: Record<string, string> = {}) => spawnSync(process.execPath, ["harness/run.ts"], { cwd: folder, encoding: "utf8", timeout: 50_000, env: { ...process.env, ...env } });
 
 /** A page that computes; not quite without end, for the case that this test fails. */
 const COMPUTING = `import { appendFileSync } from "node:fs";
@@ -34,7 +34,7 @@ beforeEach(() => {
     "harness/project.ts": "",
     "harness/site.ts": `export const buildFolders = []; export const startSite = async () => ({ origin: "", pages: ["/"] });`,
     "harness/links.ts": `export const checkLinks = async ({ pages }) => ({ pages, external: [], problems: [], linked: null });`,
-    "harness/planned.ts": `export const readExpected = JSON.parse; export const startsOf = () => ["/"]; export const blocksOf = () => new Map(); export const checkPlanned = async () => ({ found: "found", problems: [] });`,
+    "harness/planned.ts": `export const readExpected = JSON.parse; export const startsOf = () => ["/"]; export const blocksOf = () => new Map(); export const hasClosed = () => false; export const closedIn = () => []; export const checkPlanned = async () => ({ found: "found", problems: [] });`,
     "nexora.project.json": "{}",
     "harness/responsive.ts": `export const checkPages = async () => [];`,
     "harness/design.ts": `export const checkDesign = async () => [];`,
@@ -162,6 +162,7 @@ describe("npm run verify", { timeout: 60_000 }, () => {
     write({
       "harness/links.ts": `export const checkLinks = async (site, load, starts) => ({ pages: ["/", "/x/"], external: [], problems: [{ from: "/", to: "/y/", problem: "gone" }], linked: starts });`,
       "harness/planned.ts": `export const readExpected = JSON.parse; export const startsOf = ({ home }) => home; export const blocksOf = ({ home }, pages) => new Map(pages.map((page) => [page, home]));
+        export const hasClosed = () => false; export const closedIn = () => [];
         export const checkPlanned = async (origin, expected, reached) => ({ found: { expected, reached }, problems: ["a block is missing"] });`,
       "nexora.project.json": `{ "home": ["/", "/en/"] }`,
       "harness/responsive.ts": `export const checkPages = async (origin, pages, withCatalogue, blocks) => [JSON.stringify([pages, withCatalogue, ...blocks])];`,
@@ -169,6 +170,36 @@ describe("npm run verify", { timeout: 60_000 }, () => {
     expect(run().status).toBe(1);
     expect(readChecks().filter(({ status }) => status !== "passed")).toMatchObject([{ id: "links" }, { id: "pages", status: "failed", details: ["a block is missing"] }, { id: "responsive", details: ['[["/","/x/"],true,["/",["/","/en/"]],["/x/",["/","/en/"]]]'] }]);
     expect(readResult().pages).toEqual({ expected: { home: ["/", "/en/"] }, reached: { all: ["/", "/x/"], linked: ["/", "/en/"] } });
+  });
+
+  /** A site with one closed page. Its server says in "log" what it was started with. */
+  const withClosed = (checkClosed: string) => {
+    mkdirSync(join(folder, "src/structure"), { recursive: true });
+    for (const file of ["harness/closed.ts", "src/structure/access.ts"]) cpSync(join("templates/common", file), join(folder, file));
+    write({
+      "harness/site.ts": `import { appendFileSync } from "node:fs"; export const buildFolders = [];
+        export const startSite = async () => { appendFileSync("log", JSON.stringify(process.env.OPEN_CLOSED_PAGES) + " "); return { origin: "", pages: ["/"] }; };`,
+      "harness/planned.ts": `export const readExpected = JSON.parse; export const startsOf = () => ["/"]; export const blocksOf = () => new Map(); export const hasClosed = () => true;
+        export const closedIn = () => ["/closed/"]; export const checkPlanned = async () => ({ found: "found", problems: ["a block is missing"] });
+        export const checkClosed = async (origin, asked) => { ${checkClosed} };`,
+    });
+  };
+  const started = () => readFileSync(join(folder, "log"), "utf8").trim().split(" ").map((value) => JSON.parse(value) as string);
+
+  it("looks at closed pages on a server that opens them, and asks for them on a second one that does not, also when the variable is set", () => {
+    withClosed(`return asked.map((address) => address + " is open");`);
+    expect(run({ OPEN_CLOSED_PAGES: "only-on-this-computer" }).status).toBe(1);
+    expect(started()).toEqual(["only-on-this-computer", ""]);
+    expect(readChecks().filter(({ status }) => status !== "passed")).toMatchObject([{ id: "pages", details: ["a block is missing", "/closed/ is open"] }]);
+  });
+
+  it.each([["ends with an error", `throw new Error("no way");`, "no way"], ["ends before it has an answer", "process.exit(0);", ""]])("fails the check of the pages when the second server %s", (_name, code, reason) => {
+    withClosed(code);
+    expect(run().status).toBe(1);
+    const failed = readChecks().find(({ id }) => id === "pages");
+    expect(failed).toMatchObject({ status: "failed" });
+    expect(failed?.details.slice(0, 2)).toEqual(["a block is missing", "Nobody can tell whether the pages that are not for everybody are closed:"]);
+    expect(failed?.details.join("\n")).toContain(reason);
   });
 
   it("follows the links also when nexora.project.json cannot be read, and fails the check of the pages", () => {

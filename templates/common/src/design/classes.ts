@@ -203,7 +203,7 @@ export const header = {
   // They open and close with the entries. Without a menu nothing could open them, and they are always seen.
   languages: "max-md:group-has-[details]:w-full max-md:group-has-[details:not([open])]:hidden",
   language: "block py-3 text-sm text-ink-muted underline-offset-link hover:text-ink hover:underline aria-[current]:font-bold aria-[current]:text-ink md:py-2",
-  action: `${action} ${primary} max-md:grow max-md:group-has-[details]:w-full`,
+  action: `${action} ${primary} print:bg-surface print:text-ink max-md:grow max-md:group-has-[details]:w-full`,
 };
 
 /**

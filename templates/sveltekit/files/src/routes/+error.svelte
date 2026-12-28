@@ -13,14 +13,16 @@
   const view = $derived(page.data.view as View);
   const words = $derived(view.words);
   const isMissing = $derived(page.status === 404);
+  /** The page for an unknown address, or in place of one that is closed. */
+  const isTold = $derived((isMissing && view.type === "not-found") || (page.status === 403 && view.type === "closed"));
   const title = $derived(isMissing ? words.notFoundTitle : words.failedTitle);
 </script>
 
 <svelte:head>
-  <title>{title} – {name}</title>
+  <title>{isTold ? view.title : `${title} – ${name}`}</title>
 </svelte:head>
 
-{#if isMissing && view.type === "not-found"}
+{#if isTold && view.type !== "page"}
   <Content {view} />
 {:else}
   <Section lang={view.wordsLang} dir={view.wordsDir}>

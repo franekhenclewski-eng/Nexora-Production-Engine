@@ -41,11 +41,13 @@
       <Stack>
         <Heading level={index === 0 ? 1 : 2}>{title}</Heading>
         <Text>{text}</Text>
-        <Cluster as="ul">
-          {#each starts as start (start.locale)}
-            <li><Link href={start.href} hreflang={start.locale} lang={start.lang} dir={start.dir}>{start.label}</Link></li>
-          {/each}
-        </Cluster>
+        {#if starts.length > 0}
+          <Cluster as="ul">
+            {#each starts as start (start.locale)}
+              <li><Link href={start.href} hreflang={start.locale} lang={start.lang} dir={start.dir}>{start.label}</Link></li>
+            {/each}
+          </Cluster>
+        {/if}
       </Stack>
     </Section>
   {/each}

@@ -223,7 +223,7 @@ export async function generateProject(input: string | ProjectPlan, options: Gene
     if (hosting.status === "unconfirmed") result.warnings.push(hosting.message);
     if (deadline !== undefined && deadline < result.startedAt.slice(0, 10)) result.warnings.push(`The deadline of the brief, ${deadline}, has passed`);
     const restricted = plan.site.pages.filter(({ access }) => access !== "public").map(({ id }) => id);
-    if (restricted.length > 0) result.warnings.push(`These pages stand open to everybody, because their protection is not built yet: ${restricted.join(", ")}`);
+    if (restricted.length > 0) result.warnings.push(`These pages are closed to everybody until their protection is built: ${restricted.join(", ")}`);
     result.warnings.push(...root.warnings);
     result.limitations = limitationsOf(plan, hosting, null);
     if (dryRun) return "would-generate";

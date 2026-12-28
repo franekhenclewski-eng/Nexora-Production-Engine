@@ -11,6 +11,7 @@ import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadBriefFile } from "../src/brief/load.js";
 import type { ProjectBrief } from "../src/brief/schema.js";
+import { TRIAL } from "../src/generator/render.js";
 import { projectPages } from "../src/generator/structure.js";
 import { buildPlan } from "../src/index.js";
 import { MAX_HEADER_ENTRIES, NAMED_LANGUAGES, pageVersions } from "../src/knowledge/pages.js";
@@ -25,7 +26,11 @@ const TYPES = join(COMMON, "structure/types.ts");
 interface Place { page: PlannedPage; locale: string; address: string; entry: string | null }
 type Structure = PlannedSite & { runtime: string; onePage: boolean; indexing: string };
 type Links = readonly { href: string }[];
+interface View { type: string; title: string; head: { noindex: boolean }; parts?: { title: string; starts: Links }[] }
 interface Functions {
+  TRIAL: { variable: string; value: string };
+  mayBeShown(page: { access: string }, trial: unknown): boolean;
+  viewFor(structure: Structure, place: Place, trial: unknown): View;
   MAX_HEADER_ENTRIES: number;
   wordLanguages: readonly string[];
   localePath(locale: string): string;
@@ -37,7 +42,7 @@ async function functionsFor(locales: readonly string[]): Promise<Functions> {
   const load = (file: string): Promise<object> => import(pathToFileURL(join(COMMON, file)).href) as Promise<object>;
   vi.resetModules();
   vi.doMock(join(COMMON, "site.ts"), () => ({ name: "Example", locales }));
-  return Object.assign({}, ...(await Promise.all(["locales.ts", "structure/addresses.ts", "structure/navigation.ts", "structure/words.ts"].map(load)))) as Functions;
+  return Object.assign({}, ...(await Promise.all(["locales.ts", "structure/addresses.ts", "structure/navigation.ts", "structure/words.ts", "structure/access.ts", "structure/view.ts"].map(load)))) as Functions;
 }
 afterEach(() => vi.doUnmock(join(COMMON, "site.ts")));
 
@@ -135,5 +140,49 @@ describe("the pages of a plan in a project", () => {
     const place = placesOf({ ...structure, pages }).find(({ page }) => page.id === "team");
     if (!place) throw new Error("no page of the team");
     expect(navigationOf({ ...structure, pages }, place, "en").trail.map(({ href }) => href)).toEqual(["/", "/team/"]);
+  });
+});
+
+describe("a page that is not for everybody", () => {
+  it("is closed until its protection is built, unless the variable for trials has its one value", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { mayBeShown, ...functions } = await functionsFor(["en"]);
+    // The generator writes this name into the project that has such pages.
+    expect(functions.TRIAL).toEqual(TRIAL);
+    for (const access of ["guests", "accounts", "an access that nobody knows"]) {
+      for (const trial of [undefined, "", "1", "true", ` ${TRIAL.value}`, TRIAL.value.toUpperCase()]) expect(mayBeShown({ access }, trial), `${access}, ${trial}`).toBe(false);
+      expect(mayBeShown({ access }, TRIAL.value)).toBe(true);
+    }
+    expect(mayBeShown({ access: "public" }, undefined)).toBe(true);
+  });
+
+  it("gives away none of its blocks and forms in any example brief or draft, and is not listed by search engines", async () => {
+    let count = 0;
+    for (const [name, brief] of briefs) {
+      const plan = buildPlan(brief, { today: "2026-12-23" });
+      const structure = structureOf(plan);
+      const { placesOf, viewFor } = await functionsFor(plan.profile.locales);
+      for (const place of placesOf(structure).filter(({ page }) => page.access !== "public")) {
+        count += 1;
+        const view = viewFor(structure, place, undefined);
+        expect(view, `${name} ${place.address}`).toMatchObject({ type: "closed", head: { noindex: true }, parts: [{}] });
+        const text = JSON.stringify(view);
+        for (const { id, form } of place.page.blocks) for (const secret of [`"${id}"`, `${place.address}#${id}`, ...(form === null ? [] : [`"${form}"`])]) expect(text.includes(secret), `${name} ${place.address}: ${secret}`).toBe(false);
+      }
+    }
+    expect(count).toBeGreaterThan(10);
+  });
+
+  it("can be the start page, and the pages for everybody stay open: the site of a wedding for its guests", async () => {
+    const [, brief] = briefs.find(([name]) => name === "en-wedding-guests") ?? [];
+    if (!brief) throw new Error("no brief of a wedding");
+    const plan = buildPlan(brief, { today: "2026-12-23" });
+    const structure = structureOf(plan);
+    const { placesOf, viewFor } = await functionsFor(plan.profile.locales);
+    const typeOf = new Map(placesOf(structure).map((place) => [place.address, viewFor(structure, place, undefined).type]));
+    expect(typeOf.get("/")).toBe("closed");
+    const legal = placesOf(structure).filter(({ page }) => page.type === "legal").map(({ address }) => address);
+    expect(legal.length).toBeGreaterThan(0);
+    for (const address of [...legal, "/sign-in/"]) expect(typeOf.get(address), address).toBe("page");
   });
 });

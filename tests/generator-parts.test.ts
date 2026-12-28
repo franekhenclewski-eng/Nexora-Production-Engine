@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { afterAll, describe, expect, it } from "vitest";
 import { ProjectMetadataSchema, projectMetadata } from "../src/generator/metadata.js";
-import { BRAND_FILE, renderScaffold, templateFiles } from "../src/generator/render.js";
+import { BRAND_FILE, renderScaffold, templateFiles, TRIAL } from "../src/generator/render.js";
 import { renderGenerationReport } from "../src/generator/report.js";
 import { GenerationResultSchema, HARNESS_CHECKS, HarnessResultSchema, PROJECT_CHECKS, readHarnessResult } from "../src/generator/result.js";
 import type { GenerationResult } from "../src/generator/result.js";
@@ -190,13 +190,24 @@ describe("renderScaffold", () => {
     const { files, frameworkVersion, variables } = renderScaffold(own, planOf());
     expect(files.map(({ path }) => path)).toEqual([
       ".env.example", ".githooks.md", ".githooks/pre-commit", ".gitignore", ".npmrc", "README.md", "eslint.config.js", "harness/behaviour.json", "harness/run.js", "nested/_gitignore",
-      "package-lock.json", "package.json", "public/favicon.svg", "public/robots.txt", "src/design/brand.css", "src/page.txt", "src/site.ts", "src/structure/pages.ts", "vendor/test-framework.tgz",
+      "package-lock.json", "package.json", "public/favicon.svg", "public/robots.txt", "src/design/brand.css", "src/env.ts", "src/page.txt", "src/site.ts", "src/structure/pages.ts", "vendor/test-framework.tgz",
     ]);
     expect(files.filter(({ executable }) => executable).map(({ path }) => path)).toEqual([".githooks/pre-commit"]);
     const text = (name: string) => files.find(({ path }) => path === name)?.content;
     expect(text("harness/behaviour.json")?.toString()).toBe('{"own":true}');
     expect(text("vendor/test-framework.tgz")).toEqual(COMMON_FILES["vendor/test-framework.tgz"]);
     expect({ frameworkVersion, variables }).toEqual({ frameworkVersion: "1.2.3", variables: ["CONTENT_KEY"] });
+  });
+
+  it("names the variable that opens closed pages only where the plan has such pages, and with no value", () => {
+    const [open, closed] = [planOf(), planOf({ features: ["Member login"] })];
+    expect([open, closed].map(({ site }) => site.pages.some(({ access }) => access !== "public"))).toEqual([false, true]);
+    const scaffold = testScaffold(join(base, "closed"));
+    const of = (plan: ProjectPlan, name: string) => renderScaffold(scaffold, plan).files.find(({ path }) => path === name)?.content.toString() ?? "";
+    for (const name of ["src/env.ts", ".env.example"]) expect(of(open, name)).toBe(COMMON_FILES[name]);
+    expect(renderScaffold(scaffold, closed).variables).toEqual(["CONTENT_KEY", TRIAL.variable]);
+    expect(of(closed, "src/env.ts")).toBe(`export const optionalEnv: readonly string[] = ["${TRIAL.variable}"];\n`);
+    expect(of(closed, ".env.example")).toMatch(new RegExp(`\\b${TRIAL.value}\\b[^]*\\n${TRIAL.variable}=\\n$`));
   });
 
   it("reads the version of the framework also from the dependencies, which count before those for the development", () => {
@@ -596,7 +607,7 @@ describe("renderGenerationReport", () => {
   it("shows a generated project with its place, commit and checks", () => {
     const report = renderGenerationReport(GENERATED);
     expect(report).toContain("# NEXORA project generation: Acme\n\n> **GENERATED** — ");
-    for (const part of ["- Project: `acme`\n", "- Files: 2, in the first commit `", "contract version 1", "- Run: `0123456789ab`, engine 0.2.0, Node.js `v24.22.3`, 21.3 s", "- Place: `/home/me/nexora_projects/acme`", "- Result and logs: `/home/me/nexora_projects/.nexora/results/acme`", "planned without a date", "`.env`, which Git ignores; ", `\`${"b".repeat(40)}\``, "| install | passed | 1.0 s |", "| design | passed | 1.0 s |", "it needs `CONTENT_KEY`", "- Scaffold: `astro`, version 1 (framework `7.5.3`, static)", "- Hosting: not-chosen — No hosting is chosen yet"]) expect(report).toContain(part);
+    for (const part of ["- Project: `acme`\n", "- Files: 2, in the first commit `", "contract version 1", "- Run: `0123456789ab`, engine 0.2.0, Node.js `v24.22.3`, 21.3 s", "- Place: `/home/me/nexora_projects/acme`", "- Result and logs: `/home/me/nexora_projects/.nexora/results/acme`", "planned without a date", "`.env`, which Git ignores; ", `\`${"b".repeat(40)}\``, "| install | passed | 1.0 s |", "| design | passed | 1.0 s |", "its variables are `CONTENT_KEY`", "- Scaffold: `astro`, version 1 (framework `7.5.3`, static)", "- Hosting: not-chosen — No hosting is chosen yet"]) expect(report).toContain(part);
     expect(report).not.toMatch(/## (?:Problem|Warnings|Functions|Connections|Texts)/);
     expect(report).toContain("## Pages\n\n1 pages in 1 versions, with 0 forms: 1 complete, 0 to be configured, 0 incomplete, 0 with a part that a plan alone cannot build, 0 missing.\n\n## Limitations\n\n| What | Effect | Severity | What happens next |\n| --- | --- | --- | --- |\n| No hosting is chosen yet | It cannot be put online | medium | somebody has to decide |\n");
     expect(report).toContain("- Unit tests of the project: 12 of 12 passed\n");

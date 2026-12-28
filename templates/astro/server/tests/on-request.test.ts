@@ -1,11 +1,12 @@
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import OnRequest, { prerender } from "../src/pages/[...request].astro";
 import { defaultLocale, localePath } from "../src/locales.ts";
 import { locales } from "../src/site.ts";
+import { TRIAL } from "../src/structure/access.ts";
 import { isMadeOnRequest, placesOf } from "../src/structure/addresses.ts";
 import { structure } from "../src/structure/pages.ts";
-import { notFoundView, type View, viewOf } from "../src/structure/view.ts";
+import { notFoundView, type View, viewFor } from "../src/structure/view.ts";
 import { checkPage, checkRobots, timeFor } from "./html.ts";
 
 const container = await AstroContainer.create();
@@ -18,12 +19,17 @@ function check(html: string, view: View): void {
 
 const places = placesOf(structure).filter(({ page }) => isMadeOnRequest(structure, page));
 
-it("the pages that are made for each request are answered, and no cache keeps them", async () => {
+afterEach(() => vi.unstubAllEnvs());
+
+it.each([["", "are closed where they are not for everybody"], [TRIAL.value, "are all shown on the computer of a developer who asks for it"]])("the pages that are made for each request, with the variable %j, %s, and no cache keeps them", async (trial) => {
+  vi.stubEnv(TRIAL.variable, trial);
   expect(prerender).toBe(false);
   for (const place of places) {
+    const view = viewFor(structure, place, trial);
+    expect(view.type).toBe(place.page.access === "public" || trial !== "" ? "page" : "closed");
     const response = await answerTo(place.address);
-    expect([response.status, response.headers.get("cache-control")], place.address).toEqual([200, "private, no-store"]);
-    check(await response.text(), viewOf(structure, place));
+    expect([response.status, response.headers.get("cache-control")], place.address).toEqual([view.type === "page" ? 200 : 403, "private, no-store"]);
+    check(await response.text(), view);
   }
 }, timeFor(places.length));
 

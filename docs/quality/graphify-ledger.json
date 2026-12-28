@@ -6915,8 +6915,8 @@
       "symbol": null,
       "category": "unknown",
       "severity": "p1",
-      "blocking": false,
-      "status": "false-positive",
+      "blocking": "unknown",
+      "status": "fixed",
       "heads": [
         "c907e66df7da17d9424628ae209cc22b85ec539c88ab059988c82773d10e0a77"
       ],
@@ -6924,10 +6924,10 @@
       "lastSeenAt": "2026-12-28",
       "rootCauseCategory": "security",
       "severityLevel": "high",
-      "resolution": "No plan of this version has such a page: the planner gives every page the access `public`, and verifyPlan, which the generator asks before it makes a project, refuses a plan whose pages are not those that the engine plans. The route is the place where the protection will stand, and says that it protects nothing itself. Restricted pages come with P8 and their protection with P23a (PART-III.md); whatever makes a page restricted before that has to be looked at again there. Graphify's gate for this review (review_status for PR #46 at c907e66): advisory, blocking_count 0.",
+      "resolution": "True since plans have pages that are not for everybody (P8). A server now closes such a page to everybody until its protection is built (P23a, P23b): viewFor asks mayBeShown (templates/common/src/structure/access.ts) where the view is made, in all three frameworks, and the answer has the status 403 and names nothing of the page. Only a variable with one exact value opens it, for a trial on the developer's own computer. The check `pages` of every project asks for each such page also without that variable.",
       "evidence": [
-        "test:tests/site.test.ts › an access of 'public' everywhere, as no rule for restricted sites exists yet",
-        "doc:docs/architecture/adr/0009-pages-of-a-generated-project.md › without a session it has to be refused",
+        "test:tests/project-structure.test.ts › is closed until its protection is built, unless the variable for trials has its one value",
+        "test:tests/harness-pages.test.ts › finds the page that is shown when the guard is removed",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697486"
       ]
     },

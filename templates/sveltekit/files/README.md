@@ -115,9 +115,16 @@ and its blocks. Header, footer, language switch, titles and the page for unknown
   result of a payment; `src/params.ts` says which these are.
 - **Pages that are not for everybody** have `access` `guests` or `accounts`, in `src/structure/pages.ts` as in
   `nexora.project.json`. Every page of the list that has it is made for each request and tells search engines to leave it out;
-  so does the whole site when `indexing` is `refused` in both files. **Nobody is kept out yet:** such a page opens for
-  whoever knows its address, until its protection is built. A public page names only its title. The project has no
-  `robots.txt` and no sitemap: a `robots.txt` that forbids a page would keep a search engine from reading this mark.
+  so does the whole site when `indexing` is `refused` in both files. **Such a page is closed to everybody** until
+  its protection is built: the server answers with the status 403 and a page that says in the language of the address that it
+  is not open yet, and nothing else about it. `mayBeShown` in `src/structure/access.ts` decides that, and
+  `+layout.server.ts` asks it for each request; a route that you add for such a page has to ask it, too. A public page names only its title. The
+  project has no `robots.txt` and no sitemap: a `robots.txt` that forbids a page would keep a search engine from reading
+  this mark.
+- **To look at closed pages on your own computer,** set `OPEN_CLOSED_PAGES=only-on-this-computer` in `.env` and start the
+  server again. No other value opens them, and the server says so in its log. **Never set it where others reach the site:**
+  everybody could read these pages. `npm run verify` sets it itself to look at them, and then asks a second server without it
+  whether each one is closed. A site without such pages does not have this variable.
 - **A page with a file of its own** stands in a folder of its own in `src/routes/` and writes its own title:
   `<svelte:head><title>Prices</title></svelte:head>`. It gets the frame of the site from `+layout.svelte`. No navigation
   leads to it by itself.
@@ -225,8 +232,8 @@ Copy `.env.example` to `.env` and fill in the values there. Git ignores `.env`; 
 a variable, write its name in `src/env.ts` and in `.env.example`; both files show how. Import it from `$app/env/private`;
 SvelteKit refuses that in code for the browser.
 
-A variable of `src/env.ts` that is missing stops the build and the start of a server; the development server starts, and
-answers with an error. The message names it and never shows a value. So set it also where `npm run verify` runs without
+A variable of `src/env.ts` with the rule `required` that is missing stops the build and the start of a server; the
+development server starts, and answers with an error. The message names it and never shows a value. So set it also where `npm run verify` runs without
 `.env`, for example in `.github/workflows/ci.yml`. The variables of the live site are set at its host.
 
 In `.env`, SvelteKit replaces `$NAME` by the value of the variable `NAME`. Write a dollar sign as `\$`.

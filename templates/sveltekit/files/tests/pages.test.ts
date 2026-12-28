@@ -10,7 +10,7 @@ import Page from "../src/routes/[...path]/+page.svelte";
 import { locales, name } from "../src/site.ts";
 import { addressFrom, isMadeOnRequest, partsOf, placesOf } from "../src/structure/addresses.ts";
 import { structure } from "../src/structure/pages.ts";
-import { notFoundView, type View, viewOf } from "../src/structure/view.ts";
+import { closedView, notFoundView, type View, viewOf } from "../src/structure/view.ts";
 import { checkPage, checkRobots, elements, shown, timeFor } from "./html.ts";
 
 /** What SvelteKit tells the components about the page. */
@@ -74,6 +74,15 @@ describe("the page for errors", () => {
       const content = showError(404, data);
       expect(elements(content.head, "title")).toMatchObject([{ text: shown(data.view.title) }]);
       check(inFrame(content, data), data.view);
+    }
+  }, timeFor(locales.length));
+
+  it("says in place of a page that is closed that it is not open yet, in the language of its address", () => {
+    for (const locale of locales) {
+      const view = closedView(structure, { address: `${localePath(locale)}closed-page/`, locale });
+      const content = showError(403, { view });
+      expect(elements(content.head, "title")).toMatchObject([{ text: shown(view.title) }]);
+      check(inFrame(content, { view }), view);
     }
   }, timeFor(locales.length));
 

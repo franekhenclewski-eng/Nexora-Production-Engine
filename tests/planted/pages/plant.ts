@@ -151,6 +151,8 @@ import { checkLinks } from "./harness/links.ts";
 import { blocksOf, checkPlanned, readExpected, startsOf } from "./harness/planned.ts";
 import { checkPages } from "./harness/responsive.ts";
 import { startSite } from "./harness/site.ts";
+import { TRIAL } from "./src/structure/access.ts";
+process.env[TRIAL.variable] = TRIAL.value;
 const site = await startSite();
 const expected = readExpected(readFileSync(${JSON.stringify(METADATA_FILE)}, "utf8"));
 const { pages, linked } = await checkLinks(site, undefined, startsOf(expected));

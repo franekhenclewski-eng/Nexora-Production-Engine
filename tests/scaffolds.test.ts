@@ -21,7 +21,7 @@ import { parse } from "yaml";
 import { projectMetadata } from "../src/generator/metadata.js";
 import { findProgram } from "../src/generator/project/child.js";
 import { projectPaths } from "../src/generator/project/workspace.js";
-import { BRAND_FILE, brandCss, faviconSvg, renderScaffold, templateFiles } from "../src/generator/render.js";
+import { BRAND_FILE, brandCss, faviconSvg, renderScaffold, templateFiles, TRIAL } from "../src/generator/render.js";
 import type { RenderedFile } from "../src/generator/render.js";
 import { PROJECT_NODE, SCAFFOLDS } from "../src/generator/scaffold.js";
 import type { Scaffold } from "../src/generator/scaffold.js";
@@ -141,7 +141,10 @@ function checkFiles(plan: ProjectPlan, scaffold: Scaffold): RenderedFile[] {
     ".npmrc", ".nvmrc", "README.md", "eslint.config.js", "harness/project.ts", "harness/run.ts", "harness/site.ts", "package-lock.json", "package.json", "src/site.ts", "tsconfig.json",
   ]));
   expect(files.filter(({ executable }) => executable).map(({ path }) => path)).toEqual([".githooks/pre-commit", ".githooks/pre-push"]);
-  expect(variables).toEqual([]);
+  // The variable that opens closed pages: only with such pages, and read by the module of the variables.
+  const expectedVariables = plan.site.pages.some(({ access }) => access !== "public") ? [TRIAL.variable] : [];
+  expect(variables).toEqual(expectedVariables);
+  expect(read("src/env.ts").includes(TRIAL.variable)).toBe(expectedVariables.length > 0);
 
   // The packages: the lockfile was made from this package.json, and the versions are exact.
   const { slug, name } = plan.project;
@@ -233,8 +236,10 @@ describe("the files of a project", { timeout: 60_000 }, () => {
     const ofClient = files.filter(({ path, content }) => names.includes(path) && path !== BRAND_FILE && !template.has(JSON.stringify([path, content.toString()]))).map(({ path }) => path);
     const leftOut = [...(textOf(files).get("src/design/design.css") ?? "").matchAll(/^@source not "(.+)";$/gm)].map(([, path = ""]) => join("src/design", path));
     const isLeftOut = (path: string): boolean => leftOut.some((place) => path === place || path.startsWith(`${place}/`));
-    expect(ofClient.sort()).toEqual(["src/site.ts", STRUCTURE_FILE]);
-    expect(ofClient.filter((path) => !isLeftOut(path))).toEqual([]);
+    // The names of the variables come from the engine: no word of the client is among them.
+    const env = plan.site.pages.some(({ access }) => access !== "public") ? ["src/env.ts"] : [];
+    expect(ofClient.sort()).toEqual([...env, "src/site.ts", STRUCTURE_FILE]);
+    expect(ofClient.filter((path) => !isLeftOut(path))).toEqual(env);
     // What stands beside the data writes no HTML, so no class is lost.
     expect(names.filter(isLeftOut).filter((path) => !path.startsWith("src/structure/") && path !== "src/site.ts")).toEqual([]);
     expect(names.filter(isLeftOut).filter((path) => !path.endsWith(".ts") || /\bclass(?:Name)?=/.test(textOf(files).get(path) ?? ""))).toEqual([]);

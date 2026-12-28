@@ -14,7 +14,7 @@ import { Worker } from "node:worker_threads";
 // Only types: a module that needs a package is loaded inside its check, so that a missing package fails that check.
 import type { Site } from "./links.ts";
 import type * as Planned from "./planned.ts";
-import type { Expected, FoundPages, Reached } from "./planned.ts";
+import type { ClosedPage, Expected, FoundPages, Reached } from "./planned.ts";
 import type { Finding } from "./project.ts";
 
 interface Outcome {
@@ -84,6 +84,11 @@ let reached: Reached = { all: [], linked: null };
 await check(
   "links",
   async () => {
+    // The pages that are not for everybody are looked at as they are planned; the check "pages" also asks for them without this.
+    if (await readPlanned(({ hasClosed }, expected) => hasClosed(expected))) {
+      const { TRIAL } = await import("../src/structure/access.ts");
+      process.env[TRIAL.variable] = TRIAL.value;
+    }
     const { startSite } = await import("./site.ts");
     // Code of the site can run then and wait without end, for example for a database that does not answer.
     const late = sleep(START_S * 1000, undefined, { ref: false }).then(() => Promise.reject(new Error(`The built site did not start within ${START_S} s.`)));
@@ -108,9 +113,11 @@ await check(
   "pages",
   async () => {
     if (!site) throw new Error("The built site did not start, so no page was asked for.");
-    const { checkPlanned, readExpected } = await import("./planned.ts");
-    const { found, problems } = await checkPlanned(site.origin, readExpected(readFileSync(METADATA, "utf8")), reached);
+    const { checkPlanned, closedIn, readExpected } = await import("./planned.ts");
+    const expected = readExpected(readFileSync(METADATA, "utf8"));
+    const { found, problems } = await checkPlanned(site.origin, expected, reached);
     foundPages = found;
+    problems.push(...(await askClosed(closedIn(expected, found))));
     return { passed: problems.length === 0, details: problems };
   },
   ["build"],
@@ -162,6 +169,15 @@ async function readPlanned<Answer>(ask: (planned: typeof Planned, expected: Expe
   } catch {
     return undefined;
   }
+}
+
+/** Whether the pages that are not for everybody are closed on a server that has not been told to open them: a line for each mistake. */
+async function askClosed(asked: readonly ClosedPage[]): Promise<string[]> {
+  if (asked.length === 0) return [];
+  writeFileSync(`${FOLDER}/closed.json`, `${JSON.stringify({ asked }, null, 2)}\n`);
+  const { passed, details } = await command("closed", process.execPath, ["harness/closed.ts"]);
+  const { problems } = readOwn<{ problems: string[] }>("closed.json");
+  return passed && problems ? problems : ["Nobody can tell whether the pages that are not for everybody are closed:", ...details];
 }
 
 /** What the check "project" has written down, when it did not pass. */

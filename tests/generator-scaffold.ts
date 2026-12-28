@@ -105,6 +105,7 @@ export const COMMON_FILES: Readonly<Record<string, string | Buffer>> = {
     },
   }),
   "vendor/test-framework.tgz": ARCHIVE,
+  "src/env.ts": "export const optionalEnv: readonly string[] = [];\n",
   "src/site.ts": 'export const name: string = "Example site";\nexport const locales: readonly string[] = ["en"];\n',
   "harness/run.js": HARNESS,
   "harness/behaviour.json": "{}",

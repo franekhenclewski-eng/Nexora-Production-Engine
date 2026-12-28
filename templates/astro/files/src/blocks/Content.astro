@@ -48,11 +48,13 @@ const { view } = Astro.props;
         <Stack>
           <Heading level={index === 0 ? 1 : 2}>{title}</Heading>
           <Text>{text}</Text>
-          <Cluster as="ul">
-            {starts.map((start) => (
-              <li><Link href={start.href} hreflang={start.locale} lang={start.lang} dir={start.dir}>{start.label}</Link></li>
-            ))}
-          </Cluster>
+          {starts.length > 0 && (
+            <Cluster as="ul">
+              {starts.map((start) => (
+                <li><Link href={start.href} hreflang={start.locale} lang={start.lang} dir={start.dir}>{start.label}</Link></li>
+              ))}
+            </Cluster>
+          )}
         </Stack>
       </Section>
     ))

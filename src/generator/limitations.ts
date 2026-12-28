@@ -18,7 +18,7 @@ export const LIMITATIONS: Readonly<Record<LimitationId, Omit<Limitation, "id" | 
   "functions-bespoke": { impact: "Visitors cannot use these functions; each one is developed for this site alone", severity: "high", disposition: "later-stage", planned: "Stage III" },
   "entries-missing": { impact: "The list is empty and has no page to open", severity: "medium", disposition: "needs-client", planned: null },
   "pages-without-link": { impact: "Visitors do not find these pages", severity: "medium", disposition: "later-part", planned: THIS_PART },
-  "pages-open": { impact: "Whoever has the address can read what is meant for some people only", severity: "high", disposition: "later-part", planned: THIS_PART },
+  "pages-closed": { impact: "Nobody can open these pages, not even the people whom they are for", severity: "high", disposition: "later-part", planned: THIS_PART },
   "cms-open": { impact: "Nobody can change the content in a CMS", severity: "medium", disposition: "needs-decision", planned: null },
   "cms-builder": { impact: "This project may not be the one that is needed", severity: "medium", disposition: "needs-decision", planned: null },
   "commerce-open": { impact: "Nothing can be bought", severity: "high", disposition: "needs-decision", planned: null },
@@ -59,7 +59,9 @@ export function limitationsOf(plan: ProjectPlan, hosting: HostingCheck, complete
     "pages-without-link": unlinked.length > 0
       ? { description: `No link leads to these pages until the control that opens them is built, and until then they open by their address only: ${unlinked.join(", ")}`, about: unlinked }
       : null,
-    "pages-open": restricted.length > 0 ? { description: `Not everybody may open these pages, but nothing protects them yet: ${restricted.join(", ")}`, about: restricted } : null,
+    "pages-closed": restricted.length > 0
+      ? { description: `These pages are not for everybody, and they are closed to all until their protection is built: ${restricted.join(", ")}`, about: restricted }
+      : null,
     "cms-open": cmsId !== null && !SITE_BUILDERS.includes(cmsId)
       ? { description: `The CMS "${cmsId}" is not connected yet`, about: known("cms", "cms-access") }
       : cmsId === null && cms !== null ? { description: "The CMS is not settled and not connected yet", about: known("cms", "cms-access") } : null,

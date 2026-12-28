@@ -79,7 +79,7 @@ export function renderGenerationReport(result: GenerationResult): string {
   if (result.commit !== null) lines.push(`- Files: ${result.files.length}, in the first commit ${code(result.commit)}`);
   else if (result.status === "would-generate") lines.push(`- Files it would write: ${result.files.length}`);
   if (secrets !== null) {
-    const names = secrets.variables.length === 0 ? "it needs none yet" : `it needs ${secrets.variables.map(code).join(", ")}`;
+    const names = secrets.variables.length === 0 ? "it needs none yet" : `its variables are ${secrets.variables.map(code).join(", ")}`;
     lines.push(`- Development secrets: in \`.env\`, which Git ${secrets.ignored ? "ignores" : "does **not** ignore"}; ${names} (${code(secrets.exampleFile)})`);
   }
   if (tests !== null) lines.push(`- Unit tests of the project: ${tests.passed} of ${tests.total} passed`);

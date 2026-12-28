@@ -14,6 +14,9 @@ export interface Words {
   notFoundTitle: string;
   notFoundText: string;
   toStart: string;
+  /** For a page that is not for everybody, as long as nothing lets those in whom it is for. */
+  closedTitle: string;
+  closedText: string;
   /** For a request that fails. */
   failedTitle: string;
   failedText: string;
@@ -35,6 +38,8 @@ const dictionaries = {
     notFoundTitle: "Page not found",
     notFoundText: "There is no page at this address. It may have been moved, or the address has a typing mistake.",
     toStart: "Go to the start page",
+    closedTitle: "This page is not open yet",
+    closedText: "It is meant for some people only. At the moment nobody can open it.",
     failedTitle: "Something went wrong",
     failedText: "This page cannot be shown at the moment. Please try again later.",
     missingTitle: "Title missing",
@@ -52,6 +57,8 @@ const dictionaries = {
     notFoundTitle: "Nie znaleziono strony",
     notFoundText: "Pod tym adresem nie ma strony. Mogła zostać przeniesiona albo w adresie jest literówka.",
     toStart: "Przejdź do strony głównej",
+    closedTitle: "Ta strona nie jest jeszcze otwarta",
+    closedText: "Jest przeznaczona tylko dla wybranych osób. Na razie nikt nie może jej otworzyć.",
     failedTitle: "Coś poszło nie tak",
     failedText: "Tej strony nie można teraz wyświetlić. Spróbuj ponownie później.",
     missingTitle: "Brak tytułu",
@@ -69,6 +76,8 @@ const dictionaries = {
     notFoundTitle: "Seite nicht gefunden",
     notFoundText: "Unter dieser Adresse gibt es keine Seite. Vielleicht wurde sie verschoben, oder die Adresse enthält einen Tippfehler.",
     toStart: "Zur Startseite",
+    closedTitle: "Diese Seite ist noch nicht geöffnet",
+    closedText: "Sie ist nur für bestimmte Personen gedacht. Im Moment kann sie niemand öffnen.",
     failedTitle: "Etwas ist schiefgelaufen",
     failedText: "Diese Seite kann gerade nicht angezeigt werden. Bitte versuchen Sie es später noch einmal.",
     missingTitle: "Titel fehlt",

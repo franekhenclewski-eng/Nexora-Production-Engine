@@ -116,12 +116,19 @@ and its blocks. Header, footer, language switch, titles and the page for unknown
 - **Which route shows a page:** `src/app/[[...path]]/` builds every page in advance, and `global-not-found.tsx` is the page
   for unknown addresses. On a site with a server `src/app/on-request/` makes the pages for each request that are not the same
   for everybody, such as the result of a payment, and shows the page for every address without one; `next.config.ts` leads
-  there, and `src/proxy.ts` gives the status 404.
+  there, and `src/proxy.ts` gives the status, 404 or 403.
 - **Pages that are not for everybody** have `access` `guests` or `accounts`, in `src/structure/pages.ts` as in
   `nexora.project.json`. Every page of the list that has it is made for each request and tells search engines to leave it out;
-  so does the whole site when `indexing` is `refused` in both files. **Nobody is kept out yet:** such a page opens for
-  whoever knows its address, until its protection is built. A public page names only its title. The project has no
-  `robots.txt` and no sitemap: a `robots.txt` that forbids a page would keep a search engine from reading this mark.
+  so does the whole site when `indexing` is `refused` in both files. **Such a page is closed to everybody** until
+  its protection is built: the server answers with the status 403 and a page that says in the language of the address that it
+  is not open yet, and nothing else about it. `mayBeShown` in `src/structure/access.ts` decides that, and `src/app/on-request/` asks
+  it for each request; a route that you add for such a page has to ask it, too. A public page names only its title. The
+  project has no `robots.txt` and no sitemap: a `robots.txt` that forbids a page would keep a search engine from reading
+  this mark.
+- **To look at closed pages on your own computer,** set `OPEN_CLOSED_PAGES=only-on-this-computer` in `.env` and start the
+  server again. No other value opens them, and the server says so in its log. **Never set it where others reach the site:**
+  everybody could read these pages. `npm run verify` sets it itself to look at them, and then asks a second server without it
+  whether each one is closed. A site without such pages does not have this variable.
 - **A page with a file of its own** stands in a folder of its own in `src/app/`, with a `layout.tsx` that returns
   `SiteDocument` with the frame of its address: `view={frameOf(structure, "/prices/", "Prices")}`. Its title stands in the same
   file: `export const metadata = { title: "Prices", icons: "/favicon.svg" };`, with `robots: { index: false }` too where search
@@ -224,12 +231,13 @@ To add a component:
 ## Secrets
 
 Copy `.env.example` to `.env` and fill in the values there. Git ignores `.env`; no value belongs in any other file. To add
-a variable, write its name in `src/env.ts` and in `.env.example`; both files show how. Code that needs it calls `readEnv`.
+a variable, write its name in `src/env.ts` and in `.env.example`; both files show how. Code that needs it calls `readEnv`,
+or `readOptionalEnv` for one that may be missing.
 Call it in code that runs on the server or during the build, not in a file with `"use client"`, and pass no secret to such a
 file: what it receives reaches the browser. Next.js also writes the value of every variable named `NEXT_PUBLIC_…` into the
 code for the browser.
 
-A variable of `src/env.ts` that is missing stops the build, and every other command that reads `next.config.ts`: `dev`,
+A variable in `requiredEnv` of `src/env.ts` that is missing stops the build, and every other command that reads `next.config.ts`: `dev`,
 `types`, `next start` and, with a server, `preview`. The message names it and never shows a value. So set it also where
 `npm run verify` runs without `.env`, for example in `.github/workflows/ci.yml`. The variables of the live site are set at
 its host.

@@ -30,7 +30,7 @@ import { completenessOf, FoundPagesSchema } from "../src/plan/completeness.js";
 import { DESIGN_CHARACTERS, SITE_RUNTIMES } from "../src/types.js";
 import type { ProjectPlan } from "../src/types.js";
 import { exampleBriefs, isChosen, isIn, VARIANTS } from "./example-briefs.js";
-import { closedPlan, openFiles, runClosed } from "./planted/closed.js";
+import { closedPlan, openFiles, plantOpen, RUN_SHUT, runClosed } from "./planted/closed.js";
 import { checkHeader } from "./planted/header.js";
 import { expectedPages } from "./planted/pages/expected.js";
 import { defectsBrief, plantPages, RUN_PAGES } from "./planted/pages/plant.js";
@@ -1013,6 +1013,9 @@ function checkCatalogue(project: string, framework: string): string[] {
   }
 }
 
+/** The files in which the site of a plan differs from that of another one, apart from its design. */
+const OWN_FILES = ["src/site.ts", "src/env.ts", ".env.example", STRUCTURE_FILE];
+
 /**
  * Whether the check "pages" and the comparison with the plan find what is missing in a site, each defect of tests/planted/pages/
  * exactly once for each version of a page, and nothing in the same site as the engine writes it. Leaves the sources of the project as
@@ -1027,7 +1030,7 @@ function checkPlantedPages(project: string, framework: string, runtime: string):
   }
   const { files, frameworkVersion } = renderScaffold(scaffold, plan);
   const metadata = projectMetadata(plan, scaffold, { planDigest: digestPlan(plan), frameworkVersion, generatedAt: new Date().toISOString() });
-  const own = [...files.filter(({ path }) => ["src/site.ts", STRUCTURE_FILE].includes(path)), { path: METADATA_FILE, content: `${JSON.stringify(metadata, null, 2)}\n` }];
+  const own = [...files.filter(({ path }) => OWN_FILES.includes(path)), { path: METADATA_FILE, content: `${JSON.stringify(metadata, null, 2)}\n` }];
   const before = own.map(({ path }) => [join(project, path), readFileSync(join(project, path))] as const);
 
   /** What the two checks and the comparison say of the site as it stands there now; a text says why there is no answer. */
@@ -1062,7 +1065,8 @@ function checkPlantedPages(project: string, framework: string, runtime: string):
 
 /**
  * Builds a site that search engines may not list, with a server one that is closed to everybody but its guests, and holds it to what
- * tests/planted/closed.ts says. Leaves the project as it was, and the last build.
+ * tests/planted/closed.ts says. The second one is then built without its guard, which the harness has to find. Leaves the project as it
+ * was, and the last build.
  */
 function checkClosedSite(project: string, framework: string, runtime: string): string[] {
   const scaffold = SCAFFOLDS.find(({ id }) => id === framework);
@@ -1070,8 +1074,8 @@ function checkClosedSite(project: string, framework: string, runtime: string): s
   const plan = closedPlan(scaffold.name, framework, runtime);
   const { files, frameworkVersion } = renderScaffold(scaffold, plan);
   const metadata = projectMetadata(plan, scaffold, { planDigest: digestPlan(plan), frameworkVersion, generatedAt: new Date().toISOString() });
-  const own = [...files.filter(({ path }) => ["src/site.ts", STRUCTURE_FILE].includes(path)), { path: METADATA_FILE, content: `${JSON.stringify(metadata, null, 2)}\n` }];
-  const before = own.map(({ path }) => [join(project, path), readFileSync(join(project, path))] as const);
+  const own = [...files.filter(({ path }) => OWN_FILES.includes(path)), { path: METADATA_FILE, content: `${JSON.stringify(metadata, null, 2)}\n` }];
+  const before = [...own.map(({ path }) => path), "src/structure/view.ts"].map((path) => [join(project, path), readFileSync(join(project, path))] as const);
   try {
     for (const { path, content } of own) writeFileSync(join(project, path), content);
     // The tests that each project has render every page, those of the server too.
@@ -1084,7 +1088,26 @@ function checkClosedSite(project: string, framework: string, runtime: string): s
     const { found, wrong } = JSON.parse(stdout.trim().split("\n").at(-1) ?? "") as { found: unknown; wrong: string[] };
     const { problems, unplanned } = completenessOf(plan, FoundPagesSchema.parse(found));
     const all = [...wrong, ...problems, ...unplanned, ...(runtime === "server" ? openFiles(project, framework, plan).map((file) => `${file} holds a part of the closed page, and everybody can open it`) : [])];
-    return all.length === 0 ? [] : [`the site that is not to be listed is not as planned:\n${all.join("\n")}`];
+    if (all.length > 0) return [`the site that is not to be listed is not as planned:\n${all.join("\n")}`];
+    if (runtime !== "server") return [];
+
+    /** What the harness says of the closed pages on a server that nobody has told to open them, or why it says nothing. */
+    const askClosed = (): string[] => {
+      const asked = run(process.execPath, ["harness/closed.ts"], project);
+      const { problems: shown } = JSON.parse(readFileSync(join(project, ".harness/closed.json"), "utf8")) as { problems?: string[] };
+      return asked.status === 0 && shown ? shown : [`harness/closed.ts ended with ${asked.status}:\n${lastLines(asked.output)}`];
+    };
+    const shut = run(process.execPath, ["--input-type=module", "--eval", RUN_SHUT], project);
+    if (shut.status !== 0) return [`the trial of the closed site ended with ${shut.status}:\n${lastLines(shut.output)}`];
+    const open = [...askClosed(), ...(JSON.parse(shut.stdout.trim().split("\n").at(-1) ?? "") as string[])];
+    if (open.length > 0) return [`the closed site is not closed:\n${open.join("\n")}`];
+
+    plantOpen(project);
+    const rebuilt = run("npm", ["run", "build"], project);
+    if (rebuilt.status !== 0) return [`the closed site without its guard cannot be built:\n${lastLines(rebuilt.output)}`];
+    const reported = askClosed();
+    const missed = plan.site.pages.filter(({ access }) => access !== "public").flatMap(({ id, versions }) => versions.map(({ locale }) => `${id}@${locale} `)).filter((version) => !reported.some((line) => line.startsWith(version)));
+    return missed.length === 0 ? [] : [`the harness does not find that the guard is gone from ${missed.join(", ")}. It says:\n${reported.join("\n")}`];
   } finally {
     for (const [file, content] of before) writeFileSync(file, content);
   }
@@ -1499,16 +1522,16 @@ try {
   say(await plain.evaluate(() => (document.querySelector("h1").checkVisibility({ opacityProperty: true, visibilityProperty: true }) ? "start page" : "start page without its heading")));
   await plain.goto(origin + "/own-file/");
   say(await plain.title() + " in " + (await plain.locator("header").count()) + " frame");
-  // Each page of the plan at its address, also with every letter of it encoded, and an address without a page that Next.js would take
+  // Each page of the plan at its address, or that it is closed where it is not for everybody, also with every letter of it encoded, and an address without a page that Next.js would take
   // for the start page. Of a page with a file of its own Next.js itself answers such letters with the status 500.
   const answer = async (path) => {
     const response = await fetch(origin + path);
     return response.status + " " + /<title>([^<]*)/.exec(await response.text())?.[1];
   };
   const wrong = [];
-  for (const { address } of placesOf(structure)) {
+  for (const { address, page } of placesOf(structure)) {
     const [plain, encoded] = [await answer(address), await answer(address.replace(/[a-z0-9]/g, (letter) => "%" + letter.charCodeAt(0).toString(16)))];
-    if (!plain.startsWith("200 ") || encoded !== plain) wrong.push(address + " is answered with " + plain + ", and encoded with " + encoded);
+    if (!plain.startsWith(page.access === "public" ? "200 " : "403 ") || encoded !== plain) wrong.push(address + " is answered with " + plain + ", and encoded with " + encoded);
   }
   say(wrong.join() || "every page at its address");
   const [nothing, index, encoded, files] = [await answer("/no-such-page/"), await answer("/index/"), await answer("/%69ndex/"), await answer("/_next/no-such-page/")];
@@ -1791,7 +1814,7 @@ for (const { name, planPath, plan } of planned) {
     row.status = result.status;
     row.frameworkVersion = result.stack?.frameworkVersion ?? null;
     row.checks = Object.fromEntries(result.checks.map(({ id, status, durationMs }) => [id, status === "passed" ? durationMs : status]));
-    // Its protection is not built, so nobody may take such a site for a finished one.
+    // Its protection is not built and nobody can open it, so nobody may take such a site for a finished one.
     if (result.status === "generated" && plan.profile.access !== "public") row.problems.push("a site with pages that are not for everybody is called generated, without a warning");
     if (result.warnings.length > 0) console.log(result.warnings.map((warning) => `  warning: ${warning}`).join("\n"));
     if (row.problems.length === 0 && !blocked) {
