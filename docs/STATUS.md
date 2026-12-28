@@ -286,7 +286,8 @@ The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details an
   "Reservas", "Cuartos") cannot be told from them and is planned in the larger language. No question names Galician there: without a region
   the question `locales` is important because of Spanish and Portuguese, and with the region Spain it is not important at all.
   In a region where one language is spoken a plain brief in it is not doubted, however few of its words are known; in Spain it is, because
-  of Catalan, Galician and Basque.
+  of Catalan, Galician and Basque, unless it has a word that only Spanish has. Without a region most words of a brief have to be
+  unknown for that doubt, and fewer for a language that hardly any brief is in.
   Everyday English words (`src/knowledge/english-words.ts`) keep plain English briefs out of that doubt, and a test limits the
   share that is asked all the same: seven of forty short briefs that were written after the list. Between languages that share many
   words (Spanish and Portuguese; Polish, Czech and Slovak; Croatian and Serbian) the question is important unless the brief has a
@@ -308,14 +309,17 @@ The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details an
   ("Content writing in German"), and with "AR version", which may be
   augmented reality. So it is with "German page", "Angielski cennik", "Switch to German" and "The website should support French", and with a
   sentence of the purpose or the notes that wants a language ("Please also add a German page", "Bilingual website for our hotel"), from
-  which nothing is planned. The goal and the audience are quoted only where they name the site or its texts ("tourists who need the site in
-  German"), and nothing of these where `project.locales` gives the languages. So "Adults who need German", a Polish site "dwujęzycznej
+  which nothing is planned. One that only says that something is available counts where it names the site or its texts, so
+  "Interpreters are available in Urdu" brings no question, and neither does "Menus are available in Welsh"; "Labels in the museum are translated into Welsh" still does. The goal and the audience are quoted only where they name the site or its texts ("tourists who need the site in
+  German") or need a page in a language, and nothing of these where `project.locales` gives the languages. So "Adults who need German", a Polish site "dwujęzycznej
   szkoły" and, in other languages than Polish and English, a note that does not name the site ("Preisliste auch auf Englisch") bring no
   question. A language without an "in" counts only behind a page, a form or a function ("Menu polsko-angielskie", "Booking form has to be
   German"), not behind goods or nations ("Cheese must be French", "Historia polsko-czeska"). Polish short forms ("w jęz. ang.", "(niem.)")
   are read as languages and stay in the title as they are; "wł." alone is read as none, as it is mostly "włączone" or "właściciel".
-  Something that is "not required, but nice to have" is planned where it is one thing in a sentence of its own. In a list, in brackets or
-  behind a colon the first known page is planned at most, and the question `feature-parts-unplanned` quotes the rest. Without a "but"
+  Something that is "not required, but nice to have" is planned where it is the whole wish, or one thing in a sentence of its own behind a
+  function ("Gallery. Blog not required, but nice to have"). Behind a page ("Services. Online booking not required, but nice to have") the
+  page is planned, and the question `feature-parts-unplanned` quotes the thing. In a list, in brackets or
+  behind a colon the first known page is planned at most, and the same question quotes the rest. Without a "but"
   behind another thing ("Online shop. Newsletter not required, nice to have") it is left out of the plan and no question says so. "Second language: Spanish" is planned, and quoted as well, because it may be a subject of a school;
   it does so too for what a translator lists as the languages of the work. The start page and the legal pages have no title in other languages than these three; it is
   shown as open. That a page exists only in some languages is read only from its own wish in Polish or English, not from the
