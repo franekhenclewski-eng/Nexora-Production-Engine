@@ -309,25 +309,30 @@ function repeatRefusals(clauses: string[], breaks: readonly string[], isPlain: I
 }
 
 /**
+ * The text with one character for each run of white space, a line break where the run holds one. The expressions below read it so,
+ * and none of them has to try a long run of spaces in every way it can be shared out.
+ */
+const squeezed = (text: string): string => text.replace(/\s+/g, (run) => (run.includes("\n") ? "\n" : " "));
+/**
  * "We don't want a blog, only a newsletter": a refusal with what is wanted in its place, which says the same as "No blog, only a
  * newsletter". "Only for members" and "only if ..." limit the refusal instead, and so does an adjective ("We don't need a fancy
  * booking tool, just a calendar"): the thing has to be refused plainly (see plainlyRefused).
  */
 const REFUSED_FOR_ANOTHER =
-  /^\s*(?:please\s+)?(?:we|i)\s+(?:do\s+not|don['’]?t)\s+(?:want|need)\s+(?:(?:an?|the|any|our)\s+)?([^,;:.()\n]{1,60}?)(?=(?:[,;]|\s[-–—])\s*(?:but\s+)?(?:only|just)\s+(?!(?:for|to|if|when|where|on|in|at|with)\s))/iu;
+  /^\s?(?:please\s)?(?:we|i)\s(?:do\snot|don['’]?t)\s(?:want|need)\s(?:(?:an?|the|any|our)\s)?([^\s,;:.()][^,;:.()\n]{0,59}?)(?=(?:[,;]|\s[-–—])\s?(?:but\s)?(?:only|just)\s(?!(?:for|to|if|when|where|on|in|at|with)\s))/iu;
 /** "No need for a shop", whatever follows but a limit: "No need for a shop, we sell at markets". */
 const NO_NEED =
-  /^\s*(?:there\s+is\s+)?no\s+need\s+(?:for|of)\s+(?:(?:an?|the|any|our)\s+)?([^,;:.!()\n]{1,60}?)(?=\s*(?:$|[;.!(\n])|\s*,\s*(?!(?:only|just)\s+(?:for|to|if|when|where|on|in|at|with)\s)|\s+(?:[-–—]|yet|but|as|because|since)\s)/iu;
+  /^\s?(?:there\sis\s)?no\sneed\s(?:for|of)\s(?:(?:an?|the|any|our)\s)?([^\s,;:.!()][^,;:.!()\n]{0,59}?)(?=\s?(?:$|[;.!(\n])|\s?,\s?(?!(?:only|just)\s(?:for|to|if|when|where|on|in|at|with)\s)|\s(?:[-–—]|yet|but|as|because|since)\s)/iu;
 /** The end of such a clause, or a word that dates it or goes on from it: "We don't sell online courses" is another matter. */
 const CLAUSE_ENDS =
-  "(?=\\s*(?:$|[,;:.!(\\n])|\\s+(?:[-–—]\\s|(?:yet|now|currently|any\\s?more|at\\s+the\\s+moment|for\\s+now|right\\s+now|but|and|because|as|so|only|just|jeszcze|teraz|obecnie|na\\s+razie|ale|lecz|tylko|bo|i)(?!\\p{L})))";
+  "(?=\\s?(?:$|[,;:.!(\\n])|\\s(?:[-–—]\\s|(?:yet|now|currently|any\\s?more|at\\sthe\\smoment|for\\snow|right\\snow|but|and|because|as|so|only|just|jeszcze|teraz|obecnie|na\\srazie|ale|lecz|tylko|bo|i)(?!\\p{L})))";
 /** Refusals of a shop that name none: "We don't sell online, only in the shop", "Nie sprzedajemy przez internet". */
-const SELLS_NOTHING_ONLINE = new RegExp(`^\\s*(?:(?:we|i)\\s+(?:do\\s+not|don['’]?t)\\s+sell\\s+online|(?:there\\s+(?:are|will\\s+be)\\s+)?no\\s+(?:online\\s+sales?|sales?\\s+online))${CLAUSE_ENDS}`, "iu");
-const NIE_SPRZEDAJE = new RegExp(`^\\s*nie\\s+(?:sprzedaj(?:emy|ę)|prowadz(?:imy|ę)\\s+sprzedaży)\\s+(?:online|internetowej|przez\\s+internet|w\\s+internecie)${CLAUSE_ENDS}`, "iu");
+const SELLS_NOTHING_ONLINE = new RegExp(`^\\s?(?:(?:we|i)\\s(?:do\\snot|don['’]?t)\\ssell\\sonline|(?:there\\s(?:are|will\\sbe)\\s)?no\\s(?:online\\ssales?|sales?\\sonline))${CLAUSE_ENDS}`, "iu");
+const NIE_SPRZEDAJE = new RegExp(`^\\s?nie\\s(?:sprzedaj(?:emy|ę)|prowadz(?:imy|ę)\\ssprzedaży)\\s(?:online|internetowej|przez\\sinternet|w\\sinternecie)${CLAUSE_ENDS}`, "iu");
 /** Ends the list behind "Not needed:". */
-const LIST_ENDS = /[.;!?(\n]|\s[-–—]\s|(?:\s*,\s*|\s+)(?:but|only|just|ale|lecz|tylko|za\s+to|we\s+(?:want|need)|chcemy)\s/iu;
+const LIST_ENDS = /[.;!?(\n]|\s[-–—]\s|(?:\s?,\s?|\s)(?:but|only|just|ale|lecz|tylko|za\sto|we\s(?:want|need)|chcemy)\s/iu;
 /** Not the "and" of "terms and conditions" or "delivery and returns". */
-const LIST_JOINS = /\s*,\s*(?:(?:and|or|i|oraz|lub|ani)\s+)?|(?<!(?:^|[\s,])(?:terms|delivery|shipping|questions|dostawa|zwroty|pytania))\s+(?:and|or|i|oraz|lub|ani)\s+/iu;
+const LIST_JOINS = /\s?,\s?(?:(?:and|or|i|oraz|lub|ani)\s)?|(?<!(?:^|[\s,])(?:terms|delivery|shipping|questions|dostawa|zwroty|pytania))\s(?:and|or|i|oraz|lub|ani)\s/iu;
 /** "Not needed: shop, blog" refuses each of the things, as "No shop, no blog" does. */
 function refuseEach(feature: string): string {
   const lead = NOT_NEEDED_LEAD.exec(feature)?.[0];
@@ -338,9 +343,9 @@ function refuseEach(feature: string): string {
   return `No ${listed.split(LIST_JOINS).filter(Boolean).join(", no ")}${rest.slice(listed.length)}`;
 }
 /** "FAQ instead of a contact form" wants the FAQ and refuses the form. */
-const IN_PLACE_OF = /^(.*?\S)\s+(instead\s+of|rather\s+than|zamiast)\s+(?:(?:an?|the|any|our)\s+)?([^,;:.!()\n]{1,60}?)(?=\s*(?:$|[,;:.!()\n])|\s+[-–—]\s)/iu;
+const IN_PLACE_OF = /^(.*?\S)\s(instead\sof|rather\sthan|zamiast)\s(?:(?:an?|the|any|our)\s)?([^\s,;:.!()][^,;:.!()\n]{0,59}?)(?=\s?(?:$|[,;:.!()\n])|\s[-–—]\s)/iu;
 /** The same the other way round: "Instead of a shop, a catalogue". */
-const IN_PLACE_FIRST = /^\s*(instead\s+of|rather\s+than|zamiast)\s+(?:(?:an?|the|any|our)\s+)?([^,;:.!()\n]{1,60}?)\s*,\s*/iu;
+const IN_PLACE_FIRST = /^\s?(instead\sof|rather\sthan|zamiast)\s(?:(?:an?|the|any|our)\s)?([^\s,;:.!()][^,;:.!()\n]{0,59}?)\s?,\s?/iu;
 /** What people do instead of something else, and no function of the site. */
 const ACTIVITY = /^(?:buying|purchas(?:e|ing)|ordering|paying|booking|kupn[ao]|kupowania|zakupu|zamawiania|placenia|rezerwowania)$/;
 /** What a clause refuses, in the words of the client ("Contact form" of "Contact form not required"). */
@@ -353,12 +358,13 @@ function refusedAsWritten(clause: string): string | undefined {
 }
 /** The end of a wish that only says how much it is wanted ("..., but nice to have"): a remark on the thing before it, and no thing itself. */
 const HOW_MUCH_WANTED =
-  /(?:\s*[,;:(]\s*(?:(?:but|although|though|ale|lecz|choć)\s+)?|\s+[-–—]\s+|\s+(?:but|although|though|ale|lecz|choć)\s+)(?:(?:it\s+)?(?:is|are|would\s+be|jest|są|byłoby|byłby|byłaby)\s+)?(?:(?:a\s+)?nice[\s-]to[\s-]have|optional|welcome|mile\s+widzian\p{L}*|opcjonaln\p{L}*)\s*\)?[\s.!]*$/iu;
+  /(?:\s?[,;:(]\s?(?:(?:but|although|though|ale|lecz|choć)\s)?|\s[-–—]\s|\s(?:but|although|though|ale|lecz|choć)\s)(?:(?:it\s)?(?:is|are|would\sbe|jest|są|byłoby|byłby|byłaby)\s)?(?:(?:a\s)?nice[\s-]to[\s-]have|optional|welcome|mile\swidzian\p{L}*|opcjonaln\p{L}*)\s?\)?[\s.!]*$/iu;
 /** A wish without such an end. What it takes back is no refusal: "Contact form not required, but nice to have" wants the form. */
 export function withoutHowMuch(feature: string): string {
-  const end = HOW_MUCH_WANTED.exec(feature)?.index;
+  const text = squeezed(feature);
+  const end = HOW_MUCH_WANTED.exec(text)?.index;
   if (end === undefined || end === 0) return feature;
-  const before = feature.slice(0, end);
+  const before = text.slice(0, end);
   const last = before.slice(Math.max(before.lastIndexOf(","), before.lastIndexOf(";")) + 1);
   const wanted = refusedAsWritten(last);
   return wanted === undefined ? before : `${before.slice(0, before.length - last.length)}${last.startsWith(" ") ? " " : ""}${wanted}`;
@@ -379,7 +385,7 @@ const NEGATED_START = /^\s*(?:please|prosimy|we|i|no|not|without|bez|brak|nie|do
 export function restated(feature: string, isPlain: IsPlain = isPlainCapability): string {
   const isRefused = (thing: string): boolean => plainlyRefused(normalizeText(thing).split(" "), isPlain) !== undefined;
   const instead = (whole: string, thing: string): string => (isRefused(thing) ? `No ${thing}` : whole);
-  return refuseEach(wantedInOneLanguage(withoutHowMuch(feature)))
+  return refuseEach(wantedInOneLanguage(withoutHowMuch(squeezed(feature))))
     .replace(SELLS_NOTHING_ONLINE, "No online shop")
     .replace(NIE_SPRZEDAJE, "Bez sklepu internetowego")
     .replace(REFUSED_FOR_ANOTHER, instead)

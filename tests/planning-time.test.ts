@@ -106,6 +106,21 @@ describe("planning time", () => {
     expect(long).toBeLessThan(6 * short + 50);
   });
 
+  it.each([
+    ["a place", `No prices${" on website".repeat(170)} x`],
+    ["spaces behind the word that gives it up", `Zamiast${" ".repeat(1900)}x`],
+    ["words of a translator", `Translations${" to document".repeat(24)} 7x`],
+    ["language codes", `Prices${",AA ".repeat(490)}x`],
+    ["commas before a language", `Prices${",".repeat(1900)}only x`],
+    ["refusals behind the languages", `PL/EN${" (we don't need".repeat(130)}x`],
+    ["words that say how much", `Blog${" but optional".repeat(150)}x`],
+  ])("a wish with a long row of %s is read at once", { timeout: 20_000 }, (_, feature) => {
+    const twenty = (text: string): ProjectBrief => brief(Array.from({ length: 20 }, (_, index) => `${text}${index}`));
+    const [ordinary, long] = bestTimes(twenty("No prices on the website "), twenty(feature));
+    // Each further " on website" or " to document" doubled the time: 30 of them took half a minute, and the row of spaces eleven seconds.
+    expect(long).toBeLessThan(20 * ordinary + 500);
+  });
+
   it("the largest list of ordinary features is planned within five seconds", () => {
     expect(planningTime(features(PLAIN, " ", 200, 2000))).toBeLessThan(5000);
   });

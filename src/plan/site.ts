@@ -14,21 +14,22 @@ import {
 } from "../knowledge/pages.js";
 import type { PlannedBlock, ProjectPlan, SiteSource } from "../types.js";
 
-/** Pages of which the way up leads round in a circle. Each page is walked once, so a long chain takes no longer than a flat list. */
+/** Pages that lie below themselves, and not those below them. Each page is walked once, so a long chain takes no longer than a flat list. */
 function circular(parents: ReadonlyMap<string, string | null>): string[] {
-  const sound = new Set<string>();
-  const round = new Set<string>();
+  const walked = new Set<string>();
+  const round: string[] = [];
   for (const start of parents.keys()) {
     const way = new Set<string>();
     let at: string | null | undefined = start;
-    while (typeof at === "string" && !way.has(at) && !sound.has(at) && !round.has(at)) {
+    while (typeof at === "string" && !way.has(at) && !walked.has(at)) {
       way.add(at);
       at = parents.get(at);
     }
-    const ends = typeof at === "string" && !sound.has(at) ? round : sound;
-    for (const id of way) ends.add(id);
+    const ids = [...way];
+    if (typeof at === "string" && way.has(at)) round.push(...ids.slice(ids.indexOf(at)));
+    for (const id of ids) walked.add(id);
   }
-  return [...round];
+  return round;
 }
 
 /** Where `site` contradicts itself or another part of the plan; readPlan refuses such a plan. */
@@ -56,11 +57,12 @@ export function siteProblems(plan: ProjectPlan): string[] {
   const prefixes = new Set(languagePrefixes(locales));
   const taken = new Map<string, string>();
   const lists = pages.filter(({ type }) => type === "collection");
+  const shop = pages.find(({ topic, type }) => topic === "shop" && type !== "entry");
   for (const page of pages) {
     const said = `page "${page.id}"`;
     const parent = page.parent === null ? undefined : byId.get(page.parent);
     // A page has all languages of the site, unless each wish behind it names only some.
-    const leading = leadingPage(page, page.topic, page.type === "entry" ? parent : null, pages.find(({ topic, type }) => topic === "shop" && type !== "entry"));
+    const leading = leadingPage(page, page.topic, page.type === "entry" ? parent : null, shop);
     const spoken = pageLocales(leading.type, sourcesOf(leading), plan.features, locales);
     if (page.versions.map(({ locale }) => locale).join() !== spoken.join()) {
       const why = spoken.length === locales.length ? "each language of the site" : "each language that the brief gives it";

@@ -342,14 +342,16 @@ export interface LanguagesOfWish {
   untranslated: boolean;
 }
 
-const CODE_LIST = "(?<codes>[A-Z]{2}(?: ?[/,+&] ?[A-Z]{2})*)";
+const CODE_LIST = "(?<codes>[A-Z]{2}(?: ?[/,+&] ?[A-Z]{2}){0,30})";
+/** What stands between the subject and the codes, from its first character on, so that a long run of it is tried once. */
+const BEFORE_CODES = "(?<![\\s,;:\u2013\u2014-])[\\s,;:\u2013\u2014-]+";
 const ONLY = "(?<only>[Oo]nly|[Jj]ust|[Tt]ylko|[Ww]yłącznie|[Jj]edynie)";
 /** Codes at the end, in brackets ("Careers (PL)") or beside "only" ("Cennik tylko PL"); "UK" and "UA" may be the country. */
 const CODES = [
-  new RegExp(`\\s*[([] ?(?:(?<not>[Nn]ot|[Nn]ie) )?(?:${ONLY} )?${CODE_LIST} ?[)\\]]$`),
-  new RegExp(`\\s*[([] ?${CODE_LIST} ${ONLY} ?[)\\]]$`),
-  new RegExp(`[\\s,;:\u2013\u2014-]+(?:(?<not>[Nn]ot|[Nn]ie) )?${ONLY} ${CODE_LIST}$`),
-  new RegExp(`[\\s,;:\u2013\u2014-]+${CODE_LIST} ${ONLY}$`),
+  new RegExp(`(?<!\\s)\\s*[([] ?(?:(?<not>[Nn]ot|[Nn]ie) )?(?:${ONLY} )?${CODE_LIST} ?[)\\]]$`),
+  new RegExp(`(?<!\\s)\\s*[([] ?${CODE_LIST} ${ONLY} ?[)\\]]$`),
+  new RegExp(`${BEFORE_CODES}(?:(?<not>[Nn]ot|[Nn]ie) )?${ONLY} ${CODE_LIST}$`),
+  new RegExp(`${BEFORE_CODES}${CODE_LIST} ${ONLY}$`),
 ];
 const NEGATION = /^(?:not|nie)$/;
 /** Another language refused at the end by its name alone ("Prices only in English, no Polish"). */
@@ -456,13 +458,15 @@ const BESIDE_TRANSLATING =
   "and|of|for|from|to|into|between|in|both|the|a|an|our|your|i|z|w|services?|offer|agency|agencies|bureau|office|multilingual|languages?|professional|express|urgent|ordinary|standard|texts?|companies|individuals|[a-z]{2}|\\d+|\\||" +
   "oraz|dla|jezyk[a-z]*|biuro|biura|agencja|oferta|uslugi|zwykle|profesjonalne|ekspresowe|pilne|firm|osob|klientow|prywatnych|indywidualnych";
 const LANGUAGE_WORDS = [...ENGLISH_NAMES, ...POLISH_STEMS.map((stem) => `${stem}[a-z]*`)].join("|");
-const ONLY_TRANSLATING = new RegExp(`^(?:(?:${TRANSLATING}|${TRANSLATED}|${LANGUAGE_WORDS}|${BESIDE_TRANSLATING})(?: |$))+$`);
+/** One word of such an offer. Each word is read by itself, because a word such as "to" fits the list in more than one way. */
+const WORD_OF_TRANSLATING = new RegExp(`^(?:${TRANSLATING}|${TRANSLATED}|${LANGUAGE_WORDS}|${BESIDE_TRANSLATING})$`);
+const onlyTranslating = (text: string): boolean => text.trim().split(" ").every((word) => WORD_OF_TRANSLATING.test(word));
 const NAMES_TRANSLATING = new RegExp(`(?<![a-z])(?:${TRANSLATING})(?![a-z])`);
 const TRANSLATORS_WORK = new RegExp(
   `(?<![a-z])(?:${TRANSLATED}|translation (?:agency|agencies|bureau|office)|from (?:${LANGUAGE_WORDS})|interpret[a-z]*|z (?:jezyka )?(?:${LANGUAGE_WORDS})|tlumacz[a-z]* (?:jezyk[a-z]* )?(?:${LANGUAGE_WORDS}))(?![a-z])`,
 );
 /** The offer of a translator ("Legal translations into English and French", "Tłumaczenia z angielskiego"), and nothing beside it. */
-export const offersTranslation = (text: string): boolean => ONLY_TRANSLATING.test(text) && NAMES_TRANSLATING.test(text) && TRANSLATORS_WORK.test(text);
+export const offersTranslation = (text: string): boolean => onlyTranslating(text) && NAMES_TRANSLATING.test(text) && TRANSLATORS_WORK.test(text);
 const EN_PEOPLE =
   "(?:staff|team|guides?|doctors?|nurses?|teachers?|reception|receptionists?|assistants?|customer (?:service|care|support)|call cent(?:re|er)|speakers?|translat[a-z]*|interpret[a-z]*|kindergartens?|schools?|classes)";
 /** The nouns of a school and a class only: "szkolny portal", "szkolenia" and "klasyczne menu" are none. */

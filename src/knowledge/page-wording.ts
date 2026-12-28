@@ -377,7 +377,7 @@ const REFUSAL =
 const REFUSED_BEHIND = / (?:(?:is|are|jest|sa) )?(?:not (?:needed|wanted|required|necessary|planned)|unnecessary|niepotrzebn[a-z]*|zbedn[a-z]*|nie (?:(?:jest|sa) )?(?:potrzebn|planowan|wymagan|konieczn)[a-z]*)$/;
 /** Where and for how long something is refused: it stays refused ("No prices on the site", "Bez opinii na razie"). */
 const REFUSED_WHERE =
-  /(?: (?:(?:on|in|from) (?:(?:the|our|this|new) )*(?:web ?)?(?:site|website|page)|online|yet|for now|now|right now|at the moment|at present|at this stage|at all|please|thanks|thank you|na (?:(?:naszej|tej|nowej) )?stronie(?: (?:internetowej|www))?|w (?:serwisie|witrynie|internecie)|na razie|narazie|poki co|obecnie|teraz|jeszcze|w ogole|na tym etapie|na te chwile))+$/;
+  /(?: (?:(?:on|in|from) (?:(?:the|our|this|new) )*(?:web ?)?(?:site|page)|online|yet|for now|now|right now|at the moment|at present|at this stage|at all|please|thanks|thank you|na (?:(?:naszej|tej|nowej) )?stronie(?: (?:internetowej|www))?|w (?:serwisie|witrynie|internecie)|na razie|narazie|poki co|obecnie|teraz|jeszcze|w ogole|na tym etapie|na te chwile))+$/;
 /** A refusal that names its things behind a colon or a dash: "Not needed: blog". "Zbędne kilogramy" is none. */
 export const NOT_NEEDED_LEAD = /^\s*(?:not\s+(?:needed|wanted|required)|niepotrzebn\p{L}*|zbędn\p{L}*)(?:\s*:\s*|\s+[-–—]\s+)/iu;
 /** What a clause refuses, normalized: "FAQ" of "No FAQ yet"; undefined when it refuses nothing. "Not only weddings" refuses nothing. */
