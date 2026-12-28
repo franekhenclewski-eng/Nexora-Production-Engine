@@ -1,0 +1,301 @@
+import { once } from "node:events";
+import { createServer, type RequestListener, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+
+// How templates/common/harness/planned.ts looks for the pages of nexora.project.json, on a small server with pages written by
+// hand. What the three frameworks build is looked at by `npm run check:projects`.
+interface Block {
+  id: string;
+  form: string | null;
+  needs: string[];
+}
+interface Page {
+  id: string;
+  type: string;
+  linked: boolean;
+  versions: { locale: string; address: string }[];
+  blocks: Block[];
+}
+interface Expected {
+  pages: Page[];
+  everywhere: Block[];
+}
+interface Version {
+  status: number | null;
+  lang: string | null;
+  heading: string | null;
+  linked: boolean | null;
+  noindex: boolean;
+  description: boolean;
+  blocks: { id: string; state: string; form: object | null; needs: string[] }[];
+  entries: { found: number; looked: string[] } | null;
+}
+interface Outcome {
+  found: { versions: Version[]; unplanned: { pages: string[]; forms: string[] } };
+  problems: string[];
+}
+interface Planned {
+  checkPlanned(origin: string, expected: Expected, reached: { all: string[]; linked: string[] | null }): Promise<Outcome>;
+  readExpected(text: string): Expected;
+  startsOf(expected: Expected): string[];
+}
+const { checkPlanned, readExpected, startsOf } = (await import(pathToFileURL(join(process.cwd(), "templates/common/harness/planned.ts")).href)) as Planned;
+
+const servers: Server[] = [];
+afterEach(() => {
+  for (const server of servers.splice(0)) {
+    server.close();
+    server.closeAllConnections();
+  }
+});
+async function serve(listener: RequestListener): Promise<string> {
+  const server = createServer(listener).listen(0, "127.0.0.1");
+  servers.push(server);
+  await once(server, "listening");
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+const NOTICE = `<div data-unfinished="no-content">x</div>`;
+/** The page "team", as it has to be: with one block, a form and what it needs. */
+const FORM = `<section id="ask" data-needs="mail captcha"><div data-unfinished="not-built" data-form="contact-form">x</div></section>`;
+const EVERYWHERE = `<nav id="languages">x</nav>`;
+interface Parts {
+  lang?: string;
+  head?: string;
+  heading?: string;
+  main?: string;
+  footer?: string;
+}
+const html = ({ lang = ` lang="pl"`, head = "<title>x</title>", heading = "<h1>Zespół</h1>", main = `<section id="team">${NOTICE}</section>${FORM}`, footer = EVERYWHERE }: Parts = {}): string =>
+  `<!doctype html><html${lang}><head>${head}</head><body><main id="main">${heading}${main}</main><footer>${footer}</footer></body></html>`;
+
+const TEAM: Page = {
+  id: "team",
+  type: "content",
+  linked: true,
+  versions: [{ locale: "pl", address: "/zespol/" }],
+  blocks: [
+    { id: "team", form: null, needs: [] },
+    { id: "ask", form: "contact-form", needs: ["mail", "captcha"] },
+  ],
+};
+const LANGUAGES: Block = { id: "languages", form: null, needs: [] };
+
+/** Checks a site of these pages, on which links lead to all of them; any other address is answered with 404. */
+async function check(site: Record<string, string>, pages: Page[] = [TEAM], { all = Object.keys(site), linked = all as string[] | null } = {}): Promise<Outcome> {
+  const origin = await serve(({ url = "/" }, response) => {
+    const page = site[url];
+    response.writeHead(page === undefined ? 404 : 200, { "content-type": "text/html" }).end(page);
+  });
+  return checkPlanned(origin, { pages, everywhere: [LANGUAGES] }, { all, linked });
+}
+const where = "team@pl /zespol/";
+
+describe("the check of the planned pages", () => {
+  it("accepts a page with all that belongs to it, and says what is there", async () => {
+    const { found, problems } = await check({ "/zespol/": html() });
+    expect(problems).toEqual([]);
+    expect(found).toEqual({
+      versions: [
+        {
+          page: "team",
+          locale: "pl",
+          address: "/zespol/",
+          status: 200,
+          lang: "pl",
+          heading: "Zespół",
+          linked: true,
+          noindex: false,
+          description: false,
+          blocks: [
+            { id: "team", state: "no-content", form: null, needs: [] },
+            { id: "ask", state: "not-built", form: { id: "contact-form", place: "notice" }, needs: ["mail", "captcha"] },
+            { id: "languages", state: "complete", form: null, needs: [] },
+          ],
+          entries: null,
+        },
+      ],
+      unplanned: { pages: [], forms: [] },
+    });
+  });
+
+  it.each<[string, Parts, string[]]>([
+    ["another language", { lang: ` lang="en"` }, ['its language is "en"']],
+    ["no language", { lang: "" }, ['its language is ""']],
+    ["no title", { head: "" }, ["has no title"]],
+    ["a title only in a drawing", { head: "", heading: "<h1>x</h1><svg><title>x</title></svg>" }, ["has no title"]],
+    ["an empty title", { head: "<title> </title>" }, ["has no title"]],
+    ["no heading", { heading: "" }, ["has 0 headings of the first level, not 1"]],
+    ["a heading without text", { heading: "<h1><b> </b></h1>" }, ["has 0 headings of the first level, not 1"]],
+    ["two headings", { heading: "<h1>x</h1><h1>y</h1>" }, ["has 2 headings of the first level, not 1"]],
+    ["no block", { main: FORM }, ['the block "team" is missing']],
+    ["no block with a form, which gives one line", { main: `<p id="team"></p>` }, ['the block "ask" is missing']],
+    ["a block that only a template holds", { main: `<template><p id="team"></p></template>${FORM}` }, ['the block "team" is missing']],
+    ["a block twice", { main: `<p id="team"></p>${FORM}`, footer: `${EVERYWHERE}<p id="team"></p><p id="team"></p>` }, ['the block "team" is there 3 times']],
+    ["a block outside <main>", { main: FORM, footer: `<p id="team"></p>${EVERYWHERE}` }, ['the block "team" is not in <main>']],
+    ["no block that stands on every page", { footer: "" }, ['the block "languages" is missing']],
+    ["an unknown state", { main: `<p id="team" data-unfinished="nearly"></p>${FORM}` }, ['the block "team" has the unknown state "nearly"']],
+    ["the state of what is finished", { main: `<p id="team" data-unfinished="complete"></p>${FORM}` }, ['the block "team" has the unknown state "complete"']],
+    ["no form", { main: `<p id="team"></p><p id="ask" data-needs="mail captcha"></p>` }, ['the form "contact-form" is missing in the block "ask"']],
+    ["the form in another block", { main: `<p id="team" data-form="contact-form"></p><p id="ask" data-needs="mail captcha"></p>` }, ['the form "contact-form" is missing in the block "ask"']],
+    ["no word of what it needs", { main: `<p id="team"></p><p id="ask"><b data-form="contact-form"></b></p>` }, ['the block "ask" does not name what it needs: mail captcha']],
+    ["what it needs in another order", { main: `<p id="team"></p><p id="ask" data-needs="captcha mail"><b data-form="contact-form"></b></p>` }, ['the block "ask" does not name what it needs: mail captcha']],
+    ["a need that the block does not have", { main: `<p id="team" data-needs="mail"></p>${FORM}` }, ['the block "team" does not name what it needs: nothing']],
+  ])("finds %s", async (_name, parts, problems) => {
+    expect((await check({ "/zespol/": html(parts) })).problems).toEqual(problems.map((problem) => `${where}: ${problem}`));
+  });
+
+  it("names every version that is not there, with one line for each and in the order of the list", async () => {
+    const versions = Array.from({ length: 9 }, (_, index) => ({ locale: "pl", address: `/${index}/` }));
+    const { found, problems } = await check({ "/4/": html() }, [{ ...TEAM, versions }], { linked: [] });
+    expect(problems).toEqual(versions.map(({ address }) => `team@pl ${address}: ${address === "/4/" ? "no link leads to it from a start page" : "answered with status 404, not 200"}`));
+    expect(found.versions.map(({ status }) => status)).toEqual([404, 404, 404, 404, 200, 404, 404, 404, 404]);
+  });
+
+  it("takes a redirect for no page, and names an address without an answer", async () => {
+    const origin = await serve((request, response) => {
+      if (request.url === "/zespol/") response.writeHead(308, { location: "/team/" }).end();
+      else if (request.url === "/team/") response.writeHead(200, { "content-type": "text/html" }).end(html());
+      else request.destroy();
+    });
+    const page = { ...TEAM, versions: [...TEAM.versions, { locale: "en", address: "/en/team/" }] };
+    const { found, problems } = await checkPlanned(origin, { pages: [page], everywhere: [] }, { all: [], linked: null });
+    expect(problems).toEqual([`${where}: answered with status 308, not 200`, expect.stringMatching(/^team@en \/en\/team\/: no answer \(.*(?:closed|ECONNRESET)/)]);
+    expect(found.versions.map(({ status, blocks }) => [status, blocks])).toEqual([[308, []], [null, []]]);
+  });
+
+  it("wants a link only to the pages that have to have one, and only when it is known what links lead to", async () => {
+    const site = { "/zespol/": html() };
+    expect((await check(site, [TEAM], { linked: [] })).problems).toEqual([`${where}: no link leads to it from a start page`]);
+    const unlinked = await check(site, [{ ...TEAM, linked: false }], { linked: [] });
+    expect([unlinked.problems, unlinked.found.versions[0]?.linked]).toEqual([[], false]);
+    const untold = await check(site, [TEAM], { linked: null });
+    expect([untold.problems, untold.found.versions[0]?.linked]).toEqual([[], null]);
+    // A link can ask for more than the page alone.
+    expect((await check(site, [TEAM], { linked: ["/zespol/?from=home"] })).problems).toEqual([]);
+  });
+
+  it("compares the language without regard to capital letters", async () => {
+    expect((await check({ "/zespol/": html({ lang: ` lang="PL"` }) })).problems).toEqual([]);
+  });
+
+  it("counts the worst of two states, and the form itself before a notice about it", async () => {
+    const main = `<section id="team"><p data-unfinished="draft"></p><p data-unfinished="unsupported"></p><p data-unfinished="needs-configuration"></p></section>
+      <section id="ask" data-needs=" mail  captcha "><p data-form="contact-form" data-unfinished="needs-configuration"></p><form data-form="contact-form"></form></section>`;
+    const { found, problems } = await check({ "/zespol/": html({ main }) });
+    expect(problems).toEqual([]);
+    expect(found.versions[0]?.blocks.slice(0, 2)).toEqual([
+      { id: "team", state: "unsupported", form: null, needs: [] },
+      { id: "ask", state: "needs-configuration", form: { id: "contact-form", place: "form" }, needs: ["mail", "captcha"] },
+    ]);
+  });
+
+  it("reads the heading as one line, whether search engines may list the page, and its description", async () => {
+    const parts = { head: `<title>x</title><meta name="Robots" content="nofollow,NoIndex"><meta name="description" content="x">`, heading: `<h1>\n  <bdi>Nasz <!-- -->zespół</bdi>\n  <style>b {}</style> ${"x".repeat(300)}</h1>` };
+    const { found, problems } = await check({ "/zespol/": html(parts) });
+    expect(problems).toEqual([]);
+    expect(found.versions[0]).toMatchObject({ noindex: true, description: true, heading: `Nasz zespół ${"x".repeat(188)}` });
+    const without = { head: `<title>x</title><meta name="robots" content="index, max-snippet:20"><meta name="description" content=" ">` };
+    expect((await check({ "/zespol/": html(without) })).found.versions[0]).toMatchObject({ noindex: false, description: false });
+  });
+
+  it("lists pages and forms that nobody has planned, which is no mistake", async () => {
+    const extra = html({ main: "", footer: `<form data-form="survey"></form>` });
+    const site = { "/zespol/": html({ footer: `${EVERYWHERE}<form data-form="survey"></form><b data-form="contact-form"></b><b data-form="order"></b>` }), "/new/": extra, "/404/": extra, "/_not-found/": extra };
+    const { found, problems } = await check(site, [TEAM], { all: [...Object.keys(site), "/new/?page=2", "/no-such-folder/no-such-page.html", "/en/no-such-page/"], linked: null });
+    expect(problems).toEqual([]);
+    expect(found.unplanned).toEqual({ pages: ["/new/"], forms: ["order", "survey"] });
+    const many = Object.fromEntries(Array.from({ length: 60 }, (_, index) => [`/${index}/`, extra]));
+    expect((await check({ ...many, "/zespol/": html() })).found.unplanned.pages).toHaveLength(40);
+  });
+
+  it("asks for a page whose address has letters that a browser encodes", async () => {
+    const encoded = "/zesp%C3%B3%C5%82/";
+    const { found, problems } = await check({ [encoded]: html() }, [{ ...TEAM, versions: [{ locale: "pl", address: "/zespół/" }] }]);
+    expect([problems, found.unplanned.pages]).toEqual([[], []]);
+  });
+
+  it("reads a page of a thousand blocks, and repeats of no text more than the result can hold", async () => {
+    const ids = Array.from({ length: 1000 }, (_, index) => `b-${index}`);
+    const main = ids.map((id) => `<section id="${id}" data-needs="${"n ".repeat(id === "b-0" ? 60 : 0)}">${NOTICE}</section>`).join("");
+    const page = { ...TEAM, blocks: ids.map((id) => ({ id, form: null, needs: [] })) };
+    const { found, problems } = await check({ "/zespol/": html({ main: `${main}<p id="x" data-form="${"f".repeat(300)}"></p>`, lang: ` lang="${"l".repeat(300)}"` }) }, [page]);
+    expect(problems).toEqual([`${where}: its language is "${"l".repeat(200)}"`, `${where}: the block "b-0" does not name what it needs: nothing`]);
+    expect(found.versions[0]?.blocks).toHaveLength(1001);
+    expect(found.versions[0]?.blocks[0]?.needs).toHaveLength(50);
+    expect([found.versions[0]?.lang?.length, found.unplanned.forms[0]?.length]).toEqual([100, 100]);
+  });
+});
+
+describe("the page of an entry", () => {
+  const POST: Page = { id: "post", type: "entry", linked: true, versions: [{ locale: "pl", address: "/blog/:entry/" }], blocks: [{ id: "post", form: null, needs: [] }] };
+  const post = (state = "") => html({ main: `<p id="post"${state && ` data-unfinished="${state}"`}></p>` });
+
+  it("is not missing while there is no entry", async () => {
+    // Neither a further page of the list, nor what lies deeper, nor the list itself is one.
+    const { found, problems } = await check({ "/blog/2/": post() }, [POST], { all: ["/blog/", "/blog/2/", "/blog/a/b/", "/blog/a.html", "/blog/A/", "/blogs/a/"] });
+    expect(problems).toEqual([]);
+    expect(found.versions[0]).toEqual({
+      page: "post", locale: "pl", address: "/blog/:entry/", status: null, lang: null, heading: null, linked: null, noindex: false, description: false, blocks: [], entries: { found: 0, looked: [] },
+    });
+    expect(found.unplanned.pages).toEqual([]);
+  });
+
+  it("is that of the only entry", async () => {
+    const { found, problems } = await check({ "/blog/one/": post("draft") }, [POST]);
+    expect(problems).toEqual([]);
+    expect(found.versions[0]).toMatchObject({ status: 200, heading: "Zespół", linked: true, entries: { found: 1, looked: ["/blog/one/"] } });
+    expect(found.versions[0]?.blocks[0]).toMatchObject({ id: "post", state: "draft" });
+    expect(found.unplanned.pages).toEqual([]);
+  });
+
+  it("is looked at in the first, the last and the longest of five, and the worst one counts", async () => {
+    const site = { "/blog/one/": post(), "/blog/two/": "", "/blog/the-longest-3/": post("no-content"), "/blog/four/": "", "/blog/five/": post("draft") };
+    const { found, problems } = await check(site, [POST]);
+    expect(problems).toEqual([]);
+    expect(found.versions[0]?.entries).toEqual({ found: 5, looked: ["/blog/one/", "/blog/five/", "/blog/the-longest-3/"] });
+    expect(found.versions[0]?.blocks[0]?.state).toBe("no-content");
+    expect(found.unplanned.pages).toEqual([]);
+  });
+
+  it("names the entry in which something is missing", async () => {
+    const site = { "/blog/one/": post("unsupported"), "/blog/two/": html({ main: "" }) };
+    const { found, problems } = await check(site, [POST], { all: [...Object.keys(site), "/blog/gone/"], linked: ["/blog/one/", "/blog/two/"] });
+    // "gone" is the last one, and has the longest id.
+    expect(problems).toEqual(["post@pl /blog/gone/: answered with status 404, not 200"]);
+    expect(found.versions[0]).toMatchObject({ status: 404, blocks: [] });
+    const { found: both, problems: missing } = await check(site, [POST]);
+    expect(missing).toEqual(['post@pl /blog/two/: the block "post" is missing']);
+    expect(both.versions[0]?.blocks.map(({ id }) => id)).toEqual(["languages"]);
+  });
+
+  it("is not a planned page whose address looks like one", async () => {
+    const team = { ...TEAM, versions: [{ locale: "pl", address: "/blog/zespol/" }] };
+    const { found, problems } = await check({ "/blog/zespol/": html(), "/blog/one/": post() }, [team, POST]);
+    expect(problems).toEqual([]);
+    expect(found.versions[1]?.entries).toEqual({ found: 1, looked: ["/blog/one/"] });
+  });
+});
+
+describe("the list of the pages in nexora.project.json", () => {
+  const read = (change: object) => readExpected(JSON.stringify({ schemaVersion: 2, pages: [TEAM], everywhere: [], ...change }));
+
+  it("is read, with the start pages of every language", () => {
+    const home = { ...TEAM, id: "home", type: "home", versions: [{ locale: "pl", address: "/" }, { locale: "en", address: "/en/" }] };
+    expect(startsOf(read({ pages: [home, TEAM] }))).toEqual(["/", "/en/"]);
+  });
+
+  it.each<[string, object, string]>([
+    ["no pages", { pages: [] }, 'no list of "pages"'],
+    ["a page of the version before", { pages: [TEAM, { id: "old", type: "content", versions: TEAM.versions, blocks: ["old"], forms: [] }] }, 'the page "old" needs'],
+    ["a page that is none", { pages: [null] }, "the page number 1 needs"],
+    ["an address without its slashes", { pages: [{ ...TEAM, versions: [{ locale: "pl", address: "zespol" }] }] }, 'the page "team" needs'],
+    ["no blocks of every page", { everywhere: undefined }, '"everywhere"'],
+    ["blocks of every page as ids", { everywhere: ["languages"] }, '"everywhere"'],
+  ])("is refused with %s", (_name, change, message) => {
+    expect(() => read(change)).toThrow(message);
+  });
+});

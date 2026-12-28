@@ -17,6 +17,10 @@ export interface Resource {
   redirect?: string | undefined;
   /** The other addresses that the resource refers to, as written. */
   references: string[];
+  /** Those of them that a visitor can use: links, forms that ask for a page, and where the page leads after a while. */
+  ways?: string[];
+  /** The addresses that the page gives itself in <link rel="canonical">, as written. */
+  canonical?: string[];
   /** What the addresses are relative to, where the page says so. */
   base?: string | undefined;
   /** The ids that a fragment can point to; only an HTML page has them. */
@@ -35,6 +39,11 @@ export interface LinkReport {
   /** For a person to look at. They are not opened: another site being down is no defect of this one. */
   external: string[];
   problems: Problem[];
+  /**
+   * The addresses that a visitor reaches from the start pages, these included. Null when nobody has named the start pages, and when
+   * the check has stopped at its limit.
+   */
+  linked: string[] | null;
 }
 
 /**
@@ -47,7 +56,7 @@ export const UNKNOWN = "/no-such-folder/no-such-page.html";
 export const MAX_ADDRESSES = 5000;
 /** Browsers give up after 20. */
 const MAX_REDIRECTS = 20;
-const TIMEOUT_S = 30;
+export const TIMEOUT_S = 30;
 /**
  * What a browser would run, or once did, instead of opening a page: also a page in the address itself, even one to download, which
  * belongs in a file. An SVG can run code in a frame too, but is left out, as it is a usual picture.
@@ -63,14 +72,22 @@ const addressAttributes = /^(?:[^-]+ (?:href|src)|video poster|object data)$/;
 const sourceSetAttributes = /^[^-]+ (?:srcset|imagesrcset)$/;
 const addressMetadata = /^(?:og:(?:image|url)|twitter:image)$/i;
 
-/** Follows every internal link, starting from the pages that the build made, and reports the broken ones. */
-export async function checkLinks({ origin, pages }: Site, load = loadResource): Promise<LinkReport> {
+/**
+ * Follows every internal link, starting from the pages that the build made, and reports the broken ones. `starts` are the addresses
+ * of the start page in each language.
+ */
+export async function checkLinks({ origin, pages }: Site, load = loadResource, starts?: readonly string[]): Promise<LinkReport> {
   const resources = new Map<string, Resource>();
+  /** The servers under which the site will be found, as its pages say. */
+  const own = new Set<string>();
+  /** An address on such a server is one of this site. */
+  const toHere = (url: URL | null): URL | null => (url && own.has(url.origin) ? new URL(origin + url.pathname + url.search + url.hash) : url);
   /** At its limit the check has left out an address. */
   let isCut = false;
   const links = [...pages, UNKNOWN].map((page) => ({ from: "the build", to: page, target: URL.parse(page, origin) }));
 
-  const visit = async (url: URL | null, unknown = url?.pathname === UNKNOWN): Promise<void> => {
+  const visit = async (target: URL | null, unknown = target?.pathname === UNKNOWN): Promise<void> => {
+    const url = toHere(target);
     if (url?.origin !== origin) return;
     const address = withoutFragment(url);
     if (resources.has(address)) return;
@@ -83,17 +100,23 @@ export async function checkLinks({ origin, pages }: Site, load = loadResource): 
     // The page for unknown addresses is read once, not again at each broken link.
     if (status >= 400 && !unknown) resource = { status, references: [] };
     resources.set(address, resource);
+    for (const server of findOwnServers(resource, url)) own.add(server);
     for (const to of new Set(resource.references)) {
       links.push({ from: address.slice(origin.length), to, target: resolve(to, resource, address) });
     }
     if (resource.redirect !== undefined) await visit(resolve(resource.redirect, resource, address), unknown);
   };
-  // The list grows while the loop runs: each new resource adds its own links.
-  for (const { target } of links) await visit(target);
+  // Once more when a page has named a server of the site: a link to it can stand on a page that was read before.
+  for (let known = -1; known < own.size; ) {
+    known = own.size;
+    // The list grows while the loop runs: each new resource adds its own links.
+    for (const { target } of links) await visit(target);
+  }
 
   const external = new Set<string>();
   /** What a visitor meets at an address, after every redirect. A redirect without a fragment keeps the one it was given. */
-  const findProblem = (target: URL | null, passed: readonly string[] = [], unknown = target?.pathname === UNKNOWN): string | undefined => {
+  const findProblem = (to: URL | null, passed: readonly string[] = [], unknown = to?.pathname === UNKNOWN): string | undefined => {
+    const target = toHere(to);
     if (!target) return "not a valid address";
     if (unknown && target.origin !== origin) return "no such page, but sent on to another site, not answered with status 404";
     if (target.origin !== origin) {
@@ -124,10 +147,26 @@ export async function checkLinks({ origin, pages }: Site, load = loadResource): 
     return problem ? [{ from, to, problem }] : [];
   });
 
+  const findLinked = (from: readonly string[]): string[] => {
+    const reached = new Set<string>();
+    const targets = from.map((start) => URL.parse(start, origin));
+    // This list grows, too.
+    for (const target of targets) {
+      const url = toHere(target);
+      const address = url ? withoutFragment(url) : "";
+      const resource = resources.get(address);
+      if (!resource || reached.has(address)) continue;
+      reached.add(address);
+      const { ways = [], redirect } = resource;
+      for (const to of redirect === undefined ? ways : [...ways, redirect]) targets.push(resolve(to, resource, address));
+    }
+    return [...reached].map((address) => address.slice(origin.length));
+  };
+
   const found = [...resources]
     .filter(([, { ids, redirect }]) => ids && redirect === undefined)
     .map(([address]) => address.slice(origin.length));
-  if (!isCut) return { pages: found, external: [...external].sort(), problems };
+  if (!isCut) return { pages: found, external: [...external].sort(), problems, linked: starts ? findLinked(starts) : null };
   const last = [...resources.keys()].slice(-3).map((address) => address.slice(origin.length));
   problems.unshift({
     from: `the first ${MAX_ADDRESSES} addresses`,
@@ -135,7 +174,17 @@ export async function checkLinks({ origin, pages }: Site, load = loadResource): 
     problem: "the check stopped here; do these pages link to one another without end? If not, raise MAX_ADDRESSES in harness/links.ts",
   });
   // The pages of the build have an end.
-  return { pages, external: [...external].sort(), problems };
+  return { pages, external: [...external].sort(), problems, linked: null };
+}
+
+/** The servers that a page names for its own address. One that it names for another page can be a site from which its text comes. */
+function findOwnServers({ canonical = [], base }: Resource, { href, pathname }: URL): string[] {
+  const withoutSlash = (path: string): string => path.replace(/\/$/, "");
+  return canonical
+    .flatMap((to) => resolve(to, { base }, href) ?? [])
+    // An address of this computer stays the mistake that it is.
+    .filter((url) => /^https?:$/.test(url.protocol) && !THIS_COMPUTER.test(url.hostname) && withoutSlash(url.pathname) === withoutSlash(pathname))
+    .map((url) => url.origin);
 }
 
 function findAnswerProblem({ hash }: URL, { status = 0, failure, redirect, ids }: Resource, unknown: boolean): string | undefined {
@@ -149,11 +198,12 @@ function findAnswerProblem({ hash }: URL, { status = 0, failure, redirect, ids }
   return "no element of the page has this id";
 }
 
-function resolve(to: string, { base = "" }: Resource, address: string): URL | null {
+function resolve(to: string, { base = "" }: Pick<Resource, "base">, address: string): URL | null {
   return URL.parse(to, URL.parse(base, address) ?? address);
 }
 
-function reasonOf(error: unknown): string {
+/** Why there was no answer. */
+export function reasonOf(error: unknown): string {
   if (!(error instanceof Error)) return `no answer (${String(error)})`;
   // The message of fetch is always "fetch failed"; the cause says more.
   return error.name === "TimeoutError" ? `no answer within ${TIMEOUT_S} s` : `no answer (${String(error.cause ?? error)})`;
@@ -174,9 +224,15 @@ async function loadResource(address: string): Promise<Resource> {
 
 export function readPage(html: string): Omit<Resource, "status" | "failure"> {
   const references: string[] = [];
+  const ways: string[] = [];
+  const canonical: string[] = [];
   const ids = new Set<string>();
   let base: string | undefined;
   let redirect: string | undefined;
+  const addWay = (to: string): void => {
+    references.push(to);
+    ways.push(to);
+  };
   /** The method of each form with an id: a button can name its form, before or behind it. */
   const forms = new Map<string, string>();
   const buttons: { action: string; form?: string | undefined; method?: string | undefined; around?: string | undefined }[] = [];
@@ -190,6 +246,7 @@ export function readPage(html: string): Omit<Resource, "status" | "failure"> {
       else {
         for (const [name, value] of attributes) {
           if (name === "id" || (name === "name" && tagName === "a")) ids.add(value);
+          else if (/^(?:a|area) href$/.test(`${tagName} ${name}`)) addWay(value.trim());
           else if (addressAttributes.test(`${tagName} ${name}`)) references.push(value.trim());
           else if (sourceSetAttributes.test(`${tagName} ${name}`)) references.push(...readSourceSet(value));
           else if (name === "style") references.push(...readStylesheet(value));
@@ -199,10 +256,11 @@ export function readPage(html: string): Omit<Resource, "status" | "failure"> {
         around = attributes.get("method") ?? "get";
         const [id, action] = [attributes.get("id"), attributes.get("action")];
         if (id !== undefined && !forms.has(id)) forms.set(id, around);
-        if (action !== undefined && isLink(action, around)) references.push(action.trim());
+        if (action !== undefined && isLink(action, around)) addWay(action.trim());
       }
       const action = attributes.get("formaction");
       if (action !== undefined) buttons.push({ action: action.trim(), form: attributes.get("form"), method: attributes.get("formmethod"), around });
+      if (tagName === "link" && /(?:^|\s)canonical(?:\s|$)/i.test(attributes.get("rel") ?? "")) canonical.push(attributes.get("href") ?? "");
       if (tagName === "meta") {
         const content = attributes.get("content") ?? "";
         if (addressMetadata.test(attributes.get("property") ?? attributes.get("name") ?? "")) references.push(content.trim());
@@ -210,7 +268,7 @@ export function readPage(html: string): Omit<Resource, "status" | "failure"> {
           const { delay = "", next = "" } = readRefresh(content);
           // After a while, the visitor has seen this page too; and with scripting, one in a <noscript> does nothing.
           if (next && Number(delay) === 0 && !scriptless) redirect ??= next;
-          else if (next) references.push(next);
+          else if (next) addWay(next);
         }
       }
     }
@@ -225,9 +283,9 @@ export function readPage(html: string): Omit<Resource, "status" | "failure"> {
   for (const { action, form, method, around } of buttons) {
     const ofForm = form === undefined ? around : forms.get(form);
     // A button without a form does nothing.
-    if (ofForm !== undefined && isLink(action, method ?? ofForm)) references.push(action);
+    if (ofForm !== undefined && isLink(action, method ?? ofForm)) addWay(action);
   }
-  return { references, ids, base, redirect };
+  return { references, ways, canonical, ids, base, redirect };
 }
 
 /**

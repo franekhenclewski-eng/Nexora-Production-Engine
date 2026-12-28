@@ -2,12 +2,19 @@
  * Checks that the project keeps its secrets and its guard rails. It uses nothing but Node and Git, so it needs no install.
  *   node harness/project.ts            every file under version control, and the guard rails
  *   node harness/project.ts --staged   the files of the commit being made (.githooks/pre-commit)
- * No message repeats a value that was found.
+ * The first one also writes its findings to .harness/project.json. No message repeats a value that was found.
  */
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { devNull } from "node:os";
 import { basename, resolve } from "node:path";
+
+/** What a problem is about, for a program that reads it. "unreadable": something could not be looked at. */
+export type FindingKind = "secret" | "environment-file" | "guard-rail" | "repository" | "unreadable";
+export interface Finding {
+  kind: FindingKind;
+  message: string;
+}
 
 /** Known forms only: a secret without one of them is found by its name, or not at all. */
 const SECRETS: readonly (readonly [string, RegExp])[] = [
@@ -46,12 +53,12 @@ const HOOKS = [".githooks/pre-commit", ".githooks/pre-push"];
 
 process.chdir(resolve(import.meta.dirname, ".."));
 const staged = process.argv.includes("--staged");
-const problems: string[] = [];
+const findings: Finding[] = [];
 
 /** The files under version control, as the next commit would hold them. */
 const files = new Map<string, { mode: string; object: string }>();
 if (git(["rev-parse", "--show-prefix"])?.toString().trim() !== "") {
-  problems.push("this folder is no Git repository of its own");
+  report("repository", "this folder is no Git repository of its own");
 } else {
   for (const entry of (git(["ls-files", "--stage", "-z"]) ?? "").toString().split("\0").filter(Boolean)) {
     const [mode = "", object = ""] = entry.split(" ", 2);
@@ -60,16 +67,24 @@ if (git(["rev-parse", "--show-prefix"])?.toString().trim() !== "") {
 }
 
 const changed = staged ? git(["diff", "--cached", "--name-only", "--no-renames", "--diff-filter=d", "-z"])?.toString().split("\0") : [...files.keys()];
-if (changed === undefined) problems.push("Git cannot list the files of the commit");
+if (changed === undefined) report("repository", "Git cannot list the files of the commit");
 checkFiles((changed ?? []).filter(Boolean));
 checkIgnored();
 if (!staged) checkGuardRails();
 
-if (problems.length > 0) {
-  console.error(`Project check failed:\n${problems.map((problem) => `  - ${problem}`).join("\n")}`);
+if (!staged) {
+  mkdirSync(".harness", { recursive: true });
+  writeFileSync(".harness/project.json", `${JSON.stringify({ findings }, null, 2)}\n`);
+}
+if (findings.length > 0) {
+  console.error(`Project check failed:\n${findings.map(({ message }) => `  - ${message}`).join("\n")}`);
   process.exit(1);
 }
 console.log("Project check passed.");
+
+function report(kind: FindingKind, message: string): void {
+  findings.push({ kind, message });
+}
 
 /** Runs Git in the project; undefined when it fails. */
 function git(args: string[], input = ""): Buffer | undefined {
@@ -81,13 +96,13 @@ function checkFiles(names: string[]): void {
   const readable: string[] = [];
   for (const file of names) {
     const name = basename(file).toLowerCase();
-    if (name.startsWith(".env") && name !== ".env.example") problems.push(`${file}: a local environment file must not be committed`);
+    if (name.startsWith(".env") && name !== ".env.example") report("environment-file", `${file}: a local environment file must not be committed`);
     // 160000 is another repository inside this one; its files are not part of the commit.
     else if (files.get(file)?.mode !== "160000") readable.push(file);
   }
   for (const [file, content] of readFiles(readable)) {
     if (content) checkText(file, readText(content));
-    else problems.push(`${file}: Git cannot show it, so it was not checked`);
+    else report("unreadable", `${file}: Git cannot show it, so it was not checked`);
   }
 }
 
@@ -114,12 +129,12 @@ function checkText(file: string, text: string): void {
   if (name === ".env.example") {
     for (const line of text.split(/\r?\n/)) {
       const [, variable, value = ""] = /^\s*(?:export\s+)?([A-Za-z_]\w*)\s*=\s*(.*)$/.exec(line) ?? [];
-      if (variable !== undefined && !/^(?:|""|''|#.*)$/.test(value.trim())) problems.push(`${file}: ${variable} has a value; describe it in a comment and leave it empty`);
+      if (variable !== undefined && !/^(?:|""|''|#.*)$/.test(value.trim())) report("secret", `${file}: ${variable} has a value; describe it in a comment and leave it empty`);
     }
   }
-  for (const [what, form] of SECRETS) if (form.test(text)) problems.push(`${file}: seems to hold ${what}`);
+  for (const [what, form] of SECRETS) if (form.test(text)) report("secret", `${file}: seems to hold ${what}`);
   // The packages in it are named like secrets too, next to hashes that look like anything.
-  if (name !== "package-lock.json" && holdsNamedSecret(text)) problems.push(`${file}: seems to hold a value under a secret name; write a made-up one like "example-key-1", and rename what is no secret`);
+  if (name !== "package-lock.json" && holdsNamedSecret(text)) report("secret", `${file}: seems to hold a value under a secret name; write a made-up one like "example-key-1", and rename what is no secret`);
 }
 
 function holdsNamedSecret(text: string): boolean {
@@ -161,26 +176,26 @@ function checkIgnored(): void {
   for (const file of ENV_FILES) {
     // Not the ignore files of this computer's user or of this clone, which no other clone has. A rule with "!" takes a file back.
     const rule = git(["-c", `core.excludesFile=${devNull}`, "check-ignore", "--no-index", "-v", file])?.toString() ?? "";
-    if (!/^\.gitignore:\d+:[^!]/.test(rule)) problems.push(`.gitignore must cover ${file}`);
+    if (!/^\.gitignore:\d+:[^!]/.test(rule)) report("guard-rail", `.gitignore must cover ${file}`);
   }
 }
 
 function checkGuardRails(): void {
-  if (!files.has("package.json")) problems.push("package.json is not under version control: run `git add .`");
+  if (!files.has("package.json")) report("repository", "package.json is not under version control: run `git add .`");
   for (const file of [".env.example", ".gitignore", ".claude/settings.json", ".github/workflows/ci.yml", ...HOOKS, "nexora.project.json"]) {
-    if (!files.has(file)) problems.push(`${file} is not under version control: run \`git add -f ${file}\``);
+    if (!files.has(file)) report("guard-rail", `${file} is not under version control: run \`git add -f ${file}\``);
   }
   for (const file of HOOKS) {
-    if (files.get(file)?.mode === "100644") problems.push(`${file} is not executable, so Git would skip it: run \`git update-index --chmod=+x ${file}\``);
+    if (files.get(file)?.mode === "100644") report("guard-rail", `${file} is not executable, so Git would skip it: run \`git update-index --chmod=+x ${file}\``);
   }
   const settings = readJson<{ permissions?: { deny?: string[] } }>(".claude/settings.json");
   for (const rule of settings ? DENIED : []) {
-    if (!settings?.permissions?.deny?.includes(rule)) problems.push(`.claude/settings.json must deny ${rule}`);
+    if (!settings?.permissions?.deny?.includes(rule)) report("guard-rail", `.claude/settings.json must deny ${rule}`);
   }
   readJson("nexora.project.json");
   // A clone does not take this setting along. In CI nobody commits.
   if (!process.env.CI && git(["config", "--get", "core.hooksPath"])?.toString().trim() !== ".githooks") {
-    problems.push("the Git hooks are off in this clone: run `npm run setup`");
+    report("guard-rail", "the Git hooks are off in this clone: run `npm run setup`");
   }
 }
 
@@ -188,7 +203,7 @@ function readJson<Content>(file: string): Content | undefined {
   try {
     return JSON.parse(readFileSync(file, "utf8")) as Content;
   } catch {
-    problems.push(`${file} is missing or not JSON`);
+    report("unreadable", `${file} is missing or not JSON`);
     return undefined;
   }
 }

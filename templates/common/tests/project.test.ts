@@ -37,6 +37,85 @@ function refused(texts: readonly (string | Buffer)[]): number[] {
   return found.sort((a, b) => a - b);
 }
 
+describe("the check of the whole project", { timeout: 60_000 }, () => {
+  /** What the check says about a folder with these files under version control; one that is null is not there. */
+  function checkFiles(files: Record<string, string | null>): { stderr: string; status: number | null; findings: { kind: string; message: string }[] } {
+    expect(refused([])).toEqual([]);
+    for (const [file, text] of Object.entries(files)) {
+      if (text === null) continue;
+      mkdirSync(join(folder, file, ".."), { recursive: true });
+      writeFileSync(join(folder, file), text);
+    }
+    runIn(folder, "git", ["add", "-Af", "."]);
+    const { stderr, status } = runIn(folder, process.execPath, ["harness/project.ts"]);
+    return { stderr, status, ...(JSON.parse(readFileSync(join(folder, ".harness/project.json"), "utf8")) as { findings: { kind: string; message: string }[] }) };
+  }
+  const DENIED = ["Bash(git push --force*)", "Bash(git push * --force*)", "Bash(git reset --hard*)", ...["", ".local", ".development", ".test", ".production"].map((name) => `Read(./.env${name})`)];
+  const GUARDS = {
+    "package.json": `{ "type": "module" }`,
+    ".env.example": "CONTENT_TOKEN=\n",
+    ".gitignore": ".env*\n!.env.example\n.harness/\n",
+    ".claude/settings.json": JSON.stringify({ permissions: { deny: DENIED } }),
+    ".github/workflows/ci.yml": "",
+    ".githooks/pre-commit": "",
+    ".githooks/pre-push": "",
+    "nexora.project.json": "{}",
+  };
+
+  it("writes down that it found nothing", () => {
+    vi.stubEnv("CI", "1");
+    checkFiles(GUARDS);
+    runIn(folder, "git", ["update-index", "--chmod=+x", ".githooks/pre-commit", ".githooks/pre-push"]);
+    expect(runIn(folder, process.execPath, ["harness/project.ts"])).toMatchObject({ status: 0, stdout: "Project check passed.\n" });
+    expect(JSON.parse(readFileSync(join(folder, ".harness/project.json"), "utf8"))).toEqual({ findings: [] });
+    vi.unstubAllEnvs();
+  });
+
+  it("writes down each finding with its kind, in the words that it prints", () => {
+    vi.stubEnv("CI", "");
+    const { stderr, status, findings } = checkFiles({
+      ...GUARDS,
+      "package.json": null,
+      "a.txt": `CONTENT_TOKEN=${VALUE}`,
+      "b.txt": "-----BEGIN PRIVATE" + " KEY-----",
+      ".env.example": "CONTENT_TOKEN=x\n",
+      ".env.local": "",
+      ".gitignore": ".harness/\n.env\n.env.local\n.env.development\n.env.test\n",
+      ".claude/settings.json": JSON.stringify({ permissions: { deny: DENIED.slice(1) } }),
+      ".github/workflows/ci.yml": null,
+      "nexora.project.json": "{",
+    });
+    vi.unstubAllEnvs();
+    expect(status).toBe(1);
+    expect(stderr).toBe(`Project check failed:\n${findings.map(({ message }) => `  - ${message}\n`).join("")}`);
+    expect(stderr).not.toContain(VALUE);
+    const byKind = Object.groupBy(findings, ({ kind }) => kind);
+    expect(Object.fromEntries(Object.entries(byKind).map(([kind, found = []]) => [kind, found.map(({ message }) => message.split(/[:;,]/)[0])]))).toEqual({
+      secret: [".env.example", "a.txt", "b.txt"],
+      "environment-file": [".env.local"],
+      "guard-rail": [
+        ".gitignore must cover .env.production",
+        ".github/workflows/ci.yml is not under version control",
+        ".githooks/pre-commit is not executable",
+        ".githooks/pre-push is not executable",
+        ".claude/settings.json must deny Bash(git push --force*)",
+        "the Git hooks are off in this clone",
+      ],
+      repository: ["package.json is not under version control"],
+      unreadable: ["nexora.project.json is missing or not JSON"],
+    });
+  });
+
+  it("knows a folder without a repository of its own, and writes nothing down for a commit", () => {
+    expect(refused([])).toEqual([]);
+    expect(readdirSync(folder)).not.toContain(".harness");
+    rmSync(join(folder, ".git"), { recursive: true });
+    runIn(folder, process.execPath, ["harness/project.ts"]);
+    const { findings } = JSON.parse(readFileSync(join(folder, ".harness/project.json"), "utf8")) as { findings: object[] };
+    expect(findings[0]).toEqual({ kind: "repository", message: "this folder is no Git repository of its own" });
+  });
+});
+
 describe("the check of a commit", { timeout: 60_000 }, () => {
   it("refuses a value under a secret name, however it is written", () => {
     const texts = [

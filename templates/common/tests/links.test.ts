@@ -11,11 +11,12 @@ import { pagesIn, refuseBasePath, serveFolder } from "../harness/pages.ts";
 const origin = "http://site.test";
 
 /** Checks a site that consists of the given HTML and other answers; every other address answers with 404. */
-function check(site: Record<string, string | Resource>, pages = ["/"]) {
-  return checkLinks({ origin, pages }, async (address) => {
+function check(site: Record<string, string | Resource>, pages = ["/"], starts?: string[]) {
+  const load = async (address: string) => {
     const answer = site[address.slice(origin.length)] ?? { status: 404, references: [] };
     return typeof answer === "string" ? { status: 200, ...readPage(answer) } : answer;
-  });
+  };
+  return checkLinks({ origin, pages }, load, starts);
 }
 
 /** An answer that sends the visitor on. */
@@ -29,7 +30,7 @@ describe("checkLinks", () => {
       "/": `<a href="/de/#%C3%BCber">Über</a><a href="#top">Up</a><a href="/de/#:~:text=x">Text</a>`,
       "/de/": `<h2 id="über">Über</h2>`,
     });
-    expect(report).toEqual({ pages: ["/", "/de/"], external: [], problems: [] });
+    expect(report).toEqual({ pages: ["/", "/de/"], external: [], problems: [], linked: null });
   });
 
   it("finds a missing page, a missing file, a missing id and a malformed address", async () => {
@@ -179,6 +180,80 @@ describe("checkLinks", () => {
     const { external, problems } = await check({ "/": `<a href="${address}">x</a>` });
     expect(external).toEqual([]);
     expect(problems).toEqual([{ from: "/", to: address, problem: expect.stringMatching("an address of this computer") }]);
+  });
+});
+
+describe("what links lead to from the start pages", () => {
+  const linkedFrom = async (site: Record<string, string | Resource>, starts = ["/"]) => (await check(site, Object.keys(site), starts)).linked;
+
+  it("is each page that a visitor can come to, also over others, from the start page of any language", async () => {
+    const site = {
+      "/": `<a href="/a/">x</a>`,
+      "/a/": `<a href="b/#x">x</a><map><area href="/map/"></map>`,
+      "/a/b/": "",
+      "/map/": "",
+      "/en/": `<form action="/en/search/"></form><form method="post" action="/send/"></form>`,
+      "/en/search/": "",
+      "/send/": "",
+      "/alone/": `<a href="/also-alone/">x</a><a href="/">x</a>`,
+      "/also-alone/": "",
+    };
+    expect(await linkedFrom(site, ["/", "/en/"])).toEqual(["/", "/en/", "/a/", "/en/search/", "/a/b/", "/map/"]);
+    expect(await linkedFrom(site)).toEqual(["/", "/a/", "/a/b/", "/map/"]);
+  });
+
+  it("is not what only the browser asks for", async () => {
+    const head = `<link rel="alternate" href="/en/"><link rel="next" href="/2/"><meta property="og:url" content="/og/">`;
+    const html = `${head}<img src="/a.png" srcset="/b.png 2x"><iframe src="/frame/"></iframe><style>a { background: url(/c.png) }</style>`;
+    expect(await linkedFrom({ "/": html, "/en/": "", "/frame/": "" })).toEqual(["/"]);
+  });
+
+  it("goes on over a redirect and a page that sends its visitors on", async () => {
+    const site = {
+      "/": `<a href="/old">x</a><a href="/later/">x</a>`,
+      "/old": sendOn("/new/"),
+      "/new/": `<meta http-equiv="refresh" content="0;url=/newest/">`,
+      "/newest/": "",
+      "/later/": `<meta http-equiv="refresh" content="9;url=/last/">`,
+      "/last/": "",
+    };
+    expect(await linkedFrom(site)).toEqual(["/", "/old", "/later/", "/new/", "/last/", "/newest/"]);
+  });
+
+  it("is not known when the check has stopped at its limit", async () => {
+    const load = async (address: string) => ({ status: 200, references: [`/${Number(new URL(address).pathname.slice(1)) + 1}`], ids: new Set<string>() });
+    expect((await checkLinks({ origin, pages: ["/"] }, load, ["/"])).linked).toBeNull();
+  });
+});
+
+describe("the own server of the site", () => {
+  const canonical = (address: string) => `<link rel="canonical" href="${address}">`;
+
+  it("is checked like the site here, wherever a page names it", async () => {
+    const report = await check({
+      // Read before any page has named the server.
+      "/": `<a href="https://own.example/a/#x">x</a><a href="https://own.example/gone/">x</a><a href="/b/">x</a><a href="https://other.example/">x</a>`,
+      "/a/": `<p id="x"></p><a href="https://own.example/c/">x</a>`,
+      "/b/": canonical("https://own.example/b/"),
+      "/c/": "",
+    }, ["/"], ["/"]);
+    expect(report).toEqual({
+      pages: ["/", "/b/", "/a/", "/c/"],
+      external: ["https://other.example/"],
+      problems: [{ from: "/", to: "https://own.example/gone/", problem: "answered with status 404" }],
+      linked: ["/", "/a/", "/gone/", "/b/", "/c/"],
+    });
+  });
+
+  it("is not that of a page elsewhere from which a text comes, nor this computer", async () => {
+    const { external, problems } = await check({ "/": `${canonical("https://other.example/text/")}<a href="https://other.example/x/">x</a>`, "/a/": canonical("http://localhost:4321/a/") }, ["/", "/a/"]);
+    expect(external).toEqual(["https://other.example/text/", "https://other.example/x/"]);
+    expect(problems).toEqual([{ from: "/a/", to: "http://localhost:4321/a/", problem: expect.stringMatching("an address of this computer") }]);
+  });
+
+  it("does not lead to another server by an address with two slashes", async () => {
+    const { problems } = await check({ "/": `${canonical("https://own.example/")}<a href="https://own.example//other.example/">x</a>` });
+    expect(problems).toEqual([{ from: "/", to: "https://own.example//other.example/", problem: "answered with status 404" }]);
   });
 });
 
