@@ -1564,10 +1564,9 @@ describe("what holds for every wording", () => {
       // Names that begin like Polish offers, that are about an offer, or that are shown on the site itself.
       "Film reviews", "Podcast archive", "Webinar library", "Marketing materials", "Ebook catalogue", "Kindergarten menu", "Debate club rules", "Coaching prices", "How to book lessons", "About our courses", "Virtual tour", "Company presentation", "Product presentation", "Video tutorials", "Film about our company", "Online exhibition", "Corporate film", "Slide show",
     ];
-    it("a page or a function only in it is always asked about", () => {
-      expect(wishes(cross(["* only in German", "*, German only", "* available only in German", "Only in German: *", "* (only German)"], PAGES), {}, false)).toEqual([]);
-      // 180 plans: a busy machine needs more than the usual five seconds.
-    }, 30_000);
+    it.each(["* only in German", "*, German only", "* available only in German", "Only in German: *", "* (only German)"])("a page or a function only in it is always asked about: %s", (wording) => {
+      expect(wishes(cross([wording], PAGES), {}, false)).toEqual([]);
+    });
     const POLISH_PAGES = [
       "Ogłoszenia", "Repertuar", "Platforma szkoleniowa", "Katalog wystawy", "Grafik zajęć", "Plany zajęć", "Opinie klientów", "Opinie o kursach", "Przepisy", "Karta dań", "Kalendarz wydarzeń", "Oferta", "Usługi", "Cennik", "Forum", "Strefa klienta", "Program teatru", "Lista kursów", "Baza szkoleń",
       "Wystawcy", "Kursy walut", "Gazetka promocyjna", "Tworzenie zamówienia", "Tworzenie konta", "Obsługa zwrotów", "Korekta danych", "Spacer wirtualny", "Wirtualne zwiedzanie", "Prezentacja firmy", "Film o firmie", "Filmy instruktażowe", "Pokaz slajdów", "Wystawa online",
