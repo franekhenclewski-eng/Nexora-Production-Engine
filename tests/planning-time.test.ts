@@ -75,6 +75,18 @@ describe("planning time", () => {
     expect(many).toBeLessThan(8 * few + 300);
   });
 
+  it.each([
+    ["the same page again and again", () => "faq, "],
+    ["pages and functions", () => "services, prices, contact form, map, gallery and calculator, "],
+    ["forms that all differ", (index: number, at: number) => `quote form for w${index}x${at}, `],
+  ])("grows with the number of wishes for the start page that list %s", { timeout: 120_000 }, (_, listed) => {
+    // Each part of such a list was compared with those of all other lists: 200 features took 90 s.
+    const lists = (count: number): ProjectBrief => brief(Array.from({ length: count }, (_, index) => `Homepage: r${index}, ${Array.from({ length: 400 }, (_, at) => listed(index, at)).join("").slice(0, 1900)}`));
+    planningTime(lists(10));
+    const [few, many] = bestTimes(lists(20), lists(80));
+    expect(many).toBeLessThan(8 * few + 300);
+  });
+
   it("grows with the length of the notes", { timeout: 60_000 }, () => {
     const notes = (length: number): ProjectBrief => brief(WANTED, { notes: text(MIXED, ", ", length, 0) });
     planningTime(notes(5000));

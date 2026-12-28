@@ -1,6 +1,6 @@
 import type { ProjectBrief } from "../brief/schema.js";
 import { mayCollectPersonalData, PERSONAL_DATA_CAPABILITIES } from "../knowledge/capabilities.js";
-import { refusesOnOnePage, startPageWish } from "../knowledge/page-wording.js";
+import { besideStartPage, namesInside, refusesOnOnePage, startPageWish, topicNamed } from "../knowledge/page-wording.js";
 import { platformsIn } from "../knowledge/platforms.js";
 import { PROVIDER_TERMS } from "../knowledge/providers.js";
 import { anyTerm, containsTerm, NEGATORS, normalizeText, removeTerms, withoutRefusals as withoutRefusedWords } from "../knowledge/text.js";
@@ -854,6 +854,17 @@ export function featurePartsGap(brief: readonly NormalizedFeature[]): Requiremen
     for (const kind of kinds) if (keys.some((key) => kind.name.test(key))) told.add(kind);
     if (capabilities.length === 0 && (JOB_BOARD.test(normalizeText(source)) || keys.some((key) => CAREERS.test(key)))) told.add(JOBS);
   }
+  /**
+   * What a feature that begins with the start page and goes on to other things names there: functions that nothing in the brief brings
+   * ("shop" of "Homepage, shop, contact", which is read as the shop where the client works), and beside a function known pages
+   * ("prices" of "Homepage. It shows prices and a gallery").
+   */
+  const besideStart = ({ source, capabilities, custom, excluded }: NormalizedFeature): { functions: string[]; pages: string[] } => {
+    const pieces = custom || excluded === true ? [] : piecesOf(besideStartPage(source) ?? "").map(({ piece }) => piece);
+    const isOpen = (piece: string): boolean => normalizeFeatures([piece]).some((read) => read.capabilities.some((capability) => !all.includes(capability)));
+    const isPage = (name: string): boolean => ![undefined, "contact"].includes(topicNamed(name)) && capabilitiesOfProse(name).length === 0;
+    return { functions: pieces.filter(isOpen), pages: capabilities.length === 0 ? [] : pieces.flatMap((piece) => namesInside(piece, () => false).filter(isPage)) };
+  };
   const isPlanned = (part: string): boolean => {
     const text = normalizeText(part);
     const key = pageKey(part);
@@ -878,13 +889,15 @@ export function featurePartsGap(brief: readonly NormalizedFeature[]): Requiremen
     });
   };
   const found = features
-    .filter((feature) => feature.capabilities.length > 0 && !isForStartPage(feature))
+    .filter((feature) => !isForStartPage(feature))
     .map(({ written, ...marked }) => {
       const said = { ...marked, source: withoutRefusedThings(written.replace(LIST_MARK, "")) };
       const feature = { ...marked, source: withoutWishWords(said.source) };
-      const parts = [...pageParts(feature), ...functionParts(feature), ...namedParts(said, all, privacy)].map((part) => part.trim().replace(/^(?:an?|the)\s+/i, ""));
+      const { functions, pages } = besideStart(feature);
+      const beside = feature.capabilities.length > 0 ? [...pageParts(feature), ...functionParts(feature), ...namedParts(said, all, privacy)] : [];
+      const parts = [...beside, ...pages, ...functions].map((part) => part.trim().replace(/^(?:an?|the)\s+/i, ""));
       const place = (part: string): number => feature.source.indexOf(part);
-      return { source: written, parts: [...new Set(parts)].filter((part) => !isPlanned(part) && !refusesKnown(part)).sort((a, b) => place(a) - place(b)) };
+      return { source: written, parts: [...new Set(parts)].filter((part) => (functions.includes(part) || !isPlanned(part)) && !refusesKnown(part)).sort((a, b) => place(a) - place(b)) };
     })
     .filter(({ parts }) => parts.length > 0);
   if (found.length === 0) return undefined;

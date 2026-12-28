@@ -7,6 +7,8 @@ import {
   MAX_PAGE_VERSIONS,
   pageVersions,
   RESERVED_PATHS,
+  TOPIC_IDS,
+  topicPlace,
   UNTITLED_BLOCKS,
 } from "../knowledge/pages.js";
 import type { PlannedBlock, ProjectPlan, SiteSource } from "../types.js";
@@ -61,7 +63,10 @@ export function siteProblems(plan: ProjectPlan): string[] {
     const parent = page.parent === null ? undefined : byId.get(page.parent);
     if (page.parent !== null && parent === undefined) problems.push(`${said} lies below "${page.parent}", which is not planned`);
     if (page.parent !== null && page.navigation !== "none") problems.push(`${said} lies below another page, so it cannot stand in the navigation`);
-    if (page.parent === null && page.navigation === "none" && page.type !== "home" && page.type !== "function") {
+    const known = TOPIC_IDS.find((id) => id === page.topic);
+    // Basket, sign-in and the like: a control on other pages leads there. Nothing leads to a bespoke function but the menu.
+    const byControl = page.type === "function" && known !== undefined && topicPlace(known).navigation === "none";
+    if (page.parent === null && page.navigation === "none" && page.type !== "home" && !byControl) {
       problems.push(`${said} stands in no navigation and below no page, and it is no function that a control leads to: nobody would find it`);
     }
     if (page.type === "entry" && parent?.type !== "collection") problems.push(`${said} is an entry, but no collection stands above it`);

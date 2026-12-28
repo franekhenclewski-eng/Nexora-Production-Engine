@@ -57,63 +57,188 @@ const BEHIND_WITH: Readonly<Record<string, string>> = {
   ...{ opiniami: "opinie", referencjami: "referencje", realizacjami: "realizacje", cennikiem: "cennik", cenami: "ceny", ofertą: "oferta", usługami: "usługi", zespołem: "zespół", kadrą: "kadra", historią: "historia" },
   ...{ partnerami: "partnerzy", sponsorami: "sponsorzy", certyfikatami: "certyfikaty", wydarzeniami: "wydarzenia", aktualnościami: "aktualności", galerią: "galeria", mapą: "mapa", mapką: "mapka", blogiem: "blog" },
   ...{ kontaktem: "kontakt", numerem: "numer", telefonem: "telefon", adresem: "adres", danymi: "dane", kontaktowymi: "kontaktowe", kontaktowym: "kontaktowy", godzinami: "godziny", formularzem: "formularz", newsletterem: "newsletter" },
-  ...{ kalkulatorem: "kalkulator", pytaniami: "pytania", programem: "program", banerem: "baner", sliderem: "slider", filmem: "film", kalendarzem: "kalendarz", regulaminem: "regulamin" },
+  ...{ kalkulatorem: "kalkulator", pytaniami: "pytania", naszym: "nasz", naszą: "nasza", naszymi: "nasze", rezerwacją: "rezerwacja", czatem: "czat", sklepem: "sklep", wyszukiwarką: "wyszukiwarka", zdjęciami: "zdjęcia", informacjami: "informacje", programem: "program", banerem: "baner", sliderem: "slider", filmem: "film", kalendarzem: "kalendarz", regulaminem: "regulamin" },
 };
 const BEHIND_WITH_PLAIN = new Map(Object.entries(BEHIND_WITH).flatMap(([form, name]) => [[form, name], [normalizeText(form), name]]));
-export const namedAlone = (wording: string): string => wording.replace(/\p{L}+/gu, (word) => BEHIND_WITH_PLAIN.get(word.toLowerCase()) ?? word);
-
-const LISTED = /\s*[,;•|]\s*/u;
-const JOINED = /^(.+?)\s+(?:and|und|i|oraz|&|\+)\s+(.+)$/iu;
-/** The things of a list. "and" parts two only where the first is known by itself: "Logos of clients and partners" is one. */
-function listedParts(list: string): string[] {
-  return list.split(LISTED).flatMap((piece) => {
-    const parts: string[] = [];
-    let rest = piece.replace(/^(?:and|und|i|oraz)\s+/iu, "");
-    for (;;) {
-      const [, first = "", others = ""] = topicNamed(rest) !== undefined ? [] : (JOINED.exec(rest) ?? []);
-      const known = first !== "" && (isDecoration(normalizeText(first)) || topicNamed(namedAlone(first)) !== undefined || FUNCTION_ON_START.test(normalizeText(namedAlone(first))));
-      if (!known) return [...parts, rest];
-      parts.push(first);
-      rest = others;
-    }
+/** From here on the words keep their case: "kalkulatorem dla firm", "opiniami z filmem". */
+const KEEPS_CASE = /(?<!\p{L})(?:z|ze|dla|do|na|o|od|w|we|po|pod|nad|przed|za|przez|bez|u|przy)(?!\p{L})/iu;
+/** Endings that a Polish word has behind "z" and "zawierająca", and a German one behind "mit", and seldom alone. */
+const INFLECTED = /(?:ą|ę|em|ami|mi|ym|im)$/iu;
+const INFLECTED_GERMAN = /(?:n|em)$/iu;
+export interface NamedAlone {
+  said: string;
+  /** False when a word stands in a form that the table above does not know: then nobody knows what the thing is called alone. */
+  sure: boolean;
+}
+/** What stands behind "z" as it is called alone; in the client's own words where that is not sure. */
+export function namedAlone(wording: string, inflected = INFLECTED): NamedAlone {
+  const at = wording.search(KEEPS_CASE);
+  const head = at < 0 ? wording : wording.slice(0, at);
+  let sure = true;
+  const alone = head.replace(/\p{L}+/gu, (word) => {
+    const name = BEHIND_WITH_PLAIN.get(word.toLowerCase());
+    if (name === undefined && inflected.test(word)) sure = false;
+    return name ?? word;
   });
+  return { said: sure ? alone + wording.slice(head.length) : wording, sure };
+}
+
+const LISTED = /(\s*[,;•|]\s*)/u;
+/** The parts of a list; what stands in brackets belongs to the part before them ("Offer (weddings, christenings)"). */
+function listedPieces(list: string): string[] {
+  const pieces: string[] = [];
+  let piece = "";
+  let depth = 0;
+  for (const [at, text] of list.split(LISTED).entries()) {
+    if (at % 2 === 1 && depth <= 0) {
+      pieces.push(piece);
+      piece = "";
+    } else {
+      piece += text;
+      depth += text.split("(").length - text.split(")").length;
+    }
+  }
+  return [...pieces, piece];
+}
+const AND = "and|or|und|oder|i|oraz|lub|albo|&|\\+|plus|as\\s+well\\s+as|along\\s+with|together\\s+with|a\\s+(?:także|takze)|jak\\s+(?:również|rowniez)|(?:wraz|razem)\\s+ze?";
+const JOINED = new RegExp(`(\\s+(?:${AND})\\s+)`, "iu");
+const JOINED_LEAD = new RegExp(`^(?:${AND})\\s+`, "iu");
+const ARTICLE = /^(?:with|z|ze|mit|an?|the|our)\s+/iu;
+/** "z" that joins ("z mapą"), and not the one that says where from ("zdjęcia z wesel") or stands in "Kontakt z nami". */
+const JOINING_Z = `ze?\\s+(?=(?!(?:nami|wami)(?!\\p{L}))(?:\\p{L}*(?:ą|em|ami|mi|ym|im)|${[...BEHIND_WITH_PLAIN.keys()].join("|")})(?!\\p{L}))`;
+/** All that can join two things in one part of a list. */
+const INSIDE = new RegExp(`\\s*[:()–—,;•|]\\s*|\\s+[-/]\\s+|[.!?]\\s+|\\s+(?:(?:${AND}|with|mit|including|featuring|incl\\.|then|followed\\s+by|next\\s+to|above|below|beside|potem|następnie|obok)\\s+|${JOINING_Z})`, "iu");
+/** The things that stand in one part of a list, however they are joined ("news with a calculator"), in the client's words. */
+export const thingsInside = (part: string): string[] => ANY_NAME.has(normalizeText(part)) ? [part] : part.split(INSIDE).map((thing) => thing.replace(ARTICLE, "").trim()).filter((thing) => /[\p{L}\p{N}]/u.test(thing));
+
+/** Words behind which a name says what the thing before it is about or comes from ("gallery of our latest projects"). */
+const OF = /(?:^| )(?:(?<!(?:^| )(?:front|top|bottom|side) )of|for|about|from|by|dla|o|od|z|ze|von|fur|uber)(?: [^ ]+)?$/;
+const PASSED_OVER = /^(?:the|our|an?|nasz[a-z]*)$/;
+const isJoining = onlyWords(JOINING);
+/**
+ * The names of known pages in a wording that a word of any kind joins to what stands beside them: "our team" in "news under our
+ * team" and "news linking to our team". None where the name is a part of a thing ("team photo gallery"). `belongs`: the words of that thing.
+ */
+export function namesInside(wording: string, belongs: (word: string) => boolean): string[] {
+  const words = wording.match(/[\p{L}\p{M}\p{N}]+|[/&+]/gu) ?? [];
+  const isName = (some: readonly string[]): boolean => {
+    const name = normalizeText(namedAlone(some.join(" ")).said);
+    return some.every((word) => /\p{L}/u.test(word)) && (ANY_NAME.has(name) || (!isJoining(some[0] ?? "") && !isJoining(some.at(-1) ?? "") && saysContact(name)));
+  };
+  const names: string[] = [];
+  for (let at = 0; at < words.length; at++) {
+    const length = [4, 3, 2, 1].find((count) => at + count <= words.length && isName(words.slice(at, at + count)));
+    if (length === undefined) continue;
+    const before = words.slice(0, at).map((word) => word.toLowerCase()).filter((word) => !PASSED_OVER.test(word));
+    const beside = words[at + length] ?? before.at(-1);
+    if (beside !== undefined && (isJoining(beside) || !belongs(beside)) && !OF.test(normalizeText(before.join(" ")))) names.push(words.slice(at, at + length).join(" "));
+    at += length - 1;
+  }
+  return names;
+}
+
+/** "Logos of clients": what "and" adds may belong to the same thing. */
+const HAS_COMPLEMENT = /(?<!\p{L})(?:of|for|about|dla|o|von|für)\s/iu;
+/** A longer text is the name of no page. */
+const LONGEST_NAME = 80;
+/**
+ * The things that "and" joins. Two unknown ones are one ("Logos and slogans"), and so are "Logos of clients and partners": the
+ * question quotes them together.
+ */
+function joinedThings(piece: string, isKnown: (thing: string) => boolean): string[] {
+  const words = piece.split(JOINED);
+  let [last = ""] = words;
+  let known = isKnown(last);
+  const things: string[] = [];
+  for (let at = 2; at < words.length; at += 2) {
+    const next = words[at] ?? "";
+    const both = `${last}${words[at - 1] ?? ""}${next}`;
+    const isName = both.length <= LONGEST_NAME && isListedName(namedAlone(both).said);
+    const nextIsKnown = isKnown(next);
+    if (isName || (!known && (!nextIsKnown || (HAS_COMPLEMENT.test(last) && topicNamed(namedAlone(next).said) !== undefined)))) {
+      last = both;
+      known = isName;
+    } else {
+      things.push(last);
+      last = next;
+      known = nextIsKnown;
+    }
+  }
+  return [...things, last];
 }
 /** Functions that may stand on a start page beside known subjects. */
 const FUNCTION_ON_START = /^(?:(?:contact|quote|enquiry) form|formularz(?: [a-z]+)?|maps?|mapa(?: dojazdu)?|(?:photo )?gallery|galeria(?: zdjec)?|newsletter|news|aktualnosci|blog|(?:online )?booking|kontaktformular|karte)$/;
 
+/** A known subject, or the name of a page that a function brings ("Gallery", "Aktualności"). */
+const isListedName = (thing: string): boolean => topicNamed(thing) !== undefined || ANY_NAME.has(normalizeText(thing)) || FUNCTION_ON_START.test(normalizeText(thing));
+
 export interface StartPageWish {
-  /** What it lists, each part by its own name and without what is refused; empty when it names the start page only. */
-  parts: string[];
-  /** Whether they stand on the start page; "Homepage and contact" and "Homepage, about us, contact" name several pages. */
+  /** What it lists, in the client's words; empty when it names the start page only. */
+  list: string;
+  /** How words are inflected behind the word that opens the list ("z", "mit"); undefined when they stand as they are called alone. */
+  inflected: RegExp | undefined;
+  /** Whether the things stand on the start page; "Homepage and contact" and "Homepage, about us, contact" name several pages. */
   onStart: boolean;
 }
+type StartList = Omit<StartPageWish, "onStart">;
 /** What is left behind the name of the start page at the beginning of a wording; undefined when it speaks of something else. */
-function behindStartPage(said: string): string | undefined {
+function behindStartPage(said: string): StartList | undefined {
+  const plain = (list: string | undefined): StartList | undefined => (list === undefined ? undefined : { list, inflected: undefined });
   const head = START_HEAD.exec(said)?.[0];
-  if (head === undefined) return /^home\s+(?:with\s+)?(.+)$/iu.exec(said)?.slice(1).find((rest) => isDecoration(normalizeText(rest))) ?? (normalizeText(said) === "home" ? "" : undefined);
+  if (head === undefined) return plain(/^home\s+(?:with\s+)?(.+)$/iu.exec(said)?.slice(1).find((rest) => isDecoration(normalizeText(rest))) ?? (normalizeText(said) === "home" ? "" : undefined));
   const tail = said.slice(head.length);
-  if (tail === "" || isDecoration(normalizeText(tail))) return tail;
-  return START_LISTS.map((pattern) => pattern.exec(tail)?.[1]).find((list) => list !== undefined);
+  if (tail === "" || isDecoration(normalizeText(tail))) return plain(tail);
+  const list = START_LISTS.map((pattern) => pattern.exec(tail)?.[1]).find((found) => found !== undefined);
+  return list === undefined ? undefined : { list, inflected: /^(?:ze?|zawierająca)\s/iu.test(tail) ? INFLECTED : /^mit\s/iu.test(tail) ? INFLECTED_GERMAN : undefined };
 }
+/** What stands behind the start page at the beginning of a wording, where it is no wish for that page only ("Homepage, shop, contact"). */
+export const besideStartPage = (wording: string): string | undefined => {
+  const said = wording.replace(/\s+/g, " ").trim();
+  const head = START_HEAD.exec(said)?.[0];
+  return BESIDE_START.exec(said)?.[1] ?? (head === undefined ? undefined : said.slice(head.length));
+};
 /**
- * A wish for the start page and what it puts there. The bare word "home" is no clear name of it: "Home with garden" and "Home:
+ * A wish for the start page and what it lists. The bare word "home" is no clear name of it: "Home with garden" and "Home:
  * care for the elderly" are what an estate agent and a care home offer.
  */
 export function startPageWish(wording: string): StartPageWish | undefined {
   const said = withoutEndMark(wording).replace(/\s+/g, " ").trim();
-  const parts = (list: string): string[] =>
-    list === ""
-      ? []
-      : listedParts(list)
-          .map((part) => namedAlone(part.replace(/^(?:with|z|ze|mit|an?|the|our)\s+/iu, "")).trim())
-          .filter((part) => part !== "" && refusedThing(part.replace(/^ohne\s/iu, "no ")) === undefined);
   const behind = behindStartPage(said);
-  if (behind !== undefined) return { parts: parts(behind), onStart: true };
+  if (behind !== undefined) return { ...behind, onStart: true };
   const there = ON_START_PAGE.exec(said)?.[1];
-  if (there !== undefined) return { parts: parts(there), onStart: true };
-  const beside = new RegExp(`^(?:home|${START_NAME})\\s*(?:&|\\+|,|and|und|i|oraz)\\s+(.+)$`, "iu").exec(said)?.[1];
-  const pages = beside === undefined ? [] : parts(beside.replace(/\s+(?:sub)?pages$/iu, ""));
-  return pages.length > 0 && pages.every((page) => topicNamed(page) !== undefined) ? { parts: pages, onStart: false } : undefined;
+  if (there !== undefined) return { list: there, inflected: undefined, onStart: true };
+  const beside = BESIDE_START.exec(said)?.[1]?.replace(/\s+(?:sub)?pages$/iu, "");
+  if (beside === undefined) return undefined;
+  const wish: StartPageWish = { list: beside, inflected: undefined, onStart: false };
+  const pages = startPageParts(wish, () => false);
+  return pages.length > 0 && pages.every((page) => topicNamed(page.said) !== undefined) ? wish : undefined;
+}
+const BESIDE_START = new RegExp(`^(?:home|${START_NAME})\\s*(?:&|\\+|,|and|und|i|oraz)\\s+(.+)$`, "iu");
+
+export interface ListedPart extends NamedAlone {
+  /** The client's words. */
+  quoted: string;
+}
+/** The things that a wish for the start page lists, each once and without what is refused. `isFunction`: what the rules of functions know. */
+export function startPageParts({ list, inflected }: StartPageWish, isFunction: (thing: string) => boolean): ListedPart[] {
+  if (list === "") return [];
+  const isKnown = (thing: string): boolean => {
+    const { said } = namedAlone(thing.replace(ARTICLE, ""));
+    return isDecoration(normalizeText(said)) || isListedName(said) || isFunction(said);
+  };
+  const parts = new Map<string, ListedPart>();
+  let form = inflected;
+  for (const piece of new Set(listedPieces(list))) {
+    for (const thing of joinedThings(piece.replace(JOINED_LEAD, ""), isKnown)) {
+      const lead = ARTICLE.exec(thing)?.[0] ?? "";
+      if (/^ze?\s/iu.test(lead)) form = INFLECTED;
+      const quoted = thing.slice(lead.length).trim();
+      const part = form === undefined ? { said: quoted, sure: true } : namedAlone(quoted, form);
+      const key = normalizeText(part.said);
+      if (key !== "" && !parts.has(key) && refusedThing(part.said.replace(/^ohne\s/iu, "no ")) === undefined) parts.set(key, { ...part, quoted });
+    }
+  }
+  return [...parts.values()];
 }
 
 // --- known subjects, continued -------------------------------------------------------------------------------------------
@@ -190,6 +315,7 @@ const LIST_NAMES: Partial<Record<TopicId, readonly string[]>> = {
   news: ["aktualnosci i komunikaty", "aktualnosci i ogloszenia", "news and updates", "news and announcements", "news and events"],
 };
 const ALL_NAMES = new Map(TOPIC_IDS.map((id) => [id, new Set([...(topicOf(id).terms ?? []), ...(LIST_NAMES[id] ?? []), ...Object.values(topicOf(id).names).map(normalizeText)])]));
+const ANY_NAME = new Set([...ALL_NAMES.values()].flatMap((names) => [...names]));
 const isExactName = (id: TopicId, wording: string): boolean => ALL_NAMES.get(id)?.has(normalizeText(wording)) ?? false;
 const OUR = /^(?:our|nasz[ae]?|nasi)\s+/iu;
 /** Words around a name that call it a page: no part of the title ("Strona O nas", "The team", "Projects page"). */
@@ -303,6 +429,20 @@ export const onlyRefuses = (wording: string): boolean => namesRefusedPages(wordi
 
 // --- functions: does the wording say more than the function? ---------------------------------------------------------------
 
+/** A sentence of what the client does not want or have, which is no title, whatever it says about the thing. */
+const NOT_WANTED = /^(?:(?:please|prosimy) )?(?:(?:we|i) (?:do not|don[^a-z ]?t) (?:want|need|have)|nie (?:chce|chcemy|potrzebuje|potrzebujemy|mam|mamy))(?![a-z])/;
+export const saysHowNot = (wording: string): boolean => NOT_WANTED.test(normalizeText(wording));
+const HOW_LEAD = /^(?:(?:please|prosimy)\s+)?(?:(?:we|i)\s+(?:do\s+not|don\P{L}?t)\s+(?:want|need)|nie\s+(?:chc[eę]|chcemy|potrzebuj[eę]|potrzebujemy))(?:,?\s+(?:żeby|zeby|aby|by))?(?!\p{L})/iu;
+const NEXT_CLAUSE = /[,;:()]|[.!?]\s|\s[-–—]\s|\s(?=(?:so|but|instead|we\s+(?:want|need)|więc|wiec|ale|lecz|chcemy|potrzebujemy)\s)/iu;
+/**
+ * Whether a wording only says how something should not be ("We don't want the contact form to be spammed"), so it names no second
+ * one. It does when a later clause asks for a function: "We don't want phone calls, we want a complaint form".
+ */
+export function saysHowOnly(wording: string, isFunction: (clause: string) => boolean): boolean {
+  const lead = HOW_LEAD.exec(wording.trim())?.[0];
+  return lead !== undefined && !wording.trim().slice(lead.length).split(NEXT_CLAUSE).slice(1).some(isFunction);
+}
+
 const PLAIN_CONTACT_FORM = /^(?:the |our |an? )?(?:contact(?: us)? form|formularz kontaktowy|formularz kontaktu|kontaktformular)(?![a-z])/;
 /** Whom or what something is for: that makes it another one than the usual one. */
 const FOR = /(?:^|[ ,:(])(?:for|about|to|dla|do|o|w sprawie|fur|zu[mr]?|uber) /;
@@ -338,6 +478,10 @@ const PLAIN: Partial<Record<Capability, (text: string) => boolean>> = {
 };
 /** Whether a wording says nothing beyond the capability, so that two such wishes ("Contact", "Contact form") are one. */
 export const saysOnly = (capability: Capability, wording: string): boolean => PLAIN[capability]?.(normalizeText(wording)) ?? true;
+/** Whether the words belong to the capability itself: "photos" to a gallery, "calendar" to a booking. */
+export const belongsTo = (capability: Capability, wording: string): boolean => PLAIN[capability]?.(normalizeText(wording)) ?? false;
+/** What a page usually shows beside its subject, and no thing of its own ("Team with photos"). */
+export const isShownOnPage = (wording: string): boolean => ON_PAGE(normalizeText(wording)) || isDecoration(normalizeText(wording));
 
 const WAY_THERE = anyTerm(["dojazd*", "dojecha*", "directions", "find us", "getting here", "get here", "get there", "our location", "where we are", "gdzie nas", "gdzie jestesmy", "jak do nas", "anfahrt", "lageplan"]);
 const PLAIN_MAP = onlyWords(

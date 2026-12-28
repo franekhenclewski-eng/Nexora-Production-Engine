@@ -4,26 +4,35 @@
  */
 import { titleIds, withDigest } from "../knowledge/identifiers.js";
 import {
+  belongsTo,
   isAboutWholeSite,
   isContactForm,
   isDonation,
   isNameElsewhere,
+  isShownOnPage,
   isSold,
   isWayThere,
   legalTopics,
   listsDonations,
+  namedAlone,
   namesContact,
   nameKey,
   namesHours,
+  namesInside,
   namesMedia,
   namesOf,
   namesUsual,
   postsTopic,
+  saysHowNot,
+  saysHowOnly,
   saysOnly,
+  startPageParts,
   startPageWish,
   statesOneLanguage,
+  thingsInside,
   titleOfName,
   topicNamed,
+  type ListedPart,
 } from "../knowledge/page-wording.js";
 import {
   CAPABILITY_NEEDS,
@@ -93,33 +102,94 @@ interface Reading {
   refused: boolean;
   /** The words that the pages are read from and called by: those of the client, without what they refuse ("Offer, no FAQ"). */
   wanted: string;
+  /** Whether these words can be a title. */
+  sure: boolean;
   /** The known pages that the feature refuses, alone or beside something wanted. */
   refusedTopics: readonly TopicId[];
   /** What a wish for the start page puts there; undefined for any other wish. */
   start: { parts: readonly StartPart[]; onStart: boolean } | undefined;
+  /** Whether it only says how something else that is wanted should not be. */
+  remark: boolean;
 }
 /** One of the things that a wish for the start page lists ("Homepage: hero, services, contact"). */
-interface StartPart {
-  said: string;
+interface StartPart extends ListedPart {
   /** Those that the feature has as well: only they are planned. */
   capabilities: readonly Capability[];
+  /** Whether the part alone names a function that the feature as a whole does not have ("shop" beside a payment): then it is asked about. */
+  lacking: boolean;
   /** The known subject, unless a capability brings the part. */
   topic: TopicId | undefined;
   /** A bespoke function of a feature that is marked so. */
   bespoke: boolean;
+  /** What the plan has nothing for, in the client's words: the part, or things that stand in it beside the planned one. */
+  open: { quoted: string; isFunction: boolean }[];
 }
 function startOf(wanted: string, feature: NormalizedFeature): Reading["start"] {
   const wish = startPageWish(wanted);
   if (wish === undefined) return undefined;
-  const parts = wish.parts.map((said): StartPart => {
-    const capabilities = (normalizeFeatures([said])[0]?.capabilities ?? []).filter((capability) => feature.capabilities.includes(capability));
-    const topic = capabilities.length > 0 ? undefined : topicNamed(said);
-    return { said, capabilities, topic: topic === "home" ? undefined : topic, bespoke: feature.custom && capabilities.length === 0 && asksForFunction(said) };
+  const known = new Map<string, readonly Capability[]>();
+  const capabilitiesOf = (said: string): readonly Capability[] => {
+    const found = known.get(said) ?? normalizeFeatures([said])[0]?.capabilities ?? [];
+    known.set(said, found);
+    return found;
+  };
+  const isFunction = (said: string): boolean => capabilitiesOf(said).length > 0 || asksForFunction(said);
+  const parts = startPageParts(wish, isFunction).map((part): Omit<StartPart, "open"> => {
+    const own = capabilitiesOf(part.said);
+    const lacking = !own.every((capability) => feature.capabilities.includes(capability));
+    const capabilities = lacking ? [] : own;
+    const topic = own.length > 0 ? undefined : topicNamed(part.said);
+    return { ...part, capabilities, lacking, topic: topic === "home" ? undefined : topic, bespoke: feature.custom && capabilities.length === 0 && topic === undefined && asksForFunction(part.said) };
   });
-  // The one thing that a bespoke wish puts there is what is bespoke ("Members' lounge on the home page").
   const [one] = parts;
-  if (feature.custom && one !== undefined && parts.length === 1 && one.topic === undefined) one.bespoke = true;
-  return { parts, onStart: wish.onStart };
+  if (one !== undefined && parts.length === 1) {
+    // What only the whole wish says is said of the one thing that it puts there ("Members' lounge on the home page").
+    if (feature.custom && one.topic === undefined) one.bespoke = true;
+    const rest = feature.capabilities.filter((capability) => !one.capabilities.includes(capability));
+    if (rest.length > 0) Object.assign(one, { capabilities: [...one.capabilities, ...rest], topic: undefined });
+  }
+  /** Whether what is planned for a part is there for this thing in it too. */
+  const holds = ({ said, capabilities, topic, bespoke }: Omit<StartPart, "open">, thing: string): boolean => {
+    const own = capabilitiesOf(thing);
+    if (own.length > 0) return own.every((capability) => capabilities.includes(capability));
+    const named = topicNamed(thing);
+    if (named === "contact" && topic === undefined) {
+      // The form stands for "Contact" alone. The hours stand beside a form or a map, and the other contact data beside a map (deliver).
+      const form = capabilities.includes("contact-form");
+      const map = capabilities.includes("maps");
+      return (form && namesOf("contact", thing).length > 0) || (namesHours(thing) && (form || map)) || (map && !form && topicNamed(said) === "contact");
+    }
+    if (named !== undefined) return named === topic;
+    if (asksForFunction(thing)) return bespoke;
+    return isShownOnPage(thing) || capabilities.some((capability) => belongsTo(capability, thing));
+  };
+  const openIn = (part: Omit<StartPart, "open">): StartPart["open"] => {
+    if (part.lacking || (part.capabilities.length === 0 && part.topic === undefined && !part.bespoke)) return [{ quoted: part.quoted, isFunction: isFunction(part.said) }];
+    const things = thingsInside(part.quoted);
+    /** A known page that is joined to the planned thing in a way that thingsInside does not know ("news under our team"). */
+    const more = (thing: string): string[] =>
+      part.bespoke
+        ? []
+        : namesInside(thing, (word) => (capabilitiesOf(word).length > 0 ? holds(part, word) : part.capabilities.some((capability) => belongsTo(capability, word)))).flatMap((name) => (holds(part, namedAlone(name).said) ? [] : [namedAlone(name).said]));
+    const missing = things.flatMap((quoted) => {
+      const names = holds(part, namedAlone(quoted).said) ? more(quoted) : [namedAlone(quoted).said];
+      return names.length === 0 ? [] : [{ quoted, isFunction: names.some(isFunction) }];
+    });
+    if (missing.length > 0 && missing.length < things.length) return missing;
+    // Each thing is planned, or only all together are what is planned ("Members' lounge with a bar"). A bespoke function that is joined
+    // in a way that nothing above knows is named with the whole part ("News on top of a calculator").
+    const names = things.flatMap(more);
+    const bespoke = !part.bespoke && asksForFunction(part.said);
+    return bespoke || names.length > 0 ? [{ quoted: part.quoted, isFunction: bespoke || names.some(isFunction) }] : [];
+  };
+  return {
+    parts: parts.map((part) => {
+      const open = openIn(part);
+      // A part that is asked about as a whole is no title: "Prices underneath map" is no name of the map.
+      return { ...part, open, sure: part.sure && !open.some(({ quoted }) => quoted === part.quoted) };
+    }),
+    onStart: wish.onStart,
+  };
 }
 /** Read once for each feature: the plan, its check, the workflows and the report ask for it one after another. */
 const readings = new WeakMap<NormalizedFeature, Reading>();
@@ -131,7 +201,8 @@ function readingOf(feature: NormalizedFeature): Reading {
   const wish = readWish(said);
   const refused = excluded === true || (standardPage && !statesLanguage(feature) && refusesPage(wish));
   const wanted = wish.wanted === "" || refused ? said : wish.wanted;
-  const reading: Reading = { of: { source, excluded, standardPage }, refused, wanted, refusedTopics: wish.topics, start: refused || statesLanguage(feature) ? undefined : startOf(wanted, feature) };
+  const remark = feature.capabilities.length > 0 && saysHowOnly(wanted, (clause) => normalizeFeatures([clause]).some(({ capabilities }) => capabilities.length > 0));
+  const reading: Reading = { of: { source, excluded, standardPage }, refused, wanted, remark, sure: wish.sure, refusedTopics: wish.topics, start: refused || statesLanguage(feature) ? undefined : startOf(wanted, feature) };
   readings.set(feature, reading);
   return reading;
 }
@@ -169,15 +240,15 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
   const ownerOf = (at: number): number => listed[at - features.length]?.owner ?? at;
   const ids = titleIds(words, (slug) => isTakenWord(slug, locales));
   /** One feature for all that say the same, so that a wish that the brief repeats is one page: the shortest wording, whatever the order. */
-  const firstSaying = ids.map((id) =>
-    ids.reduce((best, other, at) => {
-      const [now = "", next = ""] = [words[best], words[at]];
-      return other === id && (ids[best] !== id || next.length < now.length || (next.length === now.length && next < now)) ? at : best;
-    }, 0),
-  );
+  const shortest = new Map<string, number>();
+  for (const [at, id] of ids.entries()) {
+    const [now, next = ""] = [words[shortest.get(id) ?? -1], words[at]];
+    if (now === undefined || next.length < now.length || (next.length === now.length && next < now)) shortest.set(id, at);
+  }
+  const firstSaying = ids.map((id, at) => shortest.get(id) ?? at);
   /** The wishes that name something of their own under a capability: positions, each wording once. */
   const special = (capability: Capability): number[] => [
-    ...new Set(features.flatMap((feature, at) => (feature.capabilities.includes(capability) && !isRefused(feature) && readingOf(feature).start === undefined && !saysOnly(capability, words[at] ?? "") ? [firstSaying[at] ?? at] : []))),
+    ...new Set(features.flatMap((feature, at) => (feature.capabilities.includes(capability) && !isRefused(feature) && readingOf(feature).start === undefined && !readingOf(feature).remark && !saysOnly(capability, words[at] ?? "") ? [firstSaying[at] ?? at] : []))),
   ];
   /**
    * The feature that tells a block from another one of its capability. A wording that says no more than the capability ("Online
@@ -214,7 +285,7 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
    */
   const contactOnStart =
     features.some((feature) => readingOf(feature).refusedTopics.includes("contact")) &&
-    !features.some((feature, at) => !isRefused(feature) && (feature.capabilities.includes("contact-form") ? isContactForm(words[at] ?? "") : namesOf("contact", words[at] ?? "").length > 0));
+    !features.some((feature, at) => !isRefused(feature) && (feature.capabilities.includes("contact-form") ? readingOf(feature).remark || isContactForm(words[at] ?? "") : namesOf("contact", words[at] ?? "").length > 0));
   /** While what a wish puts on the start page is planned. */
   let atStart = false;
   /** The page of a part that needs no address: the start page itself on a site of one page. */
@@ -272,7 +343,10 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
 
   const deliver = (capability: Capability, sources: readonly SiteSource[], feature: number | null, all: readonly Capability[]): void => {
     const said = feature === null ? "" : (words[feature] ?? "");
-    const system = systems.get(feature === null ? "" : (features[ownerOf(feature)]?.source ?? ""));
+    /** The words of the feature, also where nothing in them names the thing itself (compose). */
+    const [first] = sources;
+    const source = first?.from === "feature" ? (features[first.feature]?.source ?? "") : "";
+    const system = systems.get(source);
     const needs = system === undefined ? [] : [system];
     const at = (topic: TopicId, kind: BlockKind, on = place({ topic }, sources), more: Partial<DraftBlock> = {}): void =>
       block(on.blocks, kind, capability, sources, { subject: { topic }, needs, ...more });
@@ -305,7 +379,7 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
       },
       booking: () => at("booking", "booking", undefined, { feature: apart(capability, feature) }),
       search: () => at("search", "search", page({ topic: "search" }, sources), { feature: apart(capability, feature) }),
-      blog: () => collection(postsTopic(said), "entries", "entry", capability, sources, needs),
+      blog: () => collection(postsTopic(feature === null ? source : said), "entries", "entry", capability, sources, needs),
       "e-commerce": () => {
         collection("shop", "products", "product", capability, sources, needs);
         at("cart", "cart", page({ topic: "cart" }, sources));
@@ -333,7 +407,7 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
    * contact"). What needs an address of its own, such as a list with its entries or a shop, keeps it. Parts that no rule knows are
    * asked about (startPageGap).
    */
-  const compose = (position: number, whole: number, onStart: boolean, sources: readonly SiteSource[]): void => {
+  const compose = (position: number, onStart: boolean, sources: readonly SiteSource[]): void => {
     const feature = features[position];
     if (feature === undefined) return;
     const parts = listed.flatMap((part, at) => (part.owner === position ? [{ ...part, at: firstSaying[features.length + at] ?? features.length + at }] : []));
@@ -341,29 +415,45 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
     for (const capability of feature.capabilities) {
       const holding = parts.filter(({ capabilities }) => capabilities.includes(capability));
       atStart = onStart && ON_START_PAGE.has(capability);
-      for (const { at, capabilities } of holding.length > 0 ? holding : [{ at: whole, capabilities: feature.capabilities }]) deliver(capability, sources, at, capabilities);
+      // What only the wish as a whole says has no name of its own.
+      for (const { at, capabilities } of holding.length > 0 ? holding : [{ at: null, capabilities: feature.capabilities }]) deliver(capability, sources, at, capabilities);
     }
     atStart = onStart;
-    let bespoke = false;
-    for (const { said, at, topic, bespoke: itself } of parts) {
-      if (itself) block(place({ feature: at }, sources, "function").blocks, "custom", null, sources, { subject: { feature: at }, feature: at });
+    for (const { said, at, topic, bespoke } of parts) {
+      if (bespoke) block(place({ feature: at }, sources, "function").blocks, "custom", null, sources, { subject: { feature: at }, feature: at });
       else if (topic !== undefined) {
         block(place({ topic }, sources).blocks, topic === "contact" ? "contact" : "text", null, sources, { subject: { topic }, feature: topic === "contact" || namesOf(topic, said).length > 0 ? null : at });
       }
-      bespoke ||= itself;
     }
     atStart = false;
-    if (feature.custom && !bespoke) block(home.blocks, "custom", null, sources, { subject: { feature: whole }, feature: whole });
+    if (feature.custom && !parts.some(({ bespoke }) => bespoke)) block(home.blocks, "custom", null, sources, { subject: { feature: position }, feature: position });
     if (feature.standardPage && !parts.some(({ topic }) => topic !== undefined)) block(home.blocks, "text", null, sources);
   };
 
+  /**
+   * A sentence of how something should not be belongs to what the other wishes plan: to the usual form or map where there is one, else
+   * to all of the kind. Only without any it stands for the usual one itself.
+   */
+  const remark = (feature: NormalizedFeature, position: number): void => {
+    const sources: SiteSource[] = [{ from: "feature", feature: position }];
+    for (const capability of feature.capabilities) {
+      const all = [...pages, { sources: [], parent: null, blocks: everywhere }].flatMap((on) => on.blocks.filter((one) => one.capability === capability).map((one) => ({ on, one })));
+      const usual = all.filter(({ one }) => one.feature === null);
+      for (const { on, one } of usual.length > 0 ? usual : all) {
+        addSources(one.sources, sources);
+        if (on.parent === null) addSources(on.sources, sources);
+      }
+      if (all.length === 0) deliver(capability, sources, null, feature.capabilities);
+    }
+  };
+
   features.forEach((feature, position) => {
-    if (isRefused(feature)) return;
+    if (isRefused(feature) || readingOf(feature).remark) return;
     const index = firstSaying[position] ?? position;
     const sources: SiteSource[] = [{ from: "feature", feature: position }];
     if (statesLanguage(feature)) return addSources(home.sources, sources);
     const { start } = readingOf(feature);
-    if (start !== undefined) return compose(position, index, start.onStart, sources);
+    if (start !== undefined) return compose(position, start.onStart, sources);
     for (const capability of feature.capabilities) deliver(capability, sources, index, feature.capabilities);
     if (feature.capabilities.length > 0) return;
     const said = words[index] ?? "";
@@ -383,6 +473,7 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
       needs: system === undefined ? [] : [system],
     });
   });
+  for (const [position, feature] of features.entries()) if (!isRefused(feature) && readingOf(feature).remark) remark(feature, position);
   const featured = new Set(features.flatMap(({ capabilities }) => capabilities));
   for (const capability of profile.capabilities) if (!featured.has(capability)) deliver(capability, [{ from: "capability", capability }], null, []);
   if (locales.length > 1) block(everywhere, "languages", profile.capabilities.includes("multilingual") ? "multilingual" : null, [site]);
@@ -396,9 +487,14 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
   const isIn = (feature: number, locale: string): boolean => locale.split("-")[0] === wording[ownerOf(feature)];
   /** The language of each side of a name in two languages ("O nas / About us"). */
   const isSideIn = (side: string, locale: string): boolean => locale.split("-")[0] === wordingLanguages([side], locales)[0];
+  /** Whether the words can be a title: no wish for the start page as a whole, no refusal, and no form of a word that only stands in a sentence. */
+  const isName = (at: number): boolean => {
+    const feature = features[at];
+    return feature === undefined ? (listed[at - features.length]?.sure ?? false) : readingOf(feature).sure && readingOf(feature).start === undefined && !saysHowNot(words[at] ?? "");
+  };
   const own = (feature: number, locale: string): string | null => {
     const title = capitalized(words[feature] ?? "");
-    return isIn(feature, locale) && title !== "" && title.length <= MAX_TITLE_LENGTH ? title : null;
+    return isName(feature) && isIn(feature, locale) && title !== "" && title.length <= MAX_TITLE_LENGTH ? title : null;
   };
   /**
    * The client's own name of a known subject ("Projects" for "Our work"), when all wishes that are nothing but a name agree on it. Of
@@ -407,7 +503,7 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
   const ownName = (topic: TopicId, locale: string): string | undefined => {
     const said = words.flatMap((wish, at) => {
       const feature = features[ownerOf(at)];
-      if (feature === undefined || isRefused(feature)) return [];
+      if (feature === undefined || isRefused(feature) || !isName(at)) return [];
       const names = namesOf(topic, wish);
       return names.filter((name) => (names.length > 1 ? isSideIn(name, locale) : isIn(at, locale))).map((name) => titleOfName(topic, name));
     });
@@ -437,6 +533,14 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
       return feature !== null && now !== id && (again(now) || taken.has(now)) ? withDigest(now, `${words[feature] ?? ""} ${suffix}`) : now;
     });
   };
+  const different = new Map<string, Set<number | null>>();
+  for (const { capability, subject, feature } of [...pages.flatMap(({ blocks }) => blocks), ...everywhere]) {
+    if (capability === null || subject === null) continue;
+    const key = `${capability} ${idOf(subject)}`;
+    different.set(key, (different.get(key) ?? new Set()).add(feature));
+  }
+  /** Whether the site has another block of the same name for another thing, on whatever page: "Wedding gallery" on the start page and "Interior gallery". */
+  const isOneOfSeveral = ({ capability, subject }: DraftBlock): boolean => capability !== null && subject !== null && (different.get(`${capability} ${idOf(subject)}`)?.size ?? 0) > 1;
   /**
    * What each block is called: its subject; the words of its feature where several blocks have one subject (two galleries);
    * and with its capability or kind at the end where the words do not tell them apart either. Never by the order.
@@ -446,7 +550,7 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
     const shared = repeats(plain);
     const worded = drafts.map((draft, at) => {
       const id = plain[at] ?? draft.kind;
-      return draft.feature !== null && shared(id) ? { draft, subject: { feature: draft.feature }, id: idOf({ feature: draft.feature }) } : { draft, subject: draft.subject, id };
+      return draft.feature !== null && (shared(id) || isOneOfSeveral(draft)) ? { draft, subject: { feature: draft.feature }, id: idOf({ feature: draft.feature }) } : { draft, subject: draft.subject, id };
     });
     const ids = distinct(worded.map(({ draft, id }) => ({ id, feature: draft.feature, suffix: draft.capability ?? draft.kind })), taken);
     return worded.map((block, at) => ({ ...block, id: ids[at] ?? block.id }));
@@ -458,17 +562,18 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
   const formId = (id: string, { kind }: DraftBlock): string => (kind === "checkout" ? "order" : id);
   const shown = ordered.flatMap(({ blocks }) => blocks.flatMap(({ draft, id }) => (draft.purpose === null ? [] : [{ draft, id: formId(id, draft), feature: draft.feature, suffix: draft.purpose }])));
   /** One wish is one form, also where it stands on the start page and on a page of its own. */
-  const sameForm = (a: (typeof shown)[number], b: (typeof shown)[number]): boolean => a.id === b.id && a.feature === b.feature && a.suffix === b.suffix;
-  const singleForms = shown.filter((form, at) => shown.findIndex((other) => sameForm(other, form)) === at);
-  const formIds = distinct(singleForms, new Set());
-  const formOf = new Map(shown.map((form) => [form.draft, formIds[singleForms.findIndex((other) => sameForm(other, form))] ?? form.id]));
+  const formKey = ({ id, feature, suffix }: (typeof shown)[number]): string => JSON.stringify([id, feature, suffix]);
+  const singleForms = new Map(shown.map((form) => [formKey(form), form]));
+  const formIds = distinct([...singleForms.values()], new Set());
+  const idOfForm = new Map([...singleForms.keys()].map((key, at) => [key, formIds[at]]));
+  const formOf = new Map(shown.map((form) => [form.draft, idOfForm.get(formKey(form)) ?? form.id]));
 
-  const forms: PlannedSite["forms"] = [];
+  const forms = new Map<string, PlannedSite["forms"][number]>();
   const finish = (blocks: ReturnType<typeof named>): PlannedBlock[] =>
     blocks.map(({ draft, subject, id }) => {
       const { kind, purpose, capability, sources, needs } = draft;
       const form = formOf.get(draft) ?? null;
-      if (form !== null && purpose !== null && !forms.some(({ id: other }) => other === form)) forms.push({ id: form, purpose, fields: FORM_FIELDS[purpose].map((field) => ({ ...field })) });
+      if (form !== null && purpose !== null && !forms.has(form)) forms.set(form, { id: form, purpose, fields: FORM_FIELDS[purpose].map((field) => ({ ...field })) });
       return {
         id,
         kind,
@@ -495,7 +600,7 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
       versions: locales.map((locale) => ({ locale, path: `${pathOf(subject, locale)}${entry ? "/:entry" : ""}`, title: entry ? null : titleOf(subject, locale) })),
     };
   });
-  return { pages: planned, everywhere: finish(common), forms };
+  return { pages: planned, everywhere: finish(common), forms: [...forms.values()] };
 }
 
 const navigationOf = ({ subject, type }: DraftPage): PlannedPage["navigation"] => (type === "entry" ? "none" : "topic" in subject ? topicPlace(subject.topic).navigation : "primary");
@@ -517,15 +622,16 @@ function inNavigationOrder(pages: readonly DraftPage[]): DraftPage[] {
 /** The functions that stand on the start page itself where a wish puts them there; the others need an address, or are on every page. */
 const ON_START_PAGE: ReadonlySet<Capability> = new Set(["contact-form", "maps", "gallery", "file-downloads"]);
 
-/** Names what the client wants on the start page and no rule knows: the plan has no block for it. */
+/** Names, in the client's words, what a wish for the start page lists and the plan has no block or page for. */
 function startPageGap(features: readonly NormalizedFeature[]): RequirementGap | undefined {
-  const open = features.flatMap((feature) => (readingOf(feature).start?.parts ?? []).flatMap(({ said, capabilities, topic, bespoke }) => (capabilities.length > 0 || topic !== undefined || bespoke ? [] : [said])));
+  const open = features.flatMap((feature) => (readingOf(feature).start?.parts ?? []).flatMap((part) => part.open));
   if (open.length === 0) return undefined;
-  const names = new Intl.ListFormat("en-GB").format([...new Set(open)].map((part) => `"${part}"`));
+  const names = new Intl.ListFormat("en-GB").format([...new Set(open.map(({ quoted }) => quoted))].map((part) => `"${part}"`));
   return {
     id: "start-page-parts",
     field: "features",
-    severity: "optional",
+    // A function that is not planned is no detail of the start page.
+    severity: open.some(({ isFunction }) => isFunction) ? "important" : "optional",
     question: `What should the start page show for ${names}: which texts, pictures or films, and is any of it something that visitors order, pay, fill in or log in to?`,
     assumption: `The plan has no section of its own on the start page for ${names}. What is wanted there is written into the features, and the plan is made again.`,
   };

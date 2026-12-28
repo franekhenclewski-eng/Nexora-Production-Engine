@@ -2,7 +2,7 @@
  * What a wish refuses and what is left of it: "No shop, only a catalogue" refuses the shop, and "Offer, no FAQ" asks for the offer.
  * The list of pages never takes a refusal as a title, and what stands beside one is planned or asked about (ADR-0009).
  */
-import { namedAlone, namesPartOfPage, namesRefusedPages, onlyRefuses, refusedThing, refusedTopics, refusesOnOnePage, topicNamed } from "../knowledge/page-wording.js";
+import { namedAlone, namesPartOfPage, namesRefusedPages, onlyRefuses, refusedThing, refusedTopics, refusesOnOnePage, saysHowNot, topicNamed } from "../knowledge/page-wording.js";
 import type { TopicId } from "../knowledge/pages.js";
 import { normalizeText } from "../knowledge/text.js";
 import { excludedCapabilities, normalizeFeatures, restated } from "./features.js";
@@ -40,8 +40,10 @@ export function refusesKnown(clause: string): boolean {
   if (thing === undefined) return false;
   if (refusesOnOnePage(said)) return true;
   if (namesRefusedPages(said) || FUNCTION.test(thing)) return true;
-  // As the client says it, and without "yet" or "on the site" behind it.
-  const refused = [said, `${/^(?:bez|brak|nie) /.test(normalizeText(said)) ? "bez" : "no"} ${thing}`];
+  // As the client says it, and without "yet" or "on the site" behind it. A sentence stays one: "We don't want a complicated shop"
+  // says how the shop should be, and "no complicated shop" would refuse it.
+  const text = normalizeText(said);
+  const refused = [said, saysHowNot(said) ? text.slice(0, text.indexOf(thing) + thing.length) : `${/^(?:bez|brak|nie) /.test(text) ? "bez" : "no"} ${thing}`];
   return normalizeFeatures(refused).some((feature) => feature.excluded === true && (excludedCapabilities([feature]).length > 0 || !COST.test(thing)));
 }
 
@@ -54,6 +56,8 @@ export interface Wish {
   instead: boolean;
   /** The known subjects that it refuses for the whole site. */
   topics: TopicId[];
+  /** Whether `wanted` can be a title: not where it is cut out of "tylko z ..." and nobody knows what it is called alone. */
+  sure: boolean;
 }
 
 /**
@@ -72,10 +76,10 @@ function withoutLacking(clause: string): string {
 const topicsRefusedBy = (clause: string): TopicId[] => (refusesOnOnePage(clause) ? [] : refusedTopics(clause));
 
 export function readWish(source: string): Wish {
-  const plain: Wish = { wanted: source, refuses: false, instead: false, topics: [] };
+  const plain: Wish = { wanted: source, refuses: false, instead: false, topics: [], sure: true };
   if (!MAY_REFUSE.test(source)) return plain;
   const wording = restated(source);
-  if (onlyRefuses(wording)) return { wanted: "", refuses: true, instead: false, topics: refusesOnOnePage(wording) ? [] : refusedTopics(wording) };
+  if (onlyRefuses(wording)) return { wanted: "", refuses: true, instead: false, topics: refusesOnOnePage(wording) ? [] : refusedTopics(wording), sure: true };
   const parts = wording.split(SEPARATOR);
   // Clauses, each with the separator before it.
   const clauses = parts.flatMap((clause, at): { text: string; before: string }[] => {
@@ -101,8 +105,9 @@ export function readWish(source: string): Wish {
     if (at > 0 && refused[at - 1] === true && refusedThing(`no x ${text}`) === "x") refused[at] = true;
   }
   const topics = said.flatMap(({ text }, at) => (refused[at] === true ? topicsRefusedBy(text.replace(JOINS, "")) : []));
-  if (!refused.includes(false)) return { wanted: "", refuses: true, instead: false, topics };
+  if (!refused.includes(false)) return { wanted: "", refuses: true, instead: false, topics, sure: true };
   let instead = false;
+  let sure = true;
   const kept = said.flatMap(({ text, before }, at) => {
     if (refused[at] === true) return [];
     const behind = refused[at - 1] === true;
@@ -111,12 +116,14 @@ export function readWish(source: string): Wish {
     const lead = (behind ? ALTERNATIVE : ENOUGH).exec(text)?.[0] ?? "";
     const thing = text.slice(lead.length).replace(ARTICLE, "").replace(ONLY_BEHIND, "");
     if (behind && refused[0] === true) instead ||= lead !== "" || ONLY_BEHIND.test(text) || STATEMENT.test(text);
-    return [{ text: withoutLacking(/(?:^|\s)(?:z|ze)\s+$/iu.test(lead) ? namedAlone(thing) : thing), before }];
+    const alone = /(?:^|\s)(?:z|ze)\s+$/iu.test(lead) ? namedAlone(thing) : { said: thing, sure: true };
+    sure &&= alone.sure;
+    return [{ text: withoutLacking(alone.said), before }];
   });
   if (!refused.includes(true) && kept.every(({ text }, at) => text === said[at]?.text)) return plain;
   const joined = kept.map(({ text, before }, at) => (at === 0 ? text : `${before}${text}`)).join("");
   const balanced = joined.split("(").length === joined.split(")").length ? joined : joined.replace(/[()]/g, "").replace(/\s+/g, " ");
-  return { wanted: balanced.trim(), refuses: refused[0] === true, instead, topics };
+  return { wanted: balanced.trim(), refuses: refused[0] === true, instead, topics, sure };
 }
 
 /** Whether each clause refuses something that a site can have. "No win no fee" asks for nothing either, but names no such thing. */

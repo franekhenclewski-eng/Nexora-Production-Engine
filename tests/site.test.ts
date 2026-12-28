@@ -10,7 +10,7 @@ import { readWish } from "../src/analysis/refused-wishes.js";
 import type { ProjectBrief } from "../src/brief/schema.js";
 import { loadBriefFile } from "../src/brief/load.js";
 import { buildPlan, ENGINE_VERSION, readPlan, renderPlanMarkdown } from "../src/index.js";
-import { titleIds } from "../src/knowledge/identifiers.js";
+import { slugify, titleIds } from "../src/knowledge/identifiers.js";
 import {
   CAPABILITY_BLOCKS,
   entryId,
@@ -44,7 +44,7 @@ const brief = (features: string[], project: Partial<ProjectBrief["project"]> = {
 });
 /** The plan as a reader of its JSON has it. */
 const planned = (of: ProjectBrief): ProjectPlan => JSON.parse(JSON.stringify(buildPlan(of))) as ProjectPlan;
-const example = (name: string): ProjectPlan => name === "landing" ? planned(brief(["About us", "Pricing", "Contact form"], { type: "landing-page" })) : planned((ALL.find(([id]) => id.startsWith(name)) as [string, ProjectBrief])[1]);
+const example = (name: string): ProjectPlan => name === "landing" ? planned(brief(["About us", "Pricing", "Contact form"], { type: "landing-page" })) : name === "bespoke" ? planned(brief(["Calculator", "About us"])) : planned((ALL.find(([id]) => id.startsWith(name)) as [string, ProjectBrief])[1]);
 const problems = (plan: unknown): string => {
   const read = readPlan(plan);
   return read.ok ? "" : read.problems.join("\n");
@@ -324,6 +324,271 @@ describe("what a feature is about", () => {
     }
     // A page of the same name keeps its own block.
     expect(start(["Homepage: hero, services, testimonials", "Services"])).toEqual([["services", "reviews"], ["services"], []]);
+  });
+
+  /** Things that a start page may list: as they are called alone, in Polish also behind "z", and what the plan has for them. */
+  type Thing = { alone: string; behindZ?: string; topic?: string; capability?: string };
+  const THINGS: Record<"en" | "pl", Thing[]> = {
+    en: [
+      ...[["about us", "about"], ["prices", "prices"], ["reviews", "reviews"], ["services", "services"], ["opening hours", "contact"], ["our team", "team"]].map(([alone = "", topic]) => ({ alone, topic })),
+      ...[["latest news", "blog"], ["online booking", "booking"], ["gallery", "gallery"], ["map", "maps"], ["contact form", "contact-form"], ["newsletter", "newsletter"], ["live chat", "live-chat"]].map(([alone = "", capability]) => ({ alone, capability })),
+      ...["calculator", "loan calculator", "product configurator", "logos of clients", "welcome text", "Christmas wishes"].map((alone) => ({ alone })),
+    ],
+    pl: [
+      ...[["o nas", "o nas", "about"], ["cennik", "cennikiem", "prices"], ["opinie", "opiniami", "reviews"], ["usługi", "usługami", "services"], ["godziny otwarcia", "godzinami otwarcia", "contact"]].map(([alone = "", behindZ, topic]) => ({ alone, behindZ, topic })),
+      ...[["aktualności", "aktualnościami", "blog"], ["rezerwacja online", "rezerwacją online", "booking"], ["galeria zdjęć", "galerią zdjęć", "gallery"], ["mapa", "mapą", "maps"], ["formularz kontaktowy", "formularzem kontaktowym", "contact-form"], ["czat", "czatem", "live-chat"]].map(([alone = "", behindZ, capability]) => ({ alone, behindZ, capability })),
+      ...[["kalkulator", "kalkulatorem"], ["konfigurator produktów", "konfiguratorem produktów"], ["logotypy klientów", "logotypami klientów"], ["tekst powitalny", "tekstem powitalnym"]].map(([alone = "", behindZ]) => ({ alone, behindZ })),
+    ],
+  };
+  /** The things for which the plan has neither a block nor a page nor a question with the client's words. */
+  const lost = (wish: string, things: Thing[], said: (thing: Thing) => string, project: Partial<ProjectBrief["project"]>): string[] => {
+    const plan = planned(brief([wish], project));
+    expect([wish, problems(plan)]).toEqual([wish, ""]);
+    const blocks = [...plan.site.pages.flatMap((one) => one.blocks), ...plan.site.everywhere].filter(({ sources }) => sources.some(({ from }) => from === "feature"));
+    const questions = plan.gaps.filter(({ id }) => id === "start-page-parts").map(({ question }) => question.toLowerCase());
+    return things
+      .filter(({ topic, capability }) => !blocks.some((one) => (topic !== undefined && one.topic === topic) || (capability !== undefined && one.capability === capability)))
+      .filter((thing) => {
+        // A bespoke block is called by the client's words, or by the thing alone.
+        const words = [said(thing), thing.alone].map((name) => name.toLowerCase().replace(/^our /, ""));
+        const bespoke = blocks.filter(({ kind }) => kind === "custom");
+        return !words.some((name) => questions.some((question) => question.includes(name)) || bespoke.some(({ id, titles }) => id === slugify(name) || (titles[0]?.title ?? "").toLowerCase().includes(name)));
+      })
+      .map(said);
+  };
+
+  it("whatever a wish for the start page joins in whatever way, each thing is a block, a page or named in a question", { timeout: 120_000 }, () => {
+    const failed: string[] = [];
+    const check = (wish: string, things: Thing[], said: (thing: Thing) => string, project: Partial<ProjectBrief["project"]>): void => {
+      const missing = lost(wish, things, said, project);
+      if (missing.length > 0) failed.push(`${wish}: ${missing.join(", ")}`);
+    };
+    const alone = ({ alone: name }: Thing): string => name;
+    const behindZ = ({ alone: name, behindZ: form = name }: Thing): string => form;
+    const pairs = (things: Thing[]): [Thing, Thing][] => things.flatMap((a) => things.filter((b) => b !== a).map((b): [Thing, Thing] => [a, b]));
+    const EN = [
+      (a: string, b: string) => `Homepage with ${a} with ${b}`,
+      (a: string, b: string) => `Homepage: ${a}, ${b}`,
+      (a: string, b: string) => `Homepage: ${a}: ${b}`,
+      (a: string, b: string) => `Homepage that shows ${a} as well as ${b}`,
+      (a: string, b: string) => `${a} & ${b} on the home page`,
+    ];
+    // Each pair with "and", and with one of the other ways in turn.
+    for (const [at, [a, b]] of pairs(THINGS.en).entries()) {
+      for (const wish of [`Homepage with ${a.alone} and ${b.alone}`, EN[at % EN.length]?.(a.alone, b.alone) ?? ""]) check(wish, [a, b], alone, {});
+    }
+    for (const [at, [a, b]] of pairs(THINGS.pl).entries()) {
+      check(`Strona główna z ${behindZ(a)} i ${behindZ(b)}`, [a, b], behindZ, PL);
+      if (at % 3 === 0) check(`Strona główna z ${behindZ(a)}, ${behindZ(b)}`, [a, b], behindZ, PL);
+      else if (at % 3 === 1) check(`Strona główna: ${alone(a)} oraz ${alone(b)}`, [a, b], alone, PL);
+      else if (b.behindZ !== b.alone) check(`Strona główna: ${alone(a)} z ${behindZ(b)}`, [a, b], (thing) => (thing === b ? behindZ(b) : alone(a)), PL);
+    }
+    // Longer lists, each beginning somewhere else.
+    for (const [language, things] of [["en", THINGS.en], ["pl", THINGS.pl]] as const) {
+      const [lead, and] = language === "en" ? ["Homepage: ", " and "] : ["Strona główna: ", " i "];
+      things.forEach((_, at) => {
+        const some = [0, 3, 7, 11].map((step) => things[(at + step) % things.length] as Thing);
+        for (const wish of [some.map(alone).join(and), `${some.slice(0, 3).map(alone).join(", ")}${and}${alone(some[3] as Thing)}`]) check(`${lead}${wish}`, some, alone, language === "pl" ? PL : {});
+      });
+    }
+    expect(failed).toEqual([]);
+  });
+
+  it("a known page or function that any other word joins to a planned thing is a block, a page or named in a question", { timeout: 120_000 }, () => {
+    const failed: string[] = [];
+    const known = (things: Thing[]): Thing[] => things.filter(({ topic, capability }) => topic !== undefined || capability !== undefined);
+    for (const [language, ways] of [
+      ["en", ["under", "underneath", "linking to", "showing", "in front of", "or", "/"]],
+      ["pl", ["nad", "pod", "przed", "lub"]],
+    ] as const) {
+      const things = known(THINGS[language]);
+      const said = ({ alone, behindZ }: Thing): string => (language === "pl" ? (behindZ ?? alone) : alone);
+      for (const [at, a] of things.entries()) {
+        for (const [by, b] of things.entries()) {
+          const way = ways[(at + by) % ways.length] ?? "";
+          const wish = `${language === "pl" ? "Strona główna z" : "Homepage with"} ${said(a)}${way === "/" ? "/" : ` ${way} `}${said(b)}`;
+          const missing = a === b ? [] : lost(wish, [a, b], said, language === "pl" ? PL : {});
+          if (missing.length > 0) failed.push(`${wish}: ${missing.join(", ")}`);
+        }
+      }
+    }
+    expect(failed).toEqual([]);
+  });
+
+  /** The question about the start page: its severity and the words that it quotes. */
+  const askedAbout = (features: string[], project?: Partial<ProjectBrief["project"]>): [severity: string | undefined, ...words: string[]] => {
+    const gap = planned(brief(features, project)).gaps.find(({ id }) => id === "start-page-parts");
+    return [gap?.severity, ...(gap?.question ?? "").split('"').filter((_, at) => at % 2 === 1)];
+  };
+
+  it("a function that a wish for the start page names beside a planned one is an important question, and other things are an optional one", () => {
+    for (const [wish, project, ...asked] of [
+      ["Homepage with calculator and latest news", {}, "important", "calculator"],
+      ["Strona główna z kalkulatorem i rezerwacją online", PL, "important", "kalkulatorem"],
+      ["Homepage with news on top of a calculator", {}, "important", "news on top of a calculator"],
+      ["Homepage with news with logos of clients", {}, "optional", "logos of clients"],
+      ["Homepage with logos of clients and partners", {}, "optional", "logos of clients and partners"],
+      ["Homepage with offer (weddings, christenings), contact", {}, "optional", "weddings", "christenings"],
+      ["Homepage with contact form with phone number", {}, "optional", "phone number"],
+      // What a page or a function usually shows is no thing of its own.
+      ["Homepage with team with photos and bios", {}, undefined],
+      ["Homepage with latest news and about us", {}, undefined],
+      ["Homepage with map with opening hours", {}, undefined],
+      ["Homepage with news and updates", {}, undefined],
+      ["Strona główna z galerią zdjęć z wesel", PL, undefined],
+      ["Strona główna: kontakt z nami, opinie", PL, undefined],
+      // A known page that another word joins to the planned thing, with the whole part.
+      ["Homepage with news under our team", {}, "optional", "news under our team"],
+      ["Homepage with news/prices", {}, "optional", "news/prices"],
+      ["Homepage with news under shop", {}, "important", "news under shop"],
+      ["Homepage with newsletter for members under our team", {}, "optional", "newsletter for members under our team"],
+      ["Homepage with video or news", {}, "optional", "video"],
+      ["Strona główna z galerią nad opiniami", PL, "optional", "galerią nad opiniami"],
+      // A name that is a part of the thing, or what the thing is about, is none.
+      ["Homepage with team photo gallery", {}, undefined],
+      ["Homepage with photo gallery of our latest projects", {}, undefined],
+      ["Homepage with news from our team", {}, undefined],
+      ["Strona główna z galerią najnowszych realizacji", PL, undefined],
+    ] as [string, Partial<ProjectBrief["project"]>, string | undefined, ...string[]][]) {
+      expect([wish, askedAbout([wish], project)]).toEqual([wish, asked]);
+    }
+    expect(start(["Homepage with booking and prices"])).toEqual([["prices"], ["booking"], []]);
+    // What is asked about as a whole gives the planned thing no title.
+    expect(planned(brief(["Homepage with prices underneath map"])).site.pages[0]?.blocks[1]).toMatchObject({ kind: "map", titles: [{ title: null }] });
+  });
+
+  it("a shop that a wish for the start page lists beside a payment is asked about and gives no page of the payment", () => {
+    for (const [wish, project, shop] of [
+      ["Homepage with shop and donation button", {}, "shop"],
+      ["Homepage with shop and card payments", {}, "shop"],
+      ["Homepage with shop and gift vouchers", {}, "shop"],
+      ["Homepage with shop, blog and donations", {}, "shop"],
+      ["Strona główna ze sklepem i płatnościami online", PL, "sklepem"],
+      ["Strona główna: sklep, wpłaty", PL, "sklep"],
+      ["Strona główna: sklep, bony podarunkowe", PL, "sklep"],
+    ] as [string, Partial<ProjectBrief["project"]>, string][]) {
+      const { site } = planned(brief([wish], project));
+      expect([wish, askedAbout([wish], project)]).toEqual([wish, ["important", shop]]);
+      expect([wish, site.pages.filter(({ versions }) => /^(?:shop|sklep)/i.test(versions[0]?.title ?? ""))]).toEqual([wish, []]);
+    }
+  });
+
+  it("a list of pages that begins with the start page gives one page for each, and where a function brings one of them a question names the rest", () => {
+    for (const [wish, pages] of [
+      ["Home, about, portfolio, contact", ["about", "portfolio", "contact"]],
+      ["Homepage, about us, terms and conditions", ["about", "terms"]],
+    ] as [string, string[]][]) {
+      expect([wish, start([wish])[1]]).toEqual([wish, pages]);
+      expect(askedAbout([wish])).toEqual([undefined]);
+    }
+    for (const [wish, project, ...rest] of [
+      ["Strona główna, o nas, galeria", PL, "o nas"],
+      ["Home, about, services, news, contact", {}, "about", "services"],
+      ["Home, portfolio, blog, contact", {}, "portfolio"],
+      ["Strona główna, menu, rezerwacja, kontakt", PL, "menu"],
+      // A bare "shop" beside other words is read as the place where the client works; in a list of pages it is a page.
+      ["Homepage, shop, contact", {}, "shop"],
+      ["Home, about, shop, contact", {}, "about", "shop"],
+      ["Home, shop, blog, contact", {}, "shop"],
+      ["Home, shop, about us", {}, "shop"],
+      ["Homepage and shop", {}, "shop"],
+      ["Strona główna, sklep, kontakt", PL, "sklep"],
+      ["Homepage. It shows prices and photo gallery", {}, "prices"],
+    ] as [string, Partial<ProjectBrief["project"]>, ...string[]][]) {
+      const asked = planned(brief([wish], project)).gaps.find(({ id }) => id === "feature-parts-unplanned");
+      expect([wish, asked?.severity]).toEqual([wish, "important"]);
+      for (const part of rest) expect(asked?.question).toContain(`"${part}"`);
+    }
+    const asks = (features: string[]): boolean => planned(brief(features)).gaps.some(({ id }) => id === "feature-parts-unplanned");
+    expect([["Homepage, no shop, contact"], ["Home, barber shop, contact"], ["Homepage, shop, contact", "Online shop"]].map(asks)).toEqual([false, false, false]);
+  });
+
+  it("where nobody knows what a thing behind 'z' is called alone, its title stays open and the question has the client's words", () => {
+    const titles = (wish: string): (string | null | undefined)[] => {
+      const { site } = planned(brief([wish], PL));
+      return [...site.pages.filter(({ topic, id }) => topic === null && id !== "home"), ...site.pages.filter(({ type }) => type !== "legal").flatMap(({ blocks }) => blocks)].flatMap((one) => ("versions" in one ? one.versions : one.titles).map(({ title }) => title));
+    };
+    // The page and its payment, and the answer of the provider.
+    for (const thing of ["wpłatami online", "przyciskiem wpłaty"]) expect([thing, titles(`Strona główna z ${thing}`)]).toEqual([thing, [null, null, null, "Wynik płatności"]]);
+    expect(titles("Strona główna ze zbiórką pieniędzy")).toEqual([null, null, null, "Wynik płatności"]);
+    expect(titles("Bez formularza, tylko z przyciskiem wpłaty")).toEqual([null, null, null, "Wynik płatności"]);
+    expect(titles("Strona główna z kalkulatorem kredytowym")).toEqual([null, null]);
+    expect(titles("Strona główna z prostym formularzem kontaktowym")).toEqual([null, null]);
+    // What is sure keeps its name, and a wish as a whole is none.
+    expect(titles("Strona główna z kalkulatorem dla firm")).toEqual([null, "Kalkulator dla firm"]);
+    expect(titles("Strona główna z danymi kontaktowymi")).toEqual([null, "Formularz kontaktowy"]);
+    expect(titles("Strona główna z rezerwacją i cennikiem")).toEqual([null, "Cennik", "Rezerwacja"]);
+    expect(askedAbout(["Strona główna z dużym filmem"], PL)).toEqual(["optional", "dużym filmem"]);
+  });
+
+  it("two things of one function are called apart also where one of them stands on the start page", () => {
+    const called = (features: string[]): (string | null | undefined)[] =>
+      planned(brief(features)).site.pages.flatMap(({ blocks }) => blocks.filter(({ capability }) => capability !== null).map(({ titles }) => titles[0]?.title));
+    expect(called(["Homepage with wedding gallery", "Interior gallery"])).toEqual(["Wedding gallery", "Interior gallery"]);
+    expect(called(["Homepage with price list download", "Forms to download"])).toEqual(["Price list download", "Forms to download"]);
+    expect(called(["Homepage with contact form", "Contact form for dealers"])).toEqual(["Contact form", "Contact form for dealers"]);
+    expect(called(["Homepage with gallery", "Gallery"])).toEqual(["Gallery", "Gallery"]);
+  });
+
+  it("a wish of how the shop should be refuses no shop and is asked about", () => {
+    for (const wish of ["a complicated shop", "a big shop", "a slow shop", "shop errors", "a shop without photos", "a shop that is hard to use", "a shop like our competitors", "the shop to be slow"].map((thing) => `We don't want ${thing}`)) {
+      const plan = planned(brief([wish]));
+      expect([wish, plan.features[0]?.custom, plan.features[0]?.excluded]).toEqual([wish, true, undefined]);
+      expect(plan.gaps.find(({ id }) => id === "custom-features")).toMatchObject({ severity: "important", question: expect.stringContaining(`"${wish}"`) as string });
+    }
+    for (const wish of ["We don't want a shop", "We don't want an online shop yet", "We don't want a mobile app", "We do not need a calculator"]) expect([wish, planned(brief([wish])).features[0]?.excluded]).toEqual([wish, true]);
+  });
+
+  it("a sentence of how a thing should not be gives no second one and no title", () => {
+    for (const [features, id, forms, project] of [
+      [["Contact form", "We don't want the contact form to be spammed"], "contact-form", ["contact-form"]],
+      [["Contact form", "We don't want a complicated contact form"], "contact-form", ["contact-form"]],
+      [["Formularz kontaktowy", "Nie chcemy, żeby formularz kontaktowy był długi"], "contact-form", ["contact-form"], PL],
+      [["Map", "We don't want the map to load slowly"], "map", []],
+    ] as [string[], string, string[], Partial<ProjectBrief["project"]>?][]) {
+      const plan = planned(brief(features, project));
+      expect([features, start(features, project)]).toEqual([features, [[], ["contact"], forms]]);
+      expect(page(plan, "contact").blocks.map((one) => one.id)).toEqual([id]);
+    }
+    const plan = planned(brief(["Wedding gallery", "We don't want the gallery to be slow", "We don't want a complicated shop"]));
+    expect(page(plan, "gallery").blocks).toHaveLength(1);
+    expect(JSON.stringify(plan.site)).not.toContain("We don't want");
+  });
+
+  it("a sentence of what is not wanted keeps the second thing that a later clause asks for, with an open title", () => {
+    for (const [features, capability, project] of [
+      [["Contact form", "We don't want phone calls, we want a complaint form"], "contact-form"],
+      [["Contact form", "We don't have a contact form for dealers yet"], "contact-form"],
+      [["Contact form", "I don't want calls. Quote form for roofs"], "contact-form"],
+      [["Contact form", "We don't want to miss enquiries, so a quote request form"], "contact-form"],
+      [["Formularz kontaktowy", "Nie chcemy telefonów, chcemy formularz zgłoszenia awarii"], "contact-form", PL],
+      [["Formularz kontaktowy", "Nie chcemy dzwonić do klientów, formularz wyceny dachu"], "contact-form", PL],
+      [["Table booking", "We don't want people to queue: online court booking"], "booking"],
+      [["Directions map", "We don't want paper maps, an online map of the trails"], "maps"],
+      [["Directions map", "We don't have a map of our trails, please add one"], "maps"],
+    ] as [string[], string, Partial<ProjectBrief["project"]>?][]) {
+      const blocks = planned(brief(features, project)).site.pages.flatMap((one) => one.blocks).filter((one) => one.capability === capability);
+      expect([features, blocks.map(({ sources, titles }) => [sources, titles[0]?.title === null]).sort()]).toEqual([
+        features,
+        [0, 1].map((feature) => [[{ from: "feature", feature }], feature === 1]).sort(),
+      ]);
+    }
+  });
+
+  it("a sentence of how a thing should not be belongs to the things of its kind that the brief wants, in any order", () => {
+    const kinds = (features: string[], project?: Partial<ProjectBrief["project"]>): [string, number[]][] =>
+      planned(brief(features, project)).site.pages.flatMap(({ blocks }) =>
+        blocks.filter(({ capability }) => capability !== null).map(({ id, sources }): [string, number[]] => [id, sources.flatMap((source) => (source.from === "feature" ? [source.feature] : [])).sort()]),
+      );
+    const slow = "We don't want the map to load slowly";
+    for (const features of [["Map of the trails", slow], [slow, "Map of the trails"]]) expect(kinds(features)).toEqual([["map-of-the-trails", [0, 1]]]);
+    expect(kinds(["Mapa szlaków", "Nie chcemy, żeby mapa wolno się ładowała"], PL)).toEqual([["mapa-szlakow", [0, 1]]]);
+    expect(kinds(["Quote form for roofs", "We don't want the quote form to be long"])).toEqual([["quote-form-for-roofs", [0, 1]]]);
+    expect(kinds(["Homepage with interior gallery", "We don't want the gallery to be slow"])).toEqual([["gallery", [0, 1]]]);
+    expect(kinds(["Table booking", "Court booking", "We don't want the booking to be slow"])).toEqual([["table-booking", [0, 2]], ["court-booking", [1, 2]]]);
+    // The usual one, where there is one, and alone it is a wish for the usual one.
+    expect(kinds(["Quote form for roofs", "Contact form", "We don't want the contact form to be long"])).toEqual([["quote-form-for-roofs", [0]], ["contact-form", [1, 2]]]);
+    expect(kinds([slow])).toEqual([["map", [0]]]);
   });
 
   it("titles are the client's words in the language of the brief only, and known names in Polish, English and German", () => {
@@ -828,6 +1093,7 @@ describe("readPlan refuses a site", () => {
     ["with parents that go round", "en-outdoor", (p) => void [page(p, "booking").parent = "search", page(p, "search").parent = "booking"], /page "booking" lies below itself/],
     ["with a page below another one in the menu", "en-outdoor", (p) => void (page(p, "blog-entry").navigation = "primary"), /cannot stand in the navigation/],
     ["with a page that nobody finds", "pl-architecture", (p) => void (page(p, "about").navigation = "none"), /page "about" stands in no navigation/],
+    ["with a bespoke function that nobody finds", "bespoke", (p) => void (page(p, "calculator").navigation = "none"), /page "calculator" stands in no navigation/],
     ["with a page that lacks a language", "en-outdoor", (p) => void page(p, "booking").versions.pop(), /"booking" does not have one version in each language/],
     ["with a title on the page of an entry", "en-outdoor", (p) => void Object.assign(page(p, "blog-entry").versions[0] ?? {}, { title: "Trip" }), /that of an entry comes from the content/],
     // Addresses
