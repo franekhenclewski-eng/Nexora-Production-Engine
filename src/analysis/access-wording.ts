@@ -230,9 +230,6 @@ const PUBLIC_THING = "stron\\w*|witryn\\w*|galeri\\w*|album\\w*|zdjeci\\w*";
 const NOT_THING = `(?:${SHOWN_THING}|${PUBLIC_THING})`;
 const BE = "is|are|to be|must be|should be|will be|shall be|has to be|have to be|needs? to be|stays?";
 const BYC = "(?:ma|maja|powinn\\w*|musi|musza|moze|moga) byc|jest|sa|bedzie|beda";
-/** "Nie mogą być widoczne dla obcych", "mają nie być pokazywane": what stands between the refusal and the people. */
-const NIE_BYC = "ma|maja|moze|moga|powinn\\w*|jest|sa|beda|bedzie|byc|byly|byla|bylo";
-const POKAZANE = "dostepn|widoczn|pokazywan|udostepnian|publikowan";
 /** People from outside; "języki obce" are languages. */
 const STRANGERS = "strangers|outsiders|the public|the outside|unauthori[sz]ed(?: people| persons?| users?)?|(?<!jezyk\\w{0,4} )obc(?:y|ych|ym)|(?:osob\\w* )?(?:postronn\\w*|niepowolan\\w*|nieupowaznion\\w*|nieuprawnion\\w*|z zewnatrz)";
 /** Says it by a refusal: "not public", "Nikt obcy nie może wejść". */
@@ -245,7 +242,7 @@ const NOT_PUBLIC = words(
     `${NOT_THING} (?:\\w+ ){0,2}?nie (?:(?:ma|maja|powinn\\w*|moze|moga|jest|sa|byc) ){0,2}publiczn\\w*|` +
     `not (?:be )?(?:seen|visible|accessible|available|shown|open|viewed) (?:to|by|for) (?:\\w+ )?(?:${STRANGERS})|(?:do not|don t|never|not) (?:let|allow|show) (?:\\w+ ){0,3}?(?:${STRANGERS})|hide (?:\\w+ ){1,4}?from (?:\\w+ )?(?:${STRANGERS})|` +
     "(?:do not|don t|never) make (?:\\w+ ){0,3}?public|nie (?:udostepnia|pokazywa|publikowa)\\w* (?:\\w+ ){0,3}?publicznie|nie upubliczniac|" +
-    `nie(?:dostepn|widoczn|(?: (?:${NIE_BYC})){0,3} (?:${POKAZANE}))\\w* (?:\\w+ )?(?:dla|przez) (?:\\w+ )?(?:${STRANGERS})|nie (?:moze|moga|powinn\\w*|ma|maja) byc (?:${POKAZANE})\\w* dla (?:wszystkich|kazdego)(?=$| (?:i|a|ale|na|tylko))|z zewnatrz (?:\\w+ )?niedostepn\\w*|nie (?:pokazywac|udostepniac) (?:\\w+ ){0,3}?(?:${STRANGERS})|` +
+    `nie(?:dostepn|widoczn)\\w* (?:\\w+ )?(?:dla|przez) (?:\\w+ )?(?:${STRANGERS})|z zewnatrz (?:\\w+ )?niedostepn\\w*|nie (?:pokazywac|udostepniac) (?:\\w+ ){0,3}?(?:${STRANGERS})|` +
     `(?:nie chcemy|nie chce|do not want|don t want) (?:\\w+ ){0,4}?(?:${PUBLIC_THING}|sites?|website|pages?|gallery|photos?|albums?) (?:\\w+ ){0,2}?(?:public|publiczn\\w*)(?! (?:holidays?|transport|sector))|` +
     "(?:nobody|no one|no strangers|nikt obcy|nikt z zewnatrz|nikt poza|nobody else|strangers (?:must not|should not|cannot|can t)|obcy nie) (?:\\w+ ){0,5}?(?:see|enter|open|widz\\w*|zobacz\\w*|wejsc|wejdzie)",
 );
@@ -481,19 +478,42 @@ const OTHER_WORDS_FOR_KEY: readonly [RegExp, string][] = [
  * session, a print or a discount is sold with a password, and stays open and asked about.
  */
 const SHOWN_BY_KEY = everywhere(
-  "((?:zdjecia|zdjec|galeri\\w*|albumy?|dokument\\w*|wyniki|wynikow|nagrania|filmy|protokol\\w*|raport\\w*|materialy|list[aey] (?:dzieci|gosci|uczniow|pacjentow|uczestnikow|czlonkow)) (?:(?!\\d)\\w+ ){0,6}?)na haslo" +
+  `((?:zdjecia|zdjec|fotografie|galeri\\w*|albumy?|dokument\\w*|pliki|wyniki|wynikow|nagrania|filmy?|protokol\\w*|raport\\w*|materialy|list[aey] (?:dzieci|dluznik\\w*|${GROUP})) (?:(?!\\d)\\w+ ){0,6}?)na haslo` +
     "(?! (?:reklamow|przewodni|roku|kampani|firmy))",
 );
-const SOLD_BY_KEY = words("sesj\\w*|studi\\w*|upomin\\w*|wydruk\\w*|odbit\\w*|rabat\\w*|znizk\\w*|taniej|promocj\\w*|cen[aye]|zl|pln|konkurs\\w*|plebiscyt\\w*|pomysl\\w*|propozycj\\w*");
+const SOLD_BY_KEY = words("^sesj\\w*|w (?:\\w+ )?studi(?:o|u)|upomin\\w*|wydruk\\w*|odbit\\w*|rabat\\w*|znizk\\w*|taniej|promocj\\w*|cen[aye]|zl|pln|konkurs\\w*|plebiscyt\\w*|pomysl\\w*|propozycj\\w*");
 /** What visitors come to do and not to see: only the floor closes it. */
 const VISITOR_FUNCTION =
   "bookings?|reservations?|rezerwacj\\w*|appointments?|wizyt\\w*|zapis\\w*|contact|kontakt\\w*|forms?|formularz\\w*|orders?|ordering|zamowieni\\w*|zamawiani\\w*|checkout|cart|koszyk\\w*|payments?|platnosc\\w*|newsletter\\w*|" +
   "calculators?|kalkulator\\w*|quiz\\w*|surveys?|ankiet\\w*|polls?|sondaz\\w*|vot(?:e|es|ing)|glosowan\\w*|chats?|czat\\w*|search|wyszukiwark[ai]|wyszukiwani\\w*|comments?|komentarz\\w*|uploads?|registration|rejestracj\\w*|szuka\\w*|filtr\\w*|sortow\\w*";
 const DOES_SOMETHING = words(VISITOR_FUNCTION);
+const SELLS = words("shop|sklep\\w*");
+/** "Nie mogą być widoczne dla obcych", "mają nie być pokazywane osobom z zewnątrz". */
+const KEPT_BACK =
+  `nie (?:(?:ma|maja|moze|moga|powinn\\w*|jest|sa|beda|bedzie|byc|byly|byla|bylo) ){0,3}(?:dostepn|widoczn|pokazywan|udostepnian|publikowan)\\w* (?:\\w+ )?(?:dla|przez) (?:\\w+ )?(?:${STRANGERS})|` +
+  "nie (?:moze|moga|powinn\\w*|ma|maja) byc (?:dostepn|widoczn|pokazywan|udostepnian|publikowan)\\w* dla (?:wszystkich|kazdego)(?=$| (?:i|a|ale|na|tylko))";
+const IS_KEPT_BACK = words(KEPT_BACK);
+const KEPT_THING = words(`${HELD}|${SITE_NAME}|wynik\\w*|list[aey]|ceny|cen|wszystko`);
+/** A clause about the thing before it: "Galeria z wycieczki, nie może być …", "Zdjęcia dzieci, które nie mogą być …". */
+const ABOUT_THING_BEFORE = /^(?:nie |ktor\w* (?:nie )?(?:moze|moga|powinn\w*|ma|maja) |ktor\w* nie (?:\w+ )?(?:widoczn|pokazywan|udostepnian|publikowan))/;
+/** What is of people is shown, and what "nie jest dostępna" beside anything else may be a hall. */
+const THING_OF_PEOPLE = words(`dzieci|${GROUP}`);
+const saysOfThingBefore = (clause: string, before: string): boolean => ABOUT_THING_BEFORE.test(clause) || (clause.startsWith("ktor") && THING_OF_PEOPLE.test(before));
+/**
+ * The refusal in words that the floor knows, where its own clause names something that is shown. "Sklep internetowy, dane klientów nie
+ * mogą być widoczne dla obcych" speaks of privacy, and "Galeria sali, która nie jest dostępna dla osób z zewnątrz" of the hall.
+ */
+const inPlainRefusal = (clauses: string): string =>
+  DOES_SOMETHING.test(clauses) || SELLS.test(clauses)
+    ? clauses
+    : clauses
+        .split(" , ")
+        .map((clause, i, all) => (KEPT_THING.test(saysOfThingBefore(clause, all[i - 1] ?? "") ? `${all[i - 1] ?? ""} ${clause}` : clause) ? clause.replace(IS_KEPT_BACK, "niedostepne dla obcych") : clause))
+        .join(" , ");
 const MAY_BE_SHOWN = words(`${HELD}|wynik\\w*|list[aey]|prices?|ceny|news|shop|sklep\\w*|results`);
 function byOtherWords(source: string): AccessWish | undefined {
   const clauses = clausesOf(withoutQuotedPassword(source));
-  const read = OTHER_WORDS_FOR_KEY.reduce((text, [pattern, plain]) => text.replace(pattern, plain), clauses);
+  const read = OTHER_WORDS_FOR_KEY.reduce((text, [pattern, plain]) => text.replace(pattern, plain), inPlainRefusal(clauses));
   const known = squeezed(SOLD_BY_KEY.test(clauses) ? read : read.replace(SHOWN_BY_KEY, "$1password protected"));
   if (known === clausesOf(source) || DOES_SOMETHING.test(known)) return undefined;
   const wish = plainly(known);
@@ -526,7 +546,8 @@ export function chatOf(source: string): "closed" | "asked" | undefined {
 
 /** What may mean a closed door and passes the floor without a question. */
 const ASKED_AS_WELL = words(
-  `nie (?:ma|maja|moze|moga|powin\\w*) (?:\\w+ ){0,2}?(?:widziec|zobaczyc|ogladac|przegladac|czytac) (?:\\w+ ){0,3}?(?:${STRANGERS})|(?:do not|don t|never|not) (?:let|allow|show) (?:(?!open )\\w+ ){1,9}?to (?:${STRANGERS})|` +
+  `${KEPT_BACK}|` +
+    `nie (?:ma|maja|moze|moga|powin\\w*) (?:\\w+ ){0,2}?(?:widziec|zobaczyc|ogladac|przegladac|czytac) (?:\\w+ ){0,3}?(?:${STRANGERS})|(?:do not|don t|never|not) (?:let|allow|show) (?:(?!open )\\w+ ){1,9}?to (?:${STRANGERS})|` +
     `(?:(?:sees?|views?|opens?|access to|widzi|widza|widziec|zobacz\\w*|oglada\\w*|(?:ma|maja) dostep do) (?:${ONLY})|(?:${ONLY}) (?:see|sees|view|open|access)) (?:(?:the|of|${HELD}) ){1,4}(?:their|his|her|its|swoj\\w*|wlasn\\w*)|` +
     `(?:${SITE_NAME}|${HELD}) (?:\\w+ ){0,3}?pod haslem|(?:${SITE_NAME}|${HELD}) (?:\\w+ ){0,3}?(?:${SHUT_NOW}|zabezpieczon\\w*) (?:\\w+ ){0,5}?(?:code|pin|kodu|kodem|pinu|pinem)(?: is entered)?$`,
 );

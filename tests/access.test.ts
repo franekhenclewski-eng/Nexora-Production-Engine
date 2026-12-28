@@ -37,6 +37,7 @@ const gap = (plan: ProjectPlan, id = "site-access") => plan.gaps.find((one) => o
 const has = (plan: ProjectPlan, dependency: string): boolean => plan.dependencies.some(({ id }) => id === dependency);
 
 const SITE_GUESTS = [
+  ...["Strona nie może być widoczna dla obcych", "Cała strona nie może być dostępna dla osób postronnych"],
   ...["Strona na hasło", "Password protected", "Password-protected site", "Cała strona chroniona hasłem", "Only guests with the password can see the site"],
   ...["Dostęp do strony po podaniu hasła", "Strona weselna tylko dla gości", "Private, only for the family", "Tylko dla rodziny"],
   ...["Only people with the link can see it", "Strona widoczna tylko dla osób z linkiem", "Strona ma być prywatna", "Make the website private"],
@@ -105,6 +106,9 @@ const PART_GUESTS = [
   ...["Photos of the children must not be seen by strangers", "Do not let strangers see the photos", "Hide prices from the public"],
   ...["Zdjęcia dzieci nie mogą być widoczne dla obcych", "Zdjęcia dzieci mają nie być widoczne dla obcych", "Dokumenty nie mogą być dostępne dla osób postronnych"],
   ...["Zdjęcia dzieci nie mogą być publikowane dla osób z zewnątrz", "Dokumenty nie mogą być dostępne dla wszystkich"],
+  ...["Lista gości nie może być widoczna dla obcych", "Zdjęcia dzieci, które nie mogą być widoczne dla obcych", "Zdjęcia dzieci, które nie są dostępne dla obcych", "Zdjęcia, które nie są widoczne dla obcych", "Galeria z wycieczki, nie może być widoczna dla obcych"],
+  ...["Lista mieszkańców na hasło", "Lista pracowników oddziału na hasło", "Film ze ślubu dla rodziny na hasło", "Fotografie dzieci z grupy na hasło"],
+  ...["Pliki do pobrania dla rodziców na hasło", "Zdjęcia z sesji ślubnej na hasło", "Materiały dla studiów podyplomowych na hasło"],
   ...["Gallery with access codes for each client", "Client gallery with PIN", "Gallery protected by a pin", "Do not make the photos public"],
   ...["Galeria pod hasłem", "Dokumenty pod hasłem dla rodziców", "Galeria zamknięta do momentu podania hasła"],
   ...["Private album of the family", "Hidden gallery of the wedding", "Private price list with a password", "Private family page"],
@@ -276,6 +280,11 @@ const DOUBTFUL = [
   // A motto stands behind a colon or a comma as well.
   ...["Strona pod hasłem: razem dla klimatu", "Portal pod hasłem: zdrowie dla wszystkich", "Strona pod hasłem, które nas łączy", "Wystawa zdjęć pod hasłem: Zima w mieście", "Zdjęcia z marszu pod hasłem: wolność"],
   ...["Album pod hasłem: Polska na rowerze", "Materiały pod hasłem: Bezpieczny internet", "Blog pod hasłem: gotuj z nami", "Album pod hasłem, które wybrali uczniowie"],
+  // A sentence about privacy closes no function, and a hall that outsiders may not use closes no page about it.
+  ...["Kalendarz rezerwacji nie może być widoczny dla obcych", "Zapisy na zajęcia, lista dzieci nie może być widoczna dla obcych", "Dane z formularza nie mogą być widoczne dla osób postronnych"],
+  ...["Formularz kontaktowy, wiadomości nie mogą być widoczne dla obcych", "Newsletter, lista adresów nie może być dostępna dla osób postronnych", "Quiz, wyniki nie mogą być widoczne dla wszystkich"],
+  ...["Sklep internetowy, dane klientów nie mogą być dostępne dla osób postronnych", "Sklep internetowy, zdjęcia klientów nie mogą być widoczne dla obcych", "Wyszukiwarka zdjęć, które nie są widoczne dla obcych"],
+  ...["Galeria sali, która nie jest dostępna dla osób z zewnątrz", "Aktualności o basenie, który nie jest dostępny dla osób z zewnątrz"],
   // What visitors do, a game and a menu are closed by no added rule.
   ...["Hidden order form unavailable until you type the password", "Locked contact form hidden until the password is entered", "Closed booking calendar locked until the client enters the password"],
   ...["Ukryty formularz zamówienia zablokowany do czasu podania hasła", "Hidden Easter egg game locked until the player types the password", "Hidden menu locked until the password is given"],
@@ -418,6 +427,14 @@ describe("the wordings", () => {
       expect(gap(plan)?.question).toContain(`Who may see "${wording}": is one password enough, or does each person sign in, and is everything else open to everybody?`);
     },
   );
+  it.each([
+    "Sklep internetowy, dane klientów nie mogą być dostępne dla osób postronnych",
+    "Kalendarz rezerwacji, dane gości nie są widoczne dla osób postronnych",
+    "Dane z formularza kontaktowego nie mogą być widoczne dla osób postronnych",
+  ])("%s: every page stays open", (wording) => {
+    expect(Object.values(accessOfPages(planOf([wording]))).filter((access) => access !== "public")).toEqual([]);
+  });
+
   it.each(DOUBTFUL)("%s: closes nothing and is asked about", (wording) => {
     expect(reading(wording).access).toMatchObject({ site: null, parts: new Map(), indexing: "allowed", read: [], doubtful: [`"${wording}"`] });
   });
