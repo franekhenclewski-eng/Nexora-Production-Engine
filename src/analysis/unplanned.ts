@@ -17,6 +17,9 @@ import type {
 import { requiresPlainly } from "./certainty.js";
 import { isPageOfVersion, pageWish, wishOf } from "./page-languages.js";
 import { LIST_MARK, withoutWishWords } from "./plain-wording.js";
+import { accessOf } from "./access-wording.js";
+import { statesIndexing } from "./access.js";
+import { LATER_TERMS, list, OTHER_SITE_TERMS, quote, sentences } from "./prose.js";
 import { refusesKnown, refusesPage } from "./refused-wishes.js";
 import {
   capabilitiesOfProse,
@@ -38,47 +41,6 @@ import { FURTHER_LANGUAGES, LANGUAGE_NAMES, LANGUAGE_VERSIONS, languageCodes } f
  * brief except for the notes, where it names only the line (GF-0113); none adds anything to the plan. They read
  * free text, so they rather miss a case than ask about an ordinary brief.
  */
-
-/** Most quotations in one question, and most characters of each. */
-const MAX_QUOTES = 5;
-const MAX_QUOTE_LENGTH = 200;
-
-function quote(text: string): string {
-  const characters = [...text.replace(/\s+/g, " ").trim()];
-  return `"${characters.length > MAX_QUOTE_LENGTH ? `${characters.slice(0, MAX_QUOTE_LENGTH).join("").trimEnd()}…` : characters.join("")}"`;
-}
-
-/** The items, at most MAX_QUOTES of them, as one list. */
-function list(items: readonly string[], separator = "; "): string {
-  const more = items.length - MAX_QUOTES;
-  return items.slice(0, MAX_QUOTES).join(separator) + (more > 0 ? ` and ${more} more` : "");
-}
-
-/** An answer that begins with "No", and the words with which it asks for the thing after all ("No, but we need one"). */
-const ANSWERED_NO = /^(?:no(?!\. ?1 \p{L})|nie)(?:[.,!]|$| (?:thank|dzięk))/iu;
-const WISH = "(?:want|need|wish|plan|chc|potrzeb|planuj)\\p{L}*";
-const ASKS_AFTER_ALL = new RegExp(`(?<!\\p{L})(?:${WISH}|(?:would|\\p{L}+['’]d) (?:like|love)|(?:please|prosimy|proszę) (?!(?:keep|leave|do|don|only|just|no|not|call|contact|use (?:the|our) phone|o kontakt|tylko|bez|nie)(?!\\p{L}))\\p{L}+|doda(?:ć|nie|j\\p{L}*)|but|ale)(?!\\p{L})`, "iu");
-const NOT_WISHED = new RegExp(`(?<!\\p{L})(?:nie|not?|\\p{L}{2,5}n['’]t) (?:really |even |any )?${WISH}`, "giu");
-
-/**
- * Sentences of a line, without the mark of a list before it: up to a full stop that a capital letter follows ("np. sklep"
- * is no end). A question that "No" answers asks for nothing ("Wersja angielska? Nie, tylko polska."), unless the answer,
- * up to the next question, holds a wish ("Do you have a shop? No. We want one.").
- */
-function sentences(line: string): string[] {
-  const parts = line
-    .replace(/^\s{0,20}(?:[-–—*•·]|\d{1,2}[.)])\s+/u, "")
-    .split(/(?<=[.!?])\s+(?=["„(]?\p{Lu})/u)
-    .map((part) => part.trim())
-    .filter((part) => part !== "");
-  return parts.filter((part, index) => {
-    if (!part.endsWith("?") || !ANSWERED_NO.test(parts[index + 1] ?? "")) return true;
-    const rest = parts.slice(index + 1);
-    const next = rest.findIndex((other) => other.endsWith("?"));
-    const answer = (next === -1 ? rest : rest.slice(0, next)).join(" ");
-    return ASKS_AFTER_ALL.test(answer.replace(NOT_WISHED, " "));
-  });
-}
 
 /** Prose for a capability that the feature rules read only in the short wording of a feature list. */
 const IN_PROSE: readonly (readonly [readonly Capability[], RegExp])[] = [
@@ -983,7 +945,8 @@ const OPEN_NEEDS: readonly OpenNeed[] = [
   {
     id: "accounts-unplanned",
     capabilities: ["user-accounts"],
-    asksFor: ({ source, excluded }) => !excluded && speaksOf(source.replace(NO_NEED_FOR, "you don't need"), LOGIN_WORDS),
+    // Who may see something is a question of its own (site-access).
+    asksFor: ({ source, excluded }) => !excluded && accessOf(source) === undefined && speaksOf(source.replace(NO_NEED_FOR, "you don't need"), LOGIN_WORDS),
     name: "user accounts",
     mayMean: "visitors log in: do they need an account on the website for it?",
     assumption: (features) =>
@@ -1066,7 +1029,7 @@ export function silentReadingGaps(profile: ProjectProfile, features: readonly No
 
   const pages = features.filter(
     (feature) =>
-      (feature.standardPage || isPageOfVersion(feature)) && !named.has(feature) && siteLanguages([feature]).length === 0 && !isUsualWish(feature) && !isForStartPage(feature) && !refusesPage(wishOf(feature)),
+      (feature.standardPage || isPageOfVersion(feature)) && !named.has(feature) && siteLanguages([feature]).length === 0 && !isUsualWish(feature) && !isForStartPage(feature) && !statesIndexing(feature) && accessOf(feature.source) === undefined && !refusesPage(wishOf(feature)),
   );
   if (pages.length === 0) return gaps;
   gaps.push({
@@ -1137,48 +1100,6 @@ const WISH_TERMS = [
   "nice to have",
   "additionally",
   "dodatkowo",
-] as const;
-/** Someone else's site or the present one. */
-const OTHER_SITE_TERMS = [
-  "competitor*",
-  "konkurenc*",
-  "konkurent*",
-  "current",
-  "currently",
-  "existing",
-  "old",
-  "obecn*",
-  "aktualn*",
-  "dotychczas*",
-  "stara",
-  "starej",
-  "starym",
-  "inspirat*",
-  "inspirac*",
-  "similar to",
-  "link*",
-  "allegro",
-  "etsy",
-  "medium",
-] as const;
-/** Not part of this project. */
-const LATER_TERMS = [
-  "later",
-  "in the future",
-  "next year",
-  "second phase",
-  "phase 2",
-  "after launch",
-  "one day",
-  "eventually",
-  "w przyszlosci",
-  "pozniej",
-  "kiedys",
-  "drugi etap*",
-  "drugim etapie",
-  "po starcie",
-  "za rok",
-  "przyszlym roku",
 ] as const;
 /** Working with the client, per capability it is mistaken for: invoices, meetings, access and files. */
 const COLLABORATION_TERMS: Partial<Record<Capability, readonly string[]>> = {
@@ -1382,7 +1303,7 @@ const OFFERED = [
 const READ_FROM = / (?:is|are) planned for ".*$/s;
 /** Gaps that only repeat features and ask what they mean, or say what is not planned ("without a payment or a login"): they settle nothing either. */
 const ONLY_ASK = new Set([
-  ...["server-need", "payment-unplanned", "accounts-unplanned", "refused-features", "feature-parts-unplanned", "capability-conflict", "content-pages", "start-page-parts"],
+  ...["server-need", "payment-unplanned", "accounts-unplanned", "refused-features", "feature-parts-unplanned", "capability-conflict", "content-pages", "start-page-parts", "site-access"],
 ]);
 
 /** A text of the plan without what it only offers; what it quotes is the client's and stays. */

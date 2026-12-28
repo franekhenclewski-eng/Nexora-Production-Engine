@@ -1,3 +1,4 @@
+import { closesSiteOnly, statesIndexing } from "../analysis/access.js";
 import { isRefused, statesLanguage } from "../analysis/pages.js";
 import { isPageOfVersion } from "../analysis/page-languages.js";
 import { slugify } from "../knowledge/identifiers.js";
@@ -235,10 +236,10 @@ function addStandardPages(core: PlannedWorkflow, features: NormalizedFeature[]):
   if (core.mode === "reuse") core.mode = "configure";
 }
 
-/** The brief's standard pages, quoted, in brief order; neither a refused one ("No FAQ") nor a statement of the site's language ("English only") is a page to build, but one beside a language version is ("Kariera, wersja angielska"). */
+/** The brief's standard pages, quoted, in brief order; neither a refused one ("No FAQ") nor a statement of the site's language ("English only"), of who may see it ("Members only") or of the search engines is a page to build, but one beside a language version is ("Kariera, wersja angielska"). */
 function standardPages(features: NormalizedFeature[]): string[] {
   return features
-    .filter((feature) => (feature.standardPage && !isRefused(feature) && !statesLanguage(feature)) || isPageOfVersion(feature))
+    .filter((feature) => (feature.standardPage && !isRefused(feature) && !statesLanguage(feature) && !statesIndexing(feature) && !closesSiteOnly(feature)) || isPageOfVersion(feature))
     .map((feature) => `"${feature.source}"`);
 }
 

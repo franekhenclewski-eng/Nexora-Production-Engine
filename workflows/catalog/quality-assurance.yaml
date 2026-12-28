@@ -25,3 +25,10 @@ agents:
   - nexora-qa-validator
 skills:
   - nexora-pr-lifecycle
+adaptation:
+  configure:
+    - when:
+        restricted: true
+      note: >-
+        Restricted pages — ask for each one without a session, with a wrong password and with an ended
+        session.

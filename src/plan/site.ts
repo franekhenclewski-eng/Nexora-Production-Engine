@@ -1,3 +1,4 @@
+import { statesIndexing } from "../analysis/access.js";
 import { calledPage, leadingPage, pageLocales, sourcesOf } from "../analysis/page-languages.js";
 import { isRefused, statesLanguage } from "../analysis/pages.js";
 import {
@@ -13,6 +14,7 @@ import {
   topicPlace,
   UNTITLED_BLOCKS,
 } from "../knowledge/pages.js";
+import { PAGE_ACCESS } from "../types.js";
 import type { PlannedBlock, ProjectPlan, SiteSource } from "../types.js";
 
 /** Pages that lie below themselves, and not those below them. Each page is walked once, so a long chain takes no longer than a flat list. */
@@ -110,6 +112,22 @@ export function siteProblems(plan: ProjectPlan): string[] {
     problems.push(`the site has ${versions} page versions (at most ${MAX_PAGE_VERSIONS}), which does not agree with the gap "site-size"`);
   }
 
+  // --- who may see the pages ---
+  const strictest = PAGE_ACCESS.findLast((access) => pages.some((page) => page.access === access)) ?? "public";
+  if (plan.profile.access !== strictest) problems.push(`the profile says that the strictest access is "${plan.profile.access}", but that of the pages is "${strictest}"`);
+  if (strictest !== "public") {
+    if (plan.stack.runtime !== "server") problems.push(`a page is not open to everybody (${strictest}), but only a server can keep somebody out`);
+    if (!pages.some((page) => page.access === "public" && page.topic === "sign-in" && page.blocks.some(({ kind }) => kind === "sign-in"))) {
+      problems.push(`a page is not open to everybody (${strictest}), but no public page lets people in`);
+    }
+  }
+  for (const page of pages) {
+    if (page.type === "home" && page.access !== "public" && plan.profile.indexing !== "refused") problems.push("the start page is not open to everybody, but search engines may list the site");
+    if (page.type === "legal" && page.access !== "public") problems.push(`page "${page.id}" is a legal text, which everybody has to be able to read`);
+    const list = page.type === "entry" && page.parent !== null ? byId.get(page.parent) : undefined;
+    if (list !== undefined && list.access !== page.access) problems.push(`page "${page.id}" is open to "${page.access}", but its list to "${list.access}"`);
+  }
+
   // --- blocks and forms ---
   const dependencies = new Set(plan.dependencies.map(({ id }) => id));
   const planned = new Set(forms.map(({ id }) => id));
@@ -165,7 +183,7 @@ export function siteProblems(plan: ProjectPlan): string[] {
       if (named.has(index)) problems.push(`features.${index} is refused in the brief, but the site delivers it`);
       continue;
     }
-    if (!(statesLanguage(feature) ? named : built).has(index)) problems.push(`features.${index} stands on no page`);
+    if (!(statesLanguage(feature) || statesIndexing(feature) ? named : built).has(index)) problems.push(`features.${index} stands on no page`);
     for (const capability of feature.capabilities) if (!byFeature.has(`${index} ${capability}`)) problems.push(`features.${index} asks for "${capability}", which no block delivers for it`);
     if (feature.custom && !byFeature.has(`${index} custom`)) problems.push(`features.${index} is bespoke, but no block of the kind "custom" is there for it`);
   }

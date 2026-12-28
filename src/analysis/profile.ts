@@ -1,6 +1,7 @@
 import type { ProjectBrief } from "../brief/schema.js";
 import { CAPABILITIES } from "../types.js";
 import type { Capability, Classification, NormalizedFeature, ProjectProfile } from "../types.js";
+import { OPEN_SITE, strictestDoor, type SiteAccess } from "./access.js";
 import { collectCapabilities } from "./features.js";
 import { furtherLanguageFeatures } from "./locale.js";
 
@@ -19,6 +20,8 @@ import { furtherLanguageFeatures } from "./locale.js";
  * the constraints (a payment provider such as Stripe means payments, a booking engine means
  * booking, a named CMS means cms; see constraintCapabilities), so a required provider or platform is
  * never dropped from the plan.
+ *
+ * `access`: what the brief says about who may see the site (readAccess); without it everything is public.
  */
 export function buildProfile(
   brief: ProjectBrief,
@@ -26,19 +29,24 @@ export function buildProfile(
   features: NormalizedFeature[],
   locales: string[],
   required: readonly Capability[] = [],
+  access: SiteAccess = OPEN_SITE,
 ): ProjectProfile {
+  const capabilities = profileCapabilities(
+    classification,
+    features,
+    furtherLanguageFeatures(features, locales).length > 0 ? [...required, "multilingual"] : required,
+  );
   return {
     type: classification.type,
-    capabilities: profileCapabilities(
-      classification,
-      features,
-      furtherLanguageFeatures(features, locales).length > 0 ? [...required, "multilingual"] : required,
-    ),
+    capabilities,
     hasExistingSite: classification.hasExistingSite,
     hasCustomFeatures: features.some((feature) => feature.custom),
     locales: [...locales],
     budgetTier: brief.constraints?.budgetTier ?? "medium",
     contentReadiness: brief.assets?.content ?? "none",
+    // Accounts always bring a page that only their owner sees.
+    access: capabilities.includes("user-accounts") ? "accounts" : (strictestDoor(access) ?? "public"),
+    indexing: access.indexing,
   };
 }
 

@@ -82,6 +82,10 @@ export type PageType = (typeof PAGE_TYPES)[number];
 export const PAGE_ACCESS = ["public", "guests", "accounts"] as const;
 export type PageAccess = (typeof PAGE_ACCESS)[number];
 
+/** Whether search engines may list the site. */
+export const SITE_INDEXING = ["allowed", "refused"] as const;
+export type SiteIndexing = (typeof SITE_INDEXING)[number];
+
 /** Where a page stands in the navigation. `none`: it is reached by the logo, a list or a control such as the basket. */
 export const NAVIGATION_PLACES = ["primary", "footer", "none"] as const;
 export type NavigationPlace = (typeof NAVIGATION_PLACES)[number];

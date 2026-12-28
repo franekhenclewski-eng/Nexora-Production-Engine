@@ -254,6 +254,8 @@ describe("plans#7: payments without a shop get the payments workflow", () => {
       locales: ["en"],
       budgetTier: "medium",
       contentReadiness: "ready",
+      access: "public",
+      indexing: "allowed",
     });
     expect(matchesCondition(cond, profile(["payments"]))).toBe(true);
     expect(matchesCondition(cond, profile(["e-commerce", "payments"]))).toBe(false);
@@ -379,6 +381,8 @@ describe("plans#12: generated workflows come right after core-development", () =
     locales: ["en"],
     budgetTier: "medium",
     contentReadiness: "ready",
+    access: "public",
+    indexing: "allowed",
   });
 
   it("precede the cms and forms integrations that sort before core-development", () => {

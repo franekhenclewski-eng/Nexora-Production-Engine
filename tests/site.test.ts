@@ -1036,8 +1036,16 @@ describe("the order and the places", () => {
     expect(plan.site.pages[0]?.blocks.map(({ id }) => id)).toEqual(["introduction", "about", "prices", "gallery", "contact-form", "ai-cost-calculator", "donations"]);
   });
 
-  it("an access of 'public' everywhere, as no rule for restricted sites exists yet", () => {
-    for (const [, of] of ALL) expect(new Set(buildPlan(of).site.pages.map(({ access }) => access))).toEqual(new Set(["public"]));
+  it("an access of 'public' everywhere but on the account page and what the brief closes", () => {
+    const closed = ALL.flatMap(([id, of]) => buildPlan(of).site.pages.filter(({ access }) => access !== "public").map((page) => `${id.replace(/\.\w+$/, "")} ${page.id} ${page.access}`));
+    expect(closed).toEqual([
+      "en-outdoor-shop account accounts",
+      "member-portal account accounts",
+      "en-community-forum account accounts",
+      ...["home", "plan-of-the-day", "rsvp-form-with-meal-choice", "travel-and-accommodation-tips", "gift-list"].map((page) => `en-wedding-guests ${page} guests`),
+      "pl-fotograf-slubny galerie-klientow-chronione-haslem guests",
+      "pl-kursy-online account accounts",
+    ]);
   });
 });
 

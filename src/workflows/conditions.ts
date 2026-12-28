@@ -9,6 +9,7 @@ import type { ProjectProfile, WorkflowCondition } from "../types.js";
  * - `multiLocale` compares against "more than one locale".
  * - `dynamic` compares against isDynamicProfile (the same predicate stack selection and the
  *   hosting gap use).
+ * - `restricted` compares against "some page is not public", `indexed` against "search engines may list the site".
  * - List keys use membership: `anyCapability` needs at least one, `allCapabilities` needs all,
  *   `noneOfCapabilities` needs none of them.
  */
@@ -38,5 +39,7 @@ export function matchesCondition(cond: WorkflowCondition | undefined, profile: P
     return false;
   }
   if (cond.dynamic !== undefined && cond.dynamic !== isDynamicProfile(profile)) return false;
+  if (cond.restricted !== undefined && cond.restricted !== (profile.access !== "public")) return false;
+  if (cond.indexed !== undefined && cond.indexed !== (profile.indexing === "allowed")) return false;
   return true;
 }

@@ -357,6 +357,8 @@ describe("buildProfile", () => {
       locales: ["pl"],
       budgetTier: "medium",
       contentReadiness: "none",
+      access: "public",
+      indexing: "allowed",
     });
   });
 

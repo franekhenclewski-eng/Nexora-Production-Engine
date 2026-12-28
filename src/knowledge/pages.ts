@@ -85,6 +85,7 @@ export const TOPICS = {
   "contact-form": { names: { pl: "Formularz kontaktowy", en: "Contact form", de: "Kontaktformular" } },
   map: { names: { pl: "Jak dojechać", en: "How to find us", de: "Anfahrt" } },
   newsletter: { names: { pl: "Newsletter", en: "Newsletter", de: "Newsletter" } },
+  "guest-password": { names: { pl: "Hasło dla gości", en: "Password for guests", de: "Passwort für Gäste" } },
 } as const satisfies Readonly<Record<string, Topic>>;
 export type TopicId = keyof typeof TOPICS;
 

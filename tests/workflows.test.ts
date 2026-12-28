@@ -80,6 +80,8 @@ function profile(overrides: Partial<ProjectProfile> = {}): ProjectProfile {
     locales: ["en"],
     budgetTier: "medium",
     contentReadiness: "ready",
+    access: "public",
+    indexing: "allowed",
     ...overrides,
   };
 }
@@ -876,6 +878,25 @@ describe("dynamic condition and standard pages", () => {
     expect(matchesCondition({ dynamic: true }, profile({ capabilities: ["payments"] }))).toBe(true);
     expect(matchesCondition({ dynamic: true }, profile({ capabilities: ["contact-form"] }))).toBe(false);
     expect(matchesCondition({ dynamic: false }, profile())).toBe(true);
+    expect(matchesCondition({ dynamic: true }, profile({ access: "guests" }))).toBe(true);
+  });
+
+  it("matches `restricted` against a page that is not public, and `indexed` against the search engines", () => {
+    expect(WorkflowConditionSchema.safeParse({ restricted: true, indexed: false }).success).toBe(true);
+    expect((["public", "guests", "accounts"] as const).map((access) => matchesCondition({ restricted: true }, profile({ access })))).toEqual([false, true, true]);
+    expect(matchesCondition({ restricted: false }, profile())).toBe(true);
+    expect(matchesCondition({ indexed: true }, profile())).toBe(true);
+    expect(matchesCondition({ indexed: true }, profile({ indexing: "refused" }))).toBe(false);
+    expect(matchesCondition({ indexed: false }, profile({ indexing: "refused" }))).toBe(true);
+  });
+
+  it("gives the notes of restricted pages and of a site that is not listed to the workflows that need them", () => {
+    const notes = (over: Partial<ProjectProfile>): Record<string, string> => Object.fromEntries(planWorkflows(catalog, profile(over), []).map(({ id, notes: said }) => [id, said.join(" ")]));
+    const restricted = notes({ access: "guests" });
+    for (const id of ["seo-accessibility", "core-development", "quality-assurance"]) expect(restricted[id]).toContain("Restricted pages — ");
+    expect(restricted["seo-accessibility"]).not.toContain("not to be found by search engines");
+    expect(notes({ indexing: "refused" })["seo-accessibility"]).toContain("not to be found by search engines");
+    expect(JSON.stringify(notes({}))).not.toMatch(/Restricted pages|not to be found by search engines/);
   });
 
   it("redesigns the audit and configures performance for a modernized shop (type modernization)", () => {
