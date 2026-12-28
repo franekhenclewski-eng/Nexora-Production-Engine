@@ -207,6 +207,46 @@
   }
 }
 
+/* The figures of a compact grid. Each goes by the width of its own place, and not by that of its cell, which can have more room than the
+   figure: by the box that it stands in itself, in a card by the card without its padding (tokens.css), and in a Cluster by the Cluster,
+   where a Stack stays as wide as its content. Never by the box around the text of a card: in an older browser the link of the card would
+   then cover that box alone, and not the picture. */
+@utility figures-by-place {
+  /* A box that is asked for its width no longer gets one from its content, so where it would be as wide as that, such as in a cell of a
+     table, it needs one of its own, with which seven digits have room. */
+  :has(> .text-figure):not(article > *, .flex-wrap > :is(li, .flex-col), .flex-wrap > li > .flex-col),
+  .flex-wrap:has(> :is(li, .flex-col) > .text-figure, > li > .flex-col > .text-figure),
+  article:has(> * > .text-figure) {
+    container-type: inline-size;
+    contain-intrinsic-inline-size: var(--container-column);
+  }
+  article:has(> .p-6 > .text-figure) {
+    contain-intrinsic-inline-size: calc(var(--container-column) + var(--spacing-12));
+  }
+  article:has(> .p-2 > .text-figure) {
+    contain-intrinsic-inline-size: calc(var(--container-column) + var(--spacing-4));
+  }
+  article > .p-6 > .text-figure {
+    font-size: var(--text-figure-in-card);
+  }
+  article > .p-2 > .text-figure {
+    font-size: var(--text-figure-in-compact-card);
+  }
+  /* In a row that does not wrap, the box and the grid give way to the others, but never by more than leaves them this width or half of
+     the row. One that wraps gives each of them a line of its own first. */
+  &:has(.text-figure),
+  :has(> .text-figure) {
+    min-width: min(50%, var(--container-column));
+  }
+  .flex-wrap > :has(.text-figure) {
+    min-width: 0;
+  }
+  /* The padding of a normal card takes so much of a narrow column that its figure would be smaller than the note below it. */
+  &:has(.p-6 .text-figure) {
+    grid-template-columns: var(--grid-template-columns-compact-figures);
+  }
+}
+
 /* A table in the box that it scrolls in, and its caption, which stays where it is meanwhile, as wide as the box. */
 @utility table-box {
   container-type: inline-size;
@@ -559,5 +599,16 @@
   :is(.text-3xl, .text-2xl, .prose :is(h1, h2)):lang(my) {
     font-size: var(--text-xl);
     line-height: var(--text-xl--line-height);
+  }
+
+  /* Room for a digit that is as wide as it is high. */
+  .text-figure {
+    font-size: var(--text-figure-wide);
+  }
+  .figures-by-place article > .p-6 > .text-figure {
+    font-size: var(--text-figure-wide-in-card);
+  }
+  .figures-by-place article > .p-2 > .text-figure {
+    font-size: var(--text-figure-wide-in-compact-card);
   }
 }

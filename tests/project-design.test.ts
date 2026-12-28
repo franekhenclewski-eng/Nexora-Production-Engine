@@ -208,15 +208,29 @@ describe("the looks of the components", async () => {
   });
 
   // What it looks like is measured by `npm run check:projects`, in the fonts of one machine.
-  it("give a figure of seven digits room on the narrowest phone with large text, in every numbering system, and let a longer one break", () => {
-    const { text, grid } = classes as { text: Record<string, string>; grid: Record<string, string> };
-    expect(text["figure"]?.split(" ")).toEqual(expect.arrayContaining(["text-figure", "break-keep", "wrap-break-word"]));
-    // Without it the figure would go by the width of the window, and not of its cell.
-    expect(grid["compact"]?.split(" ")).toContain("*:has-[.text-figure]:@container");
-    const css = readFileSync(join(ROOT, "templates/common/src/design/tokens.css"), "utf8");
-    const size = /--text-figure: min\(var\(--text-xl\), 100cqi \/ ([\d.]+), \(100vw - 2 \* var\(--spacing-gutter\)\) \/ ([\d.]+)\);/.exec(css) ?? [];
-    const [cell = 0, phone = 0] = size.slice(1).map(Number);
+  it("give a figure of seven digits room on the narrowest phone with large text, in every numbering system and in every box, and let a longer one break", () => {
+    const { text, grid, card } = classes as { text: Record<string, string>; grid: Record<string, string>; card: { body: Record<string, string> } };
+    expect(text["figure"]?.split(" ")).toEqual(expect.arrayContaining(["max-w-full", "text-figure", "break-keep", "wrap-break-word"]));
+    // Without it the figure would go by the width of the window, and not of the box that it stands in.
+    expect(grid["compact"]?.split(" ")).toContain("figures-by-place");
+    const [css = "", rules = ""] = ["tokens", "design"].map((name) => readFileSync(join(ROOT, `templates/common/src/design/${name}.css`), "utf8"));
+    // A box that is as wide as its content would then have no width at all: it gets that of a column of the grid.
+    expect(rules).toMatch(/:has\(> \.text-figure\):not\(article > \*[^{]*\{\s*container-type: inline-size;\s*contain-intrinsic-inline-size: var\(--container-column\);/);
+    expect(css).toMatch(/--grid-template-columns-compact: .*max\(var\(--container-column\), /);
+    const size = /--text-figure: max\(([\d.]+)rem, min\(var\(--text-xl\), 100cqi \/ ([\d.]+), \(100vw - 2 \* var\(--spacing-gutter\)\) \/ ([\d.]+)\)\);/.exec(css) ?? [];
+    const [least = 0, cell = 0, phone = 0] = size.slice(1).map(Number);
     expect(cell).toBeGreaterThan(0);
+    // On that phone the same holds in a box that is narrower than the page. A card is asked for its own width, so the size has to know its padding.
+    expect(css).toContain(`--text-figure-wide: max(${least}rem, min(var(--text-figure), 100cqi / ${phone}));`);
+    const onPhone = rules.slice(rules.lastIndexOf("@media (width < theme(--container-cells)) {"));
+    expect(onPhone).toMatch(/\n {2}\.text-figure \{\s*font-size: var\(--text-figure-wide\);/);
+    for (const [kind, padding, name] of [["normal", 6, "card"], ["compact", 2, "compact-card"]] as const) {
+      expect(card.body[kind]?.split(" ")).toContain(`p-${padding}`);
+      const place = `(100cqi - var(--spacing-${2 * padding}))`;
+      for (const [look, times] of [["figure", cell], ["figure-wide", phone]] as const) expect(css).toContain(`--text-${look}-in-${name}: max(${least}rem, min(var(--text-figure), ${place} / ${times}));`);
+      expect(rules).toContain(`\n  article > .p-${padding} > .text-figure {\n    font-size: var(--text-figure-in-${name});`);
+      expect(onPhone).toContain(`\n  .figures-by-place article > .p-${padding} > .text-figure {\n    font-size: var(--text-figure-wide-in-${name});`);
+    }
 
     const systems = Intl.supportedValuesOf("numberingSystem").map((system) => `en-u-nu-${system}`);
     const languages = [...LANGUAGE_NAMES.map(([tag]) => tag), "my", "ne", "ta", "km", "dz", "ccp", "nqo", "sat", "mr", "de-CH"];
@@ -230,6 +244,9 @@ describe("the looks of the components", async () => {
     expect(widthOf("my")).toBeGreaterThan(7);
     // 320 px with text of 200 % are 10rem, of which the page leaves 8rem. There the figure is still as large as the running text.
     expect(8 / phone).toBeGreaterThanOrEqual(1);
+    // In a card of the normal size 3rem and its edge are taken from them, and the least size of a figure must not tear it there.
+    expect((8 - 3 - 1 / 16) / phone).toBeGreaterThanOrEqual(least);
+    expect(least).toBeGreaterThan(0);
   });
 
   it.each([

@@ -228,10 +228,12 @@ const COMPONENTS: Record<string, { button: string; header: string; wide: string;
  * stands on the side that its text keeps free, also in a part of the page with another direction. A checkbox is drawn by its
  * class, never so round that it looks like a radio button, and has a tick in the colour of its text only when it is ticked; where
  * the visitor has replaced all colours, the browser paints it, and shows an arrow of its own at each list that opens. A compact grid
- * has two columns on a phone and four on a wide screen, and stays in a box that is narrower than one of them. With the values of every
- * character its large numbers are whole up to seven digits, a longer one stays in its place too, and a word of a title or a badge breaks
- * only where its language allows it. With large text on a phone seven digits are whole even when each is as wide as it is high. Of the
- * fonts only those of this machine are measured. The box of a missing picture has at least the
+ * has two columns on a phone and four on a wide screen, and stays in a box that is narrower than one of them; with numbers beside a
+ * button or in a table cell, where it is as wide as its content, it has the width of one column. With the values of every character its
+ * large numbers are larger than the notes below them and whole up to seven digits, also in a card of either size, a longer one stays in
+ * its place too, and a word of a title or a badge breaks only where its language allows it. With large text on a phone seven digits are
+ * whole even when each is as wide as it is high, and in a card inside a card a number can still be read. Beside a badge a number and its
+ * note take no more room than they need, and the link of a card with a number covers its picture, in older browsers too. Of the fonts only those of this machine are measured. The box of a missing picture has at least the
  * form of its class. A caption in a card begins where the title does. In rows, such as opening hours, the name of a day beside
  * hours in two parts is not torn at any width of a phone, a usual value stands beside it, and an address stays in its row, also
  * where a box is as wide as its content. An accordion opens and closes with the keyboard, in a page that may run no script, and a closed one has its
@@ -307,7 +309,45 @@ for (const address of await serveCatalogue(context, origin, [])) {
       table: ![...document.querySelectorAll(".prose :is(th, td)")].some(isTorn),
       drawing: Math.abs(drawn.width - place.width) < 1 && Math.abs(drawn.height - place.height) < 1,
       "first heading": heading.fontSize === second.fontSize && heading.marginTop === "32px",
-      "compact grid": all(".grid-cols-compact").length > 1 && all(".grid-cols-compact").every((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length === 2),
+      "compact grid": all(".grid-cols-compact:not(.flex-wrap > *)").length > 1 && all(".grid-cols-compact:not(.flex-wrap > *)").every((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length === 2),
+      // 8.5rem, the least width of its columns.
+      "compact grid beside a button": all(".flex-wrap > .grid-cols-compact").length > 0 && all(".flex-wrap > .grid-cols-compact").every((grid) => grid.offsetWidth === 136),
+      // Outside of a row a share of the place, such as half of it, counts for nothing.
+      "compact grid with numbers in a box as wide as its content": ["inline-block", "table-cell"].every((display) => {
+        const box = document.querySelector("main").appendChild(document.createElement("div"));
+        box.style.display = display;
+        box.append(document.querySelector(".flex-wrap > .grid-cols-compact").cloneNode(true));
+        const { offsetWidth } = box;
+        box.remove();
+        return offsetWidth === 136;
+      }),
+      "number beside a badge": all(".grid-cols-compact > .flex-wrap > .flex-col").length > 1 && all(".grid-cols-compact > .flex-wrap > .flex-col").every((box) => {
+        const range = document.createRange();
+        const widths = [...box.children].map((text) => {
+          range.selectNodeContents(text);
+          text.style.whiteSpace = "nowrap";
+          const { width } = range.getBoundingClientRect();
+          text.style.whiteSpace = "";
+          return width;
+        });
+        // A machine without a font for the digits of a language can need more than the row has (see below).
+        return Math.abs(box.getBoundingClientRect().width - Math.min(box.parentElement.clientWidth, Math.max(...widths))) < 1;
+      }),
+      "link over the picture of a card with a number": (() => {
+        const cards = all(".grid-cols-compact article:has(a):has(img):has(.text-figure)");
+        // Up to Chrome 128 a container also holds what is placed over a box around it.
+        const boxes = cards.flatMap((card) => [card, ...card.querySelectorAll("*")]).filter((box) => getComputedStyle(box).containerType !== "normal");
+        for (const box of boxes) box.style.contain = "layout";
+        const isCovered = cards.every((card) => {
+          const picture = card.querySelector("img");
+          picture.scrollIntoView({ block: "center" });
+          const { x, y, width, height } = picture.getBoundingClientRect();
+          return document.elementFromPoint(x + width / 2, y + height / 2)?.matches("article h3 > a") === true;
+        });
+        for (const box of boxes) box.style.contain = "";
+        scrollTo(0, 0);
+        return cards.length > 1 && boxes.length > 1 && isCovered;
+      })(),
       "compact grid in a narrow box": (() => {
         const box = document.querySelector("main").appendChild(document.createElement("div"));
         box.style.width = "100px";
@@ -393,12 +433,15 @@ for (const address of await serveCatalogue(context, origin, [])) {
       const tables = all("[role=region] > table");
       // Only the one with a year of large amounts does not fit the sheet otherwise.
       const numbers = tables.filter((table) => table.rows[0].cells.length < 13).flatMap((table) => [...table.querySelectorAll(".tabular-nums:not(:has(span))")]);
+      const figures = all(".grid-cols-compact .text-figure");
       const { backgroundColor: surface, color: ink } = getComputedStyle(document.documentElement);
       const [pages, arrows] = [all("nav > ul:has(+ div) a[aria-current]").map((page) => getComputedStyle(page)), all("nav > ol > li + li").map((item) => getComputedStyle(item, "::before"))];
       const buttons = all(".bg-primary:is(a, button):not(:disabled)").map((button) => getComputedStyle(button));
       return Object.entries({
         "whole tables": tables.length > 0 && tables.every((table) => table.offsetWidth <= table.parentElement.clientWidth),
         "whole numbers": numbers.length > 9 && !numbers.some(isTorn),
+        // This machine may have no font for the digits of Burmese (see below).
+        "whole figures": figures.length > 10 && figures.every((figure) => parseFloat(getComputedStyle(figure).fontSize) >= 12 && (document.documentElement.lang === "my" || !isTorn(figure))),
         "a dark current page": pages.length > 0 && pages.every(({ backgroundColor, color }) => backgroundColor === surface && color === ink),
         "a dark main button": buttons.length > 0 && buttons.every(({ backgroundColor, color }) => backgroundColor === surface && color === ink),
         "dark arrows": arrows.length > 0 && arrows.every(({ borderTopColor }) => borderTopColor === ink),
@@ -667,12 +710,15 @@ for (const address of await serveCatalogue(context, origin, [])) {
   if ((await tab.locator("main").count()) > 0) {
     for (const [character, values] of ${JSON.stringify(CHARACTER_VALUES)}) {
       const style = await tab.addStyleTag({ content: values });
-      for (const [width, standard] of [[320, 16], [360, 16], [768, 16], [800, 16], [1024, 16], [1440, 16], [320, 32]]) {
+      for (const [width, standard] of [[320, 16], [360, 16], [768, 16], [800, 16], [1024, 16], [1440, 16], [320, 32], [768, 32], [1440, 32]]) {
         await tab.setViewportSize({ width, height: 900 });
         await browser.send("Page.setFontSizes", { fontSizes: { standard } });
-        const tears = await tab.evaluate((isLarge) => {
+        const tears = await tab.evaluate((isLargeOnPhone) => {
           const isInside = (number) => number.scrollWidth <= number.clientWidth && document.documentElement.scrollWidth <= innerWidth;
           const stands = (number) => number.offsetHeight < 1.5 * parseFloat(getComputedStyle(number).lineHeight);
+          const sizeOf = (text) => parseFloat(getComputedStyle(text).fontSize);
+          // One that nobody can read is whole at every width, too. With large text on a phone the padding of a card leaves it less.
+          const isLegible = (number) => sizeOf(number) >= 12 && (isLargeOnPhone || sizeOf(number) > sizeOf(number.nextElementSibling));
           /** How many times its size the number is wide. */
           const lengthOf = (number) => {
             const range = document.createRange();
@@ -686,11 +732,11 @@ for (const address of await serveCatalogue(context, origin, [])) {
           const numbers = all.filter((number) => {
             const text = number.textContent;
             // A machine without a font for the digits of a language draws them wider than any such font does (tokens.css).
-            const fits = isInside(number) && (stands(number) || (!isLarge && lengthOf(number) > 6.2));
+            const fits = isLegible(number) && isInside(number) && (stands(number) || (!isLargeOnPhone && lengthOf(number) > 6.2));
             number.textContent = "1234567".repeat(5);
             const isKept = isInside(number);
             number.textContent = "１,２５０,０００";
-            const isWhole = isInside(number) && (stands(number) || !isLarge);
+            const isWhole = isInside(number) && (stands(number) || !isLargeOnPhone);
             number.textContent = text;
             return !fits || !isKept || !isWhole;
           });
@@ -701,8 +747,14 @@ for (const address of await serveCatalogue(context, origin, [])) {
           probe.className = "text-xl";
           const most = parseFloat(getComputedStyle(probe).fontSize);
           probe.remove();
-          const titles = isLarge && document.documentElement.lang === "my" ? [...document.querySelectorAll("h1, h2")].filter((title) => parseFloat(getComputedStyle(title).fontSize) > most) : [];
-          if (isLarge) return [...numbers, ...titles].map((element) => element.textContent).join(" and ");
+          const titles = isLargeOnPhone && document.documentElement.lang === "my" ? [...document.querySelectorAll("h1, h2")].filter((title) => parseFloat(getComputedStyle(title).fontSize) > most) : [];
+          if (isLargeOnPhone) {
+            const box = document.querySelector("article > .p-6:not(.grid-cols-compact *)");
+            const inner = box.appendChild(document.querySelector(".grid-cols-compact:has(.p-6 .text-figure)").cloneNode(true));
+            const isRead = [...inner.querySelectorAll(".text-figure")].every((number) => sizeOf(number) >= 20) && document.documentElement.scrollWidth <= innerWidth;
+            inner.remove();
+            return [...numbers, ...titles].map((element) => element.textContent).concat(isRead ? [] : "a number in a card inside a card").join(" and ");
+          }
           const card = document.querySelector("ul.grid-cols-compact li:has(.w-fit)").cloneNode(true);
           document.querySelector("ul.grid-cols-compact").append(card);
           const [title, badge] = ["h3", ".w-fit"].map((name) => card.querySelector(name));
@@ -729,7 +781,7 @@ for (const address of await serveCatalogue(context, origin, [])) {
           });
           card.remove();
           return [...numbers.map((number) => number.textContent), ...words.map(([, , word]) => word)].join(" and ");
-        }, standard === 32);
+        }, width === 320 && standard === 32);
         if (tears !== "") problems.push(address + " at " + width + " px with text of " + standard + " px, " + character + ", tears in a compact grid: " + tears);
       }
       await style.evaluate((element) => element.remove());
