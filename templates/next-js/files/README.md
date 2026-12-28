@@ -41,11 +41,14 @@ the built site:
   `NextResponse.redirect(new URL("/en/", request.url))`. For full addresses in metadata, set `metadataBase`.
 - It asks for every page that `nexora.project.json` names, in every language, and wants there the status 200, the language, a
   title, one heading of the first level, each block of the page with its form and with what it needs, and a way to the page
-  from a start page where `linked` is `true`. A notice in the place of something that is not finished is no error, and
-  neither is a page that the list does not name: `.harness/result.json` holds both under `pages`.
+  from a start page where `linked` is `true`. A block that has the attribute `hidden`, or nothing in it, is an error, and so is
+  a page that sends its visitors on at once. A notice in the place of something that is not finished is no error when
+  `data-unfinished` says so, and neither is a page that the list does not name: `.harness/result.json` holds both under `pages`.
 - It opens every page at 360, 768, 1024 and 1440 px. Nothing may be wider than the window, also where `overflow-x` hides
   it, and every page needs a viewport declaration, a title and a language. Each page is measured as it loads, and again
-  with each part that opens by a click (`<details>`), such as the menu of a phone. The catalogue of the components is
+  with each part that opens by a click (`<details>`), such as the menu of a phone. A block that
+  `nexora.project.json` names and the styles hide at one of these widths is an error; what is only transparent, or has
+  `visibility: hidden`, is not, because a script may bring it in. The catalogue of the components is
   measured in the same way, and each of its texts, pictures and fields has to be visible, at least with the menu open; a
   link that shows itself only with the focus, such as the one past the menu, gets it. No box with `overflow: hidden` or
   `clip` may cut off a text or field there, not even with an ellipsis. On the pages of the site nothing looks for that.

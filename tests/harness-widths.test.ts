@@ -76,7 +76,9 @@ const PLAYWRIGHT = `
       },
       isClosed: () => closed,
       close: async () => { closed = true; },
-      evaluate: async (question) => {
+      evaluate: async (question, argument) => {
+        // The blocks of which nothing is shown, of those that the check asks for.
+        if (question.name === "findHidden") return argument.ids.filter((id) => id.startsWith("unseen") || (id === "in-the-menu" && !argument.isToOpen));
         if (question.name === "listUnseen" && failed) return { unseen: [], cutOff: page === "/.catalogue/cut" ? ["a", "b", "c", "d"] : [] };
         if (question.name === "listUnseen") { failed = true; throw new Error("left"); }
         asked[page] = (asked[page] ?? 0) + 1;
@@ -170,5 +172,18 @@ it("says at each width what is cut off in the catalogue, with the first three as
   const problems = JSON.parse(stdout) as string[];
   expect(problems.filter((problem) => !problem.includes("another server"))).toEqual(
     [360, 768, 1024, 1440].map((width) => `/.catalogue/cut at ${width} px: 4 things that are cut off (a, b, c)`),
+  );
+});
+
+it("asks on each page for the blocks that belong there, and names those of which nothing is shown at each width", { timeout: 60_000 }, () => {
+  writeFileSync(
+    join(folder, "try.js"),
+    `import { checkPages } from "./harness/responsive.ts";
+     console.log(JSON.stringify(await checkPages("http://127.0.0.1", ["/good", "/other", "/none"], false, new Map([["/good", ["team", "unseen-a", "in-the-menu", "unseen-b"]], ["/other", ["team"]]]))));
+     process.exit();`,
+  );
+  const { stdout } = spawnSync(process.execPath, ["try.js"], { cwd: folder, encoding: "utf8" });
+  expect(JSON.parse(stdout)).toEqual(
+    [360, 768, 1024, 1440].flatMap((width) => ["unseen-a", "unseen-b"].map((id) => `/good at ${width} px: the block "${id}" shows nothing, because its styles hide it`)),
   );
 });

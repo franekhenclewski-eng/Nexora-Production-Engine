@@ -386,14 +386,25 @@ describe("the result of the harness", () => {
     for (const pages of [passed.pages, null]) expect(withPages("failed", pages)).toEqual([]);
   });
 
+  /** A result of which the check "project" has failed: only then there are findings. */
+  const unclean = { ...passed, status: "failed", checks: passed.checks.map((check) => (check.id === "project" ? { ...check, status: "failed" } : check)) };
+
   it("holds findings of closed kinds, whole numbers of tests and the open points of the content", () => {
-    expect(problems({ ...passed, findings: [{ kind: "secret", message: "x".repeat(501) }], tests: { total: 3, passed: 2 }, open: { required: 1, total: 2, points: [{ id: "home/introduction", what: "text", required: true }] } })).toEqual([]);
-    expect(problems({ ...passed, findings: [{ kind: "opinion", message: "x" }] })).toEqual(["findings.0.kind"]);
-    expect(problems({ ...passed, findings: [{ kind: "secret", message: "x".repeat(502) }] })).toEqual(["findings.0.message"]);
-    expect(problems({ ...passed, findings: Array.from({ length: 41 }, () => ({ kind: "secret", message: "x" })) })).toEqual(["findings"]);
+    expect(problems({ ...unclean, findings: [{ kind: "secret", message: "x".repeat(501) }], tests: { total: 3, passed: 2 }, open: { required: 1, total: 2, points: [{ id: "home/introduction", what: "text", required: true }] } })).toEqual([]);
+    expect(problems({ ...unclean, findings: [{ kind: "opinion", message: "x" }] })).toEqual(["findings.0.kind"]);
+    expect(problems({ ...unclean, findings: [{ kind: "secret", message: "x".repeat(502) }] })).toEqual(["findings.0.message"]);
+    expect(problems({ ...unclean, findings: Array.from({ length: 41 }, () => ({ kind: "secret", message: "x" })) })).toEqual(["findings"]);
     expect(problems({ ...passed, tests: { total: 1.5, passed: -1 } })).toEqual(["tests.total", "tests.passed"]);
     expect(problems({ ...passed, open: { required: 0, total: 2001, points: Array.from({ length: 2001 }, () => 1) } })).toEqual(["open.points"]);
     for (const place of ["pages", "findings", "tests", "open"]) expect(problems({ ...passed, [place]: undefined }), place).toEqual([place]);
+  });
+
+  it("does not contradict itself: no finding of a check that passed, and no more passed tests than there are", () => {
+    expect(problems({ ...passed, findings: [{ kind: "secret", message: "x" }] })).toEqual(["findings"]);
+    expect(problems({ ...passed, tests: { total: 1, passed: 9 } })).toEqual(["tests.passed"]);
+    expect(problems({ ...passed, tests: { total: 9, passed: 9 } })).toEqual([]);
+    // It can have failed for another reason than a finding.
+    expect(problems(unclean)).toEqual([]);
   });
 
   it("is refused for the number of its checks before these are judged one by one", () => {

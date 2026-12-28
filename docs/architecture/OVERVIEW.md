@@ -420,7 +420,7 @@ engine in the project, and it installs and checks a clone of one project per var
 of `tests/planted/`, four of them in looks of components that no page uses, builds once more, and wants the check `design` to
 report each of them once and nothing else. It also puts the pages of a brief of its own into the clone, once as they are and once with the defects
 of `tests/planted/pages/`: a page is missing in the site, and another one also in `nexora.project.json`; an address is another one; a block, a form, a connection, a language
-and, with a server, the route for requests are missing; two titles are changed over, and nothing leads to a page. The check `pages` and the comparison with the plan have to report each one exactly once, and nothing of the whole site. Outside CI the browser of the clone shows text in `system-ui` in
+and, with a server, the route for requests are missing; the titles of two pages and of two blocks are changed over, nothing leads to a page, and three blocks are hidden, empty or hidden by the styles. The checks `pages` and `responsive` and the comparison with the plan have to report each one exactly once, and nothing of the whole site. Outside CI the browser of the clone shows text in `system-ui` in
 a wide font (DejaVu Sans, on Linux where it is installed), as the machines of GitHub do, so that what does not fit there shows
 before the push. Text with other fonts, such as all text of the character `editorial`, keeps them.
 
@@ -500,7 +500,7 @@ A block that is not built, or has no content yet, is a section with the id of th
 has to lead to the page, all without a title. It is written from the plan and read by no route: the check `pages` of the project holds the built site to it.
 
 **The header** (`Header`) takes the name with the way home, a logo, the entries, one action and the languages. The entry of the page itself has `aria-current="page"`, the one above it
-`aria-current="true"`. Text in another language than the page has its own `lang` and `dir`. On a small screen a `<details>` opens the list, the languages and the action together, without a script. No page
+`aria-current="true"`. Text in another language than the page has its own `lang` and `dir`. On a small screen a `<details>` opens the list and the languages together, without a script; the action is always seen. No page
 fills the logo and the action yet: they come with the client's files (P14) and with the way to the main outcome (P17).
 `tests/structure.test.ts`, `tests/view.test.ts` and `tests/pages.test.*` of a project try the functions with languages of their own, and every page of the site in its frame.
 
@@ -519,9 +519,14 @@ once, also one that only the `<head>` or the styles of the start page bring. The
 before they are asked for, so a foreign script is not reported. That policy does not reach into a frame with a page of
 the site: there a foreign script is refused only when it is asked for, and goes unreported, as does what loads late.
 
+**What nobody sees is not there.** The check `pages` reports a block with the attribute `hidden` on it or around it, one without a text, picture, field or frame, and a notice in place of a form
+whose block does not say that it is unfinished; none of them counts as complete. What only the styles hide is seen in a browser: `responsive` gets the ids of the blocks of each planned page and reports one of
+which nothing is drawn at a width, also after everything was opened that a visitor can open. A static site has no status for a redirect, so a page with a refresh of 0 seconds counts as one.
+
 **The comparison with the plan** (`completenessOf`, `src/plan/completeness.ts`) is pure and imports only the plan's types and `src/knowledge/`. It reads what the check
-`pages` found and the plan, and no file of the project. A page in a language, a block, a form or a connection of the plan that is not there, another heading than the title of the plan, and a page
-that has to be linked and is not, are problems and end the run. A page or form that the plan does not have is a warning. What is there and open (`openIn`) keeps the
+`pages` found and the plan, and no file of the project. A page in a language, a block, a form or a connection of the plan that is not there, a page in another language, another heading of a page or of a block than the title of the
+plan, and a page that has to be linked and is not, are problems and end the run. A page does not repeat its own heading above a block of the same title, so such a block is not asked for one. A form that is
+only a notice counts as not built, also in a block that seems to be complete. A page or form that the plan does not have is a warning. What is there and open (`openIn`) keeps the
 status at `generated-with-warnings`. The title of the start page's introduction is a sentence of the client that no plan holds, so **no plan reaches `generated` yet**; P11 has to say where the
 comparison takes that sentence from.
 
@@ -531,7 +536,7 @@ result is a failure; the problem then says how the checks ended and has the last
 failed check are the last lines of its redacted log, or what the harness says where the check has no log or its last lines are
 longer than what is kept of it. They are redacted as one text, as a private key covers several lines. The engine follows no
 link in what the checks wrote, refuses a result of more than 16 MiB (that of a site with 492 page versions had 324 kB) and keeps at most the last 256 KiB of each log. A result
-does not contradict itself: its schema ties the status to the other fields.
+does not contradict itself: its schema ties the status to the other fields, the findings to the check `project`, and the passed tests to all of them.
 
 **The result** (`GenerationResultSchema`; `--format json`, and `result.json` next to the logs) holds a status, the plan's
 digest, the stack with the judgement of the hosting, the scaffold, the design, the place, the files, the commit, each check with

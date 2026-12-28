@@ -25,16 +25,19 @@ export interface Behaviour {
 /**
  * What the check "pages" finds in the project in this folder when all of it is there: code for a harness, which has no package. The
  * addresses, blocks, forms and needs come from nexora.project.json, the headings from the pages of the project. Each list has one entry.
+ * A block that is complete has its form, any other one a notice.
  */
 export const FOUND_IN = `function foundIn(folder, readFileSync, state = "complete") {
   const { name, pages, everywhere } = JSON.parse(readFileSync(folder + "/nexora.project.json", "utf8"));
   const data = readFileSync(folder + "/src/structure/pages.ts", "utf8");
   const own = JSON.parse(data.slice(data.indexOf(" = {") + 3, data.lastIndexOf(";"))).pages;
   const headingOf = ({ id, type }, locale) => (type === "home" ? name : own.find((page) => page.id === id)?.versions.find((version) => version.locale === locale)?.title) ?? id;
+  const titleOf = (page, block, locale) => own.find(({ id }) => id === page.id)?.blocks.find(({ id }) => id === block)?.titles.find((title) => title.locale === locale)?.title ?? null;
+  const place = state === "complete" ? "form" : "notice";
   return {
     versions: pages.flatMap((page) => page.versions.map(({ locale, address }) => ({
       page: page.id, locale, address, status: 200, lang: locale, heading: headingOf(page, locale), linked: page.linked, noindex: false, description: false,
-      blocks: [...page.blocks, ...everywhere].map(({ id, form, needs }) => ({ id, state, form: form === null ? null : { id: form, place: "notice" }, needs })),
+      blocks: [...page.blocks, ...everywhere].map(({ id, form, needs }) => ({ id, state, form: form === null ? null : { id: form, place }, needs, heading: titleOf(page, id, locale) })),
       entries: page.type === "entry" ? { found: 1, looked: [address.replace(":entry", "first")] } : null,
     }))),
     unplanned: { pages: [], forms: [] },

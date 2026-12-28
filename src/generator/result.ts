@@ -20,7 +20,10 @@ export const MAX_DETAILS = 40;
 export const FINDING_KINDS = ["secret", "environment-file", "guard-rail", "repository", "unreadable"] as const;
 const FindingsSchema = z.array(z.object({ kind: z.enum(FINDING_KINDS), message: z.string().max(501) })).max(MAX_DETAILS);
 /** The unit tests of the project; null when their number is not known, which changes no status. */
-const TestsSchema = z.object({ total: z.int().nonnegative(), passed: z.int().nonnegative() }).nullable();
+const TestsSchema = z
+  .object({ total: z.int().nonnegative(), passed: z.int().nonnegative() })
+  .refine(({ total, passed }) => passed <= total, { path: ["passed"], message: "is more than there are" })
+  .nullable();
 
 /** A point of the content that the client still has to settle. */
 const OpenPointSchema = z.object({ id: z.string().max(300), what: z.enum(["text", "draft", "title", "description", "block"]), required: z.boolean() });
@@ -58,7 +61,8 @@ export const HarnessResultSchema = z
   .refine(({ checks, pages }) => {
     const status = checks.find(({ id }) => id === "pages")?.status;
     return status === "failed" || (status === "passed") === (pages !== null);
-  }, { path: ["pages"], message: 'does not agree with the check "pages"' });
+  }, { path: ["pages"], message: 'does not agree with the check "pages"' })
+  .refine(({ checks, findings }) => findings.length === 0 || checks.find(({ id }) => id === "project")?.status !== "passed", { path: ["findings"], message: 'do not agree with the check "project"' });
 export type HarnessResult = z.infer<typeof HarnessResultSchema>;
 
 /** The result of the harness from the text of its file; refused, with the reasons, also when the exit code contradicts it. */

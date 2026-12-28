@@ -82,8 +82,8 @@ so it cannot make the list itself. And a check that compares the project's page 
   list are `<address of the list>/2/`, `/3/` and so on.
 - **Size:** at most 500 page versions (pages × languages, without entries). A larger site gets the blocking gap `site-size`, which asks what is left
   out, so the plan is `blocked` and nothing is built from it; it is no error, because the brief is valid. A brief may have 200 features
-  and 200 languages, but the link check stops at 5,000 addresses and the engine reads at most 256 KiB of a harness result. 500 is a proposal until the
-  check exists and is measured.
+  and 200 languages, but the link check stops at 5,000 addresses, and the engine then read at most 256 KiB of a harness result (16 MiB since P7). P7
+  measured a site of 492 page versions and keeps 500 ([PART-III](../../roadmap/stage-2/PART-III.md#110-what-p7-compares-and-the-measured-times), §1.10).
 - **Closed lists:** a new value of a closed list raises `schemaVersion`, so the page types, block kinds, purposes and field types are complete in the
   first change. To fit the present plans proves little: 42 of the 81 features of the 13 drafts of Part III are `custom` today, and `custom` fits every
   list. So a table written by hand gives each feature of all 24 briefs, and each kind of selling, the kind that it has at the end of the Part, and a

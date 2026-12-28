@@ -129,9 +129,35 @@ function checkProject(project: string, result: GenerationResult): string[] {
 /** Made up, and put together here so that no check takes it for a secret. */
 const SECRET = ["made-up", "value", "4711"].join("-");
 
+/** Blocks of a page that a visitor sees, or can open: each has to be passed over. The last one is not there, which the check "pages" reports. */
+const SHOWN_BLOCKS: Record<string, string> = {
+  text: '<section id="text"><div><p>x</p></div></section>',
+  opened: '<details name="one"><summary>x</summary>x</details><details name="one"><summary>x</summary><details><summary>x</summary><p id="opened">x</p></details></details>',
+  found: '<p id="found" hidden="until-found">x</p>',
+  "goes-when-open": '<style>[open] + #goes-when-open { display: none }</style><details><summary>x</summary>x</details><p id="goes-when-open">x</p>',
+  contents: '<div id="contents" style="display: contents">x</div>',
+  faded: '<p id="faded" style="opacity: 0">x</p>',
+  later: '<p id="later" style="visibility: hidden">x</p>',
+  spoken: '<p id="spoken" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">x</p>',
+  field: '<div id="field"><input></div>',
+  choice: '<div id="choice"><select><option>x</option></select></div>',
+  drawing: '<div id="drawing"><svg width="20" height="20"><path d="M0 0h20v20H0z"/></svg></div>',
+  film: '<div id="film"><video controls><source src="data:,"></video></div>',
+  absent: "",
+};
+/** Blocks that the styles hide, each in another way; the last one on a phone only. */
+const HIDDEN_BLOCKS: Record<string, string> = {
+  gone: '<section id="gone" style="display: none"><p>x</p></section>',
+  inside: '<div style="display: none"><section id="inside"><p>x</p></section></div>',
+  wrapped: '<section id="wrapped" style="padding: 20px"><div><br><p style="display: none">x</p><img alt="x" src="data:," style="display: none"></div></section>',
+  sealed: '<details><summary style="display: none">x</summary><p id="sealed">x</p></details>',
+  skipped: '<div style="content-visibility: hidden"><p id="skipped">x</p></div>',
+  phone: '<style>@media (width < 700px) { #phone { display: none } }</style><p id="phone">x</p>',
+};
+
 /**
- * Runs the responsive check of a project on eight good pages and on eight that are too wide, and prints what it reports. In a process
- * of its own: tsx changes functions, and one of them runs in the page.
+ * Runs the responsive check of a project on eight good pages and on eight that are too wide, and on one with blocks that are seen or
+ * hidden, and prints what it reports. In a process of its own: tsx changes functions, and one of them runs in the page.
  */
 const MEASURE = `
 import { createServer } from "node:http";
@@ -152,6 +178,7 @@ const bodies = {
   "/sends-on-slowly": '<body><script>addEventListener("load", () => location.replace("/slow"))</script>',
   // The first page with styles, so that the catalogue is shown in them. It names the first server as its own.
   "/named": '<link rel="canonical" href="https://own.invalid/named/"><style>body { background: url(https://own.invalid/a.png), url(https://other.invalid/a.png) }</style></head><body>',
+  "/blocks": ${JSON.stringify(`<body>${Object.values({ ...SHOWN_BLOCKS, ...HIDDEN_BLOCKS }).join("\n")}`)},
   "/scrolls": '<style>html, body { overflow-x: hidden }</style><body><div style="overflow-x: auto"><div style="width: 2000px">x</div></div>',
 };
 const head = '<!doctype html><html lang="en"><head><title>x</title><meta name="viewport" content="width=device-width">';
@@ -174,10 +201,12 @@ server.listen(0, "127.0.0.1", async () => {
   const origin = "http://127.0.0.1:" + server.address().port;
   const problems = await checkPages(origin, Object.keys(bodies));
   const asked = (await checkPages(origin, ["/named"], true)).filter((problem) => problem.includes("another server"));
-  console.log([...problems.map((problem) => problem.split(" px:")[0]), ...asked.map((problem) => problem.split(" (")[0]), ...calls].join());
+  const blocks = await checkPages(origin, ["/blocks"], false, new Map([["/blocks", ${JSON.stringify(Object.keys({ ...SHOWN_BLOCKS, ...HIDDEN_BLOCKS }))}]]));
+  console.log([...problems.map((problem) => problem.split(" px:")[0]), ...blocks.map((problem) => problem.split(", because")[0]), ...asked.map((problem) => problem.split(" (")[0]), ...calls].join());
   process.exit();
 });`;
 const TOO_WIDE = ["/wide", "/hidden", "/both", "/pseudo", "/leftwards", "/menu", "/closed", "/sends-on-slowly"].flatMap((page) => [360, 768, 1024, 1440].map((width) => `${page} at ${width}`));
+const UNSEEN_BLOCKS = [360, 768, 1024, 1440].flatMap((width) => Object.keys(HIDDEN_BLOCKS).filter((id) => id !== "phone" || width === 360).map((id) => `/blocks at ${width} px: the block "${id}" shows nothing`));
 
 /** A page at /client/ makes this folder in an Astro site without a server. It must not hide the other pages from the checks. */
 const PAGES = `
@@ -802,15 +831,15 @@ function checkPlantedPages(project: string, framework: string, runtime: string):
   const own = [...files.filter(({ path }) => ["src/site.ts", STRUCTURE_FILE].includes(path)), { path: METADATA_FILE, content: `${JSON.stringify(metadata, null, 2)}\n` }];
   const before = own.map(({ path }) => [join(project, path), readFileSync(join(project, path))] as const);
 
-  /** What the check and the comparison say of the site as it stands there now; a text says why there is no answer. */
-  const look = (): { check: string[]; comparison: string[]; unplanned: string[] } | string => {
+  /** What the two checks and the comparison say of the site as it stands there now; a text says why there is no answer. */
+  const look = (): { check: string[]; comparison: string[]; measured: string[]; unplanned: string[] } | string => {
     const built = run("npm", ["run", "build"], project);
     if (built.status !== 0) return `the site for the planted defects cannot be built:\n${lastLines(built.output)}`;
     const { status, stdout, output } = run(process.execPath, ["--input-type=module", "--eval", RUN_PAGES], project);
     if (status !== 0) return `the check of the pages ended with ${status}:\n${lastLines(output)}`;
-    const { found, problems } = JSON.parse(stdout.trim().split("\n").at(-1) ?? "") as { found: unknown; problems: string[] };
+    const { found, problems, measured } = JSON.parse(stdout.trim().split("\n").at(-1) ?? "") as { found: unknown; problems: string[]; measured: string[] };
     const { problems: comparison, unplanned } = completenessOf(plan, FoundPagesSchema.parse(found));
-    return { check: problems, comparison, unplanned };
+    return { check: problems, comparison, measured, unplanned };
   };
   let restore = (): void => undefined;
   try {
@@ -822,8 +851,8 @@ function checkPlantedPages(project: string, framework: string, runtime: string):
     const bad = look();
     if (typeof bad === "string") return [bad];
     const expected = expectedPages(runtime);
-    // A line begins with the page, its language and its address, and no address holds ": ".
-    const wrong = (["check", "comparison"] as const).flatMap((by) => misreported(bad[by].map((line) => line.replace(": ", " :: ")), expected[by]).map((line) => `${by}: ${line}`));
+    // A line begins with the page, its language and its address, or its address and the width, and no address holds ": ".
+    const wrong = (["check", "comparison", "measured"] as const).flatMap((by) => misreported(bad[by].map((line) => line.replace(": ", " :: ")), expected[by]).map((line) => `${by}: ${line}`));
     if (bad.unplanned.join() !== expected.unplanned.join()) wrong.push(`not in the plan are: ${bad.unplanned.join(", ")}`);
     return wrong.length === 0 ? [] : [`the pages that are missing or changed were not reported exactly:\n${wrong.join("\n")}`];
   } finally {
@@ -1456,8 +1485,8 @@ function checkClone(project: string, clone: string, variant: string): string[] {
   const holding = run("grep", ["-rlF", SECRET, "."], clone).output.trim().split("\n").filter((file) => !file.startsWith("./node_modules/"));
   if (holding.join() !== "./.env") return [`in a clone, a value of .env stands in:\n${holding.join("\n")}`];
   const measured = run(process.execPath, ["--input-type=module", "--eval", MEASURE], clone);
-  const reported = [...TOO_WIDE, "/.catalogue/ar: asks another server for https://other.invalid/a.png"].join();
-  if (measured.stdout.trim() !== reported) return [`the responsive check did not report exactly the pages that are too wide, and the one server that is not the site's own:\n${lastLines(measured.output)}`];
+  const reported = [...TOO_WIDE, ...UNSEEN_BLOCKS, "/.catalogue/ar: asks another server for https://other.invalid/a.png"].join();
+  if (measured.stdout.trim() !== reported) return [`the responsive check did not report exactly the pages that are too wide, the blocks that nobody sees and the one server that is not the site's own:\n${lastLines(measured.output)}`];
   const [framework = "", runtime = ""] = variant.split(" ");
   const wrong = checkCatalogue(clone, framework);
   if (wrong.length > 0) return wrong.map((problem) => `in a clone, ${problem}`);

@@ -30,7 +30,7 @@ interface Version {
   linked: boolean | null;
   noindex: boolean;
   description: boolean;
-  blocks: { id: string; state: string; form: object | null; needs: string[] }[];
+  blocks: { id: string; state: string; form: object | null; needs: string[]; heading: string | null }[];
   entries: { found: number; looked: string[] } | null;
 }
 interface Outcome {
@@ -41,8 +41,9 @@ interface Planned {
   checkPlanned(origin: string, expected: Expected, reached: { all: string[]; linked: string[] | null }): Promise<Outcome>;
   readExpected(text: string): Expected;
   startsOf(expected: Expected): string[];
+  blocksOf(expected: Expected, pages: string[]): Map<string, string[]>;
 }
-const { checkPlanned, readExpected, startsOf } = (await import(pathToFileURL(join(process.cwd(), "templates/common/harness/planned.ts")).href)) as Planned;
+const { blocksOf, checkPlanned, readExpected, startsOf } = (await import(pathToFileURL(join(process.cwd(), "templates/common/harness/planned.ts")).href)) as Planned;
 
 const servers: Server[] = [];
 afterEach(() => {
@@ -111,9 +112,9 @@ describe("the check of the planned pages", () => {
           noindex: false,
           description: false,
           blocks: [
-            { id: "team", state: "no-content", form: null, needs: [] },
-            { id: "ask", state: "not-built", form: { id: "contact-form", place: "notice" }, needs: ["mail", "captcha"] },
-            { id: "languages", state: "complete", form: null, needs: [] },
+            { id: "team", state: "no-content", form: null, needs: [], heading: null },
+            { id: "ask", state: "not-built", form: { id: "contact-form", place: "notice" }, needs: ["mail", "captcha"], heading: null },
+            { id: "languages", state: "complete", form: null, needs: [], heading: null },
           ],
           entries: null,
         },
@@ -132,20 +133,56 @@ describe("the check of the planned pages", () => {
     ["a heading without text", { heading: "<h1><b> </b></h1>" }, ["has 0 headings of the first level, not 1"]],
     ["two headings", { heading: "<h1>x</h1><h1>y</h1>" }, ["has 2 headings of the first level, not 1"]],
     ["no block", { main: FORM }, ['the block "team" is missing']],
-    ["no block with a form, which gives one line", { main: `<p id="team"></p>` }, ['the block "ask" is missing']],
-    ["a block that only a template holds", { main: `<template><p id="team"></p></template>${FORM}` }, ['the block "team" is missing']],
-    ["a block twice", { main: `<p id="team"></p>${FORM}`, footer: `${EVERYWHERE}<p id="team"></p><p id="team"></p>` }, ['the block "team" is there 3 times']],
-    ["a block outside <main>", { main: FORM, footer: `<p id="team"></p>${EVERYWHERE}` }, ['the block "team" is not in <main>']],
+    ["no block with a form, which gives one line", { main: `<p id="team">x</p>` }, ['the block "ask" is missing']],
+    ["a block that only a template holds", { main: `<template><p id="team">x</p></template>${FORM}` }, ['the block "team" is missing']],
+    ["a block twice", { main: `<p id="team">x</p>${FORM}`, footer: `${EVERYWHERE}<p id="team">x</p><p id="team">x</p>` }, ['the block "team" is there 3 times']],
+    ["a block outside <main>", { main: FORM, footer: `<p id="team">x</p>${EVERYWHERE}` }, ['the block "team" is not in <main>']],
     ["no block that stands on every page", { footer: "" }, ['the block "languages" is missing']],
-    ["an unknown state", { main: `<p id="team" data-unfinished="nearly"></p>${FORM}` }, ['the block "team" has the unknown state "nearly"']],
-    ["the state of what is finished", { main: `<p id="team" data-unfinished="complete"></p>${FORM}` }, ['the block "team" has the unknown state "complete"']],
-    ["no form", { main: `<p id="team"></p><p id="ask" data-needs="mail captcha"></p>` }, ['the form "contact-form" is missing in the block "ask"']],
-    ["the form in another block", { main: `<p id="team" data-form="contact-form"></p><p id="ask" data-needs="mail captcha"></p>` }, ['the form "contact-form" is missing in the block "ask"']],
-    ["no word of what it needs", { main: `<p id="team"></p><p id="ask"><b data-form="contact-form"></b></p>` }, ['the block "ask" does not name what it needs: mail captcha']],
-    ["what it needs in another order", { main: `<p id="team"></p><p id="ask" data-needs="captcha mail"><b data-form="contact-form"></b></p>` }, ['the block "ask" does not name what it needs: mail captcha']],
-    ["a need that the block does not have", { main: `<p id="team" data-needs="mail"></p>${FORM}` }, ['the block "team" does not name what it needs: nothing']],
+    ["an unknown state", { main: `<p id="team" data-unfinished="nearly">x</p>${FORM}` }, ['the block "team" has the unknown state "nearly"']],
+    ["the state of what is finished", { main: `<p id="team" data-unfinished="complete">x</p>${FORM}` }, ['the block "team" has the unknown state "complete"']],
+    ["a hidden block", { main: `<section hidden id="team">${NOTICE}</section>${FORM}` }, ['the block "team" is hidden']],
+    ["a block in something hidden, which gives one line", { main: `${FORM}<div hidden="hidden"><section id="team"></section></div>` }, ['the block "team" is hidden']],
+    ["every block of a hidden <main>", { heading: "", main: `</main><main hidden><h1>x</h1><section id="team">${NOTICE}</section>${FORM}` }, ['the block "team" is hidden', 'the block "ask" is hidden']],
+    ["an empty block", { main: `<section id="team"></section>${FORM}` }, ['the block "team" is empty']],
+    ["a block of empty boxes and code", { main: `<section id="team"> <p>&nbsp;</p><!-- x --><script>x</script><style>x</style><template>x</template><input type="hidden"></section>${FORM}` }, ['the block "team" is empty']],
+    ["a block in which everything is hidden", { main: `<section id="team"><h2 hidden>x</h2><p hidden>x <img src="x"></p></section>${FORM}` }, ['the block "team" is empty']],
+    ["an empty block without its form, which gives one line", { main: `<p id="team">x</p><p id="ask" data-needs="mail captcha"></p>` }, ['the block "ask" is empty']],
+    ["a notice in place of a form that does not say so", { main: `<p id="team">x</p><p id="ask" data-needs="mail captcha"><b data-form="contact-form">later</b></p>` }, ['the block "ask" has only a notice in place of the form "contact-form", and no state that says so']],
+    ["no form", { main: `<p id="team">x</p><p id="ask" data-needs="mail captcha">x</p>` }, ['the form "contact-form" is missing in the block "ask"']],
+    ["the form in another block", { main: `<p id="team" data-form="contact-form">x</p><p id="ask" data-needs="mail captcha">x</p>` }, ['the form "contact-form" is missing in the block "ask"']],
+    ["no word of what it needs", { main: `<p id="team">x</p><p id="ask"><b data-form="contact-form" data-unfinished="not-built">x</b></p>` }, ['the block "ask" does not name what it needs: mail captcha']],
+    ["what it needs in another order", { main: `<p id="team">x</p><p id="ask" data-needs="captcha mail"><b data-form="contact-form" data-unfinished="not-built">x</b></p>` }, ['the block "ask" does not name what it needs: mail captcha']],
+    ["a need that the block does not have", { main: `<p id="team" data-needs="mail">x</p>${FORM}` }, ['the block "team" does not name what it needs: nothing']],
   ])("finds %s", async (_name, parts, problems) => {
     expect((await check({ "/zespol/": html(parts) })).problems).toEqual(problems.map((problem) => `${where}: ${problem}`));
+  });
+
+  it("gives no better state than not-built to a block that nobody sees, is empty or has a notice for its form", async () => {
+    const seen = async (main: string) => (await check({ "/zespol/": html({ main }) })).found.versions[0]?.blocks.slice(0, 2).map(({ state }) => state);
+    expect(await seen(`<p id="team" hidden>x</p><p id="ask" data-needs="mail captcha"><b data-form="contact-form">later</b></p>`)).toEqual(["not-built", "not-built"]);
+    expect(await seen(`<p id="team"></p><p id="ask" hidden data-unfinished="unsupported">x</p>`)).toEqual(["not-built", "unsupported"]);
+  });
+
+  it.each(["<img>", "<svg></svg>", "<video></video>", "<iframe></iframe>", "<input>", "<select></select>", "<textarea></textarea>", "<button></button>", "<noscript>x</noscript>", `<details><summary></summary>x</details>`, `<p hidden="until-found">x</p>`])("takes a block with %s for one that is not empty", async (content) => {
+    expect((await check({ "/zespol/": html({ main: `<div id="team"><div>${content}</div></div>${FORM}` }) })).problems).toEqual([]);
+  });
+
+  it("gives the first heading in each block that a visitor sees, as one line", async () => {
+    const main = `<section id="team"><h2 hidden>no</h2><h3> </h3><div><h3>Nasz\n <bdi>zespół</bdi> ${"x".repeat(300)}</h3></div><h2>later</h2></section><h2>between</h2>${FORM}`;
+    const { found, problems } = await check({ "/zespol/": html({ main }) });
+    expect(problems).toEqual([]);
+    expect(found.versions[0]?.blocks.map(({ heading }) => heading)).toEqual([`Nasz zespół ${"x".repeat(188)}`, null, null]);
+  });
+
+  it("takes a page that sends its visitors on at once for a redirect, with one line, but not one that waits", async () => {
+    const refresh = (content: string) => `<meta http-equiv="Refresh" content="${content}">`;
+    // One with all of its marks, and one that has nothing else.
+    for (const page of [html({ head: `<title>x</title>${refresh("0;url=/team/")}` }), `<!doctype html>${refresh("0;url=/team/")}`]) {
+      const { found, problems } = await check({ "/zespol/": page });
+      expect(problems).toEqual([`${where}: sends its visitors on to /team/`]);
+      expect(found.versions[0]).toMatchObject({ status: 200, lang: null, heading: null, blocks: [] });
+    }
+    for (const head of [refresh("9;url=/team/"), refresh("60"), `<noscript>${refresh("0;url=/team/")}</noscript>`]) expect((await check({ "/zespol/": html({ head: `<title>x</title>${head}` }) })).problems).toEqual([]);
   });
 
   it("names every version that is not there, with one line for each and in the order of the list", async () => {
@@ -183,13 +220,13 @@ describe("the check of the planned pages", () => {
   });
 
   it("counts the worst of two states, and the form itself before a notice about it", async () => {
-    const main = `<section id="team"><p data-unfinished="draft"></p><p data-unfinished="unsupported"></p><p data-unfinished="needs-configuration"></p></section>
-      <section id="ask" data-needs=" mail  captcha "><p data-form="contact-form" data-unfinished="needs-configuration"></p><form data-form="contact-form"></form></section>`;
+    const main = `<section id="team"><p data-unfinished="draft"></p><p data-unfinished="unsupported">x</p><p data-unfinished="needs-configuration"></p></section>
+      <section id="ask" data-needs=" mail  captcha "><p data-form="contact-form" data-unfinished="needs-configuration"></p><form data-form="contact-form"><input></form></section>`;
     const { found, problems } = await check({ "/zespol/": html({ main }) });
     expect(problems).toEqual([]);
     expect(found.versions[0]?.blocks.slice(0, 2)).toEqual([
-      { id: "team", state: "unsupported", form: null, needs: [] },
-      { id: "ask", state: "needs-configuration", form: { id: "contact-form", place: "form" }, needs: ["mail", "captcha"] },
+      { id: "team", state: "unsupported", form: null, needs: [], heading: null },
+      { id: "ask", state: "needs-configuration", form: { id: "contact-form", place: "form" }, needs: ["mail", "captcha"], heading: null },
     ]);
   });
 
@@ -198,6 +235,10 @@ describe("the check of the planned pages", () => {
     const { found, problems } = await check({ "/zespol/": html(parts) });
     expect(problems).toEqual([]);
     expect(found.versions[0]).toMatchObject({ noindex: true, description: true, heading: `Nasz zespół ${"x".repeat(188)}` });
+    for (const [content, noindex] of [["none", true], ["NONE", true], ["max-snippet:20, none", true], ["nonesuch", false], ["max-image-preview:none", false], ["max-image-preview: none", false], ["all", false]] as const) {
+      const listed = await check({ "/zespol/": html({ head: `<title>x</title><meta name="robots" content="${content}">` }) });
+      expect(listed.found.versions[0]?.noindex, content).toBe(noindex);
+    }
     const without = { head: `<title>x</title><meta name="robots" content="index, max-snippet:20"><meta name="description" content=" ">` };
     expect((await check({ "/zespol/": html(without) })).found.versions[0]).toMatchObject({ noindex: false, description: false });
   });
@@ -221,7 +262,7 @@ describe("the check of the planned pages", () => {
   it("reads a page of a thousand blocks, and repeats of no text more than the result can hold", async () => {
     const ids = Array.from({ length: 1000 }, (_, index) => `b-${index}`);
     const main = ids.map((id) => `<section id="${id}" data-needs="${"n ".repeat(id === "b-0" ? 60 : 0)}">${NOTICE}</section>`).join("");
-    const page = { ...TEAM, blocks: ids.map((id) => ({ id, form: null, needs: [] })) };
+    const page = { ...TEAM, blocks: ids.map((id) => ({ id, form: null, needs: [], heading: null })) };
     const { found, problems } = await check({ "/zespol/": html({ main: `${main}<p id="x" data-form="${"f".repeat(300)}"></p>`, lang: ` lang="${"l".repeat(300)}"` }) }, [page]);
     expect(problems).toEqual([`${where}: its language is "${"l".repeat(200)}"`, `${where}: the block "b-0" does not name what it needs: nothing`]);
     expect(found.versions[0]?.blocks).toHaveLength(1001);
@@ -232,7 +273,7 @@ describe("the check of the planned pages", () => {
 
 describe("the page of an entry", () => {
   const POST: Page = { id: "post", type: "entry", linked: true, versions: [{ locale: "pl", address: "/blog/:entry/" }], blocks: [{ id: "post", form: null, needs: [] }] };
-  const post = (state = "") => html({ main: `<p id="post"${state && ` data-unfinished="${state}"`}></p>` });
+  const post = (state = "") => html({ main: `<p id="post"${state && ` data-unfinished="${state}"`}>x</p>` });
 
   it("is not missing while there is no entry", async () => {
     // Neither a further page of the list, nor what lies deeper, nor the list itself is one.
@@ -288,10 +329,19 @@ describe("the list of the pages in nexora.project.json", () => {
     expect(startsOf(read({ pages: [home, TEAM] }))).toEqual(["/", "/en/"]);
   });
 
+  it("says which blocks belong on each page of the site, those of an entry on the page of every entry", () => {
+    const post = { ...TEAM, id: "post", type: "entry", versions: [{ locale: "pl", address: "/blog/:entry/" }], blocks: [{ id: "post", form: null, needs: [] }] };
+    const team = { ...TEAM, versions: [{ locale: "pl", address: "/zespół/" }, { locale: "en", address: "/blog/team/" }] };
+    const blocks = blocksOf(read({ pages: [post, team], everywhere: [LANGUAGES] }), ["/zesp%C3%B3%C5%82/", "/blog/team/?x=1", "/blog/one/", "/blog/two/", "/blog/2/", "/extra/"]);
+    const [ofTeam, ofPost] = [["team", "ask", "languages"], ["post", "languages"]];
+    expect([...blocks]).toEqual([["/zesp%C3%B3%C5%82/", ofTeam], ["/blog/team/?x=1", ofTeam], ["/blog/one/", ofPost], ["/blog/two/", ofPost]]);
+  });
+
   it.each<[string, object, string]>([
     ["no pages", { pages: [] }, 'no list of "pages"'],
     ["a page of the version before", { pages: [TEAM, { id: "old", type: "content", versions: TEAM.versions, blocks: ["old"], forms: [] }] }, 'the page "old" needs'],
     ["a page that is none", { pages: [null] }, "the page number 1 needs"],
+    ["a page in no language", { pages: [TEAM, { ...TEAM, id: "prices", versions: [] }] }, 'the page "prices" needs id, type, linked (true or false), versions (at least one,'],
     ["an address without its slashes", { pages: [{ ...TEAM, versions: [{ locale: "pl", address: "zespol" }] }] }, 'the page "team" needs'],
     ["no blocks of every page", { everywhere: undefined }, '"everywhere"'],
     ["blocks of every page as ids", { everywhere: ["languages"] }, '"everywhere"'],

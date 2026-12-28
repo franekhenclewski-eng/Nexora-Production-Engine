@@ -4,7 +4,7 @@
  * neither texts nor titles.
  */
 import { type DefaultTreeAdapterTypes, parse } from "parse5";
-import { reasonOf, TIMEOUT_S, UNKNOWN } from "./links.ts";
+import { readPage, reasonOf, TIMEOUT_S, UNKNOWN } from "./links.ts";
 
 export interface ExpectedBlock {
   /** Its id in the HTML. */
@@ -47,6 +47,8 @@ export interface FoundBlock {
   /** Whether the form itself is there, or a notice in its place. */
   form: { id: string; place: "form" | "notice" } | null;
   needs: string[];
+  /** The first heading in it, with single spaces; null when there is none. */
+  heading: string | null;
 }
 
 export interface FoundVersion {
@@ -74,6 +76,11 @@ export interface FoundPages {
 /** What stands on an element with an id, and inside it. */
 interface Marks {
   isInMain: boolean;
+  /** It, or an element around it, has the attribute "hidden". */
+  isHidden: boolean;
+  /** Nothing in it that is not hidden is a text, a picture, a field or a frame. */
+  isEmpty: boolean;
+  heading: string | null;
   needs: string[];
   states: string[];
   forms: { id: string; place: "form" | "notice" }[];
@@ -111,9 +118,17 @@ const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** Pages for unknown addresses that a build writes under an address of their own. */
 const FOR_UNKNOWN: readonly string[] = [UNKNOWN, "/404/", "/_not-found/"];
 const HTML = "http://www.w3.org/1999/xhtml";
+/** What a visitor sees or uses without a text in it: pictures, films, frames and fields. */
+const CONTENTS: ReadonlySet<string> = new Set(["img", "svg", "canvas", "video", "audio", "iframe", "embed", "object", "input", "select", "textarea", "button", "meter", "progress"]);
 
 const cut = (text: string, length = MAX_TEXT): string => text.slice(0, length);
 const inOneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
+/** The worse one of two states. */
+const worseOf = (one: BlockState, other: BlockState): BlockState => (BLOCK_STATES.indexOf(one) > BLOCK_STATES.indexOf(other) ? one : other);
+/** An address as the check "links" has it: encoded, and without what a visitor has asked for in it. */
+const pathOf = (address: string): string => new URL(`http://127.0.0.1${address}`).pathname;
+/** The address of the list to whose entries this one belongs; null for that of any other page. */
+const listOf = (address: string): string | null => (address.endsWith(`/${ENTRY}`) ? pathOf(address.slice(0, -ENTRY.length)) : null);
 const wordsOf = (text = ""): string[] => text.split(/\s+/).filter(Boolean);
 
 type Test = (value: unknown) => boolean;
@@ -122,11 +137,13 @@ const isListOf = (isOne: Test): Test => (value) => Array.isArray(value) && value
 const isWith = (fields: Record<string, Test>): Test => (value) =>
   typeof value === "object" && value !== null && Object.entries(fields).every(([name, isRight]) => isRight((value as Record<string, unknown>)[name]));
 const isBlock = isWith({ id: isText, form: (form) => form === null || isText(form), needs: isListOf(isText) });
+const isVersion = isWith({ locale: isText, address: (address) => typeof address === "string" && /^\/(?:[^\s/]+\/)*$/.test(address) });
 const isPage = isWith({
   id: isText,
   type: isText,
   linked: (linked) => typeof linked === "boolean",
-  versions: isListOf(isWith({ locale: isText, address: (address) => typeof address === "string" && /^\/(?:[^\s/]+\/)*$/.test(address) })),
+  // Without one the page would be asked for in no language, and nobody would hear of it.
+  versions: (versions) => isListOf(isVersion)(versions) && (versions as unknown[]).length > 0,
   blocks: isListOf(isBlock),
 });
 
@@ -139,7 +156,7 @@ export function readExpected(text: string): Expected {
     const { id } = (pages[wrong] ?? {}) as Partial<ExpectedPage>;
     throw new Error(
       `nexora.project.json: the page ${id === undefined ? `number ${wrong + 1}` : `"${id}"`} needs id, type, linked (true or false), versions ` +
-        `(each with locale, and address with "/" at both ends) and blocks (each with id, form, which may be null, and the list needs).`,
+        `(at least one, each with locale, and address with "/" at both ends) and blocks (each with id, form, which may be null, and the list needs).`,
     );
   }
   if (!isListOf(isBlock)(everywhere)) throw new Error('nexora.project.json needs the list "everywhere", in which each block has id, form, which may be null, and the list needs.');
@@ -149,22 +166,33 @@ export function readExpected(text: string): Expected {
 /** The addresses of the start page, one for each language. */
 export const startsOf = ({ pages }: Expected): string[] => pages.filter(({ type }) => type === "home").flatMap(({ versions }) => versions.map(({ address }) => address));
 
+/** The ids of the blocks that belong on each of these pages of the site; a page that is not planned is left out. */
+export function blocksOf({ pages, everywhere }: Expected, all: readonly string[]): Map<string, string[]> {
+  const paths = new Set(all.map(pathOf));
+  const versions = pages.flatMap((page) => page.versions.map(({ address }) => ({ address, list: listOf(address), ids: [...page.blocks, ...everywhere].map(({ id }) => id) })));
+  const known = new Map(versions.filter(({ list }) => list === null).map(({ address, ids }) => [pathOf(address), ids]));
+  const own = new Map(known);
+  for (const { list, ids } of versions) if (list !== null) for (const entry of findEntries(paths, list, known)) own.set(entry, ids);
+  return new Map(all.flatMap((address) => {
+    const ids = own.get(pathOf(address));
+    return ids ? [[address, ids] as const] : [];
+  }));
+}
+
 /**
  * `found` says what is there, also what is not finished; `problems` has a line for everything that is missing or wrong. One mistake
- * gives one line for each page and language: a page that does not answer has no further one.
+ * gives one line for each page and language: a page that does not answer, or sends its visitors on, has no further one.
  */
 export async function checkPlanned(origin: string, expected: Expected, reached: Reached, load = fetchPage): Promise<{ found: FoundPages; problems: string[] }> {
   const { pages, everywhere } = expected;
   /** The lines of each version. */
   const problems: string[][] = [];
-  /** As the check "links" has them: encoded, and without what a visitor has asked for in the address. */
-  const pathOf = (address: string): string => new URL(origin + address).pathname;
   const all = new Set(reached.all.map(pathOf));
   const linked = reached.linked && new Set(reached.linked.map(pathOf));
   const plannedForms = new Set([...everywhere, ...pages.flatMap(({ blocks }) => blocks)].flatMap(({ form }) => form ?? []));
   /** The forms of all pages. */
   const forms = new Set<string>();
-  const jobs = pages.flatMap((page) => page.versions.map(({ locale, address }) => ({ page, locale, address, entriesOf: address.endsWith(`/${ENTRY}`) ? pathOf(address.slice(0, -ENTRY.length)) : null })));
+  const jobs = pages.flatMap((page) => page.versions.map(({ locale, address }) => ({ page, locale, address, entriesOf: listOf(address) })));
   const known = new Set(jobs.filter(({ entriesOf }) => entriesOf === null).map(({ address }) => pathOf(address)));
 
   /** One address of one page. */
@@ -178,6 +206,12 @@ export async function checkPlanned(origin: string, expected: Expected, reached: 
     }
     if (answer.status !== 200) {
       report(`answered with status ${answer.status}, not 200`);
+      return { ...nothing, status: answer.status };
+    }
+    // Without a server, a redirect is a page of its own that no visitor sees.
+    const { redirect } = readPage(answer.html);
+    if (redirect !== undefined) {
+      report(`sends its visitors on to ${cut(redirect)}`);
       return { ...nothing, status: answer.status };
     }
     const { lang, title, headings, noindex, description, elements, forms: own } = readPlannedPage(answer.html);
@@ -239,7 +273,7 @@ export async function checkPlanned(origin: string, expected: Expected, reached: 
 }
 
 /** The addresses of the entries below that of their list, in the order in which links lead to them. */
-function findEntries(all: ReadonlySet<string>, list: string, known: ReadonlySet<string>): string[] {
+function findEntries(all: ReadonlySet<string>, list: string, known: Pick<ReadonlySet<string>, "has">): string[] {
   return [...all].filter((address) => address.startsWith(list) && ENTRY_PART.test(address.slice(list.length)) && !known.has(address));
 }
 
@@ -250,7 +284,7 @@ function badnessOf({ status, blocks }: Look, page: ExpectedPage): number {
   return missing * BLOCK_STATES.length + Math.max(0, ...blocks.map(({ state }) => BLOCK_STATES.indexOf(state)));
 }
 
-/** Looks for a block and what belongs to it. One that is not there gives no second line for its form or for what it needs. */
+/** Looks for a block and what belongs to it. One that is not there gives no second line for its form or for what it needs, and an empty one none for its form. */
 function findBlock({ id, form, needs }: ExpectedBlock, elements: PageMarks["elements"], hasToBeInMain: boolean, report: (problem: string) => void): FoundBlock | undefined {
   const [marks, ...others] = elements.get(id) ?? [];
   if (!marks) {
@@ -259,16 +293,23 @@ function findBlock({ id, form, needs }: ExpectedBlock, elements: PageMarks["elem
   }
   if (others.length > 0) report(`the block "${id}" is there ${others.length + 1} times`);
   if (hasToBeInMain && !marks.isInMain) report(`the block "${id}" is not in <main>`);
-  let state: BlockState = "complete";
+  // What nobody can see is not finished, whatever it says of itself.
+  let state: BlockState = marks.isHidden || marks.isEmpty ? "not-built" : "complete";
+  if (marks.isHidden) report(`the block "${id}" is hidden`);
+  else if (marks.isEmpty) report(`the block "${id}" is empty`);
   for (const value of new Set(marks.states)) {
     const known = BLOCK_STATES.find((one) => one === value && one !== "complete");
     if (!known) report(`the block "${id}" has the unknown state "${cut(value)}"`);
     // What nobody understands must not pass for something better.
-    const read = known ?? "unsupported";
-    if (BLOCK_STATES.indexOf(read) > BLOCK_STATES.indexOf(state)) state = read;
+    state = worseOf(state, known ?? "unsupported");
   }
   const own = marks.forms.filter((one) => one.id === form);
-  if (form !== null && own.length === 0) report(`the form "${form}" is missing in the block "${id}"`);
+  const isNotice = own.length > 0 && own.every(({ place }) => place === "notice");
+  if (isNotice && state === "complete") {
+    report(`the block "${id}" has only a notice in place of the form "${form}", and no state that says so`);
+    state = "not-built";
+  }
+  if (form !== null && own.length === 0 && !marks.isEmpty) report(`the form "${form}" is missing in the block "${id}"`);
   if (marks.needs.join(" ") !== needs.join(" ")) report(`the block "${id}" does not name what it needs: ${needs.join(" ") || "nothing"}`);
   return {
     id,
@@ -276,6 +317,7 @@ function findBlock({ id, form, needs }: ExpectedBlock, elements: PageMarks["elem
     // The form itself counts, also where a notice stands beside it.
     form: own.find(({ place }) => place === "form") ?? own[0] ?? marks.forms.find((one) => ID.test(one.id)) ?? null,
     needs: marks.needs.filter((need) => ID.test(need)).slice(0, MAX_NEEDS),
+    heading: marks.heading === null ? null : cut(marks.heading),
   };
 }
 
@@ -284,16 +326,27 @@ export function readPlannedPage(html: string): PageMarks {
   const page: PageMarks = { lang: null, title: "", headings: [], noindex: false, description: false, elements: new Map(), forms: [] };
   let hasTitle = false;
   /** `around` are the marks of the elements with an id in which the node stands. */
-  const visit = (node: DefaultTreeAdapterTypes.Node, around: readonly Marks[], isInMain: boolean): void => {
+  const visit = (node: DefaultTreeAdapterTypes.Node, around: readonly Marks[], isInMain: boolean, isHidden: boolean): void => {
+    const fill = (): void => {
+      if (!isHidden) for (const marks of around) marks.isEmpty = false;
+    };
+    if (node.nodeName === "#text" && "value" in node && node.value.trim() !== "") fill();
     if ("attrs" in node) {
       const { tagName } = node;
       const isHtml = node.namespaceURI === HTML;
       const attributes = new Map(node.attrs.map(({ name, value }) => [name, value]));
+      // With "until-found" a search in the page and a link to it open it, so a visitor can reach it as in a closed <details>.
+      if (isHtml && attributes.has("hidden") && attributes.get("hidden")?.toLowerCase() !== "until-found") isHidden = true;
       const id = attributes.get("id");
       if (id !== undefined) {
-        const marks: Marks = { isInMain, needs: wordsOf(attributes.get("data-needs")), states: [], forms: [] };
+        const marks: Marks = { isInMain, isHidden, isEmpty: true, heading: null, needs: wordsOf(attributes.get("data-needs")), states: [], forms: [] };
         page.elements.set(id, [...(page.elements.get(id) ?? []), marks]);
         around = [...around, marks];
+      }
+      if (CONTENTS.has(tagName) && !(tagName === "input" && attributes.get("type")?.toLowerCase() === "hidden")) fill();
+      if (isHtml && /^h[1-6]$/.test(tagName) && !isHidden) {
+        const text = inOneLine(textOf(node));
+        if (text !== "") for (const marks of around) marks.heading ??= text;
       }
       const [state, form] = [attributes.get("data-unfinished"), attributes.get("data-form")];
       if (state !== undefined) for (const { states } of around) states.push(state);
@@ -313,14 +366,17 @@ export function readPlannedPage(html: string): PageMarks {
       }
       if (isHtml && tagName === "meta") {
         const [name, content = ""] = [attributes.get("name")?.trim().toLowerCase(), attributes.get("content")];
-        if (name === "robots" && /(?:^|[\s,])noindex(?:[\s,]|$)/i.test(content)) page.noindex = true;
+        // "none" forbids both, to list the page and to follow its links. In "max-image-preview: none" it is the value of something else.
+        if (name === "robots" && /(?:^|[\s,])(?:noindex|(?<!:\s*)none)(?:[\s,]|$)/i.test(content)) page.noindex = true;
         if (name === "description" && content.trim() !== "") page.description = true;
       }
     }
-    if ("childNodes" in node) for (const child of node.childNodes) visit(child, around, isInMain);
+    // Their text is code.
+    if (node.nodeName === "script" || node.nodeName === "style") return;
+    if ("childNodes" in node) for (const child of node.childNodes) visit(child, around, isInMain, isHidden);
   };
   // Without scripting, the content of <noscript> is read as elements.
-  visit(parse(html, { scriptingEnabled: false }), [], false);
+  visit(parse(html, { scriptingEnabled: false }), [], false, false);
   return page;
 }
 

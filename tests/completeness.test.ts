@@ -40,11 +40,19 @@ const planOf = (features: string[], more: Partial<ProjectBrief> & { locales?: st
 type Found = FoundPages["versions"][number];
 /** What a check finds on the site of a plan that is all there. */
 function foundFor({ site, project, profile }: ProjectPlan, state: BlockState = "complete"): FoundPages {
-  const versionsOf = (page: PlannedPage): Found[] => page.versions.map(({ locale, path, title }) => ({
-    page: page.id, locale, address: addressOf(locale, path, profile.locales), status: 200, lang: locale, heading: page.type === "home" ? project.name : (title ?? page.id), linked: true, noindex: false, description: false,
-    blocks: [...page.blocks, ...site.everywhere].map(({ id, form, needs }) => ({ id, state, form: form === null ? null : { id: form, place: "form" }, needs: [...needs] })),
-    entries: page.type === "entry" ? { found: 2, looked: [] } : null,
-  }));
+  const versionsOf = (page: PlannedPage): Found[] => page.versions.map(({ locale, path, title }) => {
+    const heading = page.type === "home" ? project.name : (title ?? page.id);
+    /** As the renderer of a project writes it: not once more where it is that of the page. */
+    const headingOf = (titles: PlannedPage["blocks"][number]["titles"]): string | null => {
+      const own = titles.find((one) => one.locale === locale)?.title ?? null;
+      return own === heading ? null : own;
+    };
+    return {
+      page: page.id, locale, address: addressOf(locale, path, profile.locales), status: 200, lang: locale, heading, linked: true, noindex: false, description: false,
+      blocks: [...page.blocks, ...site.everywhere].map(({ id, form, needs, titles }) => ({ id, state, form: form === null ? null : { id: form, place: "form" }, needs: [...needs], heading: headingOf(titles) })),
+      entries: page.type === "entry" ? { found: 2, looked: [] } : null,
+    };
+  });
   return { versions: site.pages.flatMap(versionsOf), unplanned: { pages: [], forms: [] } };
 }
 /** The version of a page that a check found, for a test to change. */
@@ -85,12 +93,50 @@ describe("the problems of a site", () => {
     ["another form", (found) => void (blockAt(found, "contact", "contact-form").form = { id: "order", place: "form" }), ['contact@en /contact/: the form "contact-form" is missing']],
     ["a block that does not say what it needs", (found) => void (blockAt(found, "contact", "contact-form").needs = []), ['contact@en /contact/: the block "contact-form" does not name what it needs']],
     ["no way to a page", (found) => void (at(found, "team").linked = false), ["team@en /team/: no link leads to it"]],
+    ["another language", (found) => void (at(found, "team").lang = "pl"), ["team@en /team/: its language is another one"]],
+    ["no language", (found) => void (at(found, "team").lang = null), ["team@en /team/: its language is another one"]],
     ["another heading", (found) => void (at(found, "team").heading = "Contact"), ["team@en /team/: its heading is not the title in the plan"]],
     ["no heading", (found) => void (at(found, "team").heading = null), ["team@en /team/: its heading is not the title in the plan"]],
     ["another name on the start page", (found) => void (at(found, "home", "pl").heading = "Example"), ["home@pl /pl/: its heading is not the title in the plan"]],
     ["two mistakes of one page", (found) => void Object.assign(at(found, "team"), { heading: "x", linked: false }), ["team@en /team/: no link leads to it", "team@en /team/: its heading is not the title in the plan"]],
   ])("name %s", (_name, change, expected) => {
     expect(compare(plan, change).problems).toEqual(expected);
+  });
+
+  it("compare the language without regard to capital letters, as a page may write it in both ways", () => {
+    expect(compare(planOf(["Team"], { locales: ["pt-BR"] }), (found) => found.versions.forEach((version) => (version.lang = "pt-br"))).problems).toEqual([]);
+  });
+
+  it("name two parts of one page that changed their titles, also where the whole site is one page", () => {
+    const studio = planOf(["Prices", "FAQ", "Contact form"], { project: { name: "Alder Row", purpose: "A one-page website of a tattoo studio", locales: ["en", "pl"] } } as Partial<ProjectBrief>);
+    const start = studio.site.pages.find(({ type }) => type === "home");
+    expect(start?.blocks.map(({ id }) => id)).toEqual(expect.arrayContaining(["prices", "faq"]));
+    const { problems, completeness } = compare(studio, (found) => {
+      const [prices, faq] = [blockAt(found, "home", "prices"), blockAt(found, "home", "faq")];
+      [prices.heading, faq.heading] = [faq.heading, prices.heading];
+      blockAt(found, "home", "contact-form", "pl").heading = null;
+    });
+    expect(problems).toEqual([
+      'home@en /: the heading of the block "prices" is not its title in the plan',
+      'home@en /: the heading of the block "faq" is not its title in the plan',
+      'home@pl /pl/: the heading of the block "contact-form" is not its title in the plan',
+    ]);
+    // It is a part of the site all the same, as a page with another heading is.
+    expect(completeness.pages.missing).toBe(0);
+  });
+
+  it("say nothing of the heading in a block that has the title of its page, has none in the plan, or is of a kind without one", () => {
+    const change = (found: FoundPages): void => {
+      // The first heading there is one of the content: the page does not repeat its own.
+      blockAt(found, "team", "team").heading = "Ada Example";
+      blockAt(found, "home", "introduction").heading = "Good morning";
+      blockAt(found, "home", "languages").heading = "Languages";
+    };
+    expect(compare(plan, change).problems).toEqual([]);
+    const untitled = structuredClone(plan);
+    for (const { versions } of untitled.site.pages.filter(({ id }) => id === "team")) for (const version of versions) version.title = null;
+    // The heading of a page without a title is the one that the page shows.
+    expect(compare(untitled, (found) => ["en", "pl"].forEach((locale) => void (at(found, "team", locale).heading = locale === "en" ? "Team" : "Zespół"))).problems).toEqual([]);
   });
 
   it("count a page as missing for all of them but another heading, which is a page all the same", () => {
@@ -151,6 +197,17 @@ describe("the state of a page, a function and a connection", () => {
     for (const state of ["draft", "no-content"] as const) expect(stateFor(state)).toEqual([["incomplete", "needs-content"], ["incomplete", "needs-content"], ["incomplete", "needs-content"], open(state)]);
     expect(stateFor("not-built")).toEqual([["incomplete", "not-built"], ["incomplete", "not-built"], ["incomplete", "not-built"], open("not-built")]);
     expect(stateFor("unsupported")).toEqual([["unsupported", null], ["unsupported", null], ["unsupported", null], open("unsupported")]);
+  });
+
+  it("is not-built for a form that is only a notice in a block that seems to be complete", () => {
+    const { problems, completeness } = compare(plan, (found) => void (blockAt(found, "contact", "contact-form").form = { id: "contact-form", place: "notice" }));
+    expect(problems).toEqual([]);
+    expect(completeness.capabilities[0]).toMatchObject({ id: "contact-form", state: "incomplete", reason: "not-built" });
+    expect(completeness.pages.versions.find(({ page }) => page === "contact")).toMatchObject({ state: "incomplete", reason: "not-built", open: [{ block: "contact-form", state: "not-built" }] });
+    expect(openIn(completeness)).toEqual(expect.arrayContaining(["page contact@en", "function contact-form"]));
+    // A notice that says why it stands there keeps its state.
+    const waiting = compare(plan, (found) => void Object.assign(blockAt(found, "contact", "contact-form"), { state: "needs-configuration", form: { id: "contact-form", place: "notice" } }));
+    expect(waiting.completeness.capabilities[0]).toMatchObject({ state: "needs-configuration" });
   });
 
   it("is the worst one of several, over all pages and languages", () => {
@@ -358,10 +415,15 @@ describe("the planted defects", () => {
       const own = shown.get(address);
       const none: Found = { page: page.id, locale, address, status: 404, lang: null, heading: null, linked: null, noindex: false, description: false, blocks: [], entries: null };
       if (own === undefined) return none;
+      const heading = page.type === "home" ? expected.name : own.version.title;
+      const headingOf = (titles: PlannedPage["blocks"][number]["titles"]): string | null => {
+        const title = titles.find((one) => one.locale === locale)?.title ?? null;
+        return title === heading ? null : title;
+      };
       const wanted = new Set([...page.blocks, ...expected.everywhere].map(({ id }) => id));
       return {
-        ...none, status: 200, lang: locale, heading: page.type === "home" ? expected.name : own.version.title, linked: page.type === "home" || own.page.navigation !== "none" || !page.linked,
-        blocks: [...own.page.blocks, ...everywhere].filter(({ id }) => wanted.has(id)).map(({ id, form, needs }) => ({ id, state: "no-content", form: form === null ? null : { id: form, place: "notice" }, needs })),
+        ...none, status: 200, lang: locale, heading, linked: page.type === "home" || own.page.navigation !== "none" || !page.linked,
+        blocks: [...own.page.blocks, ...everywhere].filter(({ id }) => wanted.has(id)).map(({ id, form, needs, titles }) => ({ id, state: "no-content", form: form === null ? null : { id: form, place: "notice" }, needs, heading: headingOf(titles) })),
       };
     }));
     const known = new Set(expected.pages.flatMap((page) => page.versions.map(({ address }) => address)));

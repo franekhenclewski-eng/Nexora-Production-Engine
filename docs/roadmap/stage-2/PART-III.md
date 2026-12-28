@@ -77,7 +77,7 @@ The phases are those of the assignment.
 | G | Integrations | P19b, P20, P22b, P22c, P23b | Planned |
 | H | Website types, formats, modernization | P8, P9, P12, P16, P17, P21, P22a, P23a, P23b | Planned |
 | I | Place in the pipeline | P6b, P7, P14 | In progress: a run writes the pages (P6b) and compares them with the plan before the commit (P7). Open: content and files of the client (P14) |
-| J | Verification of pages and functions | P7, then every pull request | In progress: the check `pages`, the comparison with the plan and nine planted defects in each variant, ten with a server (P7) |
+| J | Verification of pages and functions | P7, then every pull request | In progress: the check `pages`, the comparison with the plan and thirteen planted defects in each variant, fourteen with a server (P7) |
 | K | Report of the generation | P7, then every pull request | In progress: result of version 3 with the state of each page, function, connection, file, text and language (P7) |
 | L | Documents, matrix, final report and verdict | P1, every pull request, the closing change | Planned |
 
@@ -363,7 +363,7 @@ P15 built `Table`, `Choices`, `FileField`, `Breadcrumbs` and `Pagination`. None 
 
 P10 built the new `Header`: a logo in the place of the name, the entries, up to three languages by their own names, and one action. More than three languages would not
 fit into a line of a phone, so one entry leads to the whole list in the footer. The entry of the page itself and the one above it are marked, and
-a title in another language has its own `lang` and `dir`. On a small screen one button opens entries, languages and action, without a script. What is left:
+a title in another language has its own `lang` and `dir`. On a small screen one button opens entries and languages, without a script, and the action is always seen. What is left:
 
 - The pages fill the entries and the languages. **No page has a logo or an action yet:** the logo comes with the client's files (P14), the action with the way to
   the main outcome (P17). Until then only the catalogue and the trial in the browser show them.
@@ -544,14 +544,18 @@ fixes this reading in its table, and the result of each project shows whether it
 
 **Built.** The check `pages` of a project asks for every planned page in every language, also for one that no link leads to. The engine compares what it found with the
 plan itself, before the commit. The result of a run says for each page, function, connection, place for a file, text and language what its state is, and for each limitation its
-effect, its severity and what becomes of it. In a clone of each of the six variants nine defects are planted: a page is missing in the site, and another one also in
-`nexora.project.json`; an address is another one; a block, a form, a connection and a language are missing; two titles are changed over; nothing leads to a page. With a server
-the route for requests is missing, too. Each has to be reported exactly once.
+effect, its severity and what becomes of it. In a clone of each of the six variants thirteen defects are planted: a page is missing in the site, and another one also in
+`nexora.project.json`; an address is another one; a block, a form, a connection and a language are missing; the titles of two pages are changed over, and those of two blocks of one page;
+nothing leads to a page; one block has the attribute `hidden`, one is empty, and one is hidden by the styles. With a server the route for requests is missing, too. Each has to be reported exactly once.
 
 **Not built, and said so in the result:**
 
 - **No plan reaches `generated` yet.** Almost every block still shows a notice. And the title of the introduction of the start page is `null` in all 24 plans of the
   example briefs and the drafts, because it is a sentence of the client; P11 has to say where the comparison takes it from.
+- **What the comparison of the titles leaves out:** a block with the same title as its page has no heading of its own, so nothing is compared there. A block that shows nothing but its heading counts as
+  one with a text: the check does not know the titles, and a sentence of the client can stand in a heading.
+- **What is hidden in another way:** a block that is transparent, has `visibility: hidden`, stands outside the window or under something else is not reported. A script may bring it in, and no rule tells
+  that from a mistake.
 - The warning that restricted pages stand open to everybody is there, but no plan calls a page restricted before P8.
 - `assets` counts every place as missing (P14), and no plan has a block for media yet (P9). `content.open` of the harness is `null` until the content comes (P11).
   No connection has names of variables, as none is built.

@@ -34,7 +34,7 @@ beforeEach(() => {
     "harness/project.ts": "",
     "harness/site.ts": `export const buildFolders = []; export const startSite = async () => ({ origin: "", pages: ["/"] });`,
     "harness/links.ts": `export const checkLinks = async ({ pages }) => ({ pages, external: [], problems: [], linked: null });`,
-    "harness/planned.ts": `export const readExpected = JSON.parse; export const startsOf = () => ["/"]; export const checkPlanned = async () => ({ found: "found", problems: [] });`,
+    "harness/planned.ts": `export const readExpected = JSON.parse; export const startsOf = () => ["/"]; export const blocksOf = () => new Map(); export const checkPlanned = async () => ({ found: "found", problems: [] });`,
     "nexora.project.json": "{}",
     "harness/responsive.ts": `export const checkPages = async () => [];`,
     "harness/design.ts": `export const checkDesign = async () => [];`,
@@ -158,15 +158,16 @@ describe("npm run verify", { timeout: 60_000 }, () => {
     expect(readResult().pages).toBeNull();
   });
 
-  it("keeps what the check of the pages has found when something is missing, and asks for them although a link is broken", () => {
+  it("keeps what the check of the pages has found when something is missing, asks for them although a link is broken, and says which blocks a browser has to show", () => {
     write({
       "harness/links.ts": `export const checkLinks = async (site, load, starts) => ({ pages: ["/", "/x/"], external: [], problems: [{ from: "/", to: "/y/", problem: "gone" }], linked: starts });`,
-      "harness/planned.ts": `export const readExpected = JSON.parse; export const startsOf = ({ home }) => home;
+      "harness/planned.ts": `export const readExpected = JSON.parse; export const startsOf = ({ home }) => home; export const blocksOf = ({ home }, pages) => new Map(pages.map((page) => [page, home]));
         export const checkPlanned = async (origin, expected, reached) => ({ found: { expected, reached }, problems: ["a block is missing"] });`,
       "nexora.project.json": `{ "home": ["/", "/en/"] }`,
+      "harness/responsive.ts": `export const checkPages = async (origin, pages, withCatalogue, blocks) => [JSON.stringify([pages, withCatalogue, ...blocks])];`,
     });
     expect(run().status).toBe(1);
-    expect(readChecks().filter(({ status }) => status !== "passed")).toMatchObject([{ id: "links" }, { id: "pages", status: "failed", details: ["a block is missing"] }]);
+    expect(readChecks().filter(({ status }) => status !== "passed")).toMatchObject([{ id: "links" }, { id: "pages", status: "failed", details: ["a block is missing"] }, { id: "responsive", details: ['[["/","/x/"],true,["/",["/","/en/"]],["/x/",["/","/en/"]]]'] }]);
     expect(readResult().pages).toEqual({ expected: { home: ["/", "/en/"] }, reached: { all: ["/", "/x/"], linked: ["/", "/en/"] } });
   });
 
@@ -191,6 +192,7 @@ describe("npm run verify", { timeout: 60_000 }, () => {
   it.each([
     [`{ "numTotalTests": 7, "numPassedTests": 6 }`, { total: 7, passed: 6 }],
     [`{ "numTotalTests": 7 }`, null],
+    [`{ "numTotalTests": 7, "numPassedTests": 8 }`, null],
     [`{ "numTotalTests": "7", "numPassedTests": -1 }`, null],
     ["null", null],
     ["{", null],

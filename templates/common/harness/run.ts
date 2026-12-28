@@ -13,7 +13,8 @@ import { stripVTControlCharacters } from "node:util";
 import { Worker } from "node:worker_threads";
 // Only types: a module that needs a package is loaded inside its check, so that a missing package fails that check.
 import type { Site } from "./links.ts";
-import type { FoundPages, Reached } from "./planned.ts";
+import type * as Planned from "./planned.ts";
+import type { Expected, FoundPages, Reached } from "./planned.ts";
 import type { Finding } from "./project.ts";
 
 interface Outcome {
@@ -91,7 +92,7 @@ await check(
     reached = { all: pages, linked: null };
     if (pages.length === 0) throw new Error("The build has no page.");
     const { checkLinks } = await import("./links.ts");
-    const links = await checkLinks(site, undefined, await readStarts());
+    const links = await checkLinks(site, undefined, await readPlanned(({ startsOf }, expected) => startsOf(expected)));
     pages = links.pages;
     reached = { all: pages, linked: links.linked };
     // An address can hold a whole page. The end of the line, which says what is wrong, has to stay.
@@ -114,7 +115,15 @@ await check(
   },
   ["build"],
 );
-await check("responsive", () => readPages(async (...built) => (await import("./responsive.ts")).checkPages(...built, true)), ["build"]);
+await check(
+  "responsive",
+  () =>
+    readPages(async (origin, built) => {
+      const blocks = await readPlanned(({ blocksOf }, expected) => blocksOf(expected, built));
+      return (await import("./responsive.ts")).checkPages(origin, built, true, blocks);
+    }),
+  ["build"],
+);
 await check("design", () => readPages(async (...built) => (await import("./design.ts")).checkDesign(...built, true)), ["build"]);
 
 const status = results.every((result) => result.status === "passed") ? "passed" : "failed";
@@ -145,11 +154,11 @@ function shorten(line: string): string {
   return line.length > MAX_LINE ? `${line.slice(0, MAX_LINE)}…` : line;
 }
 
-/** The addresses of the start pages; undefined where they cannot be read, which the check "pages" reports. */
-async function readStarts(): Promise<string[] | undefined> {
+/** An answer from the list of the planned pages; undefined where that cannot be read, which the check "pages" reports. */
+async function readPlanned<Answer>(ask: (planned: typeof Planned, expected: Expected) => Answer): Promise<Answer | undefined> {
   try {
-    const { readExpected, startsOf } = await import("./planned.ts");
-    return startsOf(readExpected(readFileSync(METADATA, "utf8")));
+    const planned = await import("./planned.ts");
+    return ask(planned, planned.readExpected(readFileSync(METADATA, "utf8")));
   } catch {
     return undefined;
   }
@@ -162,10 +171,10 @@ function readFindings(): Finding[] {
   return findings.slice(0, MAX_DETAILS).map(({ kind, message }) => ({ kind, message: shorten(message) }));
 }
 
-/** How many unit tests there are; null when Vitest has not written it down, for example because the script "test" runs something else. */
+/** How many unit tests there are; null when Vitest has not written it down, for example because the script "test" runs something else, or the numbers cannot be true. */
 function readTests(): { total: number; passed: number } | null {
   const { numTotalTests: total, numPassedTests: passed } = readOwn<{ numTotalTests: number; numPassedTests: number }>("tests.json");
-  return isCount(total) && isCount(passed) ? { total, passed } : null;
+  return isCount(total) && isCount(passed) && passed <= total ? { total, passed } : null;
 }
 
 function isCount(value: unknown): value is number {
