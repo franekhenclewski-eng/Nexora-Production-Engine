@@ -25,6 +25,8 @@ export interface AccessWish {
   forNow?: true;
   /** Whether it only speaks of who enters the house of the client ("Wstęp tylko dla członków"). */
   ofHouse?: true;
+  /** Whether only a rule beside the floor closes it (byOtherWords): the function that is planned for it stays one. */
+  added?: true;
   /** Whether it leaves something open that nobody can tell from the rest yet ("Everything except the home page is for members only"). */
   excepting?: true;
 }
@@ -446,21 +448,22 @@ function plainly(source: string): AccessWish | undefined {
 }
 
 /** "Wstęp tylko dla członków", "Klub tylko dla członków": the door of a house, and nothing in the wording but it and its people. Any other word keeps the site closed. */
-const ENTRY = "wstep\\w*|wejsci\\w*|entry|entrance|admission";
+const ENTRY = "wstep|wstepu|wejscie|wejscia|entry|entrance|admission";
 const ENTERS = words(ENTRY);
 const CLUB_ONLY = new RegExp(
   `^(?:(?:the|our|a|nasz|private|prywatny) ){0,2}(?:(?:klub|club) (?:(?:is|jest) )?(?:(?:${ONLY}) (?:for|by|dla|za|z)|(?:for|dla) (?:\\w+ )?${GROUP} (?:${ONLY})) .*|(?:klub|club) (?:for|dla) (?:\\w+ )?${GROUP} (?:${ONLY})|${GROUP} only club)$`,
 );
 const HOUSE_FIRST = words(`^(?:(?:the|our|a|nasz) )?(?:klub|club|${ENTRY})`);
 const OF_HOUSE = everywhere(`${ENTRY}|${ONLY}|${GROUP}|klub\\w*|clubs?|schools?|szkol\\w*|offices?|biur\\w*|private|prywatny|invitation|zaproszeni\\w*|the|our|a|to|of|for|by|with|is|do|na|za|z|dla|jest|nasz\\w*`);
-const limitsEntryOnly = (text: string): boolean => (ENTERS.test(text) || CLUB_ONLY.test(text)) && ONLY_WORD.test(text) && !LOGGED_IN.test(text) && squeezed(text.replace(OF_HOUSE, " ")) === "";
+/** The people of a site, and not of a house: they have an account. */
+const OF_SITE = words(`${LOGGED_IN.source}|users?|uzytkowni\\w*|registered|zarejestrowan\\w*|authori[sz]ed|upowaznion\\w*|uprawnion\\w*|subscribers?|abonent\\w*`);
+const limitsEntryOnly = (text: string): boolean => (ENTERS.test(text) || CLUB_ONLY.test(text)) && ONLY_WORD.test(text) && !OF_SITE.test(text) && squeezed(text.replace(OF_HOUSE, " ")) === "";
 
 /** Until somebody types the password: such a door has no end, unlike one "until we open". */
 const UNTIL_PASSWORD =
   "(?:until (?:(?:\\w+ ){0,3}?(?:enters?|types?|gives?|provides?|knows?) (?:\\w+ ){0,2}?(?:password|passcode)|(?:the |a )?(?:password|passcode) (?:from (?:\\w+ ){1,3}?)?(?:is|has been) (?:entered|typed|given|provided))|" +
   "do (?:czasu|momentu) (?:podania|wpisania|wprowadzenia) (?:\\w+ )?hasla)";
 const SHUT_NOW = "hidden|locked|closed|blocked|invisible|unavailable|not (?:visible|accessible|available)|zamkniet\\w*|ukryt\\w*|niewidoczn\\w*|niedostepn\\w*|zablokowan\\w*";
-const RESULTS = "wynik\\w*|list[aey]";
 /** What the floor does not know as a password: each is written in words that it knows, so that it says itself what they close. */
 const OTHER_WORDS_FOR_KEY: readonly [RegExp, string][] = [
   [everywhere("(?:no|without|bez) (?:an? |any )?(?:log ?ins?|logging in|sign ?ups?|accounts?|registration|logowania|rejestracji|kont|konta)(?: ,)? (?:(?:but|just|only|ale|lecz|tylko) )?(?:(?:an?|one|the|jedno|wspolne) )?" +
@@ -468,31 +471,32 @@ const OTHER_WORDS_FOR_KEY: readonly [RegExp, string][] = [
   [everywhere("(?:(?:log|sign) in with (?:the |a )?|loguj\\w* sie )?(?:password from (?:the |your |an? )?invitation|hasl(?:o|em) z zaproszeni\\w*)"), "password protected"],
   [everywhere("haslo dla (?:(?:wszystkich|kazde(?:go|j)|naszych|calej) ){1,2}(?:gosc\\w*|rodzin\\w*|klient\\w*|rodzic\\w*|uczestnik\\w*)"), "password protected"],
   [everywhere(`((?:dostep\\w*|wejsci\\w*|${SITE_NAME}|${HELD}) (?:\\w+ ){0,2}?)po hasle`), "$1password protected"],
-  [everywhere(`((?:${SITE_NAME}|${HELD}) (?:\\w+ ){0,3}?)pod haslem(?=$| ,| (?:tylko )?dla (?:\\w+ ){0,1}?${GROUP}(?![a-z]))`), "$1password protected"],
-  [everywhere(`((?:${HELD}|${RESULTS}) (?:(?!taniej|tansz|gratis|darmow|bezplatn|\\d)\\w+ ){0,6}?)na haslo(?! (?:reklamow|przewodni|roku|kampani|firmy))`), "$1password protected"],
-  [everywhere(`(?:${SHUT_NOW}) (?:\\w+ ){0,4}?${UNTIL_PASSWORD}`), "password protected"],
+  // With anything else behind it, it is a motto ("Zdjęcia pod hasłem: Zima w mieście").
+  [everywhere(`((?:${SITE_NAME}|${HELD}) (?:\\w+ ){0,3}?)pod haslem(?=(?: ,)?$|(?: ,)? (?:tylko )?dla (?:\\w+ )?${GROUP}(?![a-z]))`), "$1password protected"],
+  // From the last word for it on, so that the thing stays named ("Hidden gallery locked until ...").
+  [everywhere(`(?:${SHUT_NOW}) ((?:(?!(?:${SHUT_NOW}) )\\w+ ){0,4}?)${UNTIL_PASSWORD}`), "$1password protected"],
 ];
 /** What visitors come to do and not to see: only the floor closes it. */
-const VISITOR_FUNCTION = words(
+const VISITOR_FUNCTION =
   "bookings?|reservations?|rezerwacj\\w*|appointments?|wizyt\\w*|zapis\\w*|contact|kontakt\\w*|forms?|formularz\\w*|orders?|ordering|zamowieni\\w*|zamawiani\\w*|checkout|cart|koszyk\\w*|payments?|platnosc\\w*|newsletter\\w*|" +
-    "calculators?|kalkulator\\w*|quiz\\w*|surveys?|ankiet\\w*|polls?|sondaz\\w*|vot(?:e|es|ing)|glosowan\\w*|chats?|czat\\w*|search|wyszukiwark[ai]|wyszukiwani\\w*|comments?|komentarz\\w*|uploads?|registration|rejestracj\\w*",
-);
-const MAY_BE_SHOWN = words(`${HELD}|${RESULTS}|prices?|ceny|news|shop|sklep\\w*|results`);
+  "calculators?|kalkulator\\w*|quiz\\w*|surveys?|ankiet\\w*|polls?|sondaz\\w*|vot(?:e|es|ing)|glosowan\\w*|chats?|czat\\w*|search|wyszukiwark[ai]|wyszukiwani\\w*|comments?|komentarz\\w*|uploads?|registration|rejestracj\\w*|szuka\\w*|filtr\\w*|sortow\\w*";
+const DOES_SOMETHING = words(VISITOR_FUNCTION);
+const MAY_BE_SHOWN = words(`${HELD}|wynik\\w*|list[aey]|prices?|ceny|news|shop|sklep\\w*|results`);
 function byOtherWords(source: string): AccessWish | undefined {
   const clauses = clausesOf(withoutQuotedPassword(source));
   const known = squeezed(OTHER_WORDS_FOR_KEY.reduce((text, [pattern, plain]) => text.replace(pattern, plain), clauses));
-  if (known === clausesOf(source) || VISITOR_FUNCTION.test(known)) return undefined;
+  if (known === clausesOf(source) || DOES_SOMETHING.test(known)) return undefined;
   const wish = plainly(known);
   if (wish?.sure !== true || (wish.scope === "part" && !MAY_BE_SHOWN.test(known))) return undefined;
   // "Entry with the password “red door”" may be about the house.
   if (HOUSE_FIRST.test(known) && !namesSite(source) && !HELD_THING.test(known)) return { ...wish, scope: "part", sure: false, ofHouse: true };
-  return NO_ACCOUNT.test(clauses) ? { ...wish, door: "guests", noAccount: true } : wish;
+  return { ...wish, added: true, ...(NO_ACCOUNT.test(clauses) ? { door: "guests", noAccount: true } : {}) };
 }
 
 const CHAT = words("chats?|czat\\w*");
 /** "Live chat for clients only", and nothing behind it: "only during opening hours" limits the time. */
 const CHAT_FOR_SOME = words(
-  `(?:chats?|czat\\w*) (?:(?!(?:and|or|i|oraz|lub|not|nie|by|przez|${HELD})(?![a-z]))\\w+ ){0,6}?(?:(?:${ONLY}) (?:for|to|dla) (?:\\w+ ){0,2}?${GROUP}|(?:for|to|dla) (?:\\w+ ){0,2}?${GROUP} (?:${ONLY}))$|^${GROUP} only (?:live )?(?:chats?)$`,
+  `(?:live )?(?:chats?|czat\\w*) (?:(?!(?:and|or|i|oraz|lub|not|nie|by|przez|maps?|map[aey]|shop|sklep\\w*|${HELD}|${VISITOR_FUNCTION})(?![a-z]))\\w+ ){0,6}?(?:(?:${ONLY}) (?:for|to|dla) (?:\\w+ ){0,2}?${GROUP}|(?:for|to|dla) (?:\\w+ ){0,2}?${GROUP} (?:${ONLY}))$|^${GROUP} only (?:live )?(?:chats?)$`,
 );
 const FOR_ALL_LOGGED_IN = words("(?:all|every|wszystk\\w*) (?:(?:the|our|nasz\\w*) )?(?:registered|logged in|signed in|zarejestrowan\\w*|zalogowan\\w*)");
 const CHAT_WITH_LOGIN = words(`(?:for|dla) (?:\\w+ ){0,2}?(?:registered|zarejestrowan\\w*)(?! (?:and|or|i|oraz|lub)(?![a-z]))|${LOGGED_IN.source}|${LOGIN_DOOR.source}`);
@@ -527,8 +531,8 @@ export function accessOf(source: string): AccessWish | undefined {
   if (other !== undefined) return other;
   const doubt: AccessWish = plain ?? { door: "guests", scope: "part", sure: false, byRefusal: false };
   const chat = chatOf(source);
-  // Beside a chat for some people only nothing else may be named, or it would be closed with it.
-  if (chat === "closed" && clausesOf(source).split(" , ").every((clause) => CHAT_FOR_SOME.test(clause) || besideDoor(clause) === "")) return { ...doubt, door: doubt.noAccount || !NAMES_ONE_BY_ONE.test(text) ? "guests" : "accounts", scope: "part", sure: true };
+  // Beside a chat for some people only nothing else may be named, or it would be closed with it ("Booking and live chat for clients only").
+  if (chat === "closed" && clausesOf(source).split(" , ").every((clause) => (CHAT.test(clause) ? /^(?:the|our|a|nasz)?$/.test(clause.replace(CHAT_FOR_SOME, " ").trim()) : besideDoor(clause) === ""))) return { ...doubt, door: doubt.noAccount || !NAMES_ONE_BY_ONE.test(text) ? "guests" : "accounts", scope: "part", sure: true };
   if (plain === undefined) return chat !== undefined || ASKED_AS_WELL.test(text) ? doubt : undefined;
   // Such a door is not the one before the launch, whatever it is.
   const { forNow, ...lasting } = plain;
@@ -580,10 +584,13 @@ export function thingBehindDoor(source: string, capabilities: readonly Capabilit
 /** What a password in a title is told by: something is named before it, and it is itself no word for a group, a thing, a place or a time. */
 const HAS_OCCASION = words(OCCASION);
 const TIME = words(`(?:${MONTH})[a-z]*|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|(?:spring|summer|autumn|winter|week|day|month|year|hour)s?|wiosn\\w*|lat[oa]|jesien\\w*|zim\\w*|tygod\\w*|dnia|dni|rok\\w*|godzin\\w*|temporar\\w*|tymczasow\\w*`);
+const USUAL_SUBJECT = words(
+  "invoices?|faktur\\w*|contracts?|umow[aey]?|regulations|regulamin\\w*|notes|notat\\w*|lectures?|wyklad\\w*|weddings|concerts?|koncert\\w*|trips?|excursions?|wyciecz\\w*|holidays?|wakacj\\w*",
+);
 const SET_OF_PEOPLE = words("groups?|grup\\w*|class(?:es)?|klas\\w*|teams?|zespol\\w*|redakcj\\w*|rad[ay]|council|committee");
 export const PASSWORD_WORDS: PasswordWords = {
   isBehindThing: (before) => besideDoor(wordsOf(before)) !== "" || namesSite(before) || HAS_OCCASION.test(wordsOf(before)),
-  meansSomething: (word) => [WEB_THING, AT_THE_PLACE, VISITOR_FUNCTION, SET_OF_PEOPLE, TIME, ONLY_WORD].some((pattern) => pattern.test(wordsOf(word))) || besideDoor(wordsOf(word)) === "",
+  meansSomething: (word) => [WEB_THING, USUAL_SUBJECT, AT_THE_PLACE, DOES_SOMETHING, SET_OF_PEOPLE, TIME, ONLY_WORD].some((pattern) => pattern.test(wordsOf(word))) || besideDoor(wordsOf(word)) === "",
 };
 export const namesWebThing = (text: string): boolean => WEB_THING.test(text);
 /** Whether a sentence names something that only a site holds, such as pictures or documents. */
@@ -654,6 +661,7 @@ const NOT_HIDDEN = everywhere(
   `(?:nie|not|never|cannot|[a-z]{2,6}n t) (?:(?:${MAY}|must|should|can|will|please|the|our|it|site|website|strona|strony|jest|sa|byla|byly|trzeba|wolno|(?:, )?(?:zeby|aby|that)) ){0,6}` +
     "(?:block|disabl|hide|hidden|exclud|zablok|blok|wylacz|ukry|wyklucz|niewidoczn|niedostepn|invisible|unlisted)\\w*",
 );
+const NAMES_ENGINE = words(ENGINES);
 /** The site's own search and sign-in: a page of the site, not the search engines and not the whole site. */
 const OWN_PAGE = words(
   "(?:site|internal|on ?site|website) search|search pages?|search results? pages?|wyszukiwarka(?! (?:google|bing))|(?:log ?in|sign ?in|account|results?) pages?|stron\\w* (?:logowania|wyszukiwania|wynikow|konta)|" +
@@ -669,7 +677,7 @@ export function leavesOutPlainly(source: string): boolean {
   return (text.match(REFUSES) ?? []).length === 1 && text.split(" ").length <= MAX_PLAIN_WORDS;
 }
 
-const searchWords = (source: string): string => squeezed(clausesOf(source.replace(/['’]/g, " ")).replace(GOOGLE_PRODUCTS, " ").replace(NOT_HIDDEN, " ").replaceAll(",", " "));
+const searchWords = (source: string, plain = NOT_HIDDEN): string => squeezed(clausesOf(source.replace(/['’]/g, " ")).replace(GOOGLE_PRODUCTS, " ").replace(plain, " ").replaceAll(",", " "));
 const besideSearch = (text: string): string => besideDoor(squeezed(text.replace(BESIDE_SEARCH, " ")));
 /**
  * Whether search engines are to leave out the whole site or only what is named; "maybe" for a wording that may as well say how it is
@@ -688,8 +696,13 @@ export function leftOutOfSearch(source: string): "site" | "part" | "maybe" | und
   return !OWN_PAGE.test(text) && besideSearch(text) === "" ? "site" : "part";
 }
 export const refusesIndexing = (source: string): boolean => leftOutOfSearch(source) === "site";
+/** "We do not want the site to be hidden from Google": the site stays listed, and the wish is no page and no search. */
+export const asksToBeListed = (source: string): boolean => {
+  const text = searchWords(source);
+  return text !== searchWords(source, GOOGLE_PRODUCTS) && NAMES_ENGINE.test(text) && leftOutOfSearch(source) === undefined && !OWN_PAGE.test(text) && besideSearch(text) === "";
+};
 /** Whether a wording speaks of the search engines and names nothing on the site beside them. */
-export const isAboutSearchOnly = (source: string): boolean => refusesIndexing(source) || (leftOutOfSearch(source) === "maybe" && !WEB_THING.test(besideSearch(searchWords(source))));
+export const isAboutSearchOnly = (source: string): boolean => refusesIndexing(source) || asksToBeListed(source) || (leftOutOfSearch(source) === "maybe" && !WEB_THING.test(besideSearch(searchWords(source))));
 
 const OWN_SEARCH = words("search(?! (?:engines?|results?(?! pages?)|console))|wyszukiwarka|wyszukiwani\\w*|szukaj|szukani\\w*");
 /** Whether the wording asks for a search on the site beside what it says about the search engines. */

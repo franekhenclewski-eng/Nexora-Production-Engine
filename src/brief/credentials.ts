@@ -228,18 +228,18 @@ const PIN_VALUE =
 
 /** Directly behind a password word, without a colon: letters with digits, or 4 to 8 digits ("Gallery with the password Rose77"). */
 const GIVEN_PASSWORD =
-  /(?<![\p{L}\p{N}])(?:password|passcode|access code|pin code|has(?:ło|łem|ła)|haśle|(?:kod|kodem|kodu) dostępu)\s{1,3}["'„“]?(?<value>(?=\p{L}{0,40}\d)(?=\d{0,40}\p{L})[\p{L}\d]{5,40}|\d{4,8})(?![\p{L}\d]|[-./@%]\S)(?<rest>.{0,30})/giu;
+  /(?<![\p{L}\p{N}])(?:password|passcode|access code|has(?:ło|łem|ła)|haśle|(?:kod|kodem|kodu) dostępu)\s{1,3}["'„“]?(?<value>(?=\p{L}{0,40}\d)(?=\d{0,40}\p{L})[\p{L}\d]{5,40}|\d{4,8})(?![\p{L}\d]|[-./@%]\S)(?<rest>.{0,30})/giu;
 /** What a site holds: only there such a value is the password itself and not a word about passwords. */
 const HELD_ON_SITE =
-  /(?<!\p{L})(?:galler|galeri|album|zdję|photo|picture|video|film|nagra|recording|dokument|document|protok|minutes|plik|files?(?!\p{L})|materia|downloads?(?!\p{L})|do pobrania|stron[aęyi](?!\p{L})|podstron|witryn|websites?(?!\p{L})|sites?(?!\p{L})|pages?(?!\p{L})|cennik|price list|report|raport)/iu;
+  /(?<!\p{L})(?:galler|galeri|album|zdjęć|zdjęcia(?!\p{L})|zdjęciami|photo(?!\s(?:sessions?|shoots?|workshops?|booths?)(?!\p{L}))|picture|video|film|nagra|recording|dokument|document|protok|minutes|plik|files?(?!\p{L})|materia|downloads?(?!\p{L})|do pobrania|stron[aęyi](?!\p{L})|podstron|witryn|websites?(?!\p{L})|sites?(?!\p{L})|pages?(?!\p{L})|cennik|price list|report|raport)/iu;
 /** A price, a discount, something free, an offer or goods: such a code is for everybody. */
 const FOR_SALE =
-  /(?<!\p{L})(?:rabat|zniżk|promoc|kupon|voucher|bon(?:y|u|ów|ami)?(?!\p{L})|discount|coupon|promo|tani|tańs|cheap|half price|pół ceny|w cenie|cen[ayę](?!\p{L})|prices?(?! list)|gratis|darmow|za darmo|free|bezpłatn|ofert|offer|konkurs|kampani|akcj|contest|campaign|deliver|dostaw|shipping|shop|sklep|prints?(?!\p{L})|odbitk|tickets?|bilet|order|zamów|products?|produkt|gifts?|prezent)|%/iu;
+  /(?<!\p{L})(?:rabat|zniżk|promoc|kupon|voucher|bon(?:y|u|ów|ami)?(?!\p{L})|discount|coupon|promo|tani|tańs|cheap|half price|pół ceny|w cenie|cen[ayę](?!\p{L})|prices?(?! list)|gratis|darmow|za darmo|free|bezpłatn|ofert|offer|konkurs|kampani|akcj|contest|campaign|deliver|dostaw|shipping|shop|sklep|prints?(?!\p{L})|odbitk|wydruk|tickets?|bilet|order|zamów|products?|produkt|gifts?|prezent|upomin|pamiątk|souvenir)|%/iu;
 const givesPassword = (line: string): boolean =>
   !FOR_SALE.test(line) &&
   line.split(/(?<=[.!?;])\s/u).filter((sentence) => HELD_ON_SITE.test(sentence)).flatMap((sentence) => [...sentence.matchAll(GIVEN_PASSWORD)]).some(({ groups }) => {
     const value = groups?.["value"] ?? "";
-    return !COUNTED.test((groups?.["rest"] ?? "").trim()) && (/^\d+$/.test(value) || (!isTechnical(value) && !isOrdinary(value)));
+    return !/^(?:19|20)\d\d$/.test(value) && !COUNTED.test((groups?.["rest"] ?? "").trim()) && (/^\d+$/.test(value) || (!isTechnical(value) && !isOrdinary(value)));
   });
 
 /** "hasło" is a slogan, too, and a crossword entry. */
