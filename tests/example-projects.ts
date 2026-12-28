@@ -1223,6 +1223,8 @@ import { placesOf } from "./src/structure/addresses.ts";
 import { structure } from "./src/structure/pages.ts";
 const report = [];
 const say = (line) => report.push(line);
+/** By its name, as a visitor knows it: what element holds the label in the link is the affair of the component. */
+const linkIn = (page, name) => page.locator("#trial nav").getByRole("link", { name, exact: true });
 try {
   const site = await startSite();
   const { origin } = site;
@@ -1256,7 +1258,7 @@ try {
   say(await texts());
   await plain.click("#trial summary");
   say(await texts());
-  await plain.click('#trial nav a:text-is("B")');
+  await linkIn(plain, "B").click();
   await plain.waitForURL(origin + "/trial/b/");
   say(await texts());
   say((await plain.textContent("h2")).includes("\\u00ad") ? "soft hyphen" : "no soft hyphen");
@@ -1280,13 +1282,13 @@ try {
   const menu = () => tab.evaluate(() => (document.querySelector("#trial details").open ? "open" : "closed"));
   await tab.click("#trial summary");
   say(await menu());
-  await tab.click('#trial nav a:text-is("A")');
+  await linkIn(tab, "A").click();
   say(await menu());
   ${steps}
   say((await tab.locator("#trial nav li").allTextContents()).join());
   await tab.evaluate(() => (window.stays = true));
   await tab.click("#trial summary");
-  await tab.click('#trial nav a:text-is("B")');
+  await linkIn(tab, "B").click();
   await tab.waitForSelector("h1:text-is('b')");
   say(await tab.evaluate(() => (window.stays ? "same document" : "loaded anew")));
   say(await menu());
