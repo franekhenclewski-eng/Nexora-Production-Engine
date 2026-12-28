@@ -249,6 +249,15 @@ const OTHERS: [string, string, string][] = [
   ["free recorded lectures and their password", "Bezpłatne wykłady na hasło Wyklad24", "Wyklad24"],
   ["a gift registry and its password", "Gift registry with the password Rose77", "Rose77"],
   ["free materials of a course and their password", "Free course materials with the password Kalina77", "Kalina77"],
+  // A price or a gift beside a thing of the site spares no password either.
+  ["photos and their password beside cheaper prints", "Zdjęcia dzieci na hasło Kalina24, odbitki taniej", "Kalina24"],
+  ["results and their password beside cheaper visits", "Results for patients with the password Rose24, visits cheaper", "Rose24"],
+  ["a price list and its password behind a free delivery", "Darmowa dostawa i cennik hurtowy na hasło Kalina24", "Kalina24"],
+  ["a gallery and its password behind a free delivery", "Dostawa gratis i galeria na hasło Kalina24", "Kalina24"],
+  ["lower prices for a group and their password", "Lower prices for partners with the password Partner24", "Partner24"],
+  ["free plans for a group and their password", "Free lesson plans for teachers with the password Teach24", "Teach24"],
+  ["a free course for a group and its password", "Darmowy kurs online dla członków na hasło Nauka24", "Nauka24"],
+  ["a code of six digits before a gallery", "Gallery with PIN code 560001, delivery by courier", "560001"],
   ["an offer beside a real password", "Kurs taniej na hasło WIOSNA25, nagrania na hasło Kalina77", "Kalina77"],
   ["photos that are 100% private", "Zdjęcia z wesela 100% prywatne na hasło Kalina77", "Kalina77"],
 ];
@@ -501,6 +510,8 @@ describe("ordinary texts are no credentials", () => {
     "Sesje zdjęciowe taniej na hasło LATO25", "Zdjęcia -20% na hasło LATO25", "Free photo shoot with the password SUMMER25", "Free delivery of photo prints with the password PRINT25",
     "Kurs taniej na hasło WIOSNA25", "Free course with the password LEARN25", "Darmowa lekcja próbna na hasło START24", "Darmowy wstęp do muzeum na hasło NOC2025", "Tańsze bilety na hasło TEATR25",
     "Darmowa dostawa dokumentów na hasło KURIER1", "20% off prints for members with the password PRINT25", "Kawa gratis dla gości na hasło KAWA24",
+    "Pierwsza wizyta gratis na hasło START24", "Gratis pamiątkowe zdjęcie na hasło FOTO25", "Wstęp wolny na hasło NOC2025", "Free entry with the password NIGHT25", "Dostawa w cenie na hasło DOM2025",
+    "Album ze zdjęciami 20% taniej na hasło ALBUM25", "First visit half price with the password START24", "Voucher na hasło Róża24", "Delivery to PIN code 560001",
     "Delivery only to areas with pin code 110001", "Map with a pin 1200 m from the station", "Mapa z pinem 1200 m od dworca", "Zamki na kod 2024 rok", "Serwis zamków na kod 1000 modeli",
     "Codes with 4 digits, access code 24/7",
   ])("%s", (text) => {

@@ -238,7 +238,10 @@ const POSTAL_PLACE = /(?<!\p{L})(?:areas?|deliver\p{L}*|dostaw\p{L}*|shipping|sh
 /** What a password opens. A line that names one is never spared for the postal code of a place. */
 const OPENED =
   /(?<!\p{L})(?:galler|galeri|albu|zdję|photo|picture|video|film|nagra|dokument|document|protok|minutes|plik|files?(?!\p{L})|folder|materia|downloads?(?!\p{L})|pobier|do pobrania|stron[aęyi](?!\p{L})|podstron|witryn|websites?(?!\p{L})|sites?(?!\p{L})|pages?(?!\p{L})|portal|stref|zone(?!\p{L})|sekcj|section|members|panel|log(?:in|ow)|wi-?fi|network(?!\p{L})|sie(?:ć|ci)(?!\p{L})|intranet|account|kont[oa](?!\p{L})|kurs|course|lekcj|lesson|webinar|e-?book|content|treści|cennik|price list|server|serwer|system|admin|access|entry|dostęp|wstęp|wejści)/iu;
-const opensNothing = (line: string): boolean => isOfferForAll(line) || (POSTAL_CODE.test(line) && POSTAL_PLACE.test(line) && !OPENED.test(line));
+const isPostalCode = (line: string): boolean => POSTAL_CODE.test(line) && POSTAL_PLACE.test(line) && !OPENED.test(line);
+/** The line without the postal code of a place: "Delivery to PIN code 560001". */
+const withoutPostalCode = (line: string): string => (isPostalCode(line) ? line.replace(POSTAL_CODE, "postal code") : line);
+const opensNothing = (line: string): boolean => isOfferForAll(line) || isPostalCode(line);
 /** "Map with a pin 1200 m from the station" */
 const MAP_PIN = /(?<!\p{L})(?:maps?|map[aęyi])(?:\s+[^\s,;.]{1,30}){0,3}?\s+(?:with|z)\s+(?:(?:a|an|the|one)\s+)?pin(?:em|ami|s)?(?!\p{L}| codes?)/giu;
 /** Measures and counts that say nothing of a door only where the line names none: "Zamki na kod 2024 rok". */
@@ -465,7 +468,7 @@ export function findCredential(text: string): CredentialFinding | undefined {
         ? "a key in a known format"
         : addressWithPassword(line)
           ? "a web address with a password or a key"
-          : SETTING.test(line) || COMMAND.test(line) || labelled(line, next, afterNext) || opensWithValue(line) || passOfLogin(line, [lines[above] ?? "", next])
+          : SETTING.test(line) || COMMAND.test(line) || labelled(withoutPostalCode(line), next, afterNext) || opensWithValue(line) || passOfLogin(line, [lines[above] ?? "", next])
             ? "a password or a key"
             : undefined;
     if (kind !== undefined && index + 1 <= (found?.line ?? Infinity)) found = { line: index + 1, kind };

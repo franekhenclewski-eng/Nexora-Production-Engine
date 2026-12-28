@@ -120,6 +120,22 @@ const PART_GUESTS = [
   ...["Shop locked until the visitor enters the password", "Booking form hidden until the client enters the code from the invitation", "Galeria po haśle"],
   ...["Zdjęcia dzieci z przedszkola Motylek na hasło"],
   ...["Course materials password protected", "The gallery should not be password protected, only the documents should be password protected"],
+  // A price beside the photos, the documents or the list opens none of them.
+  ...["Zdjęcia dzieci na hasło Kalina, odbitki taniej", "Photos of the class with the password Rose, prints 10% off", "Nursery photos for parents with the password Rose, cheaper prints"],
+  ...["Results for patients with the password Rose, visits cheaper", "Recordings for members with the password Rose, T-shirts cheaper", "Sesja z dziećmi za pół ceny, zdjęcia na hasło Kalina"],
+  ...["Free delivery and gallery for parents with the password Rose", "Darmowa dostawa i cennik hurtowy na hasło Kalina", "Free delivery plus photo archive with the password Rose"],
+  ...["Free lunches: list of children with the password Rose", "Darmowe obiady – lista dzieci na hasło Kalina", "Wyniki badań na hasło Kalina, konsultacja gratis"],
+  // What is free, a sample or cheaper for a named group may stand on a page for it.
+  ...["Free meal plans for patients with the password Rose", "Free sample contracts for clients with the password Rose", "Free consultations for patients with the password Rose"],
+  ...["Free samples for dealers with the password Rose", "Lower prices for partners with the password Rose", "Wholesale prices 10% off for dealers with the password Rose"],
+  ...["Free delivery and lookbook for dealers with the password Rose", "Sesja zdjęciowa gratis dla rodziców na hasło Mama"],
+  // The words of a password name no gate and no course.
+  ...["Zdjęcia dzieci za hasłem „czerwone drzwi”", "Zdjęcia dzieci na hasło „wielka brama”", 'Photos of the class behind the password "red door"', "Zdjęcia dzieci na hasło „złoty kurs”"],
+  // One class or one group, and a thing for a group whose password may as well be a motto.
+  ...["Galeria tylko dla klasy 3b", "Photos for our group only", "Zdjęcia pod hasłem Kalina dla rodziców", "Dokumenty pod hasłem Kalina dla członków zarządu"],
+  // The visitor comes to see it, whoever sent it.
+  ...["Zdjęcia przesłane przez rodziców ukryte do czasu wpisania kodu z SMS", "Upload of photos and gallery hidden until the visitor enters the code from the SMS"],
+  ...["Order of prints from the gallery locked until the client enters the code from the invitation", "Chat hidden until the visitor enters the password"],
 ];
 const PART_ACCOUNTS = [
   ...["Cennik hurtowy tylko dla dealerów", "Price list visible only to dealers", "Protokoły tylko dla członków", "Minutes for members only", "Strefa pracownika"],
@@ -148,6 +164,9 @@ const PART_ACCOUNTS = [
   ...["Live chat for registered users", "Czat dla zarejestrowanych klientów", "Live chat for logged in users only, not for guests", "Chat for all registered users"],
   ...["Czat dla wszystkich zalogowanych"],
   ...["Wszystko publiczne oprócz cennika tylko dla dealerów", "Documents only for members, updated monthly", "Only staff can edit and view the documents"],
+  // A thing of the site beside the house of the client, and a function that is limited itself.
+  ...["Portal klubu z galerią tylko dla członków", "Strona klubu, dokumenty tylko dla członków", "Website of the choir, recordings for members only"],
+  ...["Quiz, tylko dla uczniów", "Ankieta tylko dla klientów", "Voting for residents only, results public", "Live chat with staff, for clients only", "Czat z lekarzem tylko dla pacjentów", "Live chat with members only", "Live chat after login, not before"],
 ];
 /** A house that is called after a thing of the site: the gallery of a film club, or the club itself. */
 const HOUSES_CALLED_SO = ["Klub filmowy tylko dla członków", "Film club for members only", "Film club library for members only", "Klub fotograficzny tylko dla członków"];
@@ -189,6 +208,16 @@ const DOUBTFUL = [
   // A slogan and a password are one word in Polish.
   ...["Strona pod hasłem Razem", "Hasło dla wszystkich"],
   ...["Szkolenia tylko dla lekarzy", "Only for dog owners", "Intranet for schools", "Website with login"],
+  // Something of the house is for members only, and neither the site nor what is on it.
+  ...["Portal klubu, turnieje tylko dla członków", "Strona internetowa klubu tenisowego z kortami tylko dla członków.", "Strona internetowa szpitala, parking tylko dla pracowników."],
+  ...["Portal of the golf club: the course is for members only.", "Publiczna strona internetowa klubu, siłownia tylko dla członków.", "Strona internetowa klubu dla wszystkich, siłownia tylko dla członków."],
+  ...["Strona internetowa szkoły, stołówka tylko dla uczniów.", "Strona internetowa klubu, zapisy online na treningi tylko dla członków", "Portal klubu, wstęp tylko dla członków"],
+  // A function for everybody, and something beside it that is not.
+  ...["Quiz dla wszystkich, ranking tylko dla uczniów", "Ankieta, upominek tylko dla klientów", "Voting on projects, party for residents only", "Głosowanie na projekt, kawa tylko dla uczestników"],
+  ...["Czat na stronie, porady telefoniczne tylko dla klientów", "Live chat with our staff only during office hours", "Kalkulator rat, konsultacje tylko dla klientów"],
+  ...["Forum dla wszystkich, spotkania tylko dla członków", "Live chat before and after login", "Czat, historia rozmów po zalogowaniu", "Czat przed zalogowaniem i po zalogowaniu"],
+  // A motto or a password, and no group that it is for.
+  ...["Zdjęcia dzieci pod hasłem „Kalina”", "Galeria pod hasłem „zielona brama”", "Zdjęcia pod hasłem „Zima w mieście”"],
 ];
 const NOT_LISTED = [
   ...["Strona niewidoczna dla wyszukiwarek", "Not to be found by search engines", "Hidden from Google", "Nie ma być widoczna w Google", "Nie indeksować"],
@@ -242,6 +271,9 @@ const NOT_CONCERNED = [
   ...["Booking form is closed until the client enters the code from the SMS", "Formularz rezerwacji zablokowany do czasu wpisania kodu z SMS-a"],
   ...["Kalendarz wizyt zablokowany do czasu wpisania kodu z SMS", "Contact form locked until the visitor types the code from the picture"],
   ...["Formularz kontaktowy zablokowany do czasu wpisania kodu z obrazka", "Formularz zapisu niedostępny do czasu podania kodu z e-maila"],
+  ...["Czat zablokowany do czasu wpisania kodu z SMS", "Chat locked until the visitor types the code from the picture", "Upload of photos is blocked until the visitor types the code from the picture"],
+  ...["Formularz przesyłania dokumentów zablokowany do czasu wpisania kodu z SMS", "Zamówienie odbitek ze zdjęć zablokowane do czasu wpisania kodu z SMS", "Przesyłanie plików zablokowane do czasu podania kodu z SMS"],
+  ...["Ordering prints of the photos is locked until the client enters the code from the SMS", "Sending documents is blocked until the client enters the code from the e-mail"],
   // A chat that is for all others as well.
   ...["Live chat for registered and unregistered users", "Czat dla zarejestrowanych i niezarejestrowanych użytkowników", "Live chat for registered and guest users"],
   ...["Live chat, also for registered users", "Czat dla klientów, także zalogowanych", "Chat for logged in users and everyone else"],
@@ -250,6 +282,8 @@ const NOT_CONCERNED = [
   ...["Sesje zdjęciowe taniej na hasło LATO", "Zdjęcia -20% na hasło LATO", "Free photo shoot with the password SUMMER"],
   ...["Free delivery of photo prints with the password PRINT", "Darmowa lekcja próbna na hasło START", "Darmowy wstęp do muzeum na hasło NOC"],
   ...["Tańsze bilety na hasło TEATR", "Kawa gratis dla gości na hasło KAWA"],
+  ...["Pierwsza wizyta gratis na hasło START", "Gratis pamiątkowe zdjęcie na hasło FOTO", "Wstęp wolny na hasło NOC", "Free entry with the password NIGHT"],
+  ...["Dostawa w cenie na hasło DOM", "Album ze zdjęciami 20% taniej na hasło ALBUM", "First visit half price with the password START", "Free coffee and cake with the password CAKE"],
   ...["Free coffee with the password COFFEE", "10% off with the password SUMMER", "Na hasło MAMA deser gratis", "Delivery only to areas with pin code 110001", "Map with a pin 1200 m from the station"],
   ...["Live chat", "Czat bez logowania", "Live chat, login not needed"],
   // A complaint about the search of the site itself.
@@ -348,7 +382,7 @@ describe("the wordings", () => {
 
   it("takes as long as the text is", () => {
     const time = (length: number): number => {
-      const texts = ["only for ", "strona nie ma byc ", "private ", "not public ", "nobody except ", "hidden from google ", "strona nie jest ", "must log in to ", "only our members ", "not be a site ", "everything except ", "do not let us ", "nikt nie ma ", "nobody should ", "until guests ", "private client ", "club for members ", "strona pod haslem ", "not show the ", "for our club ", "hidden pages of ", "ukryte strony ", "private section for ", "until the client enters the code ", "hidden until ", "map with a ", "chat for ", "our search engine ", "with the password ", "free delivery of ", "taniej na haslo ", "portal of the ", "chat for registered "].map((unit) => unit.repeat(length / unit.length));
+      const texts = ["only for ", "strona nie ma byc ", "private ", "not public ", "nobody except ", "hidden from google ", "strona nie jest ", "must log in to ", "only our members ", "not be a site ", "everything except ", "do not let us ", "nikt nie ma ", "nobody should ", "until guests ", "private client ", "club for members ", "strona pod haslem ", "not show the ", "for our club ", "hidden pages of ", "ukryte strony ", "private section for ", "until the client enters the code ", "hidden until ", "map with a ", "chat for ", "our search engine ", "with the password ", "free delivery of ", "taniej na haslo ", "portal of the ", "chat for registered ", "pod haslem razem ", "zdjecia pod haslem dla ", "wyniki na ", "quiz , only for ", "live chat after login , ", "upload of photos ", "portal of the club , ", "tylko dla "].map((unit) => unit.repeat(length / unit.length));
       const start = worked();
       for (const text of texts) leftOutOfSearch(accessOf(text) === undefined ? text : `${text} `);
       return worked() - start;
@@ -360,8 +394,8 @@ describe("the wordings", () => {
   it("so does taking out the value of a password", () => {
     const time = (length: number): number => {
       const start = worked();
-      for (const unit of ["hasło ", "hasło do galerii ", "password for the ", "hasło: ", "hasło (", 'password "a ', "hasło Kalina ", "hasło 1a", "hasło do do ", "password A", "the shared password a ", "hasłem brzmi ", "hasło jest "]) withoutKeyValues(unit.repeat(length / unit.length));
-      for (const unit of ["10% ", "free delivery of ", "taniej na haslo ", "gift for ", "na haslo a ", "free entry to the "]) isOfferForAll(`${unit.repeat(length / unit.length)} password`);
+      for (const unit of ["hasło ", "hasło do galerii ", "password for the ", "hasło: ", "hasło (", 'password "a ', "hasło Kalina ", "hasło 1a", "hasło do do ", "password A", "the shared password a ", "hasłem brzmi ", "hasło jest ", "pod hasłem Razem ", "za hasłem: Kalina ", "Kod ", "with the code Rose ", "„zima ", "Galeria Kod Sukcesu "]) withoutKeyValues(unit.repeat(length / unit.length));
+      for (const unit of ["10% ", "free delivery of ", "taniej na haslo ", "gift for ", "na haslo a ", "free entry to the ", "free delivery and ", "free coffee, ", "for the guests ", "half price "]) isOfferForAll(`${unit.repeat(length / unit.length)} password`);
       return worked() - start;
     };
     time(2_000);
@@ -429,6 +463,14 @@ describe("the value of a password in a wording", () => {
     ["Members area with the password Falcon", "Members area with the password"],
     ["Kod do galerii to 4821", "Kod do galerii"],
     ["Galeria na hasło Motyl i lista gości", "Galeria na hasło i lista gości"],
+    // The word of an offer, and a word behind the colon that may be the thing as well: it is asked about.
+    ["Voucher na hasło Róża24", "Voucher na hasło"],
+    ["Rabat na hasło Wiosna", "Rabat na hasło"],
+    ["Dokumenty za hasłem: Kalina", "Dokumenty za hasłem"],
+    ["Zdjęcia pod hasłem Kalina dla rodziców", "Zdjęcia pod hasłem dla rodziców"],
+    ["Zdjęcia dzieci za hasłem „czerwone drzwi”", "Zdjęcia dzieci za hasłem"],
+    ['Gallery with the password "garden gate" for parents', "Gallery with the password for parents"],
+    ["Galeria, kod Kalina", "Galeria, kod"],
   ])("%s: goes", (wording, bare) => {
     expect(withoutKeyValues(wording)).toBe(bare);
   });
@@ -451,6 +493,11 @@ describe("the value of a password in a wording", () => {
     ...["Zdjęcia z hasłem jednorazowym", "Wedding site with password Rose Garden", "Galeria na hasło wspólne dla klasy", "Klub na hasło: Regaty"],
     ...["Za hasłem: Plan lekcji klasy 3b", "Behind a password: Budget 2026", "Zdjęcia na hasło sprzed remontu"],
     ...["Password: 8+ characters", "Access by PIN 1500 PLN", "Password recovery", "Gallery with password for the guests of Anna"],
+    // Mottos, names with a code in them, and school subjects.
+    ...["Album pod hasłem Polska na rowerze", "Strona pod hasłem Razem dla klimatu", "Materiały pod hasłem Zdrowie na talerzu", "Zdjęcia pod hasłem „Zima w mieście”"],
+    ...["Galeria z konkursu Kod Sukcesu tylko dla uczestników", "Zdjęcia z gry Kod Enigmy tylko dla uczestników", "Photos of the coding camp Code Future for parents only"],
+    ...["Children of the Code Week photos only for parents", "Galeria filmu Kod Leonarda tylko dla członków"],
+    ...["Materiały za hasłem: Biologia", "Materiały za hasłem: Chemia", "Materiały za hasłem: Biologia, Chemia i Fizyka", "Materials with a password: Geography"],
   ])("%s: names no value, so all of it stays", (wording) => {
     expect(withoutKeyValues(wording)).toBe(wording);
   });
@@ -792,6 +839,47 @@ describe("a plan with a closed part", () => {
     const named = (sources: { from: string; feature?: number }[]) => sources.some((source) => source.feature === restricted);
     expect(everywhere.filter(({ sources }) => named(sources))).toEqual([]);
     expect(pages.filter(({ blocks }) => blocks.some(({ kind, sources }) => kind === "live-chat" && named(sources))).map(({ access }) => access)).toEqual(["accounts"]);
+  });
+  it.each(["Live chat with our staff only during office hours", "Live chat before and after login", "Live chat, conversation history after login", "Czat po zalogowaniu i bez logowania", "Czat na stronie, porady telefoniczne tylko dla klientów"])(
+    "%s: the chat stands on every page while it is asked about",
+    (wording) => {
+      const plan = planOf([wording, "News"]);
+      expect(plan.site.everywhere.map(({ kind }) => kind)).toContain("live-chat");
+      expect(gap(plan)?.question).toContain(wording);
+    },
+  );
+  it.each(["Czat zablokowany do czasu wpisania kodu z SMS", "Chat locked until the visitor types the code from the picture"])("%s: a code that everybody gets leaves the chat on every page", (wording) => {
+    const plan = planOf([wording, "News"]);
+    expect(plan.site.everywhere.map(({ kind }) => kind)).toContain("live-chat");
+    expect(gap(plan)).toBeUndefined();
+  });
+  it.each(["Quiz for everybody, prizes for members only", "Voting open to all, lunch for members only", "Quiz dla wszystkich, ranking tylko dla uczniów", "Forum open to everybody, meetings for members only"])(
+    "%s: the function is built on an open page, and what is limited is asked about",
+    (wording) => {
+      const plan = planOf([wording, "Team"]);
+      expect(plan.features[0]).toMatchObject({ custom: true });
+      expect(plan.site.pages.filter(({ blocks }) => blocks.some(({ kind }) => kind === "custom")).map(({ access }) => access)).toEqual(["public"]);
+      expect(gap(plan)?.question).toContain(wording);
+    },
+  );
+  it("a word behind the colon that may be the password or the thing is left out and asked about", () => {
+    const plan = planOf(["Dokumenty za hasłem: Kalina", "Team"]);
+    expect(JSON.stringify(plan.site)).not.toMatch(/kalina/i);
+    expect(gap(plan)).toMatchObject({
+      question: expect.stringContaining('Is the word behind the colon of "Dokumenty za hasłem: Kalina" the password, or the name of what is behind it?'),
+      assumption: expect.stringContaining('It is taken for the password, so no title and no address of "Dokumenty za hasłem: Kalina" shows it.'),
+    });
+    expect(gap(planOf(["Materiały za hasłem: Biologia", "Team"]))?.question).not.toContain("behind the colon");
+  });
+  it.each([["Voucher na hasło Róża24", /r(?:ó|o)(?:ż|z)a24/i], ["Zdjęcia dzieci za hasłem „czerwone drzwi”", /czerwone/i], ["Rabat na hasło Wiosna", /wiosna/i]] as const)("%s: the word stands in no title and no address", (wording, word) => {
+    expect(JSON.stringify(planOf([wording, "Team"]).site)).not.toMatch(word);
+  });
+  it.each(["Portal klubu, turnieje tylko dla członków", "Strona internetowa szkoły, stołówka tylko dla uczniów.", "Strona internetowa klubu, zapisy online na treningi tylko dla członków"])("%s: the site stays open, as a feature and as the purpose", (wording) => {
+    for (const plan of [planOf([wording, "Team"]), planOf(["Team"], { project: { purpose: wording } })]) {
+      expect(plan.profile.access).toBe("public");
+      expect(accessOfPages(plan)["home"]).toBe("public");
+      expect(gap(plan)?.question).toContain(wording.replace(/\.$/, ""));
+    }
   });
   it("a sentence that closes the chat takes it from every page", () => {
     const { pages, everywhere } = planOf(["Live chat", "The live chat is only for logged in clients"]).site;

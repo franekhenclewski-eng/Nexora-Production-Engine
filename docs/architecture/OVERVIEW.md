@@ -234,16 +234,22 @@ only" closes everything and asks which pages stay open. A wording that keeps the
 opposite, so it is followed and asked about. One that may only say how it is today ("Our website is invisible on Google") leaves the site listed
 and is asked about, in whatever field it stands. So is what may limit the entry to the client's house and not to its site ("Website of a club for
 members only"): the site stays open. A thing of the site is never such a house, whatever its name holds: "Photos of the nursery for parents
-only" closes the photos. The words speak of the site as well where it is itself called private, closed or a portal ("Portal of the club for
-members only"), and where they speak of people who are logged in. A house that is called after a thing of the site ("Film club for members
+only" closes the photos, and so does "Gallery only for class 3b". The words speak of the site as well where it is itself called private, closed
+or a portal and nothing else is named before them ("Portal of the club for members only"), and where they speak of people who are logged in. In
+"Portal of the club, the gym for members only" the gym is limited, so the site stays open and the wish is asked about. A house that is called after a thing of the site ("Film club for members
 only") has its page closed and is asked about. Where "private" or "hidden" may only be part of a name ("Private prices", "Hidden pages of
 the town"), that part is closed and the question asks whether it is meant so. "Until the code is entered" closes something only where the
-same clause says that it is hidden or locked, and a code from an SMS, an e-mail or a picture closes no form, no calendar and no shop,
-because everybody gets it. A vote, a forum or a quiz for members only stays a bespoke function beside their account, and a chat for people
-who are signed in stands on a page of its own, unless it is for others as well. The value of a password or a code that a wish gives away
-becomes no title, address or id of a page, as far as the wording shows that it is one: it is quoted, has digits, follows "the password is",
-or stands behind a password whose thing was named before ("Gallery with the password …"). In "Behind a password: Floor plans" nothing is
-named before, so the plans are the thing and stay. Two wishes that only such a value tells apart are numbered, and whatever else a wish
+same clause says that it is hidden or locked, and a code from an SMS, an e-mail or a picture closes no form, no calendar, no shop, no chat and
+no upload or order of the visitor, because everybody gets it. A vote, a forum or a quiz for members only stays a bespoke function beside their
+account, and a chat for people who are signed in stands on a page of its own, unless it is for others as well. Where only something beside the
+function is limited ("Quiz for everybody, prizes for members only", "Live chat, advice by phone for clients only"), the function is planned open
+and the wish is asked about. The value of a password or a code that a wish gives away becomes no title, address or id of a page, as far as the
+wording shows that it is one: it is quoted, has digits, follows "the password is", or stands behind a password whose thing was named before
+("Gallery with the password …"). The word of an offer goes as well. In "Behind a password: Floor plans" nothing is named before, so the plans
+are the thing and stay. One unknown word behind the colon of a thing that was named ("Dokumenty za hasłem: Kalina") may be either: it is taken
+for the password, and `site-access` asks which it is. School subjects, names such as "Kod Sukcesu" and mottos of several words stay. "Pod
+hasłem" brings in a motto or a password: such photos or documents are planned open and asked about, and closed where the wish says for which
+group they are. Two wishes that only such a value tells apart are numbered, and whatever else a wish
 names stays in its title. Where the question names a feature, `accounts-unplanned`, `refused-features` and `content-pages` do not name it
 again.
 
@@ -646,8 +652,10 @@ its fields, and both are kept and passed on, so replacing it in one output would
 - after the words that open a page, without a colon ("protected by the password …", "chronione hasłem …", "with access code …", "na kod …"): letters
   mixed with digits after a password, four to eight digits after a code, unless the line speaks of a discount, a contest or a campaign. A lower
   price or something of the house for whoever says the word is spared as well ("Free coffee with the password …", "Photo sessions cheaper with the
-  password …"), but only in a line that names no gallery, document, page or other place that a password opens (`src/knowledge/offers.ts`). "Free resources for
-  teachers" with a password is a door. The postal code of a place is spared on the same condition, and a pin on a map is no code. A plain word there is
+  password …"), but only where the price belongs to the thing right beside the password and the line names no gallery, document, page or other thing
+  that a site shows (`src/knowledge/offers.ts`). Photos that are only sold cheaper are an offer ("Photos 20% off with the password …"); "Photos of the class with
+  the password …, prints 10% off" is a door. What is free or a sample for a named group is a door too, and so are its lower prices ("Free resources for
+  teachers"), unless it is handed over on the spot, such as coffee or tickets, or only a discount is named ("10% off for members"). The postal code of a place is spared on the same condition, and a pin on a map is no code. A plain word there is
   accepted, but stands in no title or address of the site where the wording shows that it is the password.
 
 **What is not promised:** a pattern cannot recognize every secret. A password that nothing introduces ("swordfish" alone

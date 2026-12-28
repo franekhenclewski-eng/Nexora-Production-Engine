@@ -51,10 +51,9 @@ import {
   USUAL_PAGES,
   type TopicId,
 } from "../knowledge/pages.js";
-import { isOfferForAll } from "../knowledge/offers.js";
 import { normalizeText } from "../knowledge/text.js";
 import type { BlockKind, Capability, NormalizedFeature, PageAccess, PageType, PlannedBlock, PlannedPage, PlannedSite, ProjectProfile, RequirementGap, SiteSource } from "../types.js";
-import { accessOf, isAboutAnother, saysWhoMaySee, withoutKeyValues, type Door } from "./access-wording.js";
+import { accessOf, isAboutAnother, saysPassword, saysWhoMaySee, withoutKeyValues, type Door } from "./access-wording.js";
 import { asksGuests, leavesSomethingOpen, namesMoreThanAccount, namesMoreThanSite, statesIndexing, stricter, surelyClosed, type SiteAccess } from "./access.js";
 import { asksForFunction, normalizeFeatures, siteLanguages, welcomeThings } from "./features.js";
 import { wantedInAnother } from "./languages.js";
@@ -245,11 +244,11 @@ const capitalized = (title: string): string => title.replace(/^\p{Ll}(?!\p{Lu})/
 export const statesLanguage = (feature: NormalizedFeature): boolean => feature.standardPage && siteLanguages([feature]).length > 0;
 
 /**
- * The wordings without the value of a password that a wish for a door or an offer gives away: a title, an address and the menu are read by
+ * The wordings without the value of a password that a wish gives away, for a door, an offer or a voucher: a title, an address and the menu are read by
  * everybody. Wishes that only the value told apart are numbered, by the order of the alphabet and never by that of the brief.
  */
-function withoutSecrets(wordings: readonly string[], hasDoor: (at: number) => boolean): string[] {
-  const bare = wordings.map((wording, at) => (hasDoor(at) ? withoutKeyValues(wording) : wording));
+function withoutSecrets(wordings: readonly string[], mayHoldOne: (at: number) => boolean): string[] {
+  const bare = wordings.map((wording, at) => (mayHoldOne(at) ? withoutKeyValues(wording) : wording));
   return bare.map((text, at) => {
     const wording = wordings[at] ?? "";
     if (text === wording) return text;
@@ -267,7 +266,7 @@ export function planSite({ profile, features, wording, dependencies, systems, ac
   const ownerOf = (at: number): number => listed[at - features.length]?.owner ?? at;
   const words = withoutSecrets([...features.map((feature) => readingOf(feature).wanted), ...listed.map(({ said }) => said)], (at) => {
     const source = features[ownerOf(at)]?.source;
-    return source !== undefined && (accessOf(source) !== undefined || isOfferForAll(source));
+    return source !== undefined && (accessOf(source) !== undefined || saysPassword(source));
   });
   const ids = titleIds(words, (slug) => isTakenWord(slug, locales));
   /** One feature for all that say the same, so that a wish that the brief repeats is one page: the shortest wording, whatever the order. */

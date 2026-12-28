@@ -8,7 +8,7 @@ import { namesServerFeature } from "../knowledge/server-features.js";
 import { containsTerm } from "../knowledge/text.js";
 import { CAPABILITIES } from "../types.js";
 import type { Capability, NormalizedFeature, RequirementGap, SiteIndexing } from "../types.js";
-import { accessOf, isAboutSearchOnly, leavesOutPlainly, leftOutOfSearch, namesAccount, namesHeldThing, namesOwnSearch, namesSite, namesWebThing, namesWhatIsClosed, saysOnly, thingBehindDoor, trustsIn, type AccessWish, type Door } from "./access-wording.js";
+import { accessOf, isAboutSearchOnly, leavesOutPlainly, leftOutOfSearch, namesAccount, namesHeldThing, namesOwnSearch, namesSite, namesWebThing, namesWhatIsClosed, saysOnly, thingBehindDoor, trustsIn, valueMayBeThing, type AccessWish, type Door } from "./access-wording.js";
 import { asksForFunction, excludedCapabilities } from "./features.js";
 import { wishOf } from "./page-languages.js";
 import { LATER_TERMS, list, OTHER_SITE_TERMS, quote, sentences } from "./prose.js";
@@ -40,11 +40,13 @@ export interface SiteAccess {
   unlisted: readonly string[];
   /** The wordings that may only say how search engines treat the site today: it stays listed. */
   maybeListed: readonly string[];
+  /** The wordings whose title lacks a word that is taken for the password, and may be the name of what is behind it. */
+  shortened: readonly string[];
   /** What a wording trusts in that keeps nobody out. */
   trusts: readonly ("link" | "network")[];
 }
 /** A site that the brief does not close. */
-export const OPEN_SITE: SiteAccess = { site: null, parts: new Map(), mayBeNames: [], closing: new Set(), indexing: "allowed", read: [], doubtful: [], doubts: new Map(), excepting: [], partlyListed: [], unlisted: [], maybeListed: [], trusts: [] };
+export const OPEN_SITE: SiteAccess = { site: null, parts: new Map(), mayBeNames: [], closing: new Set(), indexing: "allowed", read: [], doubtful: [], doubts: new Map(), excepting: [], partlyListed: [], unlisted: [], maybeListed: [], shortened: [], trusts: [] };
 
 export const stricter = (one: Door | null, other: Door | null): Door | null => (one === "accounts" || other === "accounts" ? "accounts" : (one ?? other));
 /** The strictest door of the site; null when everybody may see everything. */
@@ -98,6 +100,14 @@ function behindDoor(wanted: NormalizedFeature, door: Door, scope: AccessWish["sc
   }
   return { source, capabilities: feature.capabilities, standardPage: feature.capabilities.length === 0, custom: false };
 }
+/** "Quiz for everybody, prizes for members only" closes nothing, and the words "for members only" give it an account: the quiz is still to be built. */
+function keepsFunction(feature: NormalizedFeature): NormalizedFeature {
+  const { source, capabilities, custom, standardPage, excluded } = feature;
+  if (excluded === true || custom || standardPage || !saysOnly(source) || !capabilities.every((capability) => capability === "user-accounts")) return feature;
+  const thing = thingBehindDoor(source, []);
+  if (namesAccount(source) || accessOf(source) === undefined || !(asksForFunction(thing) || namesServerFeature(thing))) return feature;
+  return { source, capabilities: [], standardPage: false, custom: true };
+}
 /** "Not in search engines" asks for no search on the site. */
 function withoutSearch(feature: NormalizedFeature): NormalizedFeature {
   const { source, custom } = feature;
@@ -135,7 +145,7 @@ export function readAccess(brief: ProjectBrief, features: readonly NormalizedFea
     const { source, capabilities, excluded } = feature;
     const account = capabilities.includes("user-accounts");
     // What is refused needs no door, unless it says for whom the rest is. An account is asked about by itself, but not what else it is to close.
-    if (excluded === true ? saysOnly(source) : !account || namesWhatIsClosed(source)) doubts.set(quote(source), wish.forNow ? "now" : excluded === true || (capabilities.includes("live-chat") && !account) ? "said" : account ? "account" : "page");
+    if (excluded === true ? saysOnly(source) : !account || namesWhatIsClosed(source) || capabilities.includes("live-chat")) doubts.set(quote(source), wish.forNow ? "now" : excluded === true || (capabilities.includes("live-chat") && !account) ? "said" : account ? "account" : "page");
     return undefined;
   });
   const ruledOut = doors.some((wish) => wish?.noAccount) || excludedCapabilities(features.filter((_, at) => doors[at]?.byRefusal !== true)).includes("user-accounts");
@@ -190,7 +200,7 @@ export function readAccess(brief: ProjectBrief, features: readonly NormalizedFea
     } else if (hidden === "part" && wish === undefined) partlyListed.add(quote(source));
     else if (hidden === "maybe") maybeListed.add(quote(source));
     const door = wish && possible(wish, source, feature.capabilities);
-    const behind = wish === undefined || door === undefined ? feature : behindDoor(feature, door, wish.scope);
+    const behind = wish === undefined || door === undefined ? keepsFunction(feature) : behindDoor(feature, door, wish.scope);
     return hidden === undefined ? behind : withoutSearch(behind);
   });
   if (site !== null) indexing = "refused";
@@ -201,7 +211,7 @@ export function readAccess(brief: ProjectBrief, features: readonly NormalizedFea
   const [open, maybe] = indexing === "refused" ? [[], []] : [[...partlyListed], [...maybeListed]];
   const access: SiteAccess = {
     ...{ site, parts, mayBeNames: site === null ? [...mayBeNames] : [], closing, indexing, read: [...read], doubtful: [...doubts.keys()], doubts, excepting: [...excepting], partlyListed: open, maybeListed: maybe },
-    ...{ unlisted: site === null ? [...unlisted] : [], trusts: [...trusts] },
+    ...{ unlisted: site === null ? [...unlisted] : [], shortened: features.flatMap(({ source }) => (own.has(source) && valueMayBeThing(source) ? [quote(source)] : [])), trusts: [...trusts] },
   };
   return { access, features: changed };
 }
@@ -217,7 +227,7 @@ const OPEN_UNTIL_ANSWERED: Readonly<Record<Doubt, (wordings: string) => string>>
 };
 
 /** The question who may see what, and what the plan takes until the client has answered. */
-export function siteAccessGap({ site, parts, mayBeNames, read, doubtful, doubts, excepting, partlyListed, unlisted, maybeListed, trusts }: SiteAccess): RequirementGap | undefined {
+export function siteAccessGap({ site, parts, mayBeNames, read, doubtful, doubts, excepting, partlyListed, unlisted, maybeListed, shortened, trusts }: SiteAccess): RequirementGap | undefined {
   if (read.length + doubtful.length + partlyListed.length + unlisted.length + maybeListed.length === 0) return undefined;
   const questions: string[] = [];
   const assumptions: string[] = [];
@@ -239,6 +249,10 @@ export function siteAccessGap({ site, parts, mayBeNames, read, doubtful, doubts,
   if (mayBeNames.length > 0) {
     questions.push(`Is ${list(mayBeNames)} really meant for some people only, or only called so?`);
     assumptions.push(`${list(mayBeNames)} stays closed until the client has answered.`);
+  }
+  if (shortened.length > 0) {
+    questions.push(`Is the word behind the colon of ${list(shortened)} the password, or the name of what is behind it?`);
+    assumptions.push(`It is taken for the password, so no title and no address of ${list(shortened)} shows it.`);
   }
   if (excepting.length > 0) {
     questions.push(`Which pages does ${list(excepting)} leave open to everybody?`);
