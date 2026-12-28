@@ -8,9 +8,10 @@ import { namesServerFeature } from "../knowledge/server-features.js";
 import { containsTerm } from "../knowledge/text.js";
 import { CAPABILITIES } from "../types.js";
 import type { Capability, NormalizedFeature, RequirementGap, SiteIndexing } from "../types.js";
-import { accessOf, isAboutSearchOnly, leavesOutPlainly, leftOutOfSearch, namesAccount, namesHeldThing, namesOwnSearch, namesSite, namesWebThing, namesWhatIsClosed, saysOnly, thingBehindDoor, trustsIn, valueMayBeThing, type AccessWish, type Door } from "./access-wording.js";
+import { accessOf, chatOf, isAboutSearchOnly, leavesOutPlainly, leftOutOfSearch, namesAccount, namesHeldThing, namesOwnSearch, namesSite, namesWebThing, namesWhatIsClosed, saysOnly, PASSWORD_WORDS, thingBehindDoor, trustsIn, type AccessWish, type Door } from "./access-wording.js";
 import { asksForFunction, excludedCapabilities } from "./features.js";
 import { wishOf } from "./page-languages.js";
+import { withoutPasswordValue } from "./password-value.js";
 import { LATER_TERMS, list, OTHER_SITE_TERMS, quote, sentences } from "./prose.js";
 
 /**
@@ -23,8 +24,8 @@ export interface SiteAccess {
   site: Door | null;
   /** The doors before single features, by their text. */
   parts: ReadonlyMap<string, Door>;
-  /** The features that are closed although their words may only be a name, as the question names them. */
-  mayBeNames: readonly string[];
+  /** Whether a function keeps the account that its wording asks for ("Forum for residents, posting after login"). */
+  accounts: boolean;
   /** The features that close the whole site, by their text. */
   closing: ReadonlySet<string>;
   indexing: SiteIndexing;
@@ -40,18 +41,20 @@ export interface SiteAccess {
   unlisted: readonly string[];
   /** The wordings that may only say how search engines treat the site today: it stays listed. */
   maybeListed: readonly string[];
-  /** The wordings whose title lacks a word that is taken for the password, and may be the name of what is behind it. */
+  /** The closed parts whose title lacks what is taken for the password. */
   shortened: readonly string[];
+  /** The closed parts that name a chat which stays on every page. */
+  openChats: readonly string[];
   /** What a wording trusts in that keeps nobody out. */
   trusts: readonly ("link" | "network")[];
 }
 /** A site that the brief does not close. */
-export const OPEN_SITE: SiteAccess = { site: null, parts: new Map(), mayBeNames: [], closing: new Set(), indexing: "allowed", read: [], doubtful: [], doubts: new Map(), excepting: [], partlyListed: [], unlisted: [], maybeListed: [], shortened: [], trusts: [] };
+export const OPEN_SITE: SiteAccess = { site: null, parts: new Map(), accounts: false, closing: new Set(), indexing: "allowed", read: [], doubtful: [], doubts: new Map(), excepting: [], partlyListed: [], unlisted: [], maybeListed: [], shortened: [], openChats: [], trusts: [] };
 
 export const stricter = (one: Door | null, other: Door | null): Door | null => (one === "accounts" || other === "accounts" ? "accounts" : (one ?? other));
 /** The strictest door of the site; null when everybody may see everything. */
 export const strictestDoor = ({ site, parts }: SiteAccess): Door | null => [...parts.values()].reduce<Door | null>(stricter, site);
-export const needsAccounts = (access: SiteAccess): boolean => strictestDoor(access) === "accounts";
+export const needsAccounts = (access: SiteAccess): boolean => access.accounts || strictestDoor(access) === "accounts";
 export const asksGuests = ({ site, parts }: SiteAccess): boolean => site === "guests" || [...parts.values()].includes("guests");
 
 /** The door that a feature speaks of. A wish for the start page lists what is on it, so a door in it is no more than a question. */
@@ -63,8 +66,14 @@ function doorOf(feature: NormalizedFeature): AccessWish | undefined {
 /** Whether a feature plainly speaks of a door, so that it closes something. */
 export const surelyClosed = (feature: NormalizedFeature): boolean => doorOf(feature)?.sure === true;
 
-/** Whether a feature closes only a part of the site, which then stands on a page of its own and never on every page. */
-export const closesPart = (feature: NormalizedFeature): boolean => surelyClosed(feature) && doorOf(feature)?.scope === "part";
+const closesPart = (feature: NormalizedFeature): boolean => surelyClosed(feature) && doorOf(feature)?.scope === "part";
+/** Whether a chat stands on the closed page of its wish, and not on every page: only where the wish limits the chat itself. */
+export const closesChat = (feature: NormalizedFeature): boolean => feature.capabilities.includes("live-chat") && closesPart(feature) && chatOf(feature.source) === "closed";
+/** A wording of the feature without the password that it gives away. A plain word is taken for one only on a page that a password closes. */
+export const withoutPassword = (feature: NormalizedFeature, wording: string): string => {
+  const door = doorOf(feature);
+  return withoutPasswordValue(wording, door?.sure === true && door.door === "guests" ? PASSWORD_WORDS : undefined);
+};
 
 /** "Not to be found by search engines" is no page, and neither is "The site is hidden in Google": each says something about the whole site. */
 export const statesIndexing = (feature: NormalizedFeature): boolean => feature.standardPage && isAboutSearchOnly(feature.source) && accessOf(feature.source)?.sure !== true;
@@ -83,29 +92,40 @@ export const namesMoreThanAccount = ({ source, capabilities }: NormalizedFeature
 
 /** A place where people order is a function also where "portal" and "orders" are the words of the door ("Order portal protected by a password"). */
 const ORDERING_TERMS = ["order portal*", "ordering portal*", "ordering system*", "portal* zamowien*", "system* zamowien*", "panel* zamowien*"];
+/** A link leads to one that stands elsewhere ("Link to the login of the ordering system"). */
+const isOrdering = (source: string): boolean => containsTerm(source, ORDERING_TERMS) && !containsTerm(source, ["link*", "odnosnik*"]);
+const namesFunction = (source: string, thing: string): boolean => asksForFunction(thing) || namesServerFeature(thing) || isOrdering(source);
+/** A bespoke function keeps its workflow; buildPlan gives the profile the accounts for it. In doubt a part is one ("Quiz for members only"). */
+function staysBespoke({ source, custom }: NormalizedFeature, scope: AccessWish["scope"]): boolean {
+  const thing = thingBehindDoor(source, []);
+  return custom && (asksForFunction(thing) || (scope === "part" && thing !== "" && !namesWebThing(thing)));
+}
 /** A feature as the pages, the workflows and the dependencies take it, once it is known that it has this door. */
 function behindDoor(wanted: NormalizedFeature, door: Door, scope: AccessWish["scope"]): NormalizedFeature {
   // One password brings no account ("Members only, no accounts").
   const feature = door === "guests" ? { ...wanted, capabilities: wanted.capabilities.filter((capability) => capability !== "user-accounts") } : wanted;
   const { source } = feature;
-  const thing = thingBehindDoor(source, []);
-  // A bespoke function keeps its workflow; buildPlan gives the profile the accounts for it. In doubt a part is one ("Quiz for members only").
-  if (feature.custom && (asksForFunction(thing) || namesServerFeature(thing) || containsTerm(source, ORDERING_TERMS) || (scope === "part" && thing !== "" && !namesWebThing(thing)))) return feature;
+  if (staysBespoke(feature, scope)) return feature;
   // The words "for members only" alone gave it the account, which has a page of its own: the vote or the forum is still to be built.
   const byDoorOnly = wanted.capabilities.every((capability) => capability === "user-accounts") && !wanted.standardPage;
-  if (byDoorOnly && scope === "part" && (asksForFunction(thing) || namesServerFeature(thing))) return { source, capabilities: [], standardPage: false, custom: true };
+  if (byDoorOnly && namesFunction(source, thingBehindDoor(source, []))) return { source, capabilities: [], standardPage: false, custom: true };
   if (door === "accounts") {
     const capabilities = CAPABILITIES.filter((capability) => capability === "user-accounts" || feature.capabilities.includes(capability));
     return { source, capabilities, standardPage: false, custom: false };
   }
   return { source, capabilities: feature.capabilities, standardPage: feature.capabilities.length === 0, custom: false };
 }
-/** "Quiz for everybody, prizes for members only" closes nothing, and the words "for members only" give it an account: the quiz is still to be built. */
+/** "No newsletter, voting for members only": the vote is a function to build, whether or not anything is closed for it. */
+export const namesFunctionForSome = (source: string): boolean => saysOnly(source) && !namesAccount(source) && namesServerFeature(thingBehindDoor(source, []));
+/** "Quiz for everybody, prizes for members only" and "Forum, posting after login" close nothing, and their words give them an account: the quiz and the forum are still to be built. */
 function keepsFunction(feature: NormalizedFeature): NormalizedFeature {
   const { source, capabilities, custom, standardPage, excluded } = feature;
-  if (excluded === true || custom || standardPage || !saysOnly(source) || !capabilities.every((capability) => capability === "user-accounts")) return feature;
+  if (excluded === true || custom || standardPage || !capabilities.every((capability) => capability === "user-accounts")) return feature;
   const thing = thingBehindDoor(source, []);
-  if (namesAccount(source) || accessOf(source) === undefined || !(asksForFunction(thing) || namesServerFeature(thing))) return feature;
+  // An account that sends alerts or keeps searches is an account; a forum, a vote, an order portal or what stands before the login ("Quiz, results after login") is more than that.
+  const [first = ""] = source.split(/[,;:(]/);
+  const isMore = namesServerFeature(thing, false) || isOrdering(source) || (!namesAccount(first) && asksForFunction(thingBehindDoor(first, []))) || namesFunctionForSome(source);
+  if (thing === "" || !isMore) return feature;
   return { source, capabilities: [], standardPage: false, custom: true };
 }
 /** "Not in search engines" asks for no search on the site. */
@@ -159,14 +179,12 @@ export function readAccess(brief: ProjectBrief, features: readonly NormalizedFea
   let site: Door | null = null;
   const closing = new Set<string>();
   const own = new Map<string, Door>();
-  const mayBeNames = new Set<string>();
   for (const [at, { source, capabilities }] of features.entries()) {
     const wish = doors[at];
     if (wish === undefined) continue;
     const door = possible(wish, source, capabilities);
     read.add(quote(source));
     if (wish.excepting) excepting.add(quote(source));
-    if (wish.mayBeName) mayBeNames.add(quote(source));
     for (const trust of trustsIn(source)) trusts.add(trust);
     if (wish.scope === "site") {
       site = stricter(site, door);
@@ -181,7 +199,7 @@ export function readAccess(brief: ProjectBrief, features: readonly NormalizedFea
       read.add(name);
       if (wish.excepting) excepting.add(name);
       for (const trust of trustsIn(sentence)) trusts.add(trust);
-    } else if (wish !== undefined && (wish.sure || wish.elsewhere || ((namesSite(sentence) || namesHeldThing(sentence)) && (!hasAccount || namesWhatIsClosed(sentence))))) doubts.set(name, wish.forNow ? "now" : "said");
+    } else if (wish !== undefined && (wish.sure || wish.ofHouse || ((namesSite(sentence) || namesHeldThing(sentence)) && (!hasAccount || namesWhatIsClosed(sentence))))) doubts.set(name, wish.forNow ? "now" : "said");
     const hidden = leftOutOfSearch(sentence);
     if (hidden === "site") {
       indexing = "refused";
@@ -190,6 +208,7 @@ export function readAccess(brief: ProjectBrief, features: readonly NormalizedFea
     else if (hidden === "maybe") maybeListed.add(name);
   }
 
+  let accounts = false;
   const changed = features.map((feature, at) => {
     const { source } = feature;
     const wish = doors[at];
@@ -200,7 +219,11 @@ export function readAccess(brief: ProjectBrief, features: readonly NormalizedFea
     } else if (hidden === "part" && wish === undefined) partlyListed.add(quote(source));
     else if (hidden === "maybe") maybeListed.add(quote(source));
     const door = wish && possible(wish, source, feature.capabilities);
-    const behind = wish === undefined || door === undefined ? keepsFunction(feature) : behindDoor(feature, door, wish.scope);
+    // Who enters the house of the client is a text, and no function to build.
+    const plain = feature.custom && accessOf(source)?.ofHouse ? { source, capabilities: [], standardPage: true, custom: false } : keepsFunction(feature);
+    const behind = wish === undefined || door === undefined ? plain : behindDoor(feature, door, wish.scope);
+    // A page behind an account has the account among its capabilities; a function has only its mark, so the account is kept here.
+    if (behind.custom && (wish === undefined ? feature.capabilities.includes("user-accounts") : door === "accounts" && !staysBespoke(feature, wish.scope))) accounts = true;
     return hidden === undefined ? behind : withoutSearch(behind);
   });
   if (site !== null) indexing = "refused";
@@ -210,8 +233,8 @@ export function readAccess(brief: ProjectBrief, features: readonly NormalizedFea
   // A part that is only kept out of the search engines is settled when the whole site is.
   const [open, maybe] = indexing === "refused" ? [[], []] : [[...partlyListed], [...maybeListed]];
   const access: SiteAccess = {
-    ...{ site, parts, mayBeNames: site === null ? [...mayBeNames] : [], closing, indexing, read: [...read], doubtful: [...doubts.keys()], doubts, excepting: [...excepting], partlyListed: open, maybeListed: maybe },
-    ...{ unlisted: site === null ? [...unlisted] : [], shortened: features.flatMap(({ source }) => (own.has(source) && valueMayBeThing(source) ? [quote(source)] : [])), trusts: [...trusts] },
+    ...{ site, parts, accounts, closing, indexing, read: [...read], doubtful: [...doubts.keys()], doubts, excepting: [...excepting], partlyListed: open, maybeListed: maybe },
+    ...{ unlisted: site === null ? [...unlisted] : [], shortened: features.flatMap((feature) => (doorOf(feature)?.sure && withoutPassword(feature, feature.source) !== feature.source ? [quote(feature.source)] : [])), openChats: site === null ? features.flatMap((feature) => (own.has(feature.source) && feature.capabilities.includes("live-chat") && !closesChat(feature) ? [quote(feature.source)] : [])) : [], trusts: [...trusts] },
   };
   return { access, features: changed };
 }
@@ -227,7 +250,7 @@ const OPEN_UNTIL_ANSWERED: Readonly<Record<Doubt, (wordings: string) => string>>
 };
 
 /** The question who may see what, and what the plan takes until the client has answered. */
-export function siteAccessGap({ site, parts, mayBeNames, read, doubtful, doubts, excepting, partlyListed, unlisted, maybeListed, shortened, trusts }: SiteAccess): RequirementGap | undefined {
+export function siteAccessGap({ site, parts, read, doubtful, doubts, excepting, partlyListed, unlisted, maybeListed, shortened, openChats, trusts }: SiteAccess): RequirementGap | undefined {
   if (read.length + doubtful.length + partlyListed.length + unlisted.length + maybeListed.length === 0) return undefined;
   const questions: string[] = [];
   const assumptions: string[] = [];
@@ -246,13 +269,13 @@ export function siteAccessGap({ site, parts, mayBeNames, read, doubtful, doubts,
     questions.push(`Who may see ${list(read)}: is one password enough, or does each person sign in, and is everything else open to everybody?`);
     assumptions.push(`Only what is quoted is closed (${how}); the rest of the site is open to everybody and may be found by search engines.`);
   }
-  if (mayBeNames.length > 0) {
-    questions.push(`Is ${list(mayBeNames)} really meant for some people only, or only called so?`);
-    assumptions.push(`${list(mayBeNames)} stays closed until the client has answered.`);
-  }
   if (shortened.length > 0) {
-    questions.push(`Is the word behind the colon of ${list(shortened)} the password, or the name of what is behind it?`);
-    assumptions.push(`It is taken for the password, so no title and no address of ${list(shortened)} shows it.`);
+    questions.push(`Does ${list(shortened)} give away the password itself, or is that word a part of the name?`);
+    assumptions.push(`It is taken for the password, so the name of the page for ${list(shortened)} was shortened: no title and no address shows it.`);
+  }
+  if (openChats.length > 0) {
+    questions.push(`Is the chat of ${list(openChats)} for the same people only, or for everybody?`);
+    assumptions.push(`The chat of ${list(openChats)} stands on every page and is open to everybody until the client has answered.`);
   }
   if (excepting.length > 0) {
     questions.push(`Which pages does ${list(excepting)} leave open to everybody?`);

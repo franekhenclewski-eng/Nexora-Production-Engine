@@ -76,7 +76,8 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
   const brief = validated.brief;
   const { access, features: read } = readAccess(brief, normalizeFeatures(brief.features, { translator: isTranslator(brief) }));
   const features = settleRefusals(read);
-  const capabilities = collectCapabilities(features);
+  // A function that keeps an account beside it has only the mark of a function, and the brief asks for the account all the same.
+  const capabilities = [...new Set([...collectCapabilities(features), ...(access.accounts ? (["user-accounts"] as const) : [])])];
   const classification = classifyProject(brief, capabilities);
   const { locales } = resolveLocales(brief, capabilities, features);
   const required = [...constraintCapabilities(brief), ...(needsAccounts(access) ? (["user-accounts"] as const) : [])];

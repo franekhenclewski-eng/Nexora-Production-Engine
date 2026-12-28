@@ -1,4 +1,4 @@
-import { closesPart, statesIndexing } from "../analysis/access.js";
+import { closesChat, statesIndexing } from "../analysis/access.js";
 import { calledPage, languagesOfPage } from "../analysis/page-languages.js";
 import { isRefused, statesLanguage } from "../analysis/pages.js";
 import {
@@ -152,7 +152,7 @@ export function siteProblems(plan: ProjectPlan): string[] {
   for (const block of everywhere) {
     checkBlock(block, "on every page", languages);
     const asking = block.sources.map((source) => (source.from === "feature" ? plan.features[source.feature] : undefined));
-    if (block.kind === "live-chat" && asking.length > 0 && asking.every((feature) => feature !== undefined && closesPart(feature))) {
+    if (block.kind === "live-chat" && asking.length > 0 && asking.every((feature) => feature !== undefined && closesChat(feature))) {
       problems.push(`block "${block.id}" stands on every page, but the brief asks for it only behind a door`);
     }
   }
