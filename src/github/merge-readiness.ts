@@ -512,8 +512,9 @@ export function graphifyOfHead(
  * The counts in a Graphify review's summary: "**Since the last review:** X of Y fixed, Z open" (`fixed` X, `previous`
  * Y, `open` Z) and the findings line "N P1, N P2, N P3 bugs" (any subset of priorities, each at most once), whose
  * total is `findings`. For a review with one bug Graphify writes "1 P1 bug checked against the code" (PR #46's head
- * fcbc074): these words, and no others, may follow the bugs; they change no count. Items after the bugs on that line (" · 1 cleanup suggestion") are added to `findings`: what
- * cannot be told apart from a finding counts as one (fail closed).
+ * fcbc074): these words, and no others, may follow a single bug; they change no count. Items after the bugs on that
+ * line (" · 1 cleanup suggestion") are added to `findings`: what cannot be told apart from a finding counts as one
+ * (fail closed).
  */
 export interface GraphifyCounts {
   fixed: number;
@@ -529,7 +530,7 @@ const SINCE_MENTION = /since the last review/i;
 const SINCE_LINE = /^\s*(?:\*\*)?Since the last review:(?:\*\*)?\s*(\d{1,6}) of (\d{1,6}) fixed, (\d{1,6}) open\s*$/;
 /** A line that starts with a priority count ("1 P1, …"): the findings line, or one the gate cannot read. */
 const FINDINGS_MENTION = /^\s*\d+\s+P\d\b/;
-const FINDINGS_LINE = /^\s*(\d{1,6} P\d(?:, \d{1,6} P\d)*) bugs?(?: checked against the code)?((?: · \d{1,6} [a-z][a-z -]*[a-z])*)\s*$/;
+const FINDINGS_LINE = /^\s*(\d{1,6} P\d(?:, \d{1,6} P\d)*) bugs?(?:(?<=^\s*1 P\d bug) checked against the code)?((?: · \d{1,6} [a-z][a-z -]*[a-z])*)\s*$/;
 
 const BUG_TOTAL = /^\s*(\d{1,6} P\d(?:, \d{1,6} P\d)*) bugs?\b/;
 

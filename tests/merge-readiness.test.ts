@@ -1009,6 +1009,8 @@ describe("parseGraphifyCounts: the counts of a Graphify review's summary (fail c
     ["two findings lines", `${SUMMARY_A46}\n2 P1 bugs`, /2 lines that count findings/],
     ["a findings line in another form", "**Since the last review:** 1 of 9 fixed, 8 open\n1 P1, 5 P2, 2 P3 bugs and more", /is not "N P1, N P2, N P3 bugs"/],
     ["other words behind the bugs", "**Since the last review:** 0 of 1 fixed, 1 open\n1 P1 bug not checked against the code", /is not "N P1, N P2, N P3 bugs"/],
+    ["the words of one bug behind several", "**Since the last review:** 0 of 2 fixed, 2 open\n2 P1 bugs checked against the code", /is not "N P1, N P2, N P3 bugs"/],
+    ["the words of one bug behind several priorities", "**Since the last review:** 0 of 2 fixed, 2 open\n1 P1, 1 P2 bug checked against the code", /is not "N P1, N P2, N P3 bugs"/],
     ["more words behind the known ones", "**Since the last review:** 0 of 1 fixed, 1 open\n1 P1 bug checked against the code, 2 more to read", /is not "N P1, N P2, N P3 bugs"/],
     ["a priority named twice", "**Since the last review:** 1 of 9 fixed, 8 open\n1 P1, 1 P1 bugs", /names a priority twice/],
     ["no finding counted", "**Since the last review:** 1 of 9 fixed, 8 open\n0 P1 bugs", /counts no finding/],
@@ -1054,7 +1056,7 @@ describe("merge readiness: a head review that reports only findings carried from
     expect(detail(input, "graphify-reviewed")).toMatch(/the head.*only findings carried from earlier reviews.*1 of 9 fixed, 8 open.*all 8 finding\(s\) carried.*eeeeeee.*graphify-triaged/);
   });
 
-  it("is ready when the one finding carried is worded as checked against the code (PR #46's head fcbc074), and refuses when it is new", () => {
+  it("is ready when the one finding carried from a posted review is worded as checked against the code, and refuses when it is new", () => {
     const one = (previous: string) => carried({
       checkRuns: [run(VERIFY_CHECK), headRun(SUMMARY_FCB)],
       prCommitRuns: [{ sha: EARLIER, checkRuns: [earlierRun(previous)] }],
