@@ -106,6 +106,15 @@ describe("planning time", () => {
     expect(long).toBeLessThan(6 * short + 50);
   });
 
+  it.each([
+    ["a place", `No prices${" on website".repeat(170)} x`],
+    ["spaces behind the word that gives it up", `Zamiast${" ".repeat(1900)}x`],
+  ])("a refusal with a long row of %s is read at once", { timeout: 20_000 }, (_, feature) => {
+    // Each further " on website" doubled the time: 30 of them took half a minute.
+    planningTime(brief(["Blog"]));
+    expect(planningTime(brief(Array.from({ length: 20 }, (_, index) => `${feature}${index}`)))).toBeLessThan(2000);
+  });
+
   it("the largest list of ordinary features is planned within five seconds", () => {
     expect(planningTime(features(PLAIN, " ", 200, 2000))).toBeLessThan(5000);
   });

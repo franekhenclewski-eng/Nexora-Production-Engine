@@ -6746,14 +6746,130 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "The pattern named only some words that may follow the sport. It now also names a lesson, a tournament, a competition, photos, \"today\" and those whom the sport is for. It stays a list on purpose and does not take every following word, because \"Contact sports department\" or \"Contact sports club\" asks whom to reach, and a lost contact form is seen by nobody (the principle above ORDINARY_USES).",
       "evidence": [
         "test:tests/every-industry-features.test.ts › Contact sports today is no contact-form",
         "test:tests/every-industry-features.test.ts › Contact sports for kids is no contact-form",
         "test:tests/every-industry-features.test.ts › Contact sports department stays contact-form",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/44#discussion_r5068608217"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0230",
+      "title": "Locales written as `PL` or `pl_PL` get no page titles and fall back to English addresses",
+      "aliases": [],
+      "graphifyKeys": [
+        "ae51801a03a1f7dd429a5b0677db91208f3d10ea23c596bb9fffb944cc196331"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/45#discussion_r5069365698"
+      ],
+      "file": "src/knowledge/pages.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "1fa1f884e0e64d0ac7bc2fa3ac795b8e06d4d7e215bee773c07855f32c7fbda0"
+      ],
+      "firstSeenAt": "2026-12-28",
+      "lastSeenAt": "2026-12-28",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "No such locale reaches the function. The brief turns a language tag into its canonical form (\"PL\" becomes \"pl\") and refuses one with an underscore, and buildPlan checks a brief that did not come through the reader in the same way. A test now plans a brief with \"PL\" and gets the Polish title and address, and sees \"pl_PL\" refused. languagePrefixes lowercases for another reason: the canonical form of a region is in capitals (\"en-GB\"), and an address is not. Graphify's gate for this review (review_status for PR #45 at 1fa1f88): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/site.test.ts › a language in capitals gives the pages of that language, and one with an underscore is refused by the brief",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/45#discussion_r5069365698"
+      ]
+    },
+    {
+      "id": "GF-0231",
+      "title": "Existing `ProjectPlan` object literals no longer type-check",
+      "aliases": [],
+      "graphifyKeys": [
+        "0a042510638061967418a412ea0fc12033ed868ba65a576eb6961cb1c8932940"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/45#discussion_r5069365709"
+      ],
+      "file": "src/types.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "1fa1f884e0e64d0ac7bc2fa3ac795b8e06d4d7e215bee773c07855f32c7fbda0"
+      ],
+      "firstSeenAt": "2026-12-28",
+      "lastSeenAt": "2026-12-28",
+      "rootCauseCategory": "architectural",
+      "severityLevel": "medium",
+      "resolution": "Intended (ADR-0009). A plan is made by buildPlan and belongs to the version of the engine that made it: this change raises it to 0.3.0, and a plan of 0.2.0 is refused with the advice to plan the brief again. An optional field would let a plan without its pages through, which is the defect that the field prevents. Nothing in the repository writes a plan by hand. Graphify's gate for this review (review_status for PR #45 at 1fa1f88): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/site.test.ts › is refused with its version before a missing field (170)",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/45#discussion_r5069365709"
+      ]
+    },
+    {
+      "id": "GF-0232",
+      "title": "Whitespace-only Figure content is treated as a picture",
+      "aliases": [],
+      "graphifyKeys": [
+        "caf0e5bee5426bcedec5c2bb2f00fc0d825a8f5aaf1aa5a856a9cbb0029c2cd7"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/45#discussion_r5069365715"
+      ],
+      "file": "templates/sveltekit/files/src/lib/components/Figure.svelte",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "1fa1f884e0e64d0ac7bc2fa3ac795b8e06d4d7e215bee773c07855f32c7fbda0"
+      ],
+      "firstSeenAt": "2026-12-28",
+      "lastSeenAt": "2026-12-28",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "Svelte hands on no children for white space. Compiled with its version 5.63.0, a Figure with one space, with line breaks or with a comment between its tags gets no \"children\" at all, so the build stops as it does for a Figure that was given nothing. Only a condition that does not hold cannot be told from a picture; the README of the project names that and what to write instead. Graphify's gate for this review (review_status for PR #45 at 1fa1f88): advisory, blocking_count 0.",
+      "evidence": [
+        "doc:templates/sveltekit/files/README.md › Svelte cannot say whether what stands between the tags will show anything",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/45#discussion_r5069365715"
+      ]
+    },
+    {
+      "id": "GF-0233",
+      "title": "Pages that merely lead into a loop are reported as lying below themselves",
+      "aliases": [],
+      "graphifyKeys": [
+        "1ca93a37bf7c3234441dd8f8b1502bee2b45362df0a30301bb2248f0821c490c"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/45#discussion_r5069365720"
+      ],
+      "file": "src/plan/site.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p3",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "1fa1f884e0e64d0ac7bc2fa3ac795b8e06d4d7e215bee773c07855f32c7fbda0"
+      ],
+      "firstSeenAt": "2026-12-28",
+      "lastSeenAt": "2026-12-28",
+      "rootCauseCategory": "functional",
+      "severityLevel": "low",
+      "resolution": "circular named every page on a way that ended in a loop. It now names only those that the loop goes through; the plan is refused as before, because a loop has at least one of them.",
+      "evidence": [
+        "test:tests/site.test.ts › with parents that go round, and names no page that only lies below them",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/45#discussion_r5069365720"
       ]
     }
   ]
