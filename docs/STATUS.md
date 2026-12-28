@@ -1,6 +1,6 @@
 # NEXORA — Project Status
 
-_Last updated: 2026-12-27_
+_Last updated: 2026-12-28_
 
 ## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part III in progress (v0.3.0)
 
@@ -15,7 +15,7 @@ below. **Stage II — Website Production Engine is in progress:** its Part I
 ([`docs/roadmap/stage-2/PART-I.md`](roadmap/stage-2/PART-I.md)) is complete, with the verdict READY WITH DOCUMENTED LIMITATIONS; its Part II
 ([`docs/roadmap/stage-2/PART-II.md`](roadmap/stage-2/PART-II.md)) is complete, with the verdict READY WITH DOCUMENTED LIMITATIONS; its Part III
 ([`docs/roadmap/stage-2/PART-III.md`](roadmap/stage-2/PART-III.md)) is in progress: it is assessed, the feature
-rules are split for it, and a plan lists the pages of its site. No project has these pages yet.
+rules are split for it, a plan lists the pages of its site, and a project has them and is compared with its plan. Its content and its functions are still to come.
 
 ### Stage 0 — Initial Foundation: complete (assessed 2026-12-20, closed 2026-12-21)
 
@@ -155,17 +155,22 @@ A project now has these pages in the three frameworks (P6a and P6b), except for 
 second one makes the pages that belong to one request. Each page has its title, the header and footer, the choice of the language and a section for
 each of its blocks; an unknown address gets a page in the words of its language. The interface speaks Polish, English and German, and English for every other language.
 No block has content or a function yet, except for the choice of the language: a marked notice stands in the place of each. So no link leads to
-the pages that a control or a payment will open (search, basket, checkout, result of a payment, sign-in, account); they open by their address, and the result of a run names them. Nothing compares
-the built pages with the plan yet; that is the check `pages` (P7).
+the pages that a control or a payment will open (search, basket, checkout, result of a payment, sign-in, account); they open by their address, and the result of a run names them.
+Each run now compares the built site with its plan (P7). The new check `pages` of a project asks for every page in every language and looks for its blocks,
+forms and connections; the engine holds what it found to the plan itself. A page, a route or a block that is missing gives no project. What is there and still open gives
+`generated-with-warnings`, and the result (version 3) names it: the state of each page, function, connection, file, text and language, and each limitation with its effect,
+its severity and what becomes of it. The status `generated` is for a site with nothing open, and no plan reaches it before the content comes (P11).
+The header (P10) can hold a logo, languages and an action beside the entries, and marks the entry above the page. The pages fill the entries and the
+languages; the logo comes with the client's files (P14) and the action with the way to the main outcome (P17).
 The components for the first pages are built (P4): pictures with a
 required text or the statement that they are decoration, a box for a missing picture, a compact grid and one with a side column,
 rows for prices and hours, badges, questions with their answers and large numbers. The second set is built, too (P15): tables, groups of
 choices, a field for files, breadcrumbs and pagination; the components are now 25. These new ones stand in the
 catalogue only, because no block has content yet. The
 [document](roadmap/stage-2/PART-III.md) of the Part has the decisions, the sequence of pull requests, the completion criteria and the
-28 defects that the assessment found (NX-AUD-167 to NX-AUD-194): five are fixed (168, 169, 170, 188 and 193), and each of the other 23, like the five that reviews of the first steps added (195 to 199), has its pull request in
+28 defects that the assessment found (NX-AUD-167 to NX-AUD-194): six are fixed (167 to 170, 188 and 193), and each of the other 22, like the five that reviews of the first steps added (195 to 199), has its pull request in
 the sequence. One more (200) was found and fixed in P6a. The first five decisions are in
-[ADR-0009](architecture/adr/0009-pages-of-a-generated-project.md): the plan lists the pages, and a new check will compare them
+[ADR-0009](architecture/adr/0009-pages-of-a-generated-project.md): the plan lists the pages, and a check compares them
 with the built site. For exit criterion 2 the document proposes a new wording about functions that wait for the client or that the
 engine cannot build; it is not applied. The roadmap adds contributions of visitors to the scope of this Part, and names in the scopes of
 three later Parts what this Part hands to them.
@@ -175,7 +180,7 @@ three later Parts what this Part hands to them.
 | Exit criterion | Evidence | State |
 | --- | --- | --- |
 | 1. For every example brief in `examples/briefs/` whose plan is not blocked, NEXORA generates a project repository from that plan that installs, builds and passes its own tests with no manual edits; a blocked brief yields no project. | Shown for the scaffolds with their design system and components: [`PART-II.md` §3.6](roadmap/stage-2/PART-II.md#36-matrix-of-the-example-plans), from the CI run on `main` at 8ef4631. The projects of that run have no pages of their plans; since P6b they have them, without content and functions | Met, except for projects with all their pages and features: open until Part IV |
-| 2. Each generated project implements every page and capability its plan lists, checked against the plan by a test, not by hand. | Every page of the plan is in the project (P6b), except for the pages of single entries, which come with the entries. But no test compares the built site with the plan yet, and of the capabilities only the choice of the language works. The result of each run says what is still to be built | Not met yet: open until Part III |
+| 2. Each generated project implements every page and capability its plan lists, checked against the plan by a test, not by hand. | Every page of the plan is in the project (P6b), except for the pages of single entries, which come with the entries. Every run compares the built site with the plan (P7), and defects planted in a clone of each variant show that a missing page, block, form, connection or language is found, and with a server a missing route. But of the capabilities only the choice of the language works. The result of each run says for each page and capability what is still open | Not met yet: open until Part III |
 | 3. The minimal quality harness and the development secret handling run in every generated project. | [`PART-I.md` §3.4 and §3.5](roadmap/stage-2/PART-I.md#35-quality-harness), and [`PART-II.md` §3.5](roadmap/stage-2/PART-II.md#35-quality-harness) for the check `design`. The generator makes no project without a passed result of every check | Met |
 
 ### Stage II assessment (2026-12-23)
@@ -213,7 +218,7 @@ The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details an
 | Planning engine (brief → plan) | ✅ Brief schema, EN/PL feature normalization (capabilities, standard pages, custom features; fully negated features are marked `excluded` and reported as such), classification, locales, gap analysis with assumptions, conflict gaps for contradictory requirements, stack selection (honours `constraints.mustUse` platforms and migration source platforms), dependency detection, adaptive workflow planner, the list of pages with their addresses, blocks and forms, client documents, Markdown/JSON report, plan provenance and identity (planning date, engine version, the embedded brief and its digest, project slug), runtime plan schema `ProjectPlanSchema` and the plan readers `readPlan` and `verifyPlan`, CLI (deadline checked against the planning date, `--today`) |
 | Workflow catalog | ✅ 16 lifecycle workflows (intake → maintenance) with adaptation rules; payments without a shop use `payments-integration` |
 | Claude Code agents / Skills | ✅ 5 agents, 3 Skills |
-| CI | ✅ GitHub Actions `ci.yml` (lint, typecheck, tests, policy integrity, build, Graphify ledger transitions, CLI smoke test with a dry run of the generator, prod dependency audit) on Node 24, and beside it `ledger-evidence` (the tests, documents and commits the Graphify ledger cites); both are required checks. Three more jobs are not required but stop a merge when they fail: `node-compatibility` (policy check, tests, build and golden plans in a Turkish locale on Node 22 and 26), `generated-projects` (a project of every example brief, one part per framework) and `dev-audit` (all dependencies, dev included) |
+| CI | ✅ GitHub Actions `ci.yml` (lint, typecheck, tests, policy integrity, build, Graphify ledger transitions, CLI smoke test with a dry run of the generator, prod dependency audit) on Node 24, and beside it `ledger-evidence` (the tests, documents and commits the Graphify ledger cites); both are required checks. Three more jobs are not required but stop a merge when they fail: `node-compatibility` (policy check, tests, build and golden plans in a Turkish locale on Node 22 and 26), `generated-projects` (a project of every example brief, one part per framework and runtime) and `dev-audit` (all dependencies, dev included) |
 | Microsoft 365 "Nexora documents" | ✅ Folder located (OneDrive root), registered in `integrations/microsoft365/nexora-documents.json`; **empty — templates pending** |
 
 ## Next steps (in `NEXORA-RM-1` stage order; detailed plans only when a stage or Part starts, in its Part document)

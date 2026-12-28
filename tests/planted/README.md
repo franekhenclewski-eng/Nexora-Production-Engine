@@ -1,1 +1,3 @@
 These pages hold deliberate mistakes: `npm run check:projects` plants them in a clone of a generated project, where its check `design` has to find each one (`expected.ts`). Four more, in looks of components that no page uses, stand in `trial.ts`. They belong neither to the engine nor to any project.
+
+Two trials stand beside them. `pages/` takes parts out of a whole site of its own: a page, an address, a route, a block, a form, a connection, a language and the way to a page, and changes two titles over. The check `pages` and the comparison with the plan have to report each one exactly once (`pages/expected.ts`). `header.ts` holds no mistake: it shows the header with everything that it can hold, and tries it in a browser with the keyboard.

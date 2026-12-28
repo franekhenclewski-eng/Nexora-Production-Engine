@@ -9,7 +9,7 @@ back to it (docs/architecture/OVERVIEW.md §7, Execution layer).
 
 - Run the validation plan from the project plan; capture exact commands and outputs.
 - For a client project run `npm ci` and `npm run verify` in its folder, and report each check of `.harness/result.json`:
-  `project`, `types`, `lint`, `test`, `build`, `links`, `responsive` and `design`. Look at the pictures in
+  `project`, `types`, `lint`, `test`, `build`, `links`, `pages`, `responsive` and `design`. Look at the pictures in
   `.harness/catalogue/`, as no check judges the look. `design` accepts every value that `src/design/` declares, so name the
   values that were added there. The generator gives a project no e2e test, axe, Lighthouse or visual regression (Stage
   III): run those that the project has, and report the others as could not run.

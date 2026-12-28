@@ -90,8 +90,8 @@ against the order of the feature rules or around their door. It also holds the r
 | `src/dependencies/` | Early detection of accounts, access, credentials, decisions and content needed |
 | `src/workflows/` | Catalog schema + loader/validator, condition matcher, adaptive planner, lifecycle order (`lifecycle.ts`) |
 | `src/integrations/` | Microsoft 365 client-document registry |
-| `src/plan/` | Orchestration into a `ProjectPlan` and readiness verdict (`build.ts`); the plan's runtime schema `ProjectPlanSchema` (`schema.ts`) and its readers `readPlan` (`read.ts`, with the agreement of the pages in `site.ts`) and `verifyPlan` (`verify.ts`; all under Plan contract below); the loader of a plan file (`load.ts`); the file `plan --out` writes (`file.ts`); project slug, digests of a brief and of a plan, and engine version (`identity.ts`) |
-| `src/generator/` | The project generator (Generator below): the run from a plan to a project (`generate.ts`), the three scaffolds and what is known of their frameworks (`scaffold.ts`), the choice of a scaffold or the refusal (`stack.ts`), the files of a project from templates (`render.ts`), its colours and characters (`design/palette.ts`, `design/characters.ts`), `nexora.project.json` (`metadata.ts`), the formats of the harness result and of a run's result (`result.ts`) and the report (`report.ts`) |
+| `src/plan/` | Orchestration into a `ProjectPlan` and readiness verdict (`build.ts`); the plan's runtime schema `ProjectPlanSchema` (`schema.ts`) and its readers `readPlan` (`read.ts`, with the agreement of the pages in `site.ts`) and `verifyPlan` (`verify.ts`; all under Plan contract below); what a built site has of its plan (`completeness.ts`: `completenessOf`, under Generator below); the loader of a plan file (`load.ts`); the file `plan --out` writes (`file.ts`); project slug, digests of a brief and of a plan, and engine version (`identity.ts`) |
+| `src/generator/` | The project generator (Generator below): the run from a plan to a project (`generate.ts`), the three scaffolds and what is known of their frameworks (`scaffold.ts`), the choice of a scaffold or the refusal (`stack.ts`), the files of a project from templates (`render.ts`), its colours and characters (`design/palette.ts`, `design/characters.ts`), `nexora.project.json` (`metadata.ts`), the formats of the harness result and of a run's result (`result.ts`), the closed list of limitations (`limitations.ts`) and the report (`report.ts`) |
 | `src/generator/project/` | The isolated workspace of a generated project ([ADR-0006](adr/0006-project-isolation.md)): the projects folder and the place of a project (`root.ts`), a run that writes, checks, publishes and cleans up (`workspace.ts`), the programs of a project with their environment and redacted output (`child.ts`), and its Git repository (`git.ts`) |
 | `src/report/` | Markdown rendering of a plan, and the escaping that every report uses |
 | `src/cli.ts` | `nexora plan | generate | validate | workflows | documents` |
@@ -369,7 +369,9 @@ that the plan has decided ([ADR-0005](adr/0005-project-generator.md)).
    in memory, and their paths are checked as the workspace checks them. **A dry run ends here; nothing was written.**
 4. In a temporary folder: write the files, `git init` with the hooks, `git add`, check that Git ignores `.env` and none of the
    files, `npm ci`.
-5. `npm run verify`, without network settings, and its result in `.harness/result.json`.
+5. `npm run verify`, without network settings, and its result in `.harness/result.json`. The checks have 10 minutes, and 1.5 seconds more for each
+   page in each language and 10 seconds for each language (`harnessLimit`).
+   Then `completenessOf` holds what the check `pages` found to the plan. Where something of the plan is missing, the run ends here (`pages-incomplete`).
 6. Remove `.git`, which the checks could write to, and compare the generated files with what they were: their size, their
    executable bit and their bytes, whose line ends Git may even out. Only then make and stage the repository again and compare
    the ids of the two trees: Git would wait for a pipe in the place of a file it reads. Commit, check that no file is left
@@ -413,10 +415,12 @@ A change of a template, or of a package in one, needs a new `version` of each sc
 three. `tests/scaffolds.test.ts` keeps a digest of the templates of each version and says what to do. The same test renders every example
 plan without installing it. `npm run check:projects` (`tests/example-projects.ts`; CI job `generated-projects`) makes the
 projects for real: of every example brief and of two briefs of its own for the variants no example selects (Next.js static,
-SvelteKit with a server). It wants the install and every check passed, one commit, a clean Git status and no path of the
+SvelteKit with a server; `tests/example-briefs.ts`). `--framework` and `--runtime` choose a variant, and CI has a part for each of the six. It wants the install and every check passed, one commit, a clean Git status and no path of the
 engine in the project, and it installs and checks a clone of one project per variant. In the clone it then plants the mistakes
 of `tests/planted/`, four of them in looks of components that no page uses, builds once more, and wants the check `design` to
-report each of them once and nothing else. Outside CI the browser of the clone shows text in `system-ui` in
+report each of them once and nothing else. It also puts the pages of a brief of its own into the clone, once as they are and once with the defects
+of `tests/planted/pages/`: a page is missing in the site, and another one also in `nexora.project.json`; an address is another one; a block, a form, a connection, a language
+and, with a server, the route for requests are missing; two titles are changed over, and nothing leads to a page. The check `pages` and the comparison with the plan have to report each one exactly once, and nothing of the whole site. Outside CI the browser of the clone shows text in `system-ui` in
 a wide font (DejaVu Sans, on Linux where it is installed), as the machines of GitHub do, so that what does not fit there shows
 before the push. Text with other fonts, such as all text of the character `editorial`, keeps them.
 
@@ -467,7 +471,8 @@ from the components. `npm run check:projects` plants mistakes in the components 
 exactly those reported, and the types have to refuse a class, a style, the browser's names of a first value and a picture
 without a text, a group of checkboxes that has to be answered and a file that the page chooses. It also builds pages of its own and tries in a browser what no unit test runs: in every framework that without scripts the
 header, the labels and the heading of the page show their texts, the menu opens, a link leads on and the start page of
-the project shows its heading, that a link of the menu closes it, also one to a part of the same page, and for
+the project shows its heading, that a link of the menu closes it, also one to a part of the same page, that the header with everything it can
+hold works with the keyboard and on a phone (`tests/planted/header.ts`), and for
 SvelteKit and Next.js what a form with every kind of field that has a first value holds when it is filled in early, sent or reset, or gets other
 values or options.
 
@@ -480,7 +485,7 @@ tells it to leave out `src/structure/` and `src/site.ts`, and a test wants that 
 | --- | --- |
 | `types.ts` | The type of the data; `tests/project-structure.test.ts` here holds its closed lists to those of the plan |
 | `addresses.ts` | The address of each page and entry, the same page in other languages, which pages the server makes for each request. `placesOf` stops at two pages with one address, and `requestedAddress` reads the path of a request, in which letters can be encoded |
-| `navigation.ts` | Header (seven entries at most), footer, choice of the language, the pages above and below. The way up to the start page is not shown yet, as its component is still to come |
+| `navigation.ts` | Header (seven entries at most, and the languages: up to three by name, for more of them one entry that leads to the list in the footer), footer, choice of the language, the pages above and below. The way up to the start page is not shown yet, as its component is still to come |
 | `words.ts` | The words of the interface in Polish, English and German; every other language gets the English ones with their `lang` and `dir` |
 | `view.ts` | Everything that a page shows, as plain data: title, frame, and for each block its title and the notice in its place. `blockStates` says of each closed kind of block whether it is built, and a test names those that are not |
 
@@ -490,8 +495,13 @@ the status 404 and the page in the language of its first part. A static host has
 and Next.js the address of a missing file gets it on a server, too. In Next.js `src/proxy.ts` gives the status, so a page that somebody adds in a folder of its own has to
 be named there.
 
-A block that is not built, or has no content yet, is a section with the id of the block and a `Notice` with `data-unfinished`: `no-content`, `not-built` or `unsupported`, with the id of its form in `data-form`.
-`nexora.project.json` holds the pages by their ids, types, access, addresses, blocks and forms, without a title. It is written from the plan and read by no route, so that a check can hold the built site to it (P7).
+A block that is not built, or has no content yet, is a section with the id of the block and a `Notice` with `data-unfinished`: `no-content`, `not-built` or `unsupported`, with the id of its form in `data-form`. `data-needs` names what a block does not work without, by the ids of the plan.
+`nexora.project.json` (version 2) holds the pages by their ids, types, access, addresses and blocks, each block with its form and its needs, and says whether a link
+has to lead to the page, all without a title. It is written from the plan and read by no route: the check `pages` of the project holds the built site to it.
+
+**The header** (`Header`) takes the name with the way home, a logo, the entries, one action and the languages. The entry of the page itself has `aria-current="page"`, the one above it
+`aria-current="true"`. Text in another language than the page has its own `lang` and `dir`. On a small screen a `<details>` opens the list, the languages and the action together, without a script. No page
+fills the logo and the action yet: they come with the client's files (P14) and with the way to the main outcome (P17).
 `tests/structure.test.ts`, `tests/view.test.ts` and `tests/pages.test.*` of a project try the functions with languages of their own, and every page of the site in its frame.
 
 **No other server** is needed for the checks `responsive` and `design`: the browser refuses what a page asks one for. A
@@ -509,29 +519,38 @@ once, also one that only the `<head>` or the styles of the start page bring. The
 before they are asked for, so a foreign script is not reported. That policy does not reach into a frame with a page of
 the site: there a foreign script is refused only when it is asked for, and goes unreported, as does what loads late.
 
+**The comparison with the plan** (`completenessOf`, `src/plan/completeness.ts`) is pure and imports only the plan's types and `src/knowledge/`. It reads what the check
+`pages` found and the plan, and no file of the project. A page in a language, a block, a form or a connection of the plan that is not there, another heading than the title of the plan, and a page
+that has to be linked and is not, are problems and end the run. A page or form that the plan does not have is a warning. What is there and open (`openIn`) keeps the
+status at `generated-with-warnings`. The title of the start page's introduction is a sentence of the client that no plan holds, so **no plan reaches `generated` yet**; P11 has to say where the
+comparison takes that sentence from.
+
 **A project counts as made** only when the install passed, the harness wrote a result with each of its checks exactly once,
-all of them passed, the exit code agrees, and no file was changed or left over (`files-changed`). A missing or malformed
+all of them passed, the site has what the plan asks for, the exit code agrees, and no file was changed or left over (`files-changed`). A missing or malformed
 result is a failure; the problem then says how the checks ended and has the last lines of their output. The details of a
 failed check are the last lines of its redacted log, or what the harness says where the check has no log or its last lines are
 longer than what is kept of it. They are redacted as one text, as a private key covers several lines. The engine follows no
-link in what the checks wrote, refuses a result of more than 256 KiB and keeps at most the last 256 KiB of each log. A result
+link in what the checks wrote, refuses a result of more than 16 MiB (that of a site with 492 page versions had 324 kB) and keeps at most the last 256 KiB of each log. A result
 does not contradict itself: its schema ties the status to the other fields.
 
 **The result** (`GenerationResultSchema`; `--format json`, and `result.json` next to the logs) holds a status, the plan's
 digest, the stack with the judgement of the hosting, the scaffold, the design, the place, the files, the commit, each check with
-its time, details and log, the names of the development secrets, the problem, warnings and limitations. `design` holds the
+its time, details and log, the number of unit tests, the findings of the check `project` by kind, the names of the development secrets, the problem, warnings and limitations.
+Six places say what the site has of its plan, each `null` until the comparison has run: `pages`, `capabilities` (with the kind of evidence for each), `integrations`, `assets`, `content` and `locales`.
+A limitation has an id of a closed list, what it means for the site, a severity, what becomes of it, the Part or Stage that builds it, and the ids of the plan that it is about. `design` holds the
 character, the client's main colour or `null`, and at most two notes on what became of that colour; without one the report says
 that the client has to approve the default colours. Its `schemaVersion` follows the policy of the plan contract (§2): a field added
 within a version does not raise it, and an older result without that field is refused with its path. The ids of the checks are a
-closed list, so a new check raises it, in this result and in that of the harness (`HarnessResultSchema`): both have version 2
-since the check `design`. The engine reads only the result of its own run. The statuses:
+closed list, so a new check raises it, in this result and in that of the harness (`HarnessResultSchema`): both have version 3
+since the check `pages`. The engine reads only the result of its own run. The statuses:
 
 | Status | Meaning | Exit code |
 | --- | --- | --- |
-| `generated`, `generated-with-warnings` | The project is in its place and every check passed | 0 |
+| `generated` | The project is in its place, every check passed, and nothing of the plan is open | 0 |
+| `generated-with-warnings` | The same, but something of the plan is there and still open, or there is a warning. The report names it | 0 |
 | `would-generate` | A dry run met nothing that stops it. No check has run | 0 |
 | `blocked` | The plan is blocked or its stack is refused. Nothing was written | 2 |
-| `failed` | Anything else: an invalid plan, a place that is taken, a failed check, a stop. No project was made | 1 |
+| `failed` | Anything else: an invalid plan, a place that is taken, a failed check, a page or block of the plan that is missing, a stop. No project was made | 1 |
 
 `nexora.project.json` (`ProjectMetadataSchema`) stands in the project and is committed: its name, languages, framework and
 scaffold with their versions, the ids of the stack, the digest of the plan and the engine version. Neither file holds the
@@ -782,7 +801,7 @@ A known limit: a file of more than the 16 MiB (16.8 MB) that `loadPlanFile` read
 | [0006](adr/0006-project-isolation.md) | Each generated project lives outside this checkout, with its own repository, environment and guard rails |
 | [0007](adr/0007-minimal-quality-harness.md) | One minimal quality harness, the same for all scaffolds, with a result a program can read |
 | [0008](adr/0008-design-system-of-a-project.md) | A design system in every generated project, made from two closed values of the plan, and components that take every visual value from it |
-| [0009](adr/0009-pages-of-a-generated-project.md) | The list of pages stands in the plan, enters a project as data, and is compared with the built site; what the engine cannot build is said (the list in the plan is built; the rest comes with later pull requests of Stage II Part III) |
+| [0009](adr/0009-pages-of-a-generated-project.md) | The list of pages stands in the plan, enters a project as data, and is compared with the built site; what the engine cannot build is said (built: the list, the pages in a project and the comparison; contents and functions come with later pull requests of Stage II Part III) |
 
 ## 4. Readiness model
 
@@ -804,8 +823,8 @@ A known limit: a file of more than the 16 MiB (16.8 MB) that `loadPlanFile` read
   after the development phase (`responsive-implementation` in the bundled catalog) wait for the generated
   `custom-feature-*` and `standard-pages` workflows.
 - New framework for generated projects → its folders in `templates/<id>/` (`files/`, and `static/` or `server/` or both), an
-  entry in `SCAFFOLDS` (`src/generator/scaffold.ts`), its part in the CI job `generated-projects` and its entry in
-  `.github/dependabot.yml`; tests ask for the last two. An example brief, or one in `tests/example-projects.ts`, for each variant.
+  entry in `SCAFFOLDS` (`src/generator/scaffold.ts`), its two parts in the CI job `generated-projects` and its entry in
+  `.github/dependabot.yml`; tests ask for the last two. An example brief, or one in `tests/example-briefs.ts`, for each variant.
 - Change of a template, of a package in it, or of `src/generator/design/` → a new `version` of each scaffold that uses it (`tests/scaffolds.test.ts` says how).
 - New client document → registry entry + reference from a workflow's `clientDocuments`.
 

@@ -40,6 +40,10 @@ the built site:
   host, also in pages that a server makes: on the built server `Astro.url` has the host `localhost`, unless
   `security.allowedDomains` in `astro.config.ts` names the host of the request. `Astro.site`, for a full address, needs
   `site` in `astro.config.ts`. If the site needs `security.allowedDomains`, list `127.0.0.1` there too, for this check.
+- It asks for every page that `nexora.project.json` names, in every language, and wants there the status 200, the language, a
+  title, one heading of the first level, each block of the page with its form and with what it needs, and a way to the page
+  from a start page where `linked` is `true`. A notice in the place of something that is not finished is no error, and
+  neither is a page that the list does not name: `.harness/result.json` holds both under `pages`.
 - It opens every page at 360, 768, 1024 and 1440 px. Nothing may be wider than the window, also where `overflow-x` hides
   it, and every page needs a viewport declaration, a title and a language. Each page is measured as it loads, and again
   with each part that opens by a click (`<details>`), such as the menu of a phone. The catalogue of the components is
@@ -57,8 +61,8 @@ the built site:
   and curve; another time comes from `src/design/`, as in `fade({ duration: "var(--transition-duration-page)" })`.
 
 The last two checks use the program file named in `HARNESS_BROWSER`, else the browser of `harness:browser`, else an
-installed Chrome or Edge. Without any browser they fail. A page that a server makes for each request is checked only when
-another page leads to it.
+installed Chrome or Edge. Without any browser they fail. They open a page that a server makes for each
+request only when another page leads to it.
 
 A page that is built in advance and sends its visitor on needs the status: `Astro.redirect("/en/", 301)`. Without it Astro
 shows a page of its own for two seconds first, which both checks read and find without a language and a design.
@@ -102,7 +106,7 @@ and its blocks. Header, footer, language switch, titles and the page for unknown
   so the site is not ready to go online before the last one is gone. `src/structure/view.ts` says which kinds of blocks are
   not built yet.
 - **To add, change or remove a page,** change it in `src/structure/pages.ts` and its entry in `nexora.project.json`, where
-  the pages of the site stand by their ids and addresses. Two pages with one address stop the build. A page or a title in a
+  the pages of the site stand by their ids and addresses, with their blocks; `npm run verify` says what does not agree. Two pages with one address stop the build. A page or a title in a
   language that is new also needs that language in `src/site.ts`.
 - **Pages without a link:** a page such as the basket or the search is opened by a control. Until that control is built no link
   leads to the page, and it opens by its address only. The page of a single entry of a list comes with the entries.

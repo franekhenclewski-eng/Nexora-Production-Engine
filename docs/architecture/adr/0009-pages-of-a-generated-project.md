@@ -3,8 +3,8 @@
 - Status: Accepted (2026-12-27). Decided at the start of Stage II Part III. The list in the plan (decisions 1 and 2) is built with P3, which also
   corrected these two decisions where the work showed them wrong. Decision 3 is built with
   P6a (shared functions, words of the interface, after a trial of the routes) and P6b (data file, routes, renderers, refusal of a replaced file, pages in
-  `nexora.project.json`), except for the way up to the start page and the side column, and for the mark on the entry of a parent in the header. Decision 4 is not
-  built yet, and of decision 5 the notices are. The pull requests that build the rest are in
+  `nexora.project.json`), except for the way up to the start page and the side column; the mark on the entry of a parent came with the header of P10. Decision 4 is built with
+  P7, except for what waits for a later step (named there), and of decision 5 the notices and their place in the result are. The pull requests that build the rest are in
   [PART-III](../../roadmap/stage-2/PART-III.md#pull-request-sequence).
 
 ## Context
@@ -135,7 +135,8 @@ is that feature or capability.
   made by `slugify`, which holds only `a` to `z`, digits and hyphens. Tailwind reads the sources for words that could be a class, so `design.css` leaves out the
   files with words of the client; without that the title "Border 3" made a rule.
 - **Navigation:** the header has one level with at most seven entries, in the order of the list and only with pages that exist in the
-  language; the number is confirmed when the header is tried on a phone. On a site of one page
+  language; P10 tried seven on a phone and on wider screens. Up to three languages stand beside them by their own names; for more of them one entry leads to
+  the list in the footer. On a site of one page
   the parts of the start page come first. The footer names every page of the top level, also those that the header has no room for, and the report of
   the plan shows which these are. A page below another one is reached from the overview on its parent, from breadcrumbs and from a side column. The page itself is marked as the current
   one, and so is the entry of its parent. There is no value `secondary`, because the second level follows from `parent`.
@@ -149,7 +150,10 @@ is that feature or capability.
 ### 4. The plan is compared with the built site
 - The harness gets a ninth check, `pages`. It asks the built and running site for each expected address and language, and looks for the blocks and
   forms of the page by their ids. The expected list is in `nexora.project.json`, written from the plan and not read by the router. The result of the
-  harness holds what was found, and the engine compares that with the plan itself. The data file is never compared with itself.
+  harness holds what was found, and the engine compares that with the plan itself (`completenessOf`). The data file is never compared with itself: two titles
+  that changed places, and a page that both files of the project lack, are found only by the engine.
+- Each block names in `data-needs` what it does not work without, such as `newsletter-provider`: otherwise nobody could see in the built site that a
+  connection was taken out. These are ids of the plan, never a name of the client or a key.
 - **A form without an address:** the page shows a marked notice with the id of the form. The check takes it as the place of the form, with the state
   `needs-configuration`, never as a working form. With neither form nor notice the check fails. So that the form itself is proved, the matrix builds
   each static form a second time with the address of a local receiver and sends it.
@@ -170,7 +174,11 @@ is that feature or capability.
 | FAILED | `failed` | A planned page or route is missing, or a check failed. The project is not kept |
 | BLOCKED | `blocked` | The plan or its stack is refused. Nothing was written |
 
-  A limitation about something else, such as a hosting that is not chosen, does not change the status.
+  A limitation about something else, such as a hosting that is not chosen, does not change the status. A page or form that the plan does not have is a warning.
+  A heading that is not the title in the plan fails the run, because it shows that two pages were changed over.
+- **Not built with P7:** the second request with a session (P23a); the ids of the entries from the reader of the content, until which they are found by the
+  links to them (P16); the second build of a static form (P18); places for files, all of which count as missing (P14); the names of the variables of a connection,
+  with each step that builds one. Of the functions only the choice of the language has a test that is named as evidence.
 - The result and the result of the harness rise to version 3 once, together with the check. What the assignment (§5.2, §14) wants to know stands here:
 
 | Wanted | Place in the result |

@@ -16,8 +16,7 @@ export function Header({ name, home, logo, navigation, action, languages }: Head
       {navigation && <a href="#main" lang={navigation.lang} className={header.skip}><bdi dir={navigation.dir}>{navigation.skip}</bdi></a>}
       <div className={header.bar}>
         <NextLink href={home} className={header.name}>
-          {/* The file is shown as it is: next/image would refuse an SVG, which most logos are. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {/* The file is shown as it is: next/image would refuse an SVG, which most logos are (eslint.config.js). */}
           {logo ? <img src={logo.src} width={logo.width} height={logo.height} alt={name} className={header.logo} /> : <bdi>{name}</bdi>}
         </NextLink>
         {(navigation || action || languages) && (

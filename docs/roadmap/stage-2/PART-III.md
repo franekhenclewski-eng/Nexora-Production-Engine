@@ -6,7 +6,7 @@
 | Stage | [Stage II — Website Production Engine](../MASTER-ROADMAP.md#stage-ii--website-production-engine) |
 | Assigned | 2026-12-27, on the user's explicit instruction, to start after Part II has been closed and reported. "§18" and other numbers after "assignment" are those of that text |
 | Baseline | `main` at d7013cc, the merge of the last corrections of Part II (#43). The assessment read cdd7fc6 |
-| Status | In progress: assessed, the feature rules are split (P1 and P2, one pull request), the plan lists the pages (P3), and a project has all of them with titles, navigation and languages (P6a, P6b), with a notice in the place of each block. No content and no function is built yet |
+| Status | In progress: assessed, the feature rules are split (P1 and P2, one pull request), the plan lists the pages (P3), and a project has all of them with titles, navigation and languages (P6a, P6b), with a notice in the place of each block. Each run compares the built site with the plan and says what is open (P7), and the header can hold a logo, an action and the languages (P10). No content is built yet, and of the functions only the choice of the language |
 | Governed by | [`NEXORA-OP-1`](../../policy/OPERATING-POLICY.md); where this document and the policy conflict, the policy wins |
 
 ## Objective
@@ -70,15 +70,15 @@ The phases are those of the assignment.
 | --- | --- | --- | --- |
 | A | Assessment and architecture | P1 | Assessed; recorded in P1 |
 | B | Page model and generation contract | P2, P3, P5, P9, P12, P17, P25 | In progress: the feature rules are split (P2), and the plan lists the pages (P3) |
-| C | Routes, navigation, error pages | P6a, P6b, P10, P11 | In progress: addresses, languages and navigation (P6a), data file, routes, renderers and the page for unknown addresses (P6b). Open: the new `Header` (P10), the page for a request that fails in Next.js and Astro (P11) |
+| C | Routes, navigation, error pages | P6a, P6b, P10, P11 | In progress: addresses, languages and navigation (P6a), data file, routes, renderers and the page for unknown addresses (P6b). The new `Header` (P10). Open: the page for a request that fails in Next.js and Astro (P11) |
 | D | Content and composition, languages | P4, P5, P6a, P11, P15 | In progress: the components for the first pages (P4) and the second set of them (P15), the words of the interface (P6a) |
 | E | Assets | P13, P14, P24 | Planned |
 | F | Forms and interactive functions | P18, P19a | Planned |
 | G | Integrations | P19b, P20, P22b, P22c, P23b | Planned |
 | H | Website types, formats, modernization | P8, P9, P12, P16, P17, P21, P22a, P23a, P23b | Planned |
-| I | Place in the pipeline | P6b, P7, P14 | Planned |
-| J | Verification of pages and functions | P7, then every pull request | Planned |
-| K | Report of the generation | P7, then every pull request | Planned |
+| I | Place in the pipeline | P6b, P7, P14 | In progress: a run writes the pages (P6b) and compares them with the plan before the commit (P7). Open: content and files of the client (P14) |
+| J | Verification of pages and functions | P7, then every pull request | In progress: the check `pages`, the comparison with the plan and nine planted defects in each variant, ten with a server (P7) |
+| K | Report of the generation | P7, then every pull request | In progress: result of version 3 with the state of each page, function, connection, file, text and language (P7) |
 | L | Documents, matrix, final report and verdict | P1, every pull request, the closing change | Planned |
 
 ## Pull request sequence
@@ -181,10 +181,10 @@ merge.
 | P5 | Languages of the site | P3 | C | Planned |
 | P6a | Shared page functions and dictionaries | P3 | C | In progress |
 | P6b | Pages, routes and navigation in a project | P4, P6a | C | In progress |
-| P7 | Check `pages`, status and result, six jobs in CI | P6b | D | Planned |
+| P7 | Check `pages`, status and result, six jobs in CI | P6b | D | In progress |
 | P8 | Restricted sites in the plan | P5, P6b | D | Planned |
 | P9 | Selling, booking and media recognized | P8 | E | Planned |
-| P10 | `Header` with logo, action and languages | P4, P6b | D | Planned |
+| P10 | `Header` with logo, action and languages | P4, P6b | D | In progress |
 | P11 | Content model | P7 | E | Planned |
 | P12 | Ordinary pages and legal pages | P9 | F | Planned |
 | P13 | Policy check for content folders | P11 | G | Planned |
@@ -273,8 +273,7 @@ corrections of Part II, against cdd7fc6. Those corrections are on `main` since d
 | Ordinary page by default, tried again on the present rules | 390 of 922 bespoke texts became pages, 267 of 5,618 tests failed | 390 of 922, and 266 of 5,625 tests failed. The one less is the policy check, which had failed only because the copy had no `README.md`. The golden plans still do not notice |
 | Components, and forms, frames or pictures in them | 17, none | 17, none |
 
-Not measured again: the time in CI. The trial of the catalogue in CI now looks at more tables and one width more. P7 measures the
-time.
+Not measured again: the time in CI. The trial of the catalogue in CI now looks at more tables and one width more. The times that P7 measured are in §1.10.
 
 ### 1.1 Starting point
 
@@ -362,6 +361,16 @@ P15 built `Table`, `Choices`, `FileField`, `Breadcrumbs` and `Pagination`. None 
 - `Pagination` gets every address from the page, so a list of many thousand pages hands over as many entries. Which address a page has is
   decided with the collections (P16).
 
+P10 built the new `Header`: a logo in the place of the name, the entries, up to three languages by their own names, and one action. More than three languages would not
+fit into a line of a phone, so one entry leads to the whole list in the footer. The entry of the page itself and the one above it are marked, and
+a title in another language has its own `lang` and `dir`. On a small screen one button opens entries, languages and action, without a script. What is left:
+
+- The pages fill the entries and the languages. **No page has a logo or an action yet:** the logo comes with the client's files (P14), the action with the way to
+  the main outcome (P17). Until then only the catalogue and the trial in the browser show them.
+- With six or more entries the list takes a row of its own below the languages and the action, but comes before them in the HTML. A visitor with the keyboard therefore
+  reaches the lower row first.
+- A long name in one word breaks on a phone at any letter and without a hyphen, because a name has no language.
+
 | Component | Needed by |
 | --- | --- |
 | `Figure` with a picture and a look for a missing one | Bakery, restaurant, portfolio, both shops, clinic, blog; almost every trade |
@@ -399,7 +408,7 @@ said in the document of the format that asks for one.
 | Split of the feature rules (078) | IMPLEMENT IN THIS PART | Done in P2, without a difference (§1, "Comparison after the closing") |
 | List of pages, agreement, version (085) | IMPLEMENT IN THIS PART | No field in `ProjectPlanSchema`: P3 |
 | Pages, routes, navigation, error pages | IMPLEMENT IN THIS PART | §1.1: P6a, P6b, P10, P11 |
-| Status, result version 3, check `pages`, pages in the metadata | IMPLEMENT IN THIS PART | `generate.ts`, `result.ts`: P6b, P7 |
+| Status, result version 3, check `pages`, pages in the metadata | IMPLEMENT IN THIS PART | Done in P6b and P7 (§1.10); later steps fill the places that are empty today |
 | Languages, restricted sites, selling, booking, media, ordinary and legal pages, formats, collections, main outcome (045, 149 to 153, 155 to 158) | IMPLEMENT IN THIS PART | Each still shows in trial plans: P5, P8, P9, P12, P16, P17 |
 | Content model, dictionaries, missing facts | IMPLEMENT IN THIS PART | The pages of a project have no content yet: P6a, P11 |
 | Client content, logo, pictures, font | IMPLEMENT IN THIS PART | `generate` takes only a plan: P13, P14, P24 |
@@ -412,7 +421,7 @@ said in the document of the format that asks for one.
 | Old pages and redirect data | IMPLEMENT IN THIS PART | Only an address in the brief: P21 |
 | Further components, brand material (154, 159, 160) | IMPLEMENT IN THIS PART | 24,576 dark palettes tried, none unreadable: P4, P10, P15, P24 |
 | New example briefs | IMPLEMENT IN THIS PART | 13 drafts, planned; 42 of their 81 features are bespoke today, by reading 29 of these are ordinary pages or lists |
-| Time in CI | IMPLEMENT IN THIS PART | P7: six jobs in place of three and a budget of 12 minutes for each; P16: a sample of equal entries; several tabs side by side when a job comes near the budget |
+| Time in CI | IMPLEMENT IN THIS PART | Done in P7: six jobs in place of three and a budget of 12 minutes for each (measured on a computer here: §1.10); P16: a sample of equal entries; several tabs side by side when a job comes near the budget |
 | Test of the coverage of types, formats, trades and languages; own briefs for subscriptions, files after purchase, passes, several sellers | DEFER TO A NAMED LATER PART | Stage II Part IV. The question, dependency and pages of these kinds come here with planning tests (P9, §1.8) |
 | Charges that repeat, protected files after a purchase, validity of a pass, accounts and payouts of several sellers | DEFER TO A NAMED LATER PART | Stage III Part II; until then unsupported (§1.8). Each needs a store in production, a contract of the client with a provider, or both |
 | Bespoke functions; a forum of the site itself; a provider without an adapter; a link that fetches from the client's system by itself | DEFER TO A NAMED LATER PART | Stage III Part II, with the workflows of the plan (decision 5). Its exit criterion 1 already wants every workflow of a plan carried out; its scope names it since version 1.8 |
@@ -495,7 +504,7 @@ foundations need it. It is a purpose of the form contract and no new system, so 
 | Statements about providers and some about the frameworks come from general knowledge or documentation | Each is tried or read before its pull request builds on it (P6a, P11, P18, P20, P22b, P22c) |
 
 **Not verified:** the JSON import in the three builds (the data file of the pages is TypeScript and was tried); the second route on Vercel, Netlify and Cloudflare, above all the rewrites of Next.js together with its `proxy.ts`; forms of a static site against
-real services; `Header` with logo, action, languages and menu on a phone; redirects of a static SvelteKit site; the limits for files and old pages; whether the names of the drafts are free.
+real services; redirects of a static SvelteKit site; the limits for files and old pages; whether the names of the drafts are free.
 
 ### 1.8 Kinds of selling
 
@@ -531,6 +540,51 @@ so: the version switcher of `en-software-docs` is a list of links to the other v
 of `pl-gmina-urzad` and the school diary of `pl-szkola-podstawowa` are ways to another system; the live transmission of `pl-parafia` is an `Embed`. P3
 fixes this reading in its table, and the result of each project shows whether it holds.
 
+### 1.10 What P7 compares, and the measured times
+
+**Built.** The check `pages` of a project asks for every planned page in every language, also for one that no link leads to. The engine compares what it found with the
+plan itself, before the commit. The result of a run says for each page, function, connection, place for a file, text and language what its state is, and for each limitation its
+effect, its severity and what becomes of it. In a clone of each of the six variants nine defects are planted: a page is missing in the site, and another one also in
+`nexora.project.json`; an address is another one; a block, a form, a connection and a language are missing; two titles are changed over; nothing leads to a page. With a server
+the route for requests is missing, too. Each has to be reported exactly once.
+
+**Not built, and said so in the result:**
+
+- **No plan reaches `generated` yet.** Almost every block still shows a notice. And the title of the introduction of the start page is `null` in all 24 plans of the
+  example briefs and the drafts, because it is a sentence of the client; P11 has to say where the comparison takes it from.
+- The warning that restricted pages stand open to everybody is there, but no plan calls a page restricted before P8.
+- `assets` counts every place as missing (P14), and no plan has a block for media yet (P9). `content.open` of the harness is `null` until the content comes (P11).
+  No connection has names of variables, as none is built.
+- Of the functions only the choice of the language has a test that is named as evidence. Every other one says `not-tried`.
+- `responsive` and `design` open a page only when a link leads to it. The result of a payment, for one, is asked for and compared, but not measured.
+- The second request with a session (P23a), the second build of a static form (P18) and the ids of entries from the reader of the content (P16) come with those steps.
+
+**The time that the checks have** was 10 minutes for every site. It is now 10 minutes, 1.5 seconds more for each page in each language, and 10 seconds for each language.
+Measured with Astro and static files only, on a computer with 4 cores that was busy with other work; the load is the number of tasks that ran or waited:
+
+| Site | Load | Time of all checks | Limit |
+| --- | --- | --- | --- |
+| 26 page versions, 2 languages | 4.5 and 9.0 | 54 s and 66 s | 10 min 59 s |
+| 40 page versions, 20 languages | 8.4 | 3 min 1 s | 14 min 20 s |
+| 492 page versions, 3 languages | 6.8 and 12.3 | 8 min 16 s and 12 min 36 s | 22 min 48 s |
+
+On the large site `responsive` took 290 s, `design` 175 s and `pages` 1 s. Next.js and SvelteKit were not measured with a large site.
+
+**The six jobs** of `generated-projects`, each run once on the same computer, one after another. The time is that of `npm run check:projects` for the variant: every example project, the clone, and
+all trials in it. The policy check, the install and the browser come on top in CI. **Their time in CI is not known before the first push:**
+
+| Variant | Projects made | Time | Of it the clone with its trials |
+| --- | --- | --- | --- |
+| Astro, static | 5 | 5 min 41 s | 2 min 41 s |
+| Astro, server | 1 | 3 min 5 s | 2 min 16 s |
+| Next.js, static | 1 | 4 min 17 s | 3 min 12 s |
+| Next.js, server | 3, and one blocked plan | 7 min 14 s | 3 min 34 s |
+| SvelteKit, static | 1 | 3 min 11 s | 2 min 27 s |
+| SvelteKit, server | 1 | 4 min 37 s | 3 min 35 s |
+
+The load after each run was between 3.8 and 9.6. Every project ended as `generated-with-warnings`, every planted defect was reported exactly once, and the trial of the header passed
+in all six. The variant with the least room is Next.js with a server: a brief more for it takes about a minute here.
+
 ## 2. Findings register
 
 Numbered on from Part II (NX-AUD-167 and later). These are defects that the assessment found in what exists; 195, 196, 198 and 199 were found by the review of P3, 197 by the review of the words of the trades, 200 by the trial and the work of P6a. The points 149 to 161 stay in the
@@ -539,7 +593,7 @@ fixed.
 
 | ID | Finding | Class | Disposition |
 | --- | --- | --- | --- |
-| 167 | A project without the pages of its plan has the status `generated`: only warnings lower it, and the missing pages are a limitation | High, functional | Planned: P7 |
+| 167 | A project without the pages of its plan has the status `generated`: only warnings lower it, and the missing pages are a limitation | High, functional | Fixed in P7: a page, route, block, form or connection that is missing gives no project, and what is there and open gives `generated-with-warnings` (§1.10) |
 | 168 | `slugify` gives the same word for every title in Cyrillic, Arabic or Chinese, and the same 40 characters for two long titles, so addresses made from titles would collide without a notice | Medium, functional | Fixed in P3, P6a and P6b: in the plan `titleIds` gives each title an address of its own; in a project `placesOf` stops at two pages or entries with one address and names both. The routes call it since P6b |
 | 169 | In `renderScaffold` a generated file with the path of a template replaces it without a word | Low, reliability | Fixed in P6b: it is refused, and only four template files may be changed |
 | 170 | A plan of an older engine is refused with "expected object, received undefined" and without the advice to plan again, and the engine version did not rise when the field `design` was added | Low, functional | Fixed in P3: `verifyPlan` compares the version first, and it rose to 0.3.0 |
@@ -565,7 +619,7 @@ fixed.
 | 190 | The path check of a project accepts a name with an invisible character that turns the direction of the text (U+202E). Harmless while only the engine names files | Low, security | Planned: P14 |
 | 191 | The Next.js and Astro templates have a page for a missing address, but none for a request that fails (`error.tsx`, `500`); SvelteKit has one | Low, functional | Planned: P11 |
 | 192 | "Already generated from this plan" compares only the plan, so new content for the same plan would be taken for the same project | Low, functional | Planned: P14 |
-| 193 | A brief may have 200 features and 200 languages. The site of such a plan has more addresses than the check `links` follows (5,000), and its result can be larger than the engine reads (256 KiB). Nothing refuses it | Low, reliability | Fixed in P3: above 500 page versions the plan is `blocked` with the gap `site-size`. P7 measures whether 500 is the right number |
+| 193 | A brief may have 200 features and 200 languages. The site of such a plan has more addresses than the check `links` follows (5,000), and its result can be larger than the engine reads (256 KiB). Nothing refuses it | Low, reliability | Fixed in P3: above 500 page versions the plan is `blocked` with the gap `site-size`. P7 measured it and keeps 500: a site of 492 page versions in three languages passed every check, the time that the checks have now grows with the site, and the engine reads a result of up to 16 MiB (§1.10) |
 | 194 | A public school is asked either about children or about the duties of a public body, such as the accessibility statement, never about both: in the trade table "szkoła podstawowa" and "primary school" have only the topic of children, "public school" and "state school" only that of a public body | Medium, functional | Planned: P12 |
 | 195 | The rules mark a refused page as a wanted one: "No FAQ" and "Bez cennika" have `standardPage` and not `excluded`. Found by the review of P3 | Medium, functional | Planned: P12. Done in P3: the list, the report, the workflows and the questions leave such a page out (`isRefused`), also with an alternative beside it ("No shop, only a catalogue") or a word after it ("No prices on the site"); an alternative that names no known page is asked about, also behind a bespoke function ("No app, only by phone"). A list ("Not needed: shop, blog"), one page ("No video on the front page") and "We don't sell online yet" are refusals too. The mark of the feature is still wrong for an ordinary page; a refused bespoke function is `excluded` |
 | 196 | A wish about the whole site is marked as a page or a bespoke function: "Responsive design", "Fast loading", "Cookie banner", "Only guests with the password can see the site". Found by the review of P3 | Medium, functional | Planned: P12 for the mark, so that what every project has already is not called unsupported; P8 for the password; P16 for the wishes of a documentation, such as "Version switcher", which are still pages. Done in P3: the known wordings in Polish and English, also of what the site goes without ("No animations", "Bez reklam"), stand under "On every page" and are no pages |

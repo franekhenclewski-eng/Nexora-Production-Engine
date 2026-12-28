@@ -295,7 +295,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 ${FOUND_IN}
 const { status, stdout, stderr } = spawnSync(process.execPath, ["harness/project.ts"], { encoding: "utf8" });
 const good = status === 0;
-mkdirSync(".harness");
+mkdirSync(".harness", { recursive: true });
 writeFileSync(".harness/project.log", stdout + stderr);
 const checks = ["project", "types", "lint", "test", "build", "links", "pages", "responsive", "design"].map((id) => ({ id, status: id === "project" && !good ? "failed" : "passed", durationMs: 1, details: [] }));
 writeFileSync(".harness/result.json", JSON.stringify({ schemaVersion: 3, status: good ? "passed" : "failed", startedAt: new Date().toISOString(), node: process.version, checks, pages: foundIn(".", readFileSync), findings: [], tests: null, open: null }));

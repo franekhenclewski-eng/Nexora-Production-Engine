@@ -30,6 +30,7 @@ import { completenessOf, FoundPagesSchema } from "../src/plan/completeness.js";
 import { DESIGN_CHARACTERS, SITE_RUNTIMES } from "../src/types.js";
 import type { ProjectPlan } from "../src/types.js";
 import { exampleBriefs, isChosen, isIn, VARIANTS } from "./example-briefs.js";
+import { checkHeader } from "./planted/header.js";
 import { expectedPages } from "./planted/pages/expected.js";
 import { defectsBrief, plantPages, RUN_PAGES } from "./planted/pages/plant.js";
 import { misreported, plant, RUN_DESIGN } from "./planted/trial.js";
@@ -1462,7 +1463,7 @@ function checkClone(project: string, clone: string, variant: string): string[] {
   if (wrong.length > 0) return wrong.map((problem) => `in a clone, ${problem}`);
   // Of each framework once: the runtime changes nothing in that test.
   const large = variant.endsWith(" static") ? checkLargeSite(clone, framework) : [];
-  const misbehaving = [...large, ...checkPlantedPages(clone, framework, runtime), ...checkTypes(clone, framework), ...checkInBrowser(clone, framework)];
+  const misbehaving = [...large, ...checkPlantedPages(clone, framework, runtime), ...checkTypes(clone, framework), ...checkInBrowser(clone, framework), ...checkHeader(clone, framework, run)];
   if (misbehaving.length > 0) return misbehaving.map((problem) => `in a clone, ${problem}`);
   if (variant === "astro static") {
     mkdirSync(join(clone, "dist/client"));
