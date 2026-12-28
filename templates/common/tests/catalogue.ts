@@ -42,6 +42,8 @@ export function catalogue(locale: string): Part[] {
   const most = [...items, { label: `${short} ${second}`, href: "#5", current: "true" }, { label: third, href: "#6" }];
   const price = (value: number): string => new Intl.NumberFormat(locale, { style: "currency", currency: "EUR" }).format(value);
   const digits = (value: number): string => new Intl.NumberFormat(locale).format(value);
+  /** A result in numbers, with a note that says what it counts. */
+  const result = (value: number, index: number): Part[] => [["Text", { look: "figure" }, [digits(value)]], ["Text", { look: "note" }, [months[index] ?? ""]]];
   const clock = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "numeric", timeZone: "UTC" });
   const hours = (from: number, to: number): string => clock.formatRange(Date.UTC(2026, 0, 1, from), Date.UTC(2026, 0, 1, to, 30));
 
@@ -96,7 +98,18 @@ export function catalogue(locale: string): Part[] {
                 ["Accordion", { title: long, open: true }, [["Stack", { gap: "tight" }, [["Text", {}, [long, " ", ["Link", { href: "#" }, [second]]]], ["Text", { look: "note" }, [third]]]]]],
                 ["Accordion", { title: word }, [word]],
               ]],
-              ["Grid", { columns: "compact" }, [7, 98.5, 1250, 1250000].map((value, index): Part => ["Stack", { gap: "tight" }, [["Text", { look: "figure" }, [new Intl.NumberFormat(locale).format(value)]], ["Text", { look: "note" }, [months[index] ?? ""]]]])],
+              // The last two beside a badge, in a row that leaves each as wide as its content.
+              ["Grid", { columns: "compact" }, [
+                ...[7, 98.5, 1250, 1250000].map((value, index): Part => ["Stack", { gap: "tight" }, result(value, index)]),
+                ...[7, 1250000].map((value, index): Part => ["Cluster", {}, [["Badge", {}, [third]], ["Stack", { gap: "tight" }, result(value, index)]]]),
+              ]],
+              // In a card, whose padding leaves a figure less room, and beside a button, where the grid is as wide as its content.
+              ["Grid", { columns: "compact" }, [
+                ["Card", { title: second, level: 3, href: "#" }, result(1250000, 0), [["Figure", { shape: "square" }, [picture]]]],
+                ["Card", { title: third, level: 3 }, result(38, 1)],
+                ["Card", { title: short, level: 3, href: "#", size: "compact" }, result(1250000, 2), [["Figure", { shape: "square" }, [picture]]]],
+              ]],
+              ["Cluster", {}, [["Grid", { columns: "compact" }, [1250, 1250000].map((value, index): Part => ["Stack", { gap: "tight" }, result(value, index)])], ["Link", { href: "#", look: "primary" }, [short]]]],
             ]],
           ]],
           ["Breadcrumbs", { label: short, items: items.slice(0, 2), current: { label: long } }],

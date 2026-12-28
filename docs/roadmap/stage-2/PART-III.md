@@ -339,15 +339,22 @@ A static Next.js site and a SvelteKit site with a server come from no example br
 
 ### 1.3 Components and their need
 
-What Part II did not build. The 17 of that Part keep the needs of [PART-II §1.3](PART-II.md#13-components-and-their-need).
-P4 built `Rows`, `Badge` and `Accordion` and the new looks of `Figure`, `Grid`, `Card` and `Text`. The assessment drafted the compact
-grid with two columns on a phone and four on a wide screen. It has as many as fit, from two to four: beside a side column, four fixed
-ones would be about 97 px wide at 768 px. On paper a closed `Accordion` shows its answer. The rule of Part II, that a word breaks from
-15 letters on, does not hold in a compact card: its line has about 118 px on a phone of 320 px and 138 px on one of 360 px. There a
-title has the size of the text, and it and a badge break from 10 letters on. A long Polish word such as "Personalizowane" still breaks
-at any letter at 320 px in Chrome, which does not know Polish, unless it has a soft hyphen. A large number is
-smaller where seven digits would have no room, and breaks only where it is longer than its place. With forced
-colours every list that opens, also the select and the menu of Part II, shows the arrow of the browser.
+What Part II did not build. The 17 of that Part keep the needs of [PART-II §1.3](PART-II.md#13-components-and-their-need). P4 built `Rows`,
+`Badge` and `Accordion` and the new looks of `Figure`, `Grid`, `Card` and `Text`. The assessment drafted the compact grid with two columns
+on a phone and four on a wide screen. It has as many as fit, from two to four: beside a side column, four fixed ones would be about 97 px
+wide at 768 px. On paper a closed `Accordion` shows its answer. The rule of Part II, that a word breaks from 15 letters on, does not hold in
+a compact card: its line has about 118 px on a phone of 320 px and 138 px on one of 360 px. There a title has the size of the text, and it
+and a badge break from 10 letters on. A long Polish word such as "Personalizowane" still breaks at any letter at 320 px in Chrome, which
+does not know Polish, unless it has a soft hyphen. A large number is smaller where seven digits would have no room, also inside a card in a
+compact grid, and breaks only where it is longer than its place. It is never smaller than 0.625rem, so in a card inside another one seven
+digits break on a phone of 320 px with text of 200 %. On such a phone a number in a card of the normal size or in a `Notice` is also smaller
+than the note below it, because its digits stay whole. With text of the usual size a number that stands directly, or in a `Stack` or
+`Cluster`, in one card is larger than its note at every width: for that, a compact grid with numbers in normal cards has one column on a
+phone of 320 px. In a further box with a padding of its own (a `Notice`, an `Accordion` or a second card in the card) it can be smaller than
+its note; no page is built so. In a row of things, such as beside a button in a `Cluster`, a compact grid with numbers has one column of
+8.5rem, or of as much more as the padding of a card in it takes, or less where there is no room for it. In a `Cluster` inside such a grid a
+number and its note are as wide as their content where a `Stack` or a list item of the `Cluster` holds them itself, and else 8.5rem wide.
+With forced colours every list that opens, also the select and the menu of Part II, shows the arrow of the browser.
 
 P15 built `Table`, `Choices`, `FileField`, `Breadcrumbs` and `Pagination`. None needs a script. What they leave to a page or to a later step:
 

@@ -8,10 +8,10 @@ import { topicTitle, type TopicId } from "../knowledge/pages.js";
 import { normalizeText } from "../knowledge/text.js";
 import type { BlockKind, Capability, NormalizedFeature, PageType, PlannedPage, RequirementGap, SiteSource } from "../types.js";
 import { asksForFunction, siteLanguages, thingsInLanguages } from "./features.js";
-import { isOffered, mayMeanSite, thingInLanguage, wordingOf, type Wording } from "./language-wishes.js";
+import { isOffered, mayMeanSite, saysOnSite, thingInLanguage, wordingOf, type Wording } from "./language-wishes.js";
 import { isElsewhereCode, LANGUAGE_NAMES, LIMITS_LANGUAGES, namesLanguage, ONLY_SITE, saysOnly, splitLanguages, splitLanguagesInside, tagOf, wantedInAnother, withoutSeveralLanguages, type LanguagesOfWish } from "./languages.js";
 import { languageOf, nameLanguages } from "./locale.js";
-import { plainWording } from "./plain-wording.js";
+import { plainWording, quotedWording } from "./plain-wording.js";
 import { lastClause, readWish, type Wish } from "./refused-wishes.js";
 
 interface PageWish extends Omit<LanguagesOfWish, "untranslated"> {
@@ -164,11 +164,17 @@ function limitsUnread(feature: NormalizedFeature, locales: readonly string[]): {
   const inLanguage = thingInLanguage(text);
   const lacking = inLanguage?.languages.filter((language) => !has(language)) ?? [];
   if (inLanguage !== undefined && lacking.length > 0 && !mayMeanSite(text)) {
-    const owner = HELD_ALONE.test(inLanguage.thing) ? "offer" : ownerOfLanguage(feature, inLanguage.thing, wordingOf(text));
+    const said = HELD_ALONE.test(inLanguage.thing) ? "offer" : ownerOfLanguage(feature, inLanguage.thing, wordingOf(text));
+    const owner = said === "offer" && saysOnSite(text) ? "unsure" : said;
     // Services may be given in a language, so the name of such a page says no more than "may".
     // Alone in brackets it counts only behind a page or a function, as it may be what these are about: "Blog (German)", "Wine (German)".
     if (inLanguage.bare ? owner === "site" : owner !== "offer") return { wanted: lacking, unsure: inLanguage.bare || owner === "unsure" || feature.standardPage, open: true };
   }
+  // "Menu PL i EN": several codes behind a known page, one of them that of the site, are hardly countries.
+  const [, page = "", both = ""] = CODES_LISTED.exec(said) ?? [];
+  const several: string[] = both.toLowerCase().match(/[a-z]{2}/g) ?? [];
+  const known = topicNamed(page);
+  if (several.some(has) && several.every(isLanguage) && !several.every(has) && known !== undefined && !IN_A_LANGUAGE.has(known)) return { wanted: several.filter((language) => !has(language)), unsure: true, open: true };
   // "Volunteering (PL)": without "only" codes count where all are of languages of the site: "Delivery (PL/DE)" names countries.
   const listed: string[] = CODES_BEHIND.exec(said)?.[1]?.toLowerCase().match(/[a-z]{2}/g) ?? [];
   return listed.length > 0 && listed.join() !== "uk" && listed.every(has) && !locales.every((locale) => listed.includes(languageOf(locale))) ? { wanted: listed } : undefined;
@@ -208,6 +214,7 @@ const BESIDE_LANGUAGE = /^(?:and|but|in|into|not|no|without|only|just|versions?|
 const clausesAsSaid = (said: string): string => normalizeText(said.replace(/[,;:()[\]\u2013\u2014]| - /g, " | ")).replace(/ {2,}/g, " ");
 /** Codes in brackets that end a wish, behind a word. */
 const CODES_BEHIND = /[^\s([] ?[([] ?([A-Z]{2}(?: ?[/,+&] ?[A-Z]{2}){0,30}) ?[)\]][.!]?$/u;
+const CODES_LISTED = /^(\S[^:(\u2013\u2014]{0,60}?)(?: ?[:(\u2013\u2014-] ?| )([A-Z]{2}(?:(?: ?[/,+&] ?| (?:and|i|oraz) )[A-Z]{2}){1,10})\)?$/u;
 const CODES_ANYWHERE = /(?<!\p{L})(?:(?:only|just|tylko|wyłącznie|jedynie) ([A-Z]{2})|([A-Z]{2})[ -](?:only|tylko))(?!\p{L})/u;
 
 /** The words of a wish that name its subject. */
@@ -286,7 +293,7 @@ export function pageLanguagesGap(pages: readonly PlannedPage[], features: readon
   const fewer = pages.filter(({ type, versions }) => type !== "entry" && versions.length < locales.length);
   const limited = fewer.map((page) => `${calledPage(page)} only in ${nameLanguages(page.versions.map(({ locale }) => locale))}`);
   const open = features.flatMap((feature, at) => {
-    const said = `"${plainWording(feature.source)}"`;
+    const said = `"${quotedWording(feature.source)}"`;
     const wish = pageWish(feature);
     if (wish === undefined) {
       const stated = siteLanguages([feature]);

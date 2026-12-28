@@ -4,7 +4,7 @@
  */
 import { NOT_NEEDED_LEAD, refusedThing, topicNamed } from "../../knowledge/page-wording.js";
 import { containsTerm, NEGATORS, normalizeText, remembered } from "../../knowledge/text.js";
-import { wantedInAnother } from "../languages.js";
+import { wantedInAnother, withLanguagesWritten } from "../languages.js";
 import {
   capabilityWords,
   CLAUSE_BREAK,
@@ -401,13 +401,34 @@ function isOneThing(thing: string): boolean {
  * "Online booking, no payments, nice to have", "No pets - welcome").
  */
 export function withoutHowMuch(feature: string): string {
-  const text = squeezed(feature);
-  const end = HOW_MUCH_WANTED.exec(text)?.index;
-  if (end === undefined || end === 0) return feature;
-  const before = text.slice(0, end);
-  const thing = ((TAKES_BACK.test(text.slice(end)) ? refusedAsWritten(before) : undefined) ?? notRequired(before.trim()))?.replace(END_MARKS, "");
+  const { before, thing } = takenBack(feature);
   return thing !== undefined && isOneThing(thing) ? thing : before;
 }
+/** A wish without the remark at its end, and what the clause before it says is not required and the remark takes back. */
+function takenBack(feature: string): { before: string; thing?: string } {
+  const text = squeezed(feature);
+  const end = HOW_MUCH_WANTED.exec(text)?.index;
+  if (end === undefined || end === 0) return { before: feature };
+  const before = text.slice(0, end);
+  const thing = ((TAKES_BACK.test(text.slice(end)) ? refusedAsWritten(before) : undefined) ?? notRequired(before.trim()))?.replace(END_MARKS, "");
+  return { before, ...(thing !== undefined && { thing }) };
+}
+/** Between the things of a list. What a thing goes with may be a function of its own as well: "Event calendar with ticket sales". */
+const BETWEEN_THINGS = /\s?[,;/&+]\s?(?:(?:and|or|i|oraz|lub)\s)?|\s(?:and|or|nor|plus|with|i|oraz|lub|albo|z|ze)\s/iu;
+/** What is no list: a detail of the thing, or a sentence about it ("Shop where registration"). */
+const TELLS_MORE = /[:.!?()\n|]|\s[-–—]\s|\s(?:where|which|whose|that|whether|as|so|while|because|even|gdzie|bo|kt[oó]r\p{L}*)\s/iu;
+/**
+ * Several things that are not required and welcome all the same ("FAQ and blog not required, but nice to have"). Read as it stands, the
+ * refusal takes some or all of them out of the plan (see isOneThing), so whoever makes the plan has to ask about those.
+ */
+export function welcomeThings(feature: string): { said: string; things: string[] } | undefined {
+  const { thing } = takenBack(feature);
+  if (thing === undefined || TELLS_MORE.test(thing) || SETS_AGAINST.test(normalizeText(thing))) return undefined;
+  const things = thing.split(BETWEEN_THINGS).map((one) => one.trim()).filter((one) => one !== "");
+  return things.length > 1 ? { said: thing, things } : undefined;
+}
+/** A wording without the end that says it is not required: no title has it. */
+export const withoutNotRequired = (wording: string): string => notRequired(wording) ?? wording;
 /** "No blog in Polish, only in English" wants the blog, in English: "blog, only in English". */
 function wantedInOneLanguage(feature: string): string {
   if (!NEGATED_START.test(feature)) return feature;
@@ -475,7 +496,7 @@ export function prepareFeature(feature: string): PreparedFeature {
   const hyphenated: boolean[] = [];
   const spans: NegatedSpan[][] = [];
   const isPlain = remembered(isPlainCapability);
-  const said = restated(feature, isPlain);
+  const said = restated(withLanguagesWritten(feature), isPlain);
   const raws = said.split(CLAUSE_BREAK);
   const folded = raws.map((raw) => normalizeText(raw).replace(/(?<![a-z0-9])e book/g, "ebook"));
   const normalized = folded.map((clause, index) => {

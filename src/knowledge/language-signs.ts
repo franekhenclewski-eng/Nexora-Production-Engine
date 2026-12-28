@@ -179,8 +179,8 @@ const WORDS: Readonly<Record<string, string>> = {
     "el la los las de del y para con una un por en nuestra nuestro nuestros nuestras sus su es a son mas que nuevo nueva sin se al como o tienda cliente " +
     "clientes empresa pagina sitio nosotros reservas oferta local simple " +
     "ropa carrito pago cuenta citas ventas familias fotografo panaderia peluqueria abogado abogados escuela bodas boda electricista " +
-    "fontanero jardinero pedido pedidos precios envios noticias socios clinica dental turistas idiomas version portal servicios contacto presupuesto presupuestos precio consultas llamadas solicitudes oficinas parejas huespedes viajeros empresas productos no " +
-    "casas turismo restaurante contactos horarios ofertas obras consulta habitaciones habitacion alojamiento alquiler opiniones trabajos novios invitados alumnos tarifas matriculas clases padres abogados coches muebles",
+    "fontanero jardinero pedido pedidos precios envios noticias socios clinica dental turistas idiomas version portal servicios contacto presupuesto presupuestos precio consultas llamadas solicitudes oficinas consultas aulas turisticas parejas huespedes viajeros empresas productos no " +
+    "casas turismo restaurante contactos horarios ofertas obras consulta equipo habitaciones habitacion alojamiento alquiler opiniones trabajos novios invitados alumnos tarifas matriculas clases padres abogados coches muebles",
   pt:
     "o a os as de do da dos das para com uma um por em no na nos nas nossa nosso nossos nossas mais que novo nova sem se ao ou loja cliente clientes empresa " +
     "pagina sobre oferta local " +
@@ -204,13 +204,13 @@ const WORDS: Readonly<Record<string, string>> = {
     "kozijn kozijnen woning woningen huis huizen huur verhuur makelaar zorg huisarts dieren dierenarts honden eten wijn vragen contactformulier openingstijden particulier broker planner " +
     "welkom verkopen kopen vakantie deze maar waar hij wij zij hun ons moet wordt worden elke aanbod aanvraag aanvragen kantoren gasten contactgegevens particulieren projecten",
   sv:
-    "och for med av till pa den det en ett vi var vara om fran inte mer ny nya kunder foretag oss i er eller utan alla hemsida by " +
+    "och for med av till pa den det en ett vi var vara om fran inte mer ny nya nytt kunder foretag oss i er eller utan alla hemsida by " +
     "bageri fotograf frisor kundvagn betalning priser bokning skola familjer tandlakare patienten",
   da:
     "og for med af til pa den det en et vi vores om fra ikke mere ny nye kunder virksomhed os i er eller uden alle hjemmeside by at have " +
     "bageri fotograf frisor indkøbskurv betaling bestilling skole priser familier tandlæge",
   no:
-    "og for med av til pa den det en et vi var vare om fra ikke mer ny nye kunder bedrift bedrifter oss i er eller uten alle nettside hjemmeside by " +
+    "og for med av til pa den det en et vi var vare om fra ikke mer ny nye nytt kunder bedrift bedrifter oss i er eller uten alle nettside hjemmeside by " +
     "bakeri fotograf frisor handlekurv betaling bestilling skole priser familier tannlege",
   fi:
     "ja on ei se myos seka tai kanssa meidan meista uusi uudet asiakas asiakkaat asiakkaille yritys yrityksen verkkosivut verkkokauppa sivusto yhteystiedot " +
@@ -244,7 +244,9 @@ const WORDS: Readonly<Record<string, string>> = {
     "ve icin bir ile bu da de sitesi musteri musteriler yeni daha olan hakkimizda iletisim urunler magaza " +
     "firin restoran sepet odeme randevu okul fiyatlar siparis aileler diller",
   id: "dan untuk yang dengan di dari kami atau adalah situs pelanggan tentang ke pada lebih baru",
-  ca: "i a per amb el la els les de del una un nostra nostre nostres mes que sense o botiga clients empresa sobre nosaltres oferta local simple",
+  ca: "i a per amb el la els les de del una un nostra nostre nostres mes que sense o botiga clients empresa sobre nosaltres oferta local simple preus habitacions activitats serveis",
+  gl: "o a os as de do da dos das para unha un por en no na nos nas mais que sen se ao ou dun dunha paxina noso nosa nosos nosas prezo prezos servizo servizos equipo mulleres concello avogado avogados sobre contacto reservas clientes empresa produtos vendas",
+  af: "die en van vir met ons op by uit na of nie ook meer nuwe webwerf pryse toeriste gastehuis bespreking besprekings gesinne bakkery kamers",
   sq: "dhe per me ne nje te tone jone klientet faqja dyqan rreth nesh",
   is: "og fyrir vid um okkar eda ekki nytt vefur vefsida vidskiptavinir hafa samband",
   ga: "agus le na an ar do suiomh custaimeiri faoi is",
@@ -269,9 +271,12 @@ const WORDS: Readonly<Record<string, string>> = {
   fa: "و در از به با برای را این که است ما یا تماس درباره",
   ur: "اور میں سے کے کی کا کو ہے ہمارے ہم یا پر لئے لیے",
   hi: "और के की का में से को है हमारे हम या पर लिए बारे",
-  mr: "आणि च्या आहे आमच्या आम्ही किंवा साठी मध्ये बद्दल",
+  mr: "आणि च्या आहे आमच्या आमच्याबद्दल आम्ही किंवा साठी मध्ये बद्दल",
   ne: "र को मा छ हाम्रो हामी वा लागि बारेमा",
 };
+
+/** Words that only their marks tell from one of another language: "mais" is Portuguese, and "vinos" Spanish. */
+const MARKED: ReadonlyMap<string, readonly string[]> = new Map(list("máis viño viños veciño veciños").map((word) => [word, ["gl"]]));
 
 /** How likely a brief is in a language, the likeliest first: it decides between two that have exactly the same signs. */
 const LIKELY = list("pl en de fr es it uk ru pt nl cs sk hu ro tr el sv da no fi bg hr sr sl lt lv et ar he fa hi ur bn zh ja ko vi th id ka hy sq mk");
@@ -280,6 +285,9 @@ const PLACE: ReadonlyMap<string, number> = new Map(LIKELY.map((language, at) => 
 export const likelihood = (language: string): number => PLACE.get(language) ?? LIKELY.length;
 /** A language that hardly any brief is in. Its neighbours have most of its signs, so it needs one that no likelier language has. */
 export const isRare = (language: string): boolean => !PLACE.has(language);
+
+/** Whether the tables hold words of a language, and not only its script or letters. */
+export const hasWords = (language: string): boolean => Object.hasOwn(WORDS, language);
 
 const LANGUAGES_OF_WORD: ReadonlyMap<string, readonly string[]> = (() => {
   const languages = new Map<string, string[]>();
@@ -344,6 +352,10 @@ export interface LanguageSign {
 
 const both = (first: readonly string[] | undefined, second: readonly string[]): readonly string[] => (first === undefined ? second : first.filter((language) => second.includes(language)));
 
+const LOAN_WORD = /^(?:café|résumé|fiancée?|soirée|matinée|entrée|protégée?|cliché|canapé|éclair|séance|coupé|exposé|communiqué|frappé)s?$|^(?:décor|née|purée|rosé|sauté|flambé|macramé)$/;
+/** Whether a word says nothing against a language that its signs do not name: a loan word ("café"). Any other one with that letter is of a language that writes it ("résidents"). */
+export const isLoan = (word: string): boolean => LOAN_WORD.test(word);
+
 /** The languages that a word (lower case) may be in, and whether its shape alone says so; undefined when it tells nothing. */
 function languagesOf(word: string): Pick<LanguageSign, "languages" | "shape"> | undefined {
   const script = SCRIPTS.find(([pattern]) => pattern.test(word))?.[1];
@@ -353,19 +365,17 @@ function languagesOf(word: string): Pick<LanguageSign, "languages" | "shape"> | 
     if (languages !== undefined) letters = both(letters, languages);
   }
   const plain = normalizeText(word);
-  const listed = LANGUAGES_OF_WORD.get(plain);
+  const listed = MARKED.get(word) ?? LANGUAGES_OF_WORD.get(plain);
   const known = listed ?? (plain.length >= LEAST_SHAPE && !LOANS.has(plain) ? SHAPES.find(([shape]) => shape.test(plain))?.[1] : undefined);
   if (known !== undefined) {
-    const agreed = both(letters, known);
+    // English and Polish have such a word without the mark only: "résidents" is none of "residents".
+    const agreed = both(letters ?? (word.includes(LOAN_LETTER) && !isLoan(word) ? LOAN_LETTER_LANGUAGES : undefined), known);
     if (agreed.length > 0) return { languages: agreed, shape: listed === undefined && letters === undefined };
   }
   if (letters !== undefined) return { languages: letters, shape: false };
   if (word.includes(LOAN_LETTER)) return { languages: LOAN_LETTER_LANGUAGES, shape: true };
   return /[^\P{L}a-z]/u.test(plain) ? { languages: [], shape: false } : undefined;
 }
-
-/** Whether a word says nothing against a language that its signs do not name: a loan word ("café"). */
-export const isLoan = (word: string): boolean => /^[a-zé]+$/.test(word) && word.includes(LOAN_LETTER);
 
 /** Where a new sentence or part begins, so that a capital there makes no name. */
 const PART = /[.!?:;()\n\u2013\u2014]| - /;

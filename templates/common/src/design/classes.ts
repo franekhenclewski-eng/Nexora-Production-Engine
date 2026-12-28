@@ -40,8 +40,7 @@ export const cluster = "flex flex-wrap items-center gap-x-6 gap-y-3";
 export const grid: Record<Columns, string> = {
   cards: "grid grid-cols-cards gap-6",
   halves: "grid grid-cols-1 gap-8 md:grid-cols-2 md:gap-12",
-  // A cell with a figure is asked how wide it is, for the size of that figure (tokens.css).
-  compact: "grid grid-cols-compact gap-4 *:has-[.text-figure]:@container",
+  compact: "grid grid-cols-compact gap-4 figures-by-place",
   side: "grid grid-cols-1 gap-8 md:grid-cols-side md:gap-12",
 };
 
@@ -55,6 +54,7 @@ export const card = {
     normal: `${cardRoot} [&>figure>figcaption]:px-6`,
     compact: `${cardRoot} [&>figure>figcaption]:px-2`,
   },
+  // For the size of a figure, design.css knows these two by their padding.
   body: {
     normal: "flex grow flex-col gap-2 p-6",
     compact: "flex grow flex-col gap-2 p-2",
@@ -206,8 +206,12 @@ export const header = {
   action: `${action} ${primary} max-md:grow max-md:group-has-[details]:w-full`,
 };
 
-/** "note" is also the hint of a field. A "figure" is torn between its digits only where its place is narrower than it, and one of seven has room in a compact grid. */
-export const text = { body: "max-w-prose", lead: "max-w-prose text-lg", note: "text-sm text-ink-muted", figure: "font-heading text-figure break-keep wrap-break-word" };
+/**
+ * "note" is also the hint of a field. A "figure" is torn between its digits only where its place is narrower than it. In a compact grid
+ * one of seven digits has room, also in a card or in a row of things there (design.css), except in a place so narrow that nobody could
+ * read it whole.
+ */
+export const text = { body: "max-w-prose", lead: "max-w-prose text-lg", note: "text-sm text-ink-muted", figure: "max-w-full font-heading text-figure break-keep wrap-break-word" };
 /** Stands in design.css: it is the look of elements that a CMS or a text file writes, which have no class of their own. */
 export const prose = "prose";
 /** "cropped" and "uncropped" stand in design.css, because they reach the picture inside a link or a <picture> too. */

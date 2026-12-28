@@ -32,6 +32,7 @@ import {
   siteLanguages,
   thingsInLanguages,
   STANDARD_PAGE_TERMS,
+  welcomeThings,
 } from "./features.js";
 import { FURTHER_LANGUAGES, LANGUAGE_NAMES, LANGUAGE_VERSIONS, languageCodes } from "./languages.js";
 
@@ -837,6 +838,12 @@ export function featurePartsGap(brief: readonly NormalizedFeature[]): Requiremen
       });
     });
   };
+  /** What is not required and welcome all the same, where the plan has nothing for it ("FAQ and blog not required, but nice to have"). */
+  const welcome = (written: string, { excluded }: NormalizedFeature): string[] =>
+    (welcomeThings(written.replace(LIST_MARK, ""))?.things ?? []).filter((thing) => {
+      const functions = normalizeFeatures([thing]).flatMap(({ capabilities }) => capabilities);
+      return functions.length > 0 ? functions.some((capability) => !all.includes(capability)) : (excluded === true || topicNamed(thing) !== undefined) && !isPlanned(thing);
+    });
   const found = features
     .filter((feature) => !isForStartPage(feature))
     .map(({ written, ...marked }) => {
@@ -847,8 +854,9 @@ export function featurePartsGap(brief: readonly NormalizedFeature[]): Requiremen
       // What is in several languages, where the plan has only the languages for it.
       const things = beside.length > 0 || isPageOfVersion({ ...marked, source: written }) ? [] : thingsInLanguages(feature).filter(({ capabilities }) => capabilities.length === 0).map((thing) => thing.source);
       const parts = [...beside, ...pages, ...functions, ...things].map((part) => part.trim().replace(/^(?:an?|the)\s+/i, ""));
-      const place = (part: string): number => feature.source.indexOf(part);
-      return { source: written, parts: [...new Set(parts)].filter((part) => (functions.includes(part) || !isPlanned(part)) && !refusesKnown(part)).sort((a, b) => place(a) - place(b)) };
+      const place = (part: string): number => (feature.source.includes(part) ? feature.source : written).indexOf(part);
+      const open = parts.filter((part) => (functions.includes(part) || !isPlanned(part)) && !refusesKnown(part));
+      return { source: written, refused: marked.excluded === true, parts: [...new Set([...open, ...welcome(written, marked)])].sort((a, b) => place(a) - place(b)) };
     })
     .filter(({ parts }) => parts.length > 0);
   if (found.length === 0) return undefined;
@@ -858,7 +866,7 @@ export function featurePartsGap(brief: readonly NormalizedFeature[]): Requiremen
     field: "features",
     severity: "important",
     question: `${list(found.map((entry) => `${quote(entry.source)} also names ${list(entry.parts.map(quote), ", ")}`))}, which no planned workflow builds: should it be built as a feature of its own?`,
-    assumption: `The plan does not include ${parts}: only the other part of the feature is planned. If it is wanted, it is listed as a separate feature and the plan is made again.`,
+    assumption: `The plan does not include ${parts}: ${found.every(({ refused }) => refused) ? "the brief says that it is not required" : "only the other part of the feature is planned"}. If it is wanted, it is listed as a separate feature and the plan is made again.`,
   };
 }
 

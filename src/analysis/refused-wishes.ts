@@ -5,7 +5,7 @@
 import { namedAlone, namesPartOfPage, namesRefusedPages, onlyRefuses, refusedThing, refusedTopics, refusesOnOnePage, saysHowNot, topicNamed } from "../knowledge/page-wording.js";
 import type { TopicId } from "../knowledge/pages.js";
 import { normalizeText } from "../knowledge/text.js";
-import { excludedCapabilities, normalizeFeatures, restated, withoutHowMuch } from "./features.js";
+import { excludedCapabilities, normalizeFeatures, restated, welcomeThings, withoutHowMuch } from "./features.js";
 
 /** Most wishes refuse nothing, and need no closer look. */
 const MAY_REFUSE = /(?<!\p{L})(?:no|not|without|bez|brak|nie|(?:do|does)n['’]?t|unnecessary|niepotrzebn\p{L}*|zbędn\p{L}*|zbedn\p{L}*|instead|rather|zamiast)(?!\p{L})/iu;
@@ -81,7 +81,7 @@ export function lastClause(wording: string): { before: string; clause: string } 
 const topicsRefusedBy = (clause: string): TopicId[] => (refusesOnOnePage(clause) ? [] : refusedTopics(clause));
 
 export function readWish(feature: string): Wish {
-  const source = withoutHowMuch(feature);
+  const source = welcomeThings(feature)?.said ?? withoutHowMuch(feature);
   const plain: Wish = { wanted: source, refuses: false, instead: false, topics: [], sure: true };
   if (!MAY_REFUSE.test(source)) return plain;
   const wording = restated(source);
