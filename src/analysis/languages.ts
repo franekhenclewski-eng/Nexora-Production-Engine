@@ -438,16 +438,18 @@ export const isElsewhereCode = (code: string): boolean => code === "uk" || code 
 const NEGATION = /^(?:not|nie)$/;
 /** Another language refused at the end by its name alone ("Prices only in English, no Polish"). */
 const NO_LANGUAGE_BEHIND = /[\s,;:(\u2013\u2014-](?:(?:and|but|i|a|ale) )?(?:no|without|bez) (\p{L}+)\)?$/iu;
+/** Read from the first of them alone, so that a long row of spaces inside a text is not read again from each. */
+const MARKS_AT_END = /(?<![\s,;:(\u2013\u2014-])[\s,;:(\u2013\u2014-]+$/u;
 function beforeRefusedLanguage(said: string): string | undefined {
   const found = NO_LANGUAGE_BEHIND.exec(said);
-  return found === null || tagOf(normalizeText(found[1] ?? "")) === undefined ? undefined : said.slice(0, found.index).replace(/[\s,;:(\u2013\u2014-]+$/u, "");
+  return found === null || tagOf(normalizeText(found[1] ?? "")) === undefined ? undefined : said.slice(0, found.index).replace(MARKS_AT_END, "");
 }
 /** Words that lead to the negation: "Blog, but not only in Polish". */
 const BEFORE_NEGATION = /^(?:but|and|ale|lecz|a|i)$/;
 
 /** A wish cut into its subject and what its end says about languages; undefined when it says nothing there. In the written form, as a title needs it. */
 export function splitLanguages(said: string): LanguagesOfWish | undefined {
-  const sides = said.split(/\s*[/|]\s*/).map(cutLanguages);
+  const sides = said.split(/[/|]/).map((side) => cutLanguages(side.trim()));
   // One page by its name in each language: "O nas (PL) / About us (EN)".
   if (sides.length > 1 && sides.every((side) => side !== undefined && side.negated === undefined && !side.untranslated && side.languages.length === 1)) {
     const each = sides.filter((side) => side !== undefined);
@@ -464,7 +466,7 @@ export function splitLanguages(said: string): LanguagesOfWish | undefined {
   return last !== undefined && refused?.negated === "refused" ? { ...last, wording: refused.wording, only: true, elsewhere: false } : last;
 }
 /** Where one clause of a wish ends: at a mark, or before the "and" of a refusal. */
-const CLAUSE_ENDS = /\s*[,;:(\n]|\s+[-–—]\s|\s+(?=(?:and|but|i|a|ale|lecz)\s+(?:no|not|bez|nie)\s)/giu;
+const CLAUSE_ENDS = /(?<!\s)(?:\s*[,;:(\n]|\s+[-–—](?=\s)|\s+(?=(?:and|but|i|a|ale|lecz)\s+(?:no|not|bez|nie)\s))/giu;
 /** More refusals than these behind one page are no list that a client writes, and a long text would take long to read. */
 const MAX_CLAUSES_BEHIND = 10;
 const REFUSES_BEHIND = /^[^\p{L}]*(?:[^,;:()\n]*\s)?(?:no|not|without|bez|brak|nie|unnecessary|niepotrzebn\p{L}*|zbędn\p{L}*|(?:do|does)n['’]?t)(?!\p{L})/iu;
@@ -522,7 +524,7 @@ function cutLanguages(said: string): LanguagesOfWish | undefined {
     if (BEFORE_NEGATION.test(before.at(-1) ?? "")) before.pop();
   }
   if (before.length === 0) return undefined;
-  const wording = said.slice(0, words[before.length]?.index ?? 0).replace(/[\s,;:(\u2013\u2014-]+$/u, "");
+  const wording = said.slice(0, words[before.length]?.index ?? 0).replace(MARKS_AT_END, "");
   const languages = [...new Set(phrase.split(" ").flatMap((word) => tagOf(word) ?? []))];
   const untranslated = languages.length === 0;
   const refuses = !untranslated && (/^(?:without|no|bez|brak) /.test(phrase) || (not && !saysOnly(phrase)));
@@ -591,8 +593,8 @@ const IN_LANGUAGES = /(?<![a-z])(?:in (?:both|two|three|several|many|\d+) langua
 export const givesSiteLanguages = (clause: string): boolean => (SITE_OF_PEOPLE.test(clause) && NAMES_LANGUAGE.test(clause)) || IN_LANGUAGES.test(clause);
 const SEVERAL_LANGUAGES =
   /(?<!\p{L})(?:(?:multi|bi)[ -]?lingual|multi[ -]language|(?:wielo|dwu)j[eę]zyczn\p{L}*|(?:in|w) (?:both|two|three|several|many|multiple|obu|dw[oó]ch|trzech|kilku|wielu|\d+) (?:languages|j[eę]zykach))(?!\p{L})/giu;
-const MARKS_BETWEEN = /\s*[,;:()\n]\s*|\s[-–—]\s/;
-const tidied = (text: string): string => text.replace(/\s+/g, " ").replace(/\s+(?=[,;:)])/g, "").trim();
+const MARKS_BETWEEN = /[,;:()\n]|\s[-–—]\s/;
+const tidied = (text: string): string => text.replace(/\s+/g, " ").replace(/ (?=[,;:)])/g, "").trim();
 /** A version of the site, or its texts, switch and controls as a whole ("Multilingual content for foreign patients"). */
 const OF_WHOLE_SITE =
   /(?<![a-z])(?:versions?|wersj[a-z]*|languages?|jezyk[a-z]*)(?![a-z])|^(?:content|texts?|information|navigation|interface|tresc|tresci|teksty?|informacje|nawigacja|interfejs)(?= (?:for|of|on|about|dla|na|w|o|strony|witryny)(?![a-z])|$)/;

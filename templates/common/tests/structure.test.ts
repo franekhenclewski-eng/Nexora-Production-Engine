@@ -116,6 +116,11 @@ describe("the navigation", () => {
     expect(hrefs(at(services, "en").below)).toEqual(["/en/services/roofs/"]);
   });
 
+  it("names the start page once where a page lies below it", () => {
+    const below = page("team", { parent: home.id });
+    expect(hrefs(navigationOf(structureOf([home, below]), placeIn(below, "pl"), "pl").trail)).toEqual(["/", "/team/"]);
+  });
+
   it("ends where the pages above a page lead round in a circle", () => {
     const [a, b] = [page("a", { parent: "b" }), page("b", { parent: "a" })];
     expect(hrefs(navigationOf(structureOf([home, a, b]), placeIn(a, "pl"), "pl").trail)).toEqual(["/", "/b/", "/a/"]);
@@ -174,6 +179,14 @@ describe("the navigation", () => {
     const header = (place: Page | null) => navigationOf(structure, place && placeIn(place, "pl"), "pl").header.map(({ href, label }) => [href, label.text]);
     for (const inside of [start, closed]) expect(header(inside)).toEqual([["/#offer", "offer pl"], ["/blog/", "blog pl"]]);
     for (const outside of [privacy, null]) expect(header(outside)).toEqual([["/blog/", "blog pl"]]);
+  });
+
+  it("keeps the other pages in the header of a site of one page that has more parts than places", () => {
+    const parts = Array.from({ length: MAX_HEADER_ENTRIES + 2 }, (_, at) => block(`part-${at}`, { titles: ALL.map((locale) => ({ locale, title: `Part ${at}` })) }));
+    const start = { ...home, blocks: parts };
+    const header = hrefs(navigationOf(structureOf([start, services, blog], { onePage: true }), placeIn(start, "pl"), "pl").header);
+    expect(header).toHaveLength(MAX_HEADER_ENTRIES);
+    expect([header[0], ...header.slice(-2)]).toEqual(["/#part-0", "/services/", "/blog/"]);
   });
 
   describe("of a site in one language", () => {

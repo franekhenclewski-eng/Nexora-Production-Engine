@@ -6,6 +6,8 @@
  */
 import { performance } from "node:perf_hooks";
 import { describe, expect, it } from "vitest";
+import { welcomeThings, withoutHowMuch } from "../src/analysis/features/refusals.js";
+import { namedInSeveralLanguages, splitLanguages, splitLanguagesInside, wantedInAnother } from "../src/analysis/languages.js";
 import { buildPlan } from "../src/index.js";
 import type { ProjectBrief } from "../src/index.js";
 
@@ -124,6 +126,31 @@ describe("planning time", () => {
     const [ordinary, long] = bestTimes(twenty("No prices on the website "), twenty(feature));
     // Each further " on website" or " to document" doubled the time: 30 of them took half a minute, and the row of spaces eleven seconds.
     expect(long).toBeLessThan(20 * ordinary + 500);
+  });
+
+  it.each<[string, (text: string) => unknown]>([
+    ["splitLanguages", splitLanguages],
+    ["splitLanguagesInside", splitLanguagesInside],
+    ["wantedInAnother", wantedInAnother],
+    ["namedInSeveralLanguages", (text) => namedInSeveralLanguages(text, () => false)],
+    ["withoutHowMuch", withoutHowMuch],
+    ["welcomeThings", welcomeThings],
+  ])("%s reads a long row of the same mark once", { timeout: 60_000 }, (_, read) => {
+    const best = (text: string): number =>
+      Math.min(...[1, 2, 3].map(() => {
+        const start = performance.now();
+        read(text);
+        return performance.now() - start;
+      }));
+    const slow = [" ", ", ", " - ", ". ", ": ", "( ", ") ", " / ", " and", "\n", " i"].flatMap((mark) =>
+      [["Prices", "x"], ["Prices", "only in English"], ["PL/EN", "no x"], ["Prices", "blog( not required, but nice to have"]].flatMap(([before = "", behind = ""]) => {
+        const text = (length: number): string => `${before}${mark.repeat(length / mark.length)}${behind}`;
+        // Four times the text. Where the row was read again from each of its marks, it took sixteen times as long.
+        const [short, long] = [best(text(10_000)), best(text(40_000))];
+        return long < 8 * short + 60 ? [] : [`${JSON.stringify(mark)} before "${behind}": ${Math.round(short)} and ${Math.round(long)} ms`];
+      }),
+    );
+    expect(slow).toEqual([]);
   });
 
   it("the largest list of ordinary features is planned within five seconds", () => {

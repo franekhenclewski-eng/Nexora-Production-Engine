@@ -237,8 +237,9 @@ function limits(feature: NormalizedFeature | undefined, locales: readonly string
 }
 
 /**
- * The languages of a page: all of the site, or those that every wish behind it limits it to. The start page and the legal
- * pages have all, whatever a wish says: every visitor needs them. `from`: the sources of the page and of its blocks.
+ * The languages of a page: all of the site, or, where every wish behind it has a limit, those of all the limits together ("Careers only
+ * in Polish" beside "Careers only in German" wants both). The start page and the legal pages have all, whatever a wish says: every
+ * visitor needs them. `from`: the sources of the page and of its blocks.
  */
 function pageLocales(type: PageType, from: readonly SiteSource[], features: readonly NormalizedFeature[], locales: readonly string[]): readonly string[] {
   if (type === "home" || type === "legal" || locales.length < 2) return locales;
