@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { wordingLanguages } from "../src/analysis/locale.js";
 import { readWish } from "../src/analysis/refused-wishes.js";
-import type { ProjectBrief } from "../src/brief/schema.js";
+import { validateBrief, type ProjectBrief } from "../src/brief/schema.js";
 import { loadBriefFile } from "../src/brief/load.js";
 import { buildPlan, ENGINE_VERSION, readPlan, renderPlanMarkdown } from "../src/index.js";
 import { slugify, titleIds } from "../src/knowledge/identifiers.js";
@@ -1162,6 +1162,15 @@ describe("readPlan refuses a site", () => {
     expect(problems(plan)).toMatch(/→ at site\./);
   });
 
+  it("with parents that go round, and names no page that only lies below them", () => {
+    const plan = example("en-outdoor");
+    page(plan, "booking").parent = "search";
+    page(plan, "search").parent = "booking";
+    page(plan, "privacy").parent = "booking";
+    const round = [...problems(plan).matchAll(/page "([^"]+)" lies below itself/g)].map(([, id]) => id);
+    expect(round.sort()).toEqual(["booking", "search"]);
+  });
+
   it("with a very long chain of parents, in a short time", () => {
     const plan = example("pl-bakery");
     const model = page(plan, "gallery");
@@ -1170,6 +1179,16 @@ describe("readPlan refuses a site", () => {
     expect(problems(plan)).toMatch(/page "p0" lies below itself/);
     expect(performance.now() - start).toBeLessThan(10_000);
   });
+});
+
+it("a language in capitals gives the pages of that language, and one with an underscore is refused by the brief", () => {
+  const read = (locale: string) =>
+    validateBrief({ project: { name: "Studio", purpose: "Company website", locales: [locale] }, goals: { primaryOutcome: "Enquiries" }, audience: { primary: "Clients" }, features: ["Gallery"] });
+  const brief = read("PL");
+  if (!brief.ok) throw new Error("the brief is refused");
+  const gallery = buildPlan(brief.brief).site.pages.find(({ id }) => id === "gallery");
+  expect(gallery?.versions).toEqual([{ locale: "pl", path: "galeria", title: "Galeria" }]);
+  expect(read("pl_PL").ok).toBe(false);
 });
 
 describe("a plan of another engine", () => {
