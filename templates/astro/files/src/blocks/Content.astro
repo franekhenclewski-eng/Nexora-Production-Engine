@@ -31,8 +31,8 @@ const { view } = Astro.props;
           )}
         </Stack>
       </Section>
-      {view.blocks.map(({ id, title, state, notice, form }) => (
-        <Section id={id}>
+      {view.blocks.map(({ id, title, state, notice, form, needs }) => (
+        <Section id={id} data-needs={needs}>
           <Stack>
             {title && <Heading level={2} lang={title.lang}><bdi>{title.text}</bdi></Heading>}
             <Notice data-unfinished={state} data-form={form}><p lang={view.wordsLang} dir={view.wordsDir}>{notice}</p></Notice>

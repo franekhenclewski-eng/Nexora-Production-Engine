@@ -8,7 +8,7 @@
   import type { LayoutProps } from "./$types";
 
   const { data, children }: LayoutProps = $props();
-  const { header, footer, languages, languagesId, words, wordsLang } = $derived(data.view);
+  const { header, footer, languages, languagesId, languagesNeeds, words, wordsLang } = $derived(data.view);
 </script>
 
 <Header {...header} />
@@ -30,7 +30,7 @@
       {/if}
       {#if languages.length > 0}
         <!-- Another language loads the whole page: only the server writes lang and dir. -->
-        <nav id={languagesId} aria-label={words.languages} lang={wordsLang} data-sveltekit-reload>
+        <nav id={languagesId} data-needs={languagesNeeds} aria-label={words.languages} lang={wordsLang} data-sveltekit-reload>
           <Cluster as="ul">
             {#each languages as { href, locale, name, dir, current } (locale)}
               <li><Link {href} hreflang={locale} lang={locale} {dir} aria-current={current ? "page" : undefined}>{name}</Link></li>

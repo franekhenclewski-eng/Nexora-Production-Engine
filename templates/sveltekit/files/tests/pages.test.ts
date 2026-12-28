@@ -56,7 +56,8 @@ describe("the frame of a page", () => {
   it("loads the whole page of another language, so that its lang and dir are right", () => {
     const { view } = dataFor("/");
     const reloads = elements(inFrame({ head: "", body: "" }, { view }), "nav").filter((nav) => "data-sveltekit-reload" in nav);
-    expect(reloads.map((nav) => nav["aria-label"])).toEqual(locales.length > 1 ? [view.words.languages] : []);
+    // Where the page has several, they stand in the header and in the footer.
+    expect(reloads.map((nav) => nav["aria-label"])).toEqual([...(view.header.languages ? [view.words.languages] : []), ...(locales.length > 1 ? [view.words.languages] : [])]);
   });
 });
 

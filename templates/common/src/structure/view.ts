@@ -2,7 +2,7 @@ import type { HeaderProps } from "../design/props.ts";
 import { defaultLocale, languageName, localePath, textDirection } from "../locales.ts";
 import { locales, name } from "../site.ts";
 import { localeAt, type Place } from "./addresses.ts";
-import { type Label, labelOf, type LanguageEntry, type NavigationEntry, navigationOf } from "./navigation.ts";
+import { type Label, labelOf, type LanguageEntry, MAX_HEADER_LANGUAGES, type NavigationEntry, navigationOf } from "./navigation.ts";
 import type { Block, BlockKind, Structure } from "./types.ts";
 import { type Words, wordsFor } from "./words.ts";
 
@@ -44,6 +44,8 @@ export interface BlockView {
   state: Unfinished;
   notice: string;
   form: string | null;
+  /** The ids of what it does not work without, for data-needs. */
+  needs: string | null;
 }
 
 /** What stands around every page. All of it is plain data, because a framework may send it to the browser. */
@@ -56,8 +58,9 @@ export interface Frame {
   footer: NavigationEntry[];
   /** Empty on a site in one language. */
   languages: LanguageEntry[];
-  /** The id of the block that the choice of the language is. */
+  /** The id of the block that the choice of the language is, and what that block needs, as in BlockView. */
   languagesId: string | undefined;
+  languagesNeeds: string | null;
   /** The language of the words is another one than that of the page where there are no words for that. */
   words: Words;
   wordsLang: string;
@@ -88,6 +91,7 @@ export interface NotFoundView extends Frame {
 export type View = PageView | NotFoundView;
 
 const titleOf = (text: string): string => `${text} – ${name}`;
+const idsOf = (needs: readonly string[] = []): string | null => (needs.length > 0 ? needs.join(" ") : null);
 
 /** The frame of a page. One that has a file of its own, and is not in pages.ts, gets it by its address, and nothing is marked in it. */
 export function frameOf(structure: Structure, at: Place | string, title: string): Frame {
@@ -95,6 +99,15 @@ export function frameOf(structure: Structure, at: Place | string, title: string)
   const locale = typeof at === "string" ? localeAt(at) : at.locale;
   const { lang, dir, words } = wordsFor(locale);
   const { header, footer, languages } = navigationOf(structure, place, locale);
+  const choice = structure.everywhere.find(({ kind }) => kind === "languages");
+  /** What an element says of its text: a language only where it is not that of the element around it, a direction only where it is not that of the page. */
+  const told = (own: string, around: string) => ({
+    ...(own !== around && { lang: own }),
+    ...(textDirection(own) !== textDirection(locale) && { dir: textDirection(own) }),
+  });
+  const named = languages.map((one) => ({ href: one.href, hreflang: one.locale, label: one.name, ...told(one.locale, lang), ...(one.current && { current: true }) }));
+  // The whole list stands in the footer.
+  const ways = languages.length <= MAX_HEADER_LANGUAGES ? named : choice ? [{ href: `#${choice.id}`, label: words.languages }] : [];
   return {
     locale,
     dir: textDirection(locale),
@@ -102,15 +115,22 @@ export function frameOf(structure: Structure, at: Place | string, title: string)
     header: {
       name,
       home: localePath(locale),
-      current: header.find(({ current }) => current === "page")?.href,
-      navigation:
-        header.length === 0
-          ? undefined
-          : { label: words.mainNavigation, menu: words.menu, skip: words.skip, items: header.map(({ href, label }) => ({ href, label: label.text })) },
+      ...(header.length > 0 && {
+        navigation: {
+          label: words.mainNavigation,
+          menu: words.menu,
+          skip: words.skip,
+          ...told(lang, locale),
+          items: header.map(({ href, label, current }) => ({ href, label: label.text, ...told(label.lang, lang), ...(current && { current }) })),
+        },
+      }),
+      // A page that exists in one language only has no other one to lead to.
+      ...(languages.length > 1 && ways.length > 0 && { languages: { label: words.languages, ...told(lang, locale), items: ways } }),
     },
     footer,
     languages,
-    languagesId: structure.everywhere.find(({ kind }) => kind === "languages")?.id,
+    languagesId: choice?.id,
+    languagesNeeds: idsOf(choice?.needs),
     words,
     wordsLang: lang,
     wordsDir: dir,
@@ -134,12 +154,12 @@ export function viewOf(structure: Structure, place: Place): PageView {
   };
 }
 
-function blockView({ id, kind, titles, form }: Block, locale: string, heading: Label, words: Words): BlockView {
+function blockView({ id, kind, titles, form, needs }: Block, locale: string, heading: Label, words: Words): BlockView {
   const label = titles.length === 0 ? null : labelOf(titles, locale, id);
   const state = blockStates[kind] === "built" ? "not-built" : blockStates[kind];
   const notice = state === "no-content" ? words.missingText : words.notBuilt;
   // Without a title of its own the notice has to say which part it stands for.
-  return { id, title: label?.text === heading.text ? null : label, state, notice: label ? notice : `${notice} (${id})`, form };
+  return { id, title: label?.text === heading.text ? null : label, state, notice: label ? notice : `${notice} (${id})`, form, needs: idsOf(needs) };
 }
 
 /**

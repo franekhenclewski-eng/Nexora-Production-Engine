@@ -262,16 +262,35 @@ const contract: [part: Exclude<Part, string>, html: string][] = [
     `<header class="header.root"><div class="header.bar"><a class="header.name" href="/"><bdi>N</bdi></a></div></header>`,
   ],
   [
-    ["Header", { name: "N", home: "/", current: "/b/", navigation: { label: "L", menu: "M", skip: "S", items: [{ href: "/a/", label: "A" }, { href: "/b/", label: "B" }] } }],
-    `<header class="header.root"><a class="header.skip" href="#main">S</a><div class="header.bar"><a class="header.name" href="/"><bdi>N</bdi></a>` +
-      `<nav aria-label="L" class="header.navigation"><details class="header.menu"><summary class="header.button">M</summary></details><ul class="header.items" role="list">` +
-      `<li><a class="header.item" href="/a/">A</a></li><li><a aria-current="page" class="header.item" href="/b/">B</a></li></ul></nav></div></header>`,
+    // The words of the navigation are in another language than the page, and one entry is in a third one.
+    ["Header", {
+      ...{ name: "N", home: "/", logo: { src: "/a.svg", width: 4, height: 3 }, action: { href: "/d/", label: "D", lang: "en", dir: "ltr" } },
+      navigation: {
+        ...{ label: "L", menu: "M", skip: "S", lang: "en", dir: "ltr" },
+        items: [{ href: "/a/", label: "A", lang: "ar" }, { href: "/b/", label: "B", current: "true" }, { href: "/c/", label: "C", lang: "uk", dir: "ltr", current: "page" }],
+      },
+      languages: { label: "W", lang: "en", dir: "ltr", items: [{ href: "/", label: "X", hreflang: "ar", lang: "ar", current: true }, { href: "/en/", label: "Y", hreflang: "en", dir: "ltr", current: false }] },
+    }],
+    `<header class="header.root"><a class="header.skip" href="#main" lang="en"><bdi dir="ltr">S</bdi></a><div class="header.bar"><a class="header.name" href="/"><img alt="N" class="header.logo" height="3" src="/a.svg" width="4"></a>` +
+      `<div class="header.rest"><nav aria-label="L" class="header.navigation" lang="en"><details class="header.menu"><summary class="header.button"><bdi dir="ltr">M</bdi></summary></details><ul class="header.items" role="list">` +
+      `<li><a class="header.item" href="/a/" lang="ar"><bdi>A</bdi></a></li><li><a aria-current="true" class="header.item" href="/b/"><bdi>B</bdi></a></li><li><a aria-current="page" class="header.item" href="/c/" lang="uk"><bdi dir="ltr">C</bdi></a></li></ul></nav>` +
+      `<div class="header.aside"><nav aria-label="W" class="header.languages" lang="en"><ul class="cluster" role="list"><li><a aria-current="page" class="header.language" href="/" hreflang="ar" lang="ar"><bdi>X</bdi></a></li><li><a class="header.language" href="/en/" hreflang="en"><bdi dir="ltr">Y</bdi></a></li></ul></nav>` +
+      `<a class="header.action" href="/d/" lang="en"><bdi dir="ltr">D</bdi></a></div></div></div></header>`,
   ],
   [
-    ["Header", { name: "N", home: "/", current: "/c/", navigation: { label: "L", menu: "M", skip: "S", items: [{ href: "/a/", label: "A" }] } }],
-    `<header class="header.root"><a class="header.skip" href="#main">S</a><div class="header.bar"><a class="header.name" href="/"><bdi>N</bdi></a>` +
-      `<nav aria-label="L" class="header.navigation"><details class="header.menu"><summary class="header.button">M</summary></details><ul class="header.items" role="list">` +
-      `<li><a class="header.item" href="/a/">A</a></li></ul></nav></div></header>`,
+    ["Header", { name: "N", home: "/", navigation: { label: "L", menu: "M", skip: "S", items: [{ href: "/a/", label: "A" }] } }],
+    `<header class="header.root"><a class="header.skip" href="#main"><bdi>S</bdi></a><div class="header.bar"><a class="header.name" href="/"><bdi>N</bdi></a>` +
+      `<div class="header.rest"><nav aria-label="L" class="header.navigation"><details class="header.menu"><summary class="header.button"><bdi>M</bdi></summary></details><ul class="header.items" role="list">` +
+      `<li><a class="header.item" href="/a/"><bdi>A</bdi></a></li></ul></nav></div></div></header>`,
+  ],
+  [
+    ["Header", { name: "N", home: "/", languages: { label: "W", items: [{ href: "#languages", label: "W" }] } }],
+    `<header class="header.root"><div class="header.bar"><a class="header.name" href="/"><bdi>N</bdi></a><div class="header.rest"><div class="header.aside">` +
+      `<nav aria-label="W" class="header.languages"><ul class="cluster" role="list"><li><a class="header.language" href="#languages"><bdi>W</bdi></a></li></ul></nav></div></div></div></header>`,
+  ],
+  [
+    ["Header", { name: "N", home: "/", action: { href: "/d/", label: "D" } }],
+    `<header class="header.root"><div class="header.bar"><a class="header.name" href="/"><bdi>N</bdi></a><div class="header.rest"><div class="header.aside"><a class="header.action" href="/d/"><bdi>D</bdi></a></div></div></div></header>`,
   ],
 ];
 
@@ -291,6 +310,8 @@ const texts: [name: string, write: (text: string) => Part][] = [
   ["the title of an accordion", (title) => ["Accordion", { title }]],
   ["the name of the site", (name) => ["Header", { name, home: "/" }]],
   ["a navigation", (text) => ["Header", { name: "N", home: "/", navigation: { label: text, menu: text, skip: text, items: [{ href: "/a/", label: text }] } }]],
+  ["the text of a logo", (name) => ["Header", { name, home: "/", logo: { src: "/a.svg", width: 4, height: 3 } }]],
+  ["the languages and the action of a header", (label) => ["Header", { name: "N", home: "/", languages: { label, items: [{ href: "/a/", label }] }, action: { href: "/b/", label } }]],
   ["an input", (text) => ["Input", { name: "n", label: text, hint: text, error: text, value: text }]],
   ["a textarea", (text) => ["Textarea", { name: "n", label: text, value: text }]],
   ["a select", (text) => ["Select", { name: "n", label: "L", options: [{ value: text, label: text }] }]],
@@ -314,7 +335,8 @@ function normal(html: string): string {
   const write = (node: DefaultTreeAdapterTypes.ChildNode): string => {
     if ("value" in node) return node.value.trim() === "" ? "" : escaped(node.value);
     if (!("tagName" in node)) return "";
-    const attributes = node.attrs.map(({ name, value }) => ` ${name}="${escaped(name === "class" ? (nameOf.get(value) ?? value) : value)}"`);
+    // "data-sveltekit-…" speaks to the router of one framework, and pages.test.ts of that one looks at it.
+    const attributes = node.attrs.filter(({ name }) => !name.startsWith("data-sveltekit-")).map(({ name, value }) => ` ${name}="${escaped(name === "class" ? (nameOf.get(value) ?? value) : value)}"`);
     return `<${node.tagName}${attributes.sort().join("")}>${node.childNodes.map(write).join("")}</${node.tagName}>`;
   };
   const { childNodes } = parseFragment(html, { onParseError: ({ code, startOffset }) => void (code === "duplicate-attribute" && twice.push(html.slice(0, startOffset))) });

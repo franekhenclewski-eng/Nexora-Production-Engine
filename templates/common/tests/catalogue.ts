@@ -34,13 +34,23 @@ export function catalogue(locale: string): Part[] {
   const code = `const months = [${months.map((month) => JSON.stringify(month)).join(", ")}];\n${JSON.stringify(short)}: 1,\n${word}();`;
   const items = months.slice(0, 5).map((label, index) => ({ label, href: `#${index}` }));
   const options = months.map((label, index) => ({ label, value: String(index) }));
+  const languages = { label: short, items: items.slice(0, 3).map((item, index) => ({ ...item, current: index === 1 })) };
+  const navigation = { label: short, menu: second, skip: third, items: items.map((item, index) => ({ ...item, ...(index === 1 ? { current: "page" } : {}) })) };
+  /** Seven entries, which is the most, one of them in several words. */
+  const most = [...items, { label: `${short} ${second}`, href: "#5", current: "true" }, { label: third, href: "#6" }];
   const price = (value: number): string => new Intl.NumberFormat(locale, { style: "currency", currency: "EUR" }).format(value);
   const digits = (value: number): string => new Intl.NumberFormat(locale).format(value);
   const clock = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "numeric", timeZone: "UTC" });
   const hours = (from: number, to: number): string => clock.formatRange(Date.UTC(2026, 0, 1, from), Date.UTC(2026, 0, 1, to, 30));
 
   return [
-    ["Header", { name, home: "#", current: "#1", navigation: { label: short, menu: second, skip: third, items } }],
+    ["Header", { name, home: "#", navigation }],
+    ["Header", { name, home: "#" }],
+    ["Header", { name, home: "#", logo: image(), navigation: { ...navigation, items: items.slice(0, 3) }, action: { label: short, href: "#" } }],
+    ["Header", { name: long, home: "#", navigation: { ...navigation, items: most }, languages, action: { label: long, href: "#" } }],
+    // A part of the page in the other direction. Of more than three languages, one entry leads to the whole list.
+    ["div", { dir: textDirection(locale) === "rtl" ? "ltr" : "rtl" }, [["Header", { name, home: "#", logo: image(6, 4.5), navigation: { ...navigation, items: most }, languages: { label: short, items: [{ label: second, href: "#" }] } }]]],
+    ["Header", { name: word, home: "#", languages, action: { label: second, href: "#" } }],
     [
       "main",
       { id: "main" },

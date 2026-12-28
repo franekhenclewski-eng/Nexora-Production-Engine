@@ -28,7 +28,7 @@ export function SiteDocument({ view, children }: { view: Frame; children: ReactN
                 </nav>
               )}
               {languages.length > 0 && (
-                <nav id={view.languagesId} aria-label={words.languages} lang={wordsLang}>
+                <nav id={view.languagesId} data-needs={view.languagesNeeds} aria-label={words.languages} lang={wordsLang}>
                   <Cluster as="ul">
                     {languages.map(({ href, locale, name, dir, current }) => (
                       <li key={locale}><Link href={href} hrefLang={locale} lang={locale} dir={dir} aria-current={current ? "page" : undefined}>{name}</Link></li>
