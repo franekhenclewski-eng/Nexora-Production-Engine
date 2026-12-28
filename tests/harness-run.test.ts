@@ -214,6 +214,13 @@ describe.skipIf(process.platform === "win32")("npm run verify, when it is stoppe
     expect(log()).toContain("asked");
   });
 
+  it("sees that npm is killed as soon as the first command runs, however late its watch starts", async () => {
+    // On a busy computer the thread of the watch came after the first commands, and took what npm had left for npm.
+    write({ "harness/watch.ts": readFileSync(join(folder, "harness/watch.ts"), "utf8").replace("const parent = ", "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3000);\nconst parent = ") });
+    await stopDuring("harness/project.ts", true, process.execPath, ["-e", starting(throughShell)], "SIGKILL");
+    expect(log()).toContain("asked");
+  });
+
   it.each([true, false])("ends itself when npm is killed while a page computes without end; its last message is read: %s", async (read) => {
     write({ "harness/links.ts": COMPUTING });
     const npm = start(throughShell, npmEnvironment);
