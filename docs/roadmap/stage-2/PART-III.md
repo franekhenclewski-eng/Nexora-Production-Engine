@@ -602,8 +602,8 @@ Measured with Astro and static files only, on a computer with 4 cores that was b
 | 40 page versions, 20 languages | 8.4 | 3 min 1 s | 14 min 20 s |
 | 492 page versions, 3 languages | 6.8 and 12.3 | 8 min 16 s and 12 min 36 s | 22 min 48 s |
 
-The CI of a project (`templates/common/.github/workflows/ci.yml`) gives its job 20 minutes, with the install and the browser in them. The checks alone may take longer from about
-400 page versions on, so the README of each project says that `timeout-minutes` has to be raised for such a site; the engine does not do it by itself.
+The CI of a project (`templates/common/.github/workflows/ci.yml`) has the same time as the engine: 10 minutes for the install and the browser, and the time of the checks for
+the planned pages (`ciMinutes`). It is 21 minutes for a small site. The README of each project says to raise it when the site grows far beyond its plan.
 
 On the large site `responsive` took 290 s, `design` 175 s and `pages` 1 s. Next.js and SvelteKit were not measured with a large site.
 These times are from before the fifth view of `responsive`, 320 px with text of 200 %, which makes that check longer by about a quarter (calculated, not measured).

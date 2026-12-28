@@ -2,7 +2,6 @@ import { randomBytes } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readTextFile } from "../input/text-file.js";
-import { pageVersions } from "../knowledge/pages.js";
 import { completenessOf, openIn, plannedCounts } from "../plan/completeness.js";
 import type { FoundPages } from "../plan/completeness.js";
 import { digestPlan, ENGINE_VERSION } from "../plan/identity.js";
@@ -12,6 +11,7 @@ import { firstOf, shorten } from "../report/markdown.js";
 import type { ProjectPlan } from "../types.js";
 import { designNotes } from "./design/characters.js";
 import { limitationsOf } from "./limitations.js";
+import { harnessLimit, INSTALL_LIMIT_MS } from "./limits.js";
 import { projectMetadata } from "./metadata.js";
 import { BEGINNING_LEFT_OUT, howItEnded, knownSecrets, redact } from "./project/child.js";
 import type { ChildResult, Env } from "./project/child.js";
@@ -27,9 +27,6 @@ import { PROJECT_NODE, SCAFFOLDS } from "./scaffold.js";
 import type { Scaffold } from "./scaffold.js";
 import { resolveStack } from "./stack.js";
 
-const INSTALL_LIMIT_MS = 10 * 60_000;
-/** The time that the checks of a project have: some of them open each page at each width, and the components in each language. */
-export const harnessLimit = ({ site, profile: { locales } }: ProjectPlan): number => 10 * 60_000 + 1500 * pageVersions(site) + 10_000 * locales.length;
 /** Largest result of the harness that is read: room for the largest site that a plan may have. */
 const MAX_HARNESS_RESULT_BYTES = 16 * 1024 * 1024;
 /** Longest detail in a result, which is printed: a line of a program can be as long as its whole output. */

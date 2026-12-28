@@ -441,7 +441,8 @@ a wide font (DejaVu Sans, on Linux where it is installed), as the machines of Gi
 before the push. Text with other fonts, such as all text of the character `editorial`, keeps them.
 
 The same few files change in every project (`src/generator/render.ts`): the name in `package.json` and `package-lock.json`, the
-name and languages in `src/site.ts`, `{{name}}` and `{{slug}}` in `README.md`; and only with pages that are not for everybody, the name of the variable for a
+name and languages in `src/site.ts`, `{{name}}` and `{{slug}}` in `README.md`, and in `.github/workflows/ci.yml` the minutes that the install and the checks
+of so many pages may take (`ciMinutes`); and only with pages that are not for everybody, the name of the variable for a
 trial (below) in `src/env.ts` and `.env.example`. The name is the client's text, so it reaches
 code only as a JSON string and the README only escaped. Every other file that the generator writes is new (`brand.css`, the favicon,
 `src/structure/pages.ts`, `nexora.project.json`), and a template with the path of one is refused. Three files have another name in the templates: `_gitignore`, `_npmrc`

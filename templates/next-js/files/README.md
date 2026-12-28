@@ -254,8 +254,7 @@ In `.env`, Next.js replaces `$NAME` by the value of the variable `NAME`. Write a
   through a branch and a pull request.
 - `.claude/settings.json` denies Claude Code destructive Git commands and reading `.env`.
 - `.github/workflows/ci.yml` runs `npm run verify` and, as a check that is not required, `npm audit` for every pull request.
-  A very large site, of about 400 pages counted in every language, can need more than the 20 minutes that it gives them: then
-  raise `timeout-minutes` of the job `verify`.
+  `timeout-minutes` of its job `verify` fits the pages that were planned. Raise it when the site has many more of them.
 - `.github/main-ruleset.json` protects `main` on GitHub. After the first push, import it once: **Settings > Rules >
   Rulesets > New ruleset > Import a ruleset**.
 

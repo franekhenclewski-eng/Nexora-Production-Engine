@@ -28,7 +28,7 @@ it a second time. It also creates folders and runs programs, while the planning 
   words, and they are written only as JSON into `src/structure/pages.ts`. Wishes, purpose, goals, audience, brand context and notes stay forbidden; a
   test holds every text of the example briefs to that (`tests/scaffolds.test.ts`).
 - A file that the generator writes and a template also holds is refused. The generator changes these template files and no other: `package.json`,
-  `package-lock.json`, `src/site.ts` and `README.md`, and since P8, in a project with pages that are not for everybody, `src/env.ts` and
+  `package-lock.json`, `src/site.ts`, `README.md` and `.github/workflows/ci.yml` (the minutes of its job), and since P8, in a project with pages that are not for everybody, `src/env.ts` and
   `.env.example`, which get the name of one variable.
 
 ## Consequences

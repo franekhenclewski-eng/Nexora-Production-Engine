@@ -15,7 +15,7 @@ import { EXIT_BLOCKED, EXIT_ERROR, EXIT_OK, main } from "../src/cli.js";
 import type * as Generate from "../src/generator/generate.js";
 import type * as Child from "../src/generator/project/child.js";
 import type * as Verify from "../src/plan/verify.js";
-import { harnessLimit } from "../src/generator/generate.js";
+import { ciMinutes, harnessLimit } from "../src/generator/limits.js";
 import { completenessIn, HARNESS_CHECKS, MAX_DETAILS, PROJECT_CHECKS } from "../src/generator/result.js";
 import type { HarnessResult } from "../src/generator/result.js";
 import type { FoundPages, GenerateOptions, GenerationResult, ProjectPlan } from "../src/index.js";
@@ -515,6 +515,9 @@ describe("what a made project has of its plan", RUNS, () => {
     // 10 minutes, 1.5 seconds for each version of a page and 10 seconds for each language; the start page is one more.
     expect(harnessLimit(planWith(4, ["en"]))).toBe(600_000 + 5 * 1500 + 10_000);
     expect(harnessLimit(planWith(4, ["en", "pl", "de"]))).toBe(600_000 + 15 * 1500 + 30_000);
+    // The project's own CI installs the packages in the same job: 10 minutes more, in whole minutes.
+    expect(ciMinutes(planWith(4, ["en"]))).toBe(21);
+    expect(ciMinutes(planWith(150, ["en", "pl", "de"]))).toBe(Math.ceil(20 + (151 * 3 * 1.5 + 30) / 60));
   });
 });
 
@@ -885,7 +888,7 @@ describe("nexora generate", RUNS, () => {
     expect(code).toBe(EXIT_OK);
     const result = GenerationResultSchema.parse(JSON.parse(stdout));
     expect(result.destination).toEqual({ path: join(root, SLUG), created: true });
-    expect(stderr).toMatch(/^Writing 18 files \.\.\.\nInstalling the packages \.\.\.\nChecking the project: .* \.\.\.\n$/);
+    expect(stderr).toMatch(/^Writing 19 files \.\.\.\nInstalling the packages \.\.\.\nChecking the project: .* \.\.\.\n$/);
     expect(listeners()).toBe(before);
   });
 

@@ -157,7 +157,7 @@ is that feature or capability.
   route, because every text of a component is a property without a default. Another language shows English, marked with `lang="en"` and its
   direction, until the client's content brings its words.
 - **Files:** a generated file that would replace a file of the templates is refused. The only exceptions stand in a closed list with a test:
-  `package.json`, `package-lock.json`, `src/site.ts` and `README.md`, in which the generator changes a marked place, and, only in a project with pages that are
+  `package.json`, `package-lock.json`, `src/site.ts`, `README.md` and `.github/workflows/ci.yml`, in which the generator changes a marked place, and, only in a project with pages that are
   not for everybody, `src/env.ts` and `.env.example`, which get the name of the variable that opens them for a trial. The templates hold no data file
   of pages, as they hold no `brand.css`, and the data that the engine writes counts in the digest of a scaffold.
 

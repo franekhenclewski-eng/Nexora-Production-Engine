@@ -189,7 +189,7 @@ describe("renderScaffold", () => {
     const own = testScaffold(join(base, "own"), { "src/page.txt": "own", "harness/behaviour.json": '{"own":true}', "nested/_gitignore": "kept", ".githooks.md": "" });
     const { files, frameworkVersion, variables } = renderScaffold(own, planOf());
     expect(files.map(({ path }) => path)).toEqual([
-      ".env.example", ".githooks.md", ".githooks/pre-commit", ".gitignore", ".npmrc", "README.md", "eslint.config.js", "harness/behaviour.json", "harness/run.js", "nested/_gitignore",
+      ".env.example", ".githooks.md", ".githooks/pre-commit", ".github/workflows/ci.yml", ".gitignore", ".npmrc", "README.md", "eslint.config.js", "harness/behaviour.json", "harness/run.js", "nested/_gitignore",
       "package-lock.json", "package.json", "public/favicon.svg", "public/robots.txt", "src/design/brand.css", "src/env.ts", "src/page.txt", "src/site.ts", "src/structure/pages.ts", "vendor/test-framework.tgz",
     ]);
     expect(files.filter(({ executable }) => executable).map(({ path }) => path)).toEqual([".githooks/pre-commit"]);
@@ -275,9 +275,9 @@ describe("renderScaffold", () => {
       const files = new Map(renderScaffold(own, plan).files.map(({ path, content }) => [path, Buffer.from(content)]));
       return [...stored].filter(([path, content]) => files.get(path)?.equals(content) !== true).map(([path]) => path).sort();
     };
-    expect(changedBy(planOf({ name: "Studio Nord" }))).toEqual(["README.md", "package-lock.json", "package.json", "src/site.ts"]);
+    expect(changedBy(planOf({ name: "Studio Nord" }))).toEqual([".github/workflows/ci.yml", "README.md", "package-lock.json", "package.json", "src/site.ts"]);
     const withClosedPages = changedBy(planOf({ name: "Studio Nord", features: ["Member login"] }));
-    expect(withClosedPages).toEqual([".env.example", "README.md", "package-lock.json", "package.json", "src/env.ts", "src/site.ts"]);
+    expect(withClosedPages).toEqual([".env.example", ".github/workflows/ci.yml", "README.md", "package-lock.json", "package.json", "src/env.ts", "src/site.ts"]);
     for (const [document, start] of [
       ["architecture/adr/0005-project-generator.md", "The generator changes "],
       ["architecture/adr/0009-pages-of-a-generated-project.md", "The only exceptions stand in a closed list with a test"],

@@ -92,6 +92,7 @@ export const COMMON_FILES: Readonly<Record<string, string | Buffer>> = {
   "_eslint.config.js": "export default [];\n",
   ".env.example": "# Copy to .env\n#   IN_A_COMMENT=\nCONTENT_KEY=\n",
   ".githooks/pre-commit": "#!/bin/sh\nexit 1\n",
+  ".github/workflows/ci.yml": "jobs:\n  verify:\n    timeout-minutes: 20\n",
   "README.md": "# {{name}}\n\nProject id: {{slug}}. Again: {{name}}\n",
   "package.json": JSON.stringify(manifest),
   "package-lock.json": JSON.stringify({

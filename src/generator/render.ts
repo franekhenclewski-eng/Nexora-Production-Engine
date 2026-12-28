@@ -4,6 +4,7 @@ import { inline } from "../report/markdown.js";
 import type { DesignDirection, ProjectPlan } from "../types.js";
 import { CHARACTERS, paletteOf, textSizes } from "./design/characters.js";
 import { shadeForTabs } from "./design/palette.js";
+import { ciMinutes } from "./limits.js";
 import type { Scaffold } from "./scaffold.js";
 import { STRUCTURE_FILE, structureFile } from "./structure.js";
 
@@ -31,7 +32,7 @@ interface Manifest {
 }
 
 /** The only template files that the generator changes. Every other file it writes itself, and none of those may be in a template. */
-type ChangedFile = "package.json" | "package-lock.json" | "src/site.ts" | "src/env.ts" | ".env.example" | "README.md";
+type ChangedFile = "package.json" | "package-lock.json" | "src/site.ts" | "src/env.ts" | ".env.example" | ".github/workflows/ci.yml" | "README.md";
 
 const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 
@@ -134,6 +135,9 @@ export function renderScaffold(scaffold: Scaffold, plan: ProjectPlan): RenderedS
     change("src/env.ts", withOptional(read("src/env.ts"), [TRIAL.variable]));
     change(".env.example", `${read(".env.example").trimEnd()}\n${TRIAL_EXAMPLE}`);
   }
+  // The checks of a large site take longer than those of a small one.
+  const workflow = ".github/workflows/ci.yml";
+  change(workflow, replaceOnce(read(workflow), "timeout-minutes: 20", `timeout-minutes: ${ciMinutes(plan)}`));
   add(BRAND_FILE, brandCss(design));
   add(`${scaffold.publicFolder}/favicon.svg`, faviconSvg(design));
   add(STRUCTURE_FILE, structureFile(plan));

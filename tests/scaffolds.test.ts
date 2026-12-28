@@ -21,6 +21,7 @@ import { parse } from "yaml";
 import { projectMetadata } from "../src/generator/metadata.js";
 import { findProgram } from "../src/generator/project/child.js";
 import { projectPaths } from "../src/generator/project/workspace.js";
+import { ciMinutes } from "../src/generator/limits.js";
 import { BRAND_FILE, brandCss, faviconSvg, renderScaffold, templateFiles, TRIAL } from "../src/generator/render.js";
 import type { RenderedFile } from "../src/generator/render.js";
 import { PROJECT_NODE, SCAFFOLDS } from "../src/generator/scaffold.js";
@@ -145,6 +146,10 @@ function checkFiles(plan: ProjectPlan, scaffold: Scaffold): RenderedFile[] {
   const expectedVariables = plan.site.pages.some(({ access }) => access !== "public") ? [TRIAL.variable] : [];
   expect(variables).toEqual(expectedVariables);
   expect(read("src/env.ts").includes(TRIAL.variable)).toBe(expectedVariables.length > 0);
+
+  // The project's own CI has the time that the engine gives the install and the checks.
+  const { jobs } = parse(read(".github/workflows/ci.yml")) as { jobs: Record<string, { "timeout-minutes": number }> };
+  expect(jobs["verify"]?.["timeout-minutes"]).toBe(ciMinutes(plan));
 
   // The packages: the lockfile was made from this package.json, and the versions are exact.
   const { slug, name } = plan.project;
@@ -279,7 +284,7 @@ describe("the files of a project", { timeout: 60_000 }, () => {
     });
   });
 
-  it("say what the first page that is not for everybody needs, in the words of their own src/env.ts, and what a very large site needs in CI", () => {
+  it("say what the first page that is not for everybody needs, in the words of their own src/env.ts, and what a site that grows needs in CI", () => {
     for (const scaffold of SCAFFOLDS) {
       const { files } = renderScaffold(scaffold, buildPlan(exampleBriefs()[0]?.brief ?? expect.fail()));
       const textOf = (path: string): string => String(files.find((file) => file.path === path)?.content ?? "").replace(/\s+/g, " ");
@@ -287,7 +292,7 @@ describe("the files of a project", { timeout: 60_000 }, () => {
       const declared = env.includes("defineEnvVars") ? "`OPEN_CLOSED_PAGES: { schema: optional }` in `src/env.ts`" : "`OPEN_CLOSED_PAGES` in the list `optionalEnv` of `src/env.ts`";
       expect(readme, scaffold.id).toContain("`OPEN_CLOSED_PAGES=` in `.env.example`");
       expect(readme, scaffold.id).toContain(declared);
-      expect(readme, scaffold.id).toContain("raise `timeout-minutes` of the job `verify`");
+      expect(readme, scaffold.id).toContain("`timeout-minutes` of its job `verify` fits the pages that were planned. Raise it");
     }
   });
 
