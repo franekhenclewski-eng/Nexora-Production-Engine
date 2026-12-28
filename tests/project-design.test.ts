@@ -196,10 +196,40 @@ describe("the looks of the components", async () => {
     const apart = /^(?:field\.checkbox|choices\.radio|header\.skip)$/;
     const found = looksOf({ ...classes }).filter(([name, look]) => !apart.test(name) && look.includes("text-on-primary"));
     expect(found.map(([name]) => name).sort()).toEqual(["button.primary", "pagination.page", "section.brand"]);
+    // Each in the state in which it is light. The main button is light unless it is disabled.
+    const states: Record<string, string> = { "button.primary": "not-disabled:", "pagination.page": "aria-[current]:", "section.brand": "" };
     for (const [name, look] of found) {
-      const paper = look.split(" ").filter((css) => css.startsWith("print:")).map((css) => css.slice(css.lastIndexOf(":") + 1));
-      expect(paper, name).toEqual(expect.arrayContaining(["bg-surface", "text-ink"]));
+      const own = look.split(" ");
+      const state = states[name] ?? "";
+      expect(own, name).toEqual(expect.arrayContaining([`print:${state}bg-surface`, `print:${state}text-ink`]));
+      expect(own.filter((css) => css.endsWith("text-on-primary")), name).toEqual([`${name === "button.primary" ? "" : state}text-on-primary`]);
     }
+    expect(found.find(([name]) => name === "button.primary")?.[1].split(" ")).toContain("disabled:text-ink-muted");
+  });
+
+  // What it looks like is measured by `npm run check:projects`, in the fonts of one machine.
+  it("give a figure of seven digits room on the narrowest phone with large text, in every numbering system, and let a longer one break", () => {
+    const { text, grid } = classes as { text: Record<string, string>; grid: Record<string, string> };
+    expect(text["figure"]?.split(" ")).toEqual(expect.arrayContaining(["text-figure", "break-keep", "wrap-break-word"]));
+    // Without it the figure would go by the width of the window, and not of its cell.
+    expect(grid["compact"]?.split(" ")).toContain("*:has-[.text-figure]:@container");
+    const css = readFileSync(join(ROOT, "templates/common/src/design/tokens.css"), "utf8");
+    const size = /--text-figure: min\(var\(--text-xl\), 100cqi \/ ([\d.]+), \(100vw - 2 \* var\(--spacing-gutter\)\) \/ ([\d.]+)\);/.exec(css) ?? [];
+    const [cell = 0, phone = 0] = size.slice(1).map(Number);
+    expect(cell).toBeGreaterThan(0);
+
+    const systems = Intl.supportedValuesOf("numberingSystem").map((system) => `en-u-nu-${system}`);
+    const languages = [...LANGUAGE_NAMES.map(([tag]) => tag), "my", "ne", "ta", "km", "dz", "ccp", "nqo", "sat", "mr", "de-CH"];
+    /** How many times its size a number can be wide: no digit is wider than it is high, and no mark or space between them wider than 0.4. */
+    const widthOf = (locale: string): number => {
+      const letters = [...new Intl.NumberFormat(locale).format(1250000)];
+      const digits = letters.filter((letter) => /[\p{Nd}\p{Nl}\p{Lo}]/u.test(letter)).length;
+      return (digits * 10 + (letters.length - digits) * 4) / 10;
+    };
+    expect([...systems, ...languages].filter((locale) => widthOf(locale) > phone)).toEqual([]);
+    expect(widthOf("my")).toBeGreaterThan(7);
+    // 320 px with text of 200 % are 10rem, of which the page leaves 8rem. There the figure is still as large as the running text.
+    expect(8 / phone).toBeGreaterThanOrEqual(1);
   });
 
   it.each([

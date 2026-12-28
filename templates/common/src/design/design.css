@@ -465,12 +465,13 @@
     vertical-align: top;
   }
   /* An editor can also forbid a line to break. That holds only in a table that scrolls at every width, and not on paper. In one of two
-     columns a field is no wider than its cell either. */
+     columns a field is no wider than its cell either. What a visitor only presses or ticks keeps its size: a field for a colour has no
+     content that could give it one. */
   table:not(:has(tr > :nth-child(3))) {
     :is(th, td, nobr, [style*="nowrap"]) {
       white-space: normal !important;
     }
-    :is(input, select, textarea) {
+    :is(input:not([type="color" i], [type="checkbox" i], [type="radio" i]), select, textarea) {
       width: 100%;
       max-width: max-content;
     }
@@ -549,5 +550,14 @@
         container-type: normal;
       }
     }
+  }
+}
+
+/* Chrome can put a syllable of Burmese into a line that has no room for it. On a phone with large text, where a line of a title holds
+   hardly more than one, that would make the page wider than the window. Outside the layers, so that it counts more than the classes. */
+@media (width < theme(--container-cells)) {
+  :is(.text-3xl, .text-2xl, .prose :is(h1, h2)):lang(my) {
+    font-size: var(--text-xl);
+    line-height: var(--text-xl--line-height);
   }
 }

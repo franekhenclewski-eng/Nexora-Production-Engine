@@ -346,7 +346,8 @@ grid with two columns on a phone and four on a wide screen. It has as many as fi
 ones would be about 97 px wide at 768 px. On paper a closed `Accordion` shows its answer. The rule of Part II, that a word breaks from
 15 letters on, does not hold in a compact card: its line has about 118 px on a phone of 320 px and 138 px on one of 360 px. There a
 title has the size of the text, and it and a badge break from 10 letters on. A long Polish word such as "Personalizowane" still breaks
-at any letter at 320 px in Chrome, which does not know Polish, unless it has a soft hyphen. A large number is never torn. With forced
+at any letter at 320 px in Chrome, which does not know Polish, unless it has a soft hyphen. A large number is
+smaller where seven digits would have no room, and breaks only where it is longer than its place. With forced
 colours every list that opens, also the select and the menu of Part II, shows the arrow of the browser.
 
 P15 built `Table`, `Choices`, `FileField`, `Breadcrumbs` and `Pagination`. None needs a script. What they leave to a page or to a later step:
