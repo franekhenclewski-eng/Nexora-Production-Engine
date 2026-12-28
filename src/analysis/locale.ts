@@ -137,7 +137,7 @@ function restsOnPurpose(texts: readonly string[], settled: boolean, inOrder: boo
 /**
  * Whether the goal and the audience are in another language than English: they have words that are not English (`least` of them, as a
  * single one may be missing in the tables) and none that is English alone. Clients of every country call their pages "About us" and
- * "New arrivals", so the wishes do not make up for it.
+ * "New arrivals", so the wishes do not make up for it. Not where the audience speaks English: "Season tickets" for "Concert goers".
  */
 function isToldElsewhere({ goals, audience }: ProjectBrief, least: number): boolean {
   const told = [goals.primaryOutcome, ...(goals.kpis ?? []), audience.primary];
@@ -248,11 +248,13 @@ function readLanguage(brief: ProjectBrief): BriefLanguage {
   // A script of one language proves it, and there a whole sentence may be one "word".
   const thin = sign !== undefined && more.length === 0 && !near.includes(language) && !plainEnglish && /\p{Script=Latin}|\p{Script=Cyrillic}/u.test(sign.word);
   const settled = near.includes("en") || JOINS_ENGLISH.test(normalizeText(purpose));
-  const purposeAlone = language === "en" && (restsOnPurpose(own, settled, inOrder) || isToldElsewhere(brief, settled ? LEAST_WISHED : 1));
+  const purposeAlone = language === "en" && (restsOnPurpose(own, settled, inOrder) || (!near.includes("en") && isToldElsewhere(brief, settled ? LEAST_WISHED : 1)));
   const unknown = new Set([purpose, ...own].flatMap(unknownWords)).size;
-  // The region proves its language, but for one where people speak others that are like it: there it only makes the doubt smaller.
-  const forEach = near.includes(language) || !isThird(language) ? UNKNOWN_FOR_EACH : 1;
-  const mostUnknown = language !== "en" && !(near.includes(language) && !hasNeighbours(brief, language)) && unknown > forEach * telling.length;
+  // The region proves its language, but for one where people speak others that are like it: there a word that only this one has does
+  // ("tienda"). Without a region a language that hardly any brief is in needs more words that show it ("Perruqueria", "Serveis", "Preus").
+  const forEach = isRare(language) && !near.includes(language) ? 1 : UNKNOWN_FOR_EACH;
+  const proven = near.includes(language) && (!hasNeighbours(brief, language) || telling.some(({ languages, shape }) => languages.length === 1 && !shape));
+  const mostUnknown = language !== "en" && !proven && unknown > forEach * telling.length;
   return { language, rivals, ...(thin && { only: sign.word }), ...(purposeAlone && { purposeAlone }), ...(mostUnknown && { mostUnknown }) };
 }
 

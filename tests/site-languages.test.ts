@@ -1920,6 +1920,40 @@ describe("a rule stops at the wordings that it was made for", () => {
     }
   });
 
+  it("a page keeps its place where something behind it is welcome, and that is asked about", () => {
+    for (const [wish, title, thing] of [
+      ["Services. Appointments not necessary, but welcome", "Services", "Appointments"], ["Prices. Online booking not required, but nice to have", "Prices", "Online booking"], ["About us. Blog not required, but nice to have", "About us", "Blog"],
+      ["Menu. Online ordering not needed, but nice to have", "Menu", "Online ordering"], ["Oferta. Sklep internetowy nie jest wymagany, ale mile widziany", "Oferta", "Sklep internetowy"],
+    ] as const) {
+      const plan = planned([wish], title === "Oferta" ? { purpose: "Strona firmowa", outcome: "Więcej klientów", audience: "Firmy" } : {});
+      expect([wish, titles(plan).includes(title), plan.profile.capabilities, important(plan, "feature-parts-unplanned")]).toEqual([wish, true, [], expect.stringContaining(`also names "${thing}"`)]);
+    }
+    // What is asked of people is no part of a site: the title says it, and nothing is asked.
+    const jobs = planned(["Volunteering. Experience not required, but welcome"]);
+    expect([titles(jobs).includes("Volunteering. Experience not required"), important(jobs, "feature-parts-unplanned")]).toEqual([true, ""]);
+  });
+  it("a plain brief in the language of its country is not doubted, and one without a country only where hardly any word is known", () => {
+    const asked = (line: string, regions?: string[]): string => {
+      const [purpose = "", outcome = "", audience = "", features = ""] = line.split(" | ");
+      return important(planned(features.split(", "), { purpose, outcome, audience, ...(regions && { regions }) }), "locales");
+    };
+    expect(asked("Orchestra | Season tickets | Concert goers | Season, Musicians, Education, Support us, Press", ["United Kingdom"])).toBe("");
+    expect(asked("Bodega | Venta de vinos | Aficionados al vino | Vinos, Visitas, Tienda, Historia", ["Spain"])).toBe("");
+    for (const line of [
+      "Gasthof Krone | Mehr Reservierungen | Wanderer und Familien | Speisekarte, Tisch reservieren, Zimmer, Hochzeiten, Anfahrt", "Cabinet d'avocats | Nouveaux clients | Entreprises | L'équipe, Domaines, Honoraires, Prendre rendez-vous, Actualités",
+      "Bilverkstad | Fler kunder | Bilägare | Tjänster, Priser, Boka tid, Kontakt", "Leipomo | Lisää tilauksia | Perheet | Leivät, Kakut, Tilaa, Aukioloajat",
+    ]) expect([line, asked(line)]).toEqual([line, ""]);
+  });
+  it("what is available in a language beside the site is no language of the site", () => {
+    const quoted = (told: Told & { notes?: string }): string => {
+      const { notes, ...more } = told;
+      return important(buildPlan({ ...brief(["About us"], more), ...(notes !== undefined && { notes }) }), "locales");
+    };
+    for (const notes of ["Interpreters are available in Urdu and Punjabi.", "Audio guides are available in Chinese.", "Audioprzewodniki są dostępne po angielsku."]) expect([notes, quoted({ notes })]).toEqual([notes, ""]);
+    for (const notes of ["Texts on the site are available in Polish too.", "The website should be available in Polish as well.", "The menu needs to be translated into French."]) expect(quoted({ notes })).toContain(notes);
+    expect(quoted({ audience: "Immigrants who need a page in Spanish" })).toContain("Immigrants who need a page in Spanish");
+  });
+
   it("every word of a title stands in the wishes, unless it is a usual name of the engine", () => {
     for (const wish of ["Photos by J. English", "Biuro przy ul. J. Polskiego", "Kontakt do właściciela (wł.)", "Menu w j. ang. i niem.", "Blog w jęz. ang.", "Kurs jęz. ang., bez FAQ", "FAQ and blog not required, but nice to have"]) planned(["O nas", wish], POLISH);
     const examples = fileURLToPath(new URL("../examples/briefs/", import.meta.url));

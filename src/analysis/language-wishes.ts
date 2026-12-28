@@ -263,8 +263,12 @@ function wishedElsewhere(source: string, spoken: string, prose = false): { langu
 
 /** Where a sentence ends, and no abbreviation ("w jęz. ang."). */
 const SENTENCES = /(?<=[.!?])(?<!(?<!\p{L})(?:j|jęz|jez|ang|niem|ukr|franc|hiszp|wł|ros)\.)\s+|[;\n]+/iu;
-/** A sentence that wants something, or says that it is there in a language. */
-const WANTS = /(?<![a-z])(?:please|need|needs|want|wants|would like|should|must|has to|have to|add|available|translated|prosimy|prosze|potrzeb[a-z]*|chce|chcemy|chcielibysmy|powinn[a-z]*|musi|musza|ma byc|maja byc|doda[a-z]*|dostepn[a-z]*|mile widzian[a-z]*|welcome|nice to have)(?![a-z])/;
+/** A sentence that wants something. */
+const WANTS = /(?<![a-z])(?:please|need|needs|want|wants|would like|should|must|has to|have to|add|translated|prosimy|prosze|potrzeb[a-z]*|chce|chcemy|chcielibysmy|powinn[a-z]*|musi|musza|ma byc|maja byc|doda[a-z]*|mile widzian[a-z]*|welcome|nice to have)(?![a-z])/;
+/** Or says that it is there in a language, which counts only of the site and its texts: "Interpreters are available in Urdu". */
+const IS_THERE = /(?<![a-z])(?:available|dostepn[a-z]*)(?![a-z])/;
+/** "Immigrants who need a page in Spanish". */
+const A_PAGE = / (?:need|want)s? an? (?:web ?)?page in /;
 const SITE_NAME = "(?:web ?sites?|sites?|homepage|stron[aey]|witryn[aey]|serwis)";
 const IN_SEVERAL = "(?:in (?:two|three|four|several|many|multiple|different) languages|w (?:dwoch|trzech|czterech|kilku|wielu) jezykach)";
 const SEVERAL_EN = "(?:bilingual|trilingual|multilingual)";
@@ -295,8 +299,8 @@ export function openLanguageSentences({ project, goals, audience, notes = "" }: 
     const said = clausesOf(source).split(" | ").map(wantedLanguages).filter(Boolean).join(" | ").replace(BELONGS_TO_NEXT, (name, _at, all: string) => (WANTS.test(all) ? name : ""));
     const wording = wordingOf(said);
     const found = thingInLanguage(said);
-    const wants = found !== undefined && !found.bare && !found.weak && WANTS.test(said) && !isOffered(found.thing, wording) && !SAID_OF_PEOPLE.test(found.thing);
-    const asks = ofPeople ? namesSiteOrTexts(said) && mayMeanSite(said, wording) : mayMeanSite(said, wording) || wants;
+    const wants = found !== undefined && !found.bare && !found.weak && (WANTS.test(said) || (IS_THERE.test(said) && namesSiteOrTexts(said))) && !isOffered(found.thing, wording) && !SAID_OF_PEOPLE.test(found.thing);
+    const asks = ofPeople ? (namesSiteOrTexts(said) && mayMeanSite(said, wording)) || (wants && A_PAGE.test(` ${said}`)) : mayMeanSite(said, wording) || wants;
     const languages = asks ? said.split(/[^a-z]+/).flatMap((word) => tagOf(word) ?? []) : [];
     const elsewhere = spoken !== undefined && spoken !== "pl" && spoken !== "en" && SITE_ELSEWHERE.test(normalizeText(source)) ? wishedElsewhere(source, spoken, true).languages : [];
     const missing = [...new Set([...languages, ...elsewhere])].filter((tag) => !planned.has(tag));

@@ -397,6 +397,8 @@ function isOneThing(thing: string): boolean {
   const [first, ...others] = name.split(LIST_CONNECTOR).map((part) => spanCapabilities(part.trim())).filter(({ size }) => size > 0);
   return others.every((other) => [...other].every((capability) => first?.has(capability)));
 }
+const namesFunctionIn = (text: string): boolean => spanCapabilities(normalizeText(text)).size > 0;
+const isKnown = (thing: string): boolean => namesFunctionIn(thing) || topicNamed(thing) !== undefined;
 /**
  * A wish without such an end. A refusal that is the whole of it and is taken back is none: "Contact form not required, but nice to
  * have" wants the form, and so does "Contact form not required, nice to have". Any other one stays ("No contact form, nice to have",
@@ -405,8 +407,9 @@ function isOneThing(thing: string): boolean {
  */
 export function withoutHowMuch(feature: string): string {
   const { before, lead, thing } = takenBack(feature);
-  // Behind another sentence only what a site can have: "Volunteering. Experience not required, but welcome" is about the volunteers.
-  const comesBack = thing !== undefined && isOneThing(thing) && (lead === "" || spanCapabilities(normalizeText(thing)).size > 0 || topicNamed(thing) !== undefined);
+  // Behind another sentence only what a site can have, and only beside a function: a wish is planned as its functions or as one page, so
+  // "Services. Online booking not required, but nice to have" stays the page, and the booking is asked about (welcomeThings).
+  const comesBack = thing !== undefined && isOneThing(thing) && (lead === "" || (namesFunctionIn(lead) && isKnown(thing)));
   return comesBack ? `${lead}${thing}` : `${before}${/\([^()]*$/.test(before) && /\)[\s.!]*$/.test(feature) ? ")" : ""}`;
 }
 /** A clause that a refusal is alone in. Behind a full stop it is a wish of its own; behind a colon or in brackets it may be a detail of what stands before it. */
@@ -444,7 +447,7 @@ export function welcomeThings(feature: string): { first: string; things: string[
   const things = thing.split(BETWEEN_THINGS).map((one) => one.replace(ARTICLES, "$1").trim()).filter((one) => one !== "");
   const [first = ""] = things;
   if (detail !== undefined) return { first: before.slice(0, before.lastIndexOf(detail)).replace(BEFORE_DETAIL, ""), things };
-  return things.length > 1 ? { first: lead.replace(BEFORE_DETAIL, "") || first, things } : undefined;
+  return things.length > 1 || (lead !== "" && !namesFunctionIn(lead) && isKnown(thing)) ? { first: lead.replace(BEFORE_DETAIL, "") || first, things } : undefined;
 }
 export const saysNotRequired = (wording: string): boolean => notRequired(wording) !== undefined;
 /** "No blog in Polish, only in English" wants the blog, in English: "blog, only in English". */
