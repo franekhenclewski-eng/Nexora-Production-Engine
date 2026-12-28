@@ -153,6 +153,9 @@ export const FURTHER_LANGUAGES = anyOf([
   `(?:dodatkow[ye]|drugi|trzeci|kolejn[ye]) (?:jezyki?|wersj[ae] jezykow[ae])(?: (?:strony|witryny|serwisu))? \\| ${PL_LANGUAGE}[aiy](?:${PL_AND}${PL_LANGUAGE}[aiy])*`,
 ]);
 
+/** "Second language: Spanish", "Drugi język: niemiecki": also the heading of a subject in a school, where nothing names the site. */
+export const NUMBERED_LANGUAGE = /^(?:(?:second|third) languages?|(?:drugi|trzeci) jezyk) \|/;
+
 /**
  * The heading of a list of language codes, over the text as written: normalizing drops the slashes and the capitals.
  * "Languages", "Trzy wersje językowe", "Strona wielojęzyczna", "Strona w trzech językach"; the word for "languages" or
@@ -175,10 +178,35 @@ export const COUNTRY_CODES: Readonly<Record<string, string>> = { ua: "uk", cz: "
 const CODE_SEPARATOR = / ?[/,;|+&] ?(?:(?:and|i|oraz) )?| (?:and|i|oraz) /;
 
 /** Clauses before and behind the rest that begin with a refusal. */
-const REFUSED_CLAUSE = "(?:(?:and|but|i|ale|lecz|a) )?(?:no|not|without|bez|brak|nie|we (?:do not|don['’]?t) (?:want|need)) [^,;()]*";
-const REFUSED_BEFORE = new RegExp(`^(?:${REFUSED_CLAUSE}[,;] ?)+`, "iu");
-const REFUSED_BEHIND = new RegExp(`(?:(?: ?[,;(] ?| [-–—] | (?=(?:and|i) (?:no|bez) ))${REFUSED_CLAUSE}\\)?)+$`, "iu");
-const besideRefusals = (source: string): string => source.replace(/\s+/g, " ").trim().replace(REFUSED_BEFORE, "").replace(REFUSED_BEHIND, "");
+const REFUSING = "(?:(?:and|but|i|ale|lecz|a) )?(?:no|not|without|bez|brak|nie|we (?:do not|don['’]?t) (?:want|need)) ";
+const REFUSED_BEFORE = new RegExp(`^(?:${REFUSING}[^,;()]*[,;] ?)+`, "iu");
+const BEGINS_REFUSING = new RegExp(`^ ?${REFUSING}`, "iu");
+/** A refusal behind a dash or an "and", inside of a clause. */
+const REFUSED_INSIDE = new RegExp(`(?: [-–—] | (?=(?:and|i) (?:no|bez) ))${REFUSING}`, "iu");
+/**
+ * A text without the refusals that end it. It is cut from its end, mark by mark, so that each clause is read once: one expression
+ * for the whole row would try every way to share the dashes of a clause out between the refusals.
+ */
+function beforeRefusals(text: string): string {
+  let end = text.length;
+  for (;;) {
+    const to = text[end - 1] === ")" ? end - 1 : end;
+    let mark = to - 1;
+    while (mark >= 0 && !/[,;()]/.test(text[mark] ?? "")) mark -= 1;
+    const clause = text.slice(mark + 1, to);
+    const opens = mark >= 0 && text[mark] !== ")";
+    if (opens && BEGINS_REFUSING.test(clause)) {
+      end = text[mark - 1] === " " ? mark - 1 : mark;
+      continue;
+    }
+    const inside = REFUSED_INSIDE.exec(clause)?.index;
+    if (inside === undefined) return text.slice(0, end);
+    end = mark + 1 + inside;
+    // Behind a bracket the refusals may go on before it ("PL/EN (no shop) - no blog").
+    if (inside > 0 || opens) return text.slice(0, end);
+  }
+}
+const besideRefusals = (source: string): string => beforeRefusals(source.replace(/\s+/g, " ").trim().replace(REFUSED_BEFORE, ""));
 
 /**
  * The languages of a feature that is nothing but a list of at least two language codes ("PL / EN / DE", "Languages:
@@ -202,11 +230,16 @@ export function languageCodes(source: string): string[] | undefined {
 
 /** One version of the site by its code ("Wersja EN", "DE version"); the codes are capitals, and "UK" may be the country. */
 const ONE_VERSION = /^(?:(?:oraz|also|plus|dodatkow[aoy]|dodatkowa) )?(?:(?:[Ww]ersj[aei]|[Vv]ersion)(?: (?:j[eę]zykow[ae]|strony|witryny|serwisu))?(?: ?[:(–—-])? ?(?<after>[A-Z]{2})\)?|(?<before>[A-Z]{2})[ -](?:[Vv]ersion|[Ww]ersja))[.!]?$/;
+const codeOfVersion = (source: string): string | undefined => {
+  const found = ONE_VERSION.exec(besideRefusals(source))?.groups;
+  return (found?.after ?? found?.before)?.toLowerCase();
+};
+/** "AR version" may be Arabic, and augmented reality at least as well: the question `locales` quotes it. */
+export const isVersionInDoubt = (source: string): boolean => codeOfVersion(source) === "ar";
 /** The language of such a wish; undefined for anything else, and for "Wersja PL", which a Polish text says of its own language. */
 export function versionCode(source: string): string | undefined {
-  const found = ONE_VERSION.exec(besideRefusals(source))?.groups;
-  const code = (found?.after ?? found?.before)?.toLowerCase();
-  if (code === undefined || code === "uk" || (code === "pl" && /wersj/i.test(source))) return undefined;
+  const code = codeOfVersion(source);
+  if (code === undefined || code === "uk" || code === "ar" || (code === "pl" && /wersj/i.test(source))) return undefined;
   const tag = COUNTRY_CODES[code] ?? code;
   return LANGUAGE_NAMES.some(([known]) => known === tag) ? tag : undefined;
 }
@@ -319,8 +352,8 @@ export const LIMITS_LANGUAGES = new RegExp(
     `(?:bez|brak) (?:wersji ${PL_LANGUAGE}iej|${PL_LANGUAGE}iej wersji|wersji w jezyku ${PL_LANGUAGE}im)`,
   ].join("|")})(?![a-z])`,
 );
-/** The site itself, as the rest of a wish that is no page of it. */
-export const ONLY_SITE = anyOf([`(?:the |our )?(?:${EN_SITE})`, PL_SITE]);
+/** The site itself, as the rest of a wish that is no page of it ("Strona także", "Website also available" before a language). */
+export const ONLY_SITE = anyOf([`(?:the |our )?(?:${EN_SITE})${EN_IS}`, `${PL_SITE}${PL_IS}`]);
 /** The subject of a wish for a page in only some languages ("Kariera tylko w polskiej wersji językowej"), normalized; undefined for any other. */
 export function limitedSubject(text: string): string | undefined {
   const plain = text.replaceAll(" | ", " ").replace(TIME_BESIDE, "");

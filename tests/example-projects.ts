@@ -42,7 +42,8 @@ const CHARACTER_VALUES = DESIGN_CHARACTERS.map((character) => {
 /** For the variants that no example brief selects. Both companies are made up. */
 const MORE_BRIEFS: Record<string, ProjectBrief> = {
   "scenario-next-js-static": {
-    project: { name: "Lantern & Oak Joinery", purpose: "Present the work of a joinery" },
+    // Japanese has no spaces between its words, and letters as wide as two others.
+    project: { name: "Lantern & Oak Joinery", purpose: "Present the work of a joinery", locales: ["en", "ja"] },
     goals: { primaryOutcome: "More enquiries for fitted furniture" },
     audience: { primary: "Home owners who renovate" },
     features: ["Contact form", "Gallery of finished work"],
@@ -52,7 +53,8 @@ const MORE_BRIEFS: Record<string, ProjectBrief> = {
     project: { name: "Klub Żeglarski Przystań", purpose: "Strona klubu ze strefą dla członków", locales: ["pl", "en"] },
     goals: { primaryOutcome: "Członkowie sami sprawdzają terminy rejsów" },
     audience: { primary: "Członkowie klubu" },
-    features: ["Logowanie członków", "Kalendarz rejsów"],
+    // The analytics stand on every page, also on those that the server makes for each request.
+    features: ["Logowanie członków", "Kalendarz rejsów", "Statystyki odwiedzin Google Analytics"],
     constraints: { preferredStack: "SvelteKit", hosting: "VPS" },
   },
 };
@@ -259,8 +261,9 @@ for (const address of await serveCatalogue(context, origin, [])) {
       return range.getBoundingClientRect();
     };
     const line = code.querySelector("code").firstChild;
+    // In Chinese and Japanese a line may end behind any letter.
     const isTorn = ({ firstChild: text }) => [...text.data.matchAll(/[^ ,،]+/g)].some(({ 0: word, index }) =>
-      word.length <= 14 && boxOf(text, index).top + 5 < boxOf(text, index + word.length - 1).top);
+      word.length <= 14 && !/[\\p{sc=Han}\\p{sc=Hira}\\p{sc=Kana}]/u.test(word) && boxOf(text, index).top + 5 < boxOf(text, index + word.length - 1).top);
     // A drawing written into the page, in the link of a picture that is cut to its form.
     const link = document.querySelector("figure > .cropped > a");
     const drawing = link.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "svg"));
@@ -716,12 +719,13 @@ function checkCatalogue(project: string, framework: string): string[] {
   if (line === undefined) return [`${source} has no picture to look for`];
   const making = holding(line, `./${source}`);
   if (making.length > 0) return [`the site can make the catalogue: ${making.join(", ")}`];
-  // Two things that stand nowhere else: the address of its picture, and the word that is wider than a phone.
+  // Two things that stand nowhere else: the address of its picture, and the word made of all months, which has more than 40 letters in some languages only.
   for (const locale of locales) {
     const html = readFileSync(join(folder, `${locale}.html`), "utf8");
-    for (const mark of [/src="(data:image[^"]+)"/, />([^<>\s]{40,})</]) {
-      const text = mark.exec(html)?.[1];
-      if (text === undefined) return [`the catalogue ${locale} has nothing like ${mark}`];
+    const { format } = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" });
+    const word = Array.from({ length: 12 }, (_, month) => format(Date.UTC(2026, month))).join("").replaceAll(" ", "");
+    for (const [mark, text] of [["a picture", /src="(data:image[^"]+)"/.exec(html)?.[1]], [`the word ${word}`, html.includes(`>${word}<`) ? word : undefined]]) {
+      if (text === undefined) return [`the catalogue ${locale} does not have ${mark}`];
       const outside = holding(text, "./.harness/catalogue/");
       if (outside.length > 0) return [`the catalogue is part of the site: ${outside.join(", ")}`];
     }
@@ -1211,8 +1215,8 @@ try {
     if (!plain.startsWith("200 ") || encoded !== plain) wrong.push(address + " is answered with " + plain + ", and encoded with " + encoded);
   }
   say(wrong.join() || "every page at its address");
-  const [nothing, index] = [await answer("/no-such-page/"), await answer("/index/")];
-  say(nothing.startsWith("404 ") && index === nothing ? "no page at /index/" : "/index/ is answered with " + index);
+  const [nothing, index, files] = [await answer("/no-such-page/"), await answer("/index/"), await answer("/_next/no-such-page/")];
+  say(nothing.startsWith("404 ") && index === nothing && files.startsWith("404 ") ? "no page at /index/" : "/index/ is answered with " + index + ", and /_next/no-such-page/ with " + files);
   await plain.goto(origin + "/trial/a/");
   say(await texts());
   await plain.click("#trial summary");

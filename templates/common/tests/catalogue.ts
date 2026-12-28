@@ -27,7 +27,9 @@ export function catalogue(locale: string): Part[] {
   const format = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" });
   const months = Array.from({ length: 12 }, (_, index) => format.format(Date.UTC(2026, index)));
   const [short = "", second = "", third = ""] = months;
-  const long = new Intl.ListFormat(locale).format(months);
+  const list = new Intl.ListFormat(locale).format(months);
+  // A sentence by its letters alone, also in a language whose months are short ones.
+  const long = Array.from({ length: Math.ceil(41 / list.length) }, () => list).join(" ");
   /** Longer than a phone is wide, without a place to break. */
   const word = months.join("").replaceAll(" ", "");
   /** One long line with places to break, one that begins with a word of this language, and one without a place to break. */

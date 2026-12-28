@@ -113,6 +113,11 @@ describe("planning time", () => {
     ["language codes", `Prices${",AA ".repeat(490)}x`],
     ["commas before a language", `Prices${",".repeat(1900)}only x`],
     ["refusals behind the languages", `PL/EN${" (we don't need".repeat(130)}x`],
+    ["refusals behind dashes", `PL / EN${" - no x".repeat(100)}, y`],
+    ["refusals in brackets", `PL / EN${" (no x".repeat(100)} ()`],
+    ["refusals behind and", `PL / EN${" and no x".repeat(100)}, y`],
+    ["refusals behind i", `PL / EN${" bez x i bez y".repeat(60)}, z`],
+    ["refusals behind a sentence", `We sell bread${" - no ads".repeat(100)}, please`],
     ["words that say how much", `Blog${" but optional".repeat(150)}x`],
   ])("a wish with a long row of %s is read at once", { timeout: 20_000 }, (_, feature) => {
     const twenty = (text: string): ProjectBrief => brief(Array.from({ length: 20 }, (_, index) => `${text}${index}`));

@@ -481,7 +481,7 @@ tells it to leave out `src/structure/` and `src/site.ts`, and a test wants that 
 | --- | --- |
 | `types.ts` | The type of the data; `tests/project-structure.test.ts` here holds its closed lists to those of the plan |
 | `addresses.ts` | The address of each page and entry, the same page in other languages, which pages the server makes for each request. `placesOf` stops at two pages with one address, and `requestedAddress` reads the path of a request, in which letters can be encoded |
-| `navigation.ts` | Header (seven entries at most), footer, choice of the language, the pages above and below. The way up to the start page is not shown yet, as its component is still to come |
+| `navigation.ts` | Header (seven entries at most), footer, choice of the language, the pages above and below. The way up to the start page (`trail`) is not shown yet: the component `Breadcrumbs` is there, and P10 of Part III puts it on the pages |
 | `words.ts` | The words of the interface in Polish, English and German; every other language gets the English ones with their `lang` and `dir` |
 | `view.ts` | Everything that a page shows, as plain data: title, frame, and for each block its title and the notice in its place. `blockStates` says of each closed kind of block whether it is built, and a test names those that are not |
 

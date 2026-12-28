@@ -13,7 +13,7 @@ const [before, behind] = [pages[current - 2], pages[current]];
 
 {
   shown.length > 1 && (
-    <nav {...rest} aria-label={label} class={pagination.root}>
+    <nav {...{ ...rest, "aria-label": label }} class={pagination.root}>
       <ul role="list" class={pagination.pages}>
         {
           shown.map((page) =>

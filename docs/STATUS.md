@@ -280,7 +280,9 @@ The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details an
   language has nearly as much for it, where the wishes are in another language than the rest, where one word is all there is or no
   word is known, or where the audience lives where another language is spoken, the question `locales` is important and says why. In
   a Polish or English brief a second language needs a word of its own for that. The region alone no longer
-  makes a site Polish. A site in several languages that names none takes those of the regions, behind the language of the brief:
+  makes a site Polish. English takes words from everywhere, so in a brief with a word that only English has, one of a third language
+  proves nothing, and in a wish of an English site a short one ("Au pair matching") leaves the title in English.
+  A site in several languages that names none takes those of the regions, behind the language of the brief:
   one for a bilingual site, and none where the regions have more than two. That is a guess, so the question names it as an
   important one. Codes that are a state of the USA as well ("DE", "IL") count only beside another country.
   `project.locales` sets the languages explicitly (one locale
@@ -290,11 +292,14 @@ The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details an
   ones, so a wish in another language is mostly planned as a bespoke part under the client's own words, and the important
   question `wishes-language` says so. A wish for a language of the site is read in Polish and English, and as a list of codes also
   behind a heading in other languages ("Sprachen: DE, EN"). Where another wish seems to name a language that the site does not have
-  ("Englische Version", "Tłumaczenia na angielski i niemiecki" of a hotel), nothing is planned and the question `locales` quotes it;
+  ("Englische Version", "Tłumaczenia na angielski i niemiecki" of a hotel), nothing is planned and the question `locales` quotes it. It does the same with
+  a site or its texts beside languages ("Website: Polish, English", "English first, German in phase two") and with "AR version", which may be
+  augmented reality. "Second language: Spanish" is planned, and quoted as well, because it may be a subject of a school;
   it does so too for what a translator lists as the languages of the work. The start page and the legal pages have no title in other languages than these three; it is
   shown as open. That a page exists only in some languages is read only from its own wish in Polish or English, not from the
   notes. A wish that limits something else to a language ("Online booking, English only"), or refuses one ("Blog nie po
-  angielsku", "Bez tłumaczeń bloga"), changes nothing in the plan, and the question `page-languages` quotes it. A feature that says
+  angielsku", "Bez tłumaczeń bloga"), changes nothing in the plan, and the question `page-languages` quotes it, on a site in one
+  language too where the wish names another one ("Client portal only in German"). A feature that says
   nothing but the language of the site or shop sets the locales ("English only", "No Polish, only English", "Wersja ukraińska", "Strona także po
   angielsku", "Język strony: polski", "Languages: Polish and English", "Online shop, English only"). The same words
   beside another feature ("Contact form, English only") or in the purpose do not, and in the notes they give a

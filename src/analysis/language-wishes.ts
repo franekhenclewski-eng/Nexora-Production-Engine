@@ -6,7 +6,7 @@
 import { normalizeText } from "../knowledge/text.js";
 import type { NormalizedFeature } from "../types.js";
 import { clausesOf, siteLanguages } from "./features.js";
-import { LANGUAGE_NAMES, languageCodes, offersTranslation, tagOf } from "./languages.js";
+import { isVersionInDoubt, LANGUAGE_NAMES, languageCodes, tagOf } from "./languages.js";
 
 const LANGUAGE = `(?:${LANGUAGE_NAMES.flatMap(([, names]) => names).join("|").replaceAll("*", "[a-z]*")})(?![a-z0-9])`;
 
@@ -42,8 +42,22 @@ const OF_THE_SITE = new RegExp(
     `(?:languages?|jezyk[a-z]*)(?: [a-z]+){0,2} \\| ${LANGUAGE}`,
     `(?:web ?sites?|sites?|stron[a-z]*|witryn[a-z]*|serwis[a-z]*)(?: [a-z]+){0,3} (?:in|po|na|w jezyk(?:u|ach)) ${LANGUAGE}`,
     `${LANGUAGE}(?: language)? (?:web ?sites?|sites?|stron[aey]|witryn[aey])(?= internetow| \\||$)`,
-  ].join("|")})|^${LIST}(?: \\| (?:but|ale))?$`,
+    // "Website: Polish, English", "All content in Polish and English", "Main language Polish, second English".
+    `(?:web ?sites?|sites?|stron[ay]|witryn[ay]|serwis)(?: internetow[ay])?(?: \\|)? ${LIST}(?= \\||$)`,
+    `(?:content|texts?|everything|calosc|wszystko|tresci?|teksty)(?: [a-z]+){0,3} (?:in|po|w jezyk(?:u|ach)) ${LANGUAGE}`,
+    `(?:main|first|primary|default|second|glown[a-z]*|pierwsz[a-z]*|podstawow[a-z]*|domysln[a-z]*|drug[a-z]*) (?:languages?|jezyk[a-z]*)(?: [a-z]+){0,2}(?: \\|)? ${LANGUAGE}`,
+  ].join("|")})`,
 );
+/** When, and in which order, languages come: what may stand beside them where a wish is nothing but languages ("English first, German in phase two"). */
+const ORDER = new RegExp(
+  "^(?:first(?:ly)?|now|later|then|next|soon|finally|initially|at|in|from|on|the|an?|and|or|but|also|plus|launch|start|phase|stage|step|year|month|one|two|three|second|third|\\d+|for|after|" +
+    "najpierw|teraz|potem|pozniej|nastepnie|wkrotce|docelowo|na|w|od|po|i|oraz|lub|ale|a|takze|tez|rowniez|start(?:u|cie)?|poczatek|poczatku|etap(?:ie|u)?|faz(?:a|ie|y)|roku?|pierwsz[a-z]*|drug[a-z]*|trzeci[a-z]*|\\|)$",
+);
+/** Whether a wish is nothing but languages and their order. */
+const isListOfLanguages = (text: string): boolean => {
+  const words = text.split(" ");
+  return words.every((word) => ORDER.test(word) || tagOf(word) !== undefined) && words.some((word) => tagOf(word) !== undefined);
+};
 /** What is taught, read or shown in a language is no version of the site. */
 const TAUGHT =
   /(?<![a-z])(?:courses?|class(?:es)?|lessons?|learn[a-z]*|teach[a-z]*|taught|tutor[a-z]*|exams?|foreign|spoken|books?|films?|kurs[a-z]*|lekcj[a-z]*|nauk[a-z]*|naucza[a-z]*|korepetycj[a-z]*|egzamin[a-z]*|obc(?:y|e|ych)|ksiazk[a-z]*|film[a-z]*)(?![a-z])/;
@@ -100,14 +114,16 @@ export interface OpenWish {
 }
 /**
  * The wishes that may ask for a language that is not `planned`, and that no rule reads. `spoken`: the language of the brief.
- * Wishes about one page belong to the question `page-languages`, so the caller leaves them out.
+ * Wishes about one page belong to the question `page-languages`, so the caller leaves them out, and for a translator all of them: for
+ * anybody else also "Translation of texts from English to Polish" may be the site, and is planned as a page.
  */
 export function openLanguageWishes(features: readonly NormalizedFeature[], planned: ReadonlySet<string>, spoken: string | undefined): OpenWish[] {
   return features.flatMap((feature): OpenWish[] => {
     const { source } = feature;
     if (feature.excluded === true || feature.capabilities.includes("multilingual") || languageCodes(source) !== undefined || siteLanguages([feature]).length > 0) return [];
     const text = clausesOf(source).split(" | ").map(wantedLanguages).filter(Boolean).join(" | ");
-    const languages = new Set(OF_THE_SITE.test(text) && !TAUGHT.test(text) && !offersTranslation(text) ? text.split(/[^a-z]+/).flatMap((word) => tagOf(word) ?? []) : []);
+    const languages = new Set((OF_THE_SITE.test(text) || isListOfLanguages(text)) && !TAUGHT.test(text) ? text.split(/[^a-z]+/).flatMap((word) => tagOf(word) ?? []) : []);
+    if (isVersionInDoubt(source)) languages.add("ar");
     let several = false;
     if (spoken !== undefined && spoken !== "pl" && spoken !== "en") {
       const read = wishedElsewhere(source, spoken);

@@ -56,7 +56,7 @@ import type { BlockKind, Capability, NormalizedFeature, PageType, PlannedBlock, 
 import { asksForFunction, normalizeFeatures, siteLanguages } from "./features.js";
 import { wantedInAnother } from "./languages.js";
 import { wordingLanguages, type WordingLanguage } from "./locale.js";
-import { leadingPage, pageLanguagesGap, pageLocales, isPageOfVersion, sourcesOf, wishOf } from "./page-languages.js";
+import { isPageOfVersion, languagesOfPage, pageLanguagesGap, wishOf } from "./page-languages.js";
 import { plainWording } from "./plain-wording.js";
 import { refusesOnly, refusesPage } from "./refused-wishes.js";
 
@@ -590,8 +590,7 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
   const planned = ordered.map(({ draft, blocks }): PlannedPage => {
     const { subject, type, parent, sources } = draft;
     const entry = type === "entry";
-    const leading = leadingPage(draft, "topic" in subject ? subject.topic : null, parent, byKey.get(JSON.stringify({ topic: "shop" })));
-    const spoken = pageLocales(leading.type, sourcesOf(leading), features, locales);
+    const spoken = languagesOfPage(draft, { pages, topicOf: (one) => ("topic" in one.subject ? one.subject.topic : null), parentOf: (one) => one.parent }, features, locales);
     return {
       id: entry ? entryId(idOf(subject)) : idOf(subject),
       type,

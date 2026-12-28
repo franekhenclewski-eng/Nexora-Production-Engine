@@ -145,9 +145,9 @@ export const choices = {
   root: "flex min-w-0 flex-col gap-1",
   list: "my-1 flex flex-col gap-3",
   row: "my-1 flex flex-wrap gap-x-6 gap-y-3",
-  // As field.checkbox, and round. An error is said of the whole group.
+  // As field.checkbox, and round. An error is said of the whole group, and alone it would count less than a state of the button itself.
   radio:
-    "dot size-6 shrink-0 rounded-full border border-field bg-surface text-ink checked:border-primary-edge checked:bg-primary checked:text-on-primary in-aria-invalid:border-danger disabled:border-field disabled:bg-surface-muted disabled:text-ink-muted",
+    "dot size-6 shrink-0 rounded-full border border-field bg-surface text-ink checked:border-primary-edge checked:bg-primary checked:text-on-primary in-aria-invalid:border-danger in-aria-invalid:checked:border-danger in-aria-invalid:disabled:border-danger disabled:border-field disabled:bg-surface-muted disabled:text-ink-muted",
   // The one with a field takes a line of its own, also among those in a row.
   free: "group flex basis-full items-start gap-3",
   field: "flex min-w-0 grow flex-col gap-2",

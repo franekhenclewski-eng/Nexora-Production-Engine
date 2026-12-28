@@ -52,7 +52,8 @@ export function checkPage(html: string, view: View): void {
     expect(elements(html, "p").map(({ text, lang, dir }) => [text, lang, dir])).toEqual(view.blocks.map(({ notice }) => [shown(notice), wordsLang, wordsDir]));
     expect(notices.map((notice) => [notice["data-unfinished"], notice["data-form"], notice["text"]])).toEqual(view.blocks.map(({ state, form, notice }) => [state, form ?? undefined, shown(notice)]));
   } else {
-    expect(headings.flat()).toEqual(view.parts.map(({ title }) => [title, undefined]));
+    const [first, ...others] = view.parts.map(({ title }) => [title, undefined]);
+    expect(headings).toEqual([[first], others]);
     expect(elements(html, "section").map(({ lang, dir }) => [lang, dir])).toEqual(view.parts.map(({ lang, dir }) => [lang, dir]));
     for (const { text } of view.parts) expect(elements(html, "p").map((element) => element["text"])).toContain(text);
   }

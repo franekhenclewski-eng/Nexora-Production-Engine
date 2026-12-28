@@ -1,4 +1,4 @@
-import { calledPage, leadingPage, pageLocales, sourcesOf } from "../analysis/page-languages.js";
+import { calledPage, languagesOfPage } from "../analysis/page-languages.js";
 import { isRefused, statesLanguage } from "../analysis/pages.js";
 import {
   CAPABILITY_BLOCKS,
@@ -13,7 +13,7 @@ import {
   topicPlace,
   UNTITLED_BLOCKS,
 } from "../knowledge/pages.js";
-import type { PlannedBlock, ProjectPlan, SiteSource } from "../types.js";
+import type { PlannedBlock, PlannedPage, ProjectPlan, SiteSource } from "../types.js";
 
 /** Pages that lie below themselves, and not those below them. Each page is walked once, so a long chain takes no longer than a flat list. */
 function circular(parents: ReadonlyMap<string, string | null>): string[] {
@@ -58,13 +58,12 @@ export function siteProblems(plan: ProjectPlan): string[] {
   const prefixes = new Set(languagePrefixes(locales));
   const taken = new Map<string, string>();
   const lists = pages.filter(({ type }) => type === "collection");
-  const shop = pages.find(({ topic, type }) => topic === "shop" && type !== "entry");
+  const parentOf = ({ type, parent }: PlannedPage): PlannedPage | undefined => (type === "entry" && parent !== null ? byId.get(parent) : undefined);
   for (const page of pages) {
     const said = `page "${page.id}"`;
     const parent = page.parent === null ? undefined : byId.get(page.parent);
     // A page has all languages of the site, unless each wish behind it names only some.
-    const leading = leadingPage(page, page.topic, page.type === "entry" ? parent : null, shop);
-    const spoken = pageLocales(leading.type, sourcesOf(leading), plan.features, locales);
+    const spoken = languagesOfPage(page, { pages, topicOf: ({ topic }) => topic, parentOf }, plan.features, locales);
     if (page.versions.map(({ locale }) => locale).join() !== spoken.join()) {
       const why = spoken.length === locales.length ? "each language of the site" : "each language that the brief gives it";
       problems.push(`${said} does not have one version in ${why} (${spoken.join(", ")})`);

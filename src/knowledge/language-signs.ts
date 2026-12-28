@@ -123,7 +123,8 @@ const LOAN_LETTER_LANGUAGES = list("fr es pt cs sk hu is it ca nl ga gl");
 /**
  * Frequent words, normalized (see normalizeText): short ones that hold a sentence together and some that a brief of a website
  * has. A word that several languages share stands in each list, so that it proves none of them. Names of functions that every
- * language borrows ("blog", "online", "newsletter", "team") stand in none.
+ * language borrows ("blog", "online", "newsletter", "team") stand in none. The last lines of English are words that other lists
+ * brought ("door" is Dutch for "through"): whoever adds one that is English as well adds it there, too.
  */
 const WORDS: Readonly<Record<string, string>> = {
   en:
@@ -135,7 +136,9 @@ const WORDS: Readonly<Record<string, string>> = {
     "schedule teachers teacher lesson sales sale cart checkout basket catalog catalogue beers beer tours shoppers readers donation donations " +
     "donors volunteers adults kids parents contacts association builder builders brewery church bakery lawyer lawyers dentist gardener " +
     "photographer plumber electrician hairdresser accountant wedding weddings enquiry visits subscribers mothers sermons stories dental " +
-    "tourists projects products",
+    "tourists projects products " +
+    "client version door doors over boutique male ale ales co met see till mums pod pods pour commander vice pre sense tone est son sons " +
+    "patisserie nov",
   pl:
     "i w z ze na do o po od przy oraz dla jest lub sie przez ktory ktora ktore nasz nasza nasze naszych nasi nie tak jak sa byc za pod nad przed co czy " +
     "tylko wiecej nowa nowy nowe strona strony strone stronie firma firmy firme klient klienci klientow klientami uslugi uslug sklep sprzedaz zamowienia " +
@@ -270,7 +273,7 @@ const LANGUAGES_OF_WORD: ReadonlyMap<string, readonly string[]> = (() => {
 
 /** Loan words that end like English ones and stand in briefs of every language. */
 const LOANS = new Set(
-  list("booking catering coaching marketing landing parking hosting streaming branding camping leasing monitoring shopping training trening fitness wellness business networking consulting outsourcing gaming bowling jogging ranking"),
+  list("booking catering coaching marketing landing parking hosting streaming branding camping leasing monitoring shopping training trening fitness wellness business networking consulting outsourcing gaming bowling jogging ranking samsung"),
 );
 /** Endings and beginnings of longer words that few languages have, over normalized text. A Polish text is often typed without its marks. */
 const SHAPES: readonly (readonly [RegExp, readonly string[]])[] = (

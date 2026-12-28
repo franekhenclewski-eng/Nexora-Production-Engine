@@ -17,6 +17,29 @@ const paginationOf = (shown: string, current: number): string => {
   return `<nav aria-label="L" class="pagination.root"><ul class="pagination.pages" role="list">${entries.join("")}</ul><div class="pagination.steps">${step("P", current - 1, "prev")}${step("N", current + 1, "next")}</div></nav>`;
 };
 
+type Column = [cells: string[], look: "text" | "long" | "number" | "crowded"];
+/** The markup of a table from the cells of its columns and the look that each gets. The first one names the rows. */
+const tableOf = (...columns: Column[]): [Exclude<Part, string>, string] => {
+  const rows = (columns[0]?.[0] ?? []).map((_, row) => columns.map(([cells]) => cells[row] ?? ""));
+  const isNumber = (look: string): boolean => look === "number" || look === "crowded";
+  const head = columns.map(([, look]) => `<th class="table.head.${isNumber(look) ? "number" : look}" scope="col">A</th>`).join("");
+  const body = rows.map((cells) => `<tr class="table.row">${cells
+    .map((text, place) => {
+      const shown = text === "" ? `<span class="table.empty">${EMPTY}</span>` : text;
+      const look = columns[place]?.[1];
+      return place === 0 ? `<th class="table.name.${look}" scope="row">${shown}</th>` : `<td class="table.cell.${look}">${shown}</td>`;
+    })
+    .join("")}</tr>`);
+  return [
+    ["Table", { caption: "C", empty: EMPTY, columns: columns.map(([, look]) => ({ label: "A", number: isNumber(look) })), rows }],
+    `<div aria-label="C" class="table.root.${columns.length > 3 ? "many" : "few"}" role="region" tabindex="0"><table class="table.grid"><caption class="table.caption"><span class="table.title">C</span></caption>` +
+      `<thead><tr>${head}</tr></thead><tbody>${body.join("")}</tbody></table></div>`,
+  ];
+};
+/** For cells that say nothing: longer than any number, which must not count for the room of a column of numbers. */
+const EMPTY = "W".repeat(39);
+const times = (count: number, column: Column): Column[] => Array.from({ length: count }, () => column);
+
 /**
  * What every component writes: the same file, and so the same markup, for every framework of NEXORA. In place of a class
  * stands its name in src/design/classes.ts.
@@ -140,6 +163,22 @@ const contract: [part: Exclude<Part, string>, html: string][] = [
     `<div aria-label="C" class="table.root.few" role="region" tabindex="0"><table class="table.grid"><caption class="table.caption"><span class="table.title">C</span></caption>` +
       `<thead><tr><th class="table.head.number" scope="col">N</th></tr></thead><tbody><tr class="table.row"><th class="table.name.crowded" scope="row">${"1".repeat(72)}</th></tr></tbody></table></div>`,
   ],
+  // 40 letters are a name, and 41 a sentence. A letter of Chinese, Japanese, Korean or Yi counts twice, also between spaces and marks.
+  tableOf([["W".repeat(40)], "text"], [["W".repeat(41)], "long"]),
+  ...["一月、", "ꋍꆪ、", "1월, "].map((month) => tableOf([[month.repeat(8).trim()], "text"], [[month.repeat(9).trim()], "long"])),
+  tableOf([["가".repeat(10)], "text"], [["가".repeat(11)], "long"]),
+  // A column of numbers takes five letters at least, up to 13 columns. Of more than that, each takes only what it needs.
+  tableOf([["1".repeat(11)], "number"], ...times(12, [["1"], "number"])),
+  tableOf([["1".repeat(12)], "crowded"], ...times(12, [["1"], "crowded"])),
+  tableOf(...times(15, [["1"], "number"])),
+  // A column of texts takes six, and that of the names twelve: with four others they leave room for three amounts of 12, and with five not.
+  tableOf(...times(5, [["a"], "text"]), ...times(3, [["1 250,00 zł"], "number"])),
+  tableOf(...times(6, [["a"], "text"]), ...times(3, [["1 250,00 zł"], "crowded"])),
+  // These amounts have seven letters and take 12 places, because four of the letters are wide.
+  tableOf([["a"], "text"], ...times(5, [["125만원정도"], "number"])),
+  tableOf([["a"], "text"], ...times(6, [["125만원정도"], "crowded"])),
+  // What stands in an empty cell can break, so it takes no room of a number.
+  tableOf([["a", "b"], "text"], ...times(2, [["1", ""], "number"])),
   [["Breadcrumbs", { label: "L", items: [], current: "C" }], ""],
   [
     ["Breadcrumbs", { label: "L", items: [{ href: "/", label: "A" }, { href: "/b/", label: "B" }], current: "C" }],
@@ -217,6 +256,11 @@ const contract: [part: Exclude<Part, string>, html: string][] = [
     `<div class="field.root"><label class="field.label" for="i">L</label><p class="text.note" id="i-hint">H</p><p class="text.note" id="i-limits">M</p>` +
       `<input accept=".pdf,image/*" aria-describedby="i-error i-hint i-limits" aria-invalid="true" class="field.file" id="i" multiple name="n" required type="file"><p class="field.error" id="i-error">E</p></div>`,
   ],
+  // To take a picture with the camera: any, none, or that on one side.
+  ...([[true, 'capture="" '], [false, ""], ["environment", 'capture="environment" ']] as const).map(([capture, written]): [Exclude<Part, string>, string] => [
+    ["FileField", { name: "n", label: "L", limits: "M", capture }],
+    `<div class="field.root"><label class="field.label" for="n">L</label><p class="text.note" id="n-limits">M</p><input aria-describedby="n-limits" ${written}class="field.file" id="n" name="n" type="file"></div>`,
+  ]),
   [
     ["Choices", { name: "n", label: "L", options: [{ value: "a", label: "A" }, { value: "b", label: "B" }], value: "b" }],
     `<fieldset class="choices.root" id="n" role="radiogroup"><legend class="field.label">L</legend><div class="choices.list">` +
@@ -450,6 +494,17 @@ const attributed = [...new Map(contract.map(([part]) => [part[0], part])).values
 it.each(attributed.map((part) => ({ part })))("$part.0 passes on an attribute once", async ({ part: [name, props, children, media] }) => {
   const html = await render([[name, { ...props, "data-passed": "1" }, children, media] as Part]);
   expect(html.split(' data-passed="1"')).toHaveLength(2);
+});
+
+it.each(attributed.map((part) => ({ part })))("$part.0 writes no attribute twice, and what it sets itself stays", async ({ part: [name, props, children, media] }) => {
+  const write = async (given: object): Promise<string> => normal(await render([[name, { ...props, ...given }, children, media] as Part]));
+  const plain = await write({ "data-passed": "1" });
+  const own = [...(/<[^>]* data-passed="1"[^>]*>/.exec(plain)?.[0] ?? "").matchAll(/ ([a-z-]+)(?==")/g)].flatMap(([, attribute = ""]) => attribute);
+  // The look is never passed on, and what a page says of a control is added to its hint (above).
+  for (const attribute of own.filter((one) => !["class", "data-passed", "aria-describedby", "aria-invalid"].includes(one) && !(one in (props ?? {})))) {
+    const given = await write({ [attribute]: "x", "data-passed": "1" });
+    if (["Table", "Breadcrumbs", "Pagination"].includes(name)) expect(given, attribute).toBe(plain);
+  }
 });
 
 // Field is the inner frame of Input, Textarea and Select.

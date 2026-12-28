@@ -359,15 +359,18 @@ function refusedAsWritten(clause: string): string | undefined {
 /** The end of a wish that only says how much it is wanted ("..., but nice to have"): a remark on the thing before it, and no thing itself. */
 const HOW_MUCH_WANTED =
   /(?:\s?[,;:(]\s?(?:(?:but|although|though|ale|lecz|choć)\s)?|\s[-–—]\s|\s(?:but|although|though|ale|lecz|choć)\s)(?:(?:it\s)?(?:is|are|would\sbe|jest|są|byłoby|byłby|byłaby)\s)?(?:(?:a\s)?nice[\s-]to[\s-]have|optional|welcome|mile\swidzian\p{L}*|opcjonaln\p{L}*)\s?\)?[\s.!]*$/iu;
-/** A wish without such an end. What it takes back is no refusal: "Contact form not required, but nice to have" wants the form. */
+/** The same where it takes back what stands before it. */
+const TAKES_BACK = /^[\s,;:(–—-]*(?:but|although|though|ale|lecz|choć)\s/iu;
+/**
+ * A wish without such an end. A refusal that is the whole of it and is taken back by a "but" is none: "Contact form not required, but
+ * nice to have" wants the form. Any other one stays ("Online booking, no payments, nice to have", "No pets - welcome").
+ */
 export function withoutHowMuch(feature: string): string {
   const text = squeezed(feature);
   const end = HOW_MUCH_WANTED.exec(text)?.index;
   if (end === undefined || end === 0) return feature;
   const before = text.slice(0, end);
-  const last = before.slice(Math.max(before.lastIndexOf(","), before.lastIndexOf(";")) + 1);
-  const wanted = refusedAsWritten(last);
-  return wanted === undefined ? before : `${before.slice(0, before.length - last.length)}${last.startsWith(" ") ? " " : ""}${wanted}`;
+  return (TAKES_BACK.test(text.slice(end)) ? refusedAsWritten(before) : undefined) ?? before;
 }
 /** "No blog in Polish, only in English" wants the blog, in English: "blog, only in English". */
 function wantedInOneLanguage(feature: string): string {

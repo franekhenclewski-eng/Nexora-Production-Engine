@@ -5,7 +5,7 @@ import { regionLanguages } from "../knowledge/regions.js";
 import { containsTerm, normalizeText } from "../knowledge/text.js";
 import { clausesOf, languageClauses, normalizeFeatures, siteLanguages } from "./features.js";
 import { openLanguageWishes, REFUSES_LANGUAGE, wantedLanguages, withoutReplaced } from "./language-wishes.js";
-import { COUNTRY_CODES, isTranslatingTrade, LANGUAGE_NAMES, languageCodes, listsWorkingLanguages, namesSiteOfPeople, saysTranslator, tagOf, versionCode } from "./languages.js";
+import { COUNTRY_CODES, isTranslatingTrade, LANGUAGE_NAMES, languageCodes, listsWorkingLanguages, namesSiteOfPeople, NUMBERED_LANGUAGE, saysTranslator, tagOf, versionCode } from "./languages.js";
 
 /** The free text of the brief beside its purpose, for its language. Names stand apart: they say little about it. */
 function briefTexts({ project, business, goals, audience, features, constraints, notes }: ProjectBrief): { texts: string[]; names: string[] } {
@@ -101,6 +101,11 @@ export function briefLanguage(brief: ProjectBrief): BriefLanguage {
     ? []
     : others.filter(([other, weight]) => weight >= ALIKE * most && speak(other).some(({ shape, languages }) => !shape && (isThird(language) || !languages.includes(language))));
   const against = words.filter(({ languages }) => !languages.includes(language));
+  // English takes words from everywhere: one word of a third language proves nothing beside a word that only English has.
+  const [single, ...further] = speak(language);
+  if (isThird(language) && single !== undefined && further.length === 0 && isPlainWord(single.word) && !near.includes(language) && words.some(({ languages }) => languages.join() === "en")) {
+    return { language: "en", rivals: [language] };
+  }
   // One word that more languages share is a loan word or a slip.
   const apart = weigh(against).filter(([other, weight]) => weight > RIVAL * most && (speak(other, against).length > 1 || speak(other, against).some(({ languages, shape }) => languages.length === 1 && !shape)));
   // The wishes become titles, so another language of theirs counts, however long the rest of the brief is.
@@ -114,6 +119,8 @@ export function briefLanguage(brief: ProjectBrief): BriefLanguage {
   return { language, rivals, ...(thin && { only: sign.word }) };
 }
 
+/** Whether a word has no letter or script that tells its language: only the table of words knows it. */
+const isPlainWord = (word: string): boolean => /^[a-z]+$/.test(word);
 const isThird = (language: string | undefined): language is string => language !== undefined && language !== "pl" && language !== "en";
 /**
  * The language other than Polish and English that wishes planned as bespoke are in: that of the wishes where their words show one,
@@ -146,6 +153,8 @@ const languageNames = new Intl.DisplayNames("en-GB", { type: "language" });
 export const languageName = (tag: string): string => languageNames.of(tag) ?? tag;
 export const nameLanguages = (tags: readonly string[]): string => new Intl.ListFormat("en-GB").format(tags.map(languageName));
 
+/** Articles and names of other languages in an English wish are short ("au", "tai", "le"); a longer word is one of the wish ("Panier"). */
+const LONGEST_BORROWED = 4;
 /** The language of a wish, as the primary subtag of one of the languages of the site; undefined when it is not sure. */
 export type WordingLanguage = string | undefined;
 
@@ -153,7 +162,9 @@ export type WordingLanguage = string | undefined;
  * The language that each of the wishes is written in, as the titles made from them are in it. A wish is read by its own words
  * first. One that shows nothing ("Calculator") has the language of the others; on a site in Polish or English alone, that of the
  * site. Undefined when that is not sure either, or when it is none of the site: an open title is shown as open, and a wrong one
- * is not. The purpose is not read, because it is often in another language than the wishes.
+ * is not. On a site in one language that the other wishes are in, a short word of another one that a wish has borrowed ("Au pair
+ * matching", "Tone of voice guide") leaves it in that of the site. The purpose is not read, because it is often in another language
+ * than the wishes.
  */
 export function wordingLanguages(features: readonly string[], locales: readonly string[]): WordingLanguage[] {
   const primary = [...new Set(locales.map((locale) => locale.split("-")[0] ?? locale))];
@@ -181,9 +192,18 @@ export function wordingLanguages(features: readonly string[], locales: readonly 
   const third = primary.some((language) => language !== "pl" && language !== "en");
   // On a site in several languages with a third one, one word is no proof for the whole list.
   const others = all.length > 0 ? most(count(all), third && primary.length > 1 ? 2 : 1) : primary.length === 1 && !third ? primary[0] : undefined;
-  return wishes.map((signs) => {
+  const [only = "en", ...more] = primary;
+  /** Whether a wish of several words has nothing against the one language of the site but such words, no two of one language, and not of Polish or English. */
+  const borrows = (signs: readonly LanguageSign[], at: number): boolean => {
+    const foreign = signs.filter(({ word, languages }) => !languages.includes(languageOf(only)) && !isLoan(word));
+    const spoken = foreign.flatMap(({ languages }) => languages);
+    return (features[at]?.match(/\p{L}+/gu) ?? []).length > foreign.length && new Set(spoken).size === spoken.length &&
+      foreign.every(({ word, languages }) => isPlainWord(word) && word.length <= LONGEST_BORROWED && languages.length > 0 && !languages.includes("en") && !languages.includes("pl"));
+  };
+  return wishes.map((signs, at) => {
     const shown = count(signs);
-    return shown.own.size + shown.other > 0 ? most(shown, 1) : others;
+    if (shown.own.size + shown.other === 0) return others;
+    return most(shown, 1) ?? (more.length === 0 && others === only && borrows(signs, at) ? only : undefined);
   });
 }
 
@@ -376,16 +396,18 @@ export function languagesAside(brief: ProjectBrief, features: readonly Normalize
   return all.length > MAX_QUOTED ? [...all.slice(0, MAX_QUOTED), `${all.length - MAX_QUOTED} more wishes are like these`] : all;
 }
 
-/** Languages that the plan has for a reason that is not certain: taken from the regions, or from people who speak several. */
+/** Languages that the plan has for a reason that is not certain: from the regions, from people who speak several, or from what a school may teach. */
 export function languagesGuessed(brief: ProjectBrief, features: readonly NormalizedFeature[], locales: readonly string[]): string[] {
   const multilingual = features.filter(({ capabilities }) => capabilities.includes("multilingual"));
   const [primary = "en", ...others] = locales;
   if (multilingual.length === 0 || (brief.project.locales ?? []).length > 1) return [];
   const guess = guessedLanguages(brief, features, primary).filter((tag) => others.map(languageOf).includes(tag));
   const people = multilingual.find(({ source }) => namesSiteOfPeople(clausesOf(source)));
+  const numbered = multilingual.filter(({ source }) => NUMBERED_LANGUAGE.test(clausesOf(source)));
   return [
     ...(guess.length > 0 ? [`no wish names the languages, so the plan takes ${nameLanguages(guess)} from the regions of the audience`] : []),
     ...(people !== undefined && namedLanguages(features).length === 0 ? [`${quoted(people.source)} may speak of the people and not of the languages of the site`] : []),
+    ...numbered.slice(0, MAX_QUOTED).map(({ source }) => `${quoted(source)} is read as a language of the site, and may be a subject that is taught`),
   ];
 }
 

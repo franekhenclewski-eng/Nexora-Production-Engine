@@ -73,10 +73,10 @@ so it cannot make the list itself. And a check that compares the project's page 
   question names the page. The start page and the legal pages always have all. The language switch and `hreflang` leave out what does not exist.
   Such a wish names the language beside the page ("Careers, only in Polish", "Kariera (tylko po polsku)") or refuses its translation ("Blog without
   translations", which leaves the first language), and is read in Polish and English. "Not only in Polish" limits nothing. An entry follows its list,
-  and the pages that belong to a shop follow the shop. All wishes behind a page have to agree. The page keeps all languages, and the question says so,
+  basket and checkout follow the shop, and the result of a payment has the languages of all pages where something is paid for. All wishes behind a page have to agree. The page keeps all languages, and the question says so,
   where something may be held or sold in a language ("Events only in English"), where the wish names a language that the site does not have or only
   refuses one ("Blog, but not in English"), and where a wish with "only" or "without translations" is about something else than a page that is known
-  ("Workshops in English only", "Online booking, English only"). A page that stands beside a language version ("Careers, English version") is planned
+  ("Workshops in English only", "Online booking, English only"), or ends with the code of a language alone ("Volunteering (PL)"). A page that stands beside a language version ("Careers, English version") is planned
   like any other. `readPlan` accepts fewer `versions` only where
   the wishes of the plan give them and the question names the page. Since P5 the plan is so; a project does not use the versions before P6.
 - **Addresses:** a known topic brings its own word in Polish, English and German, whatever the client calls it; the page of another language takes the English word. For an unknown

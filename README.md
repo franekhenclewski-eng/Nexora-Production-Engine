@@ -93,8 +93,8 @@ briefs written as examples only.
 
 `nexora generate <plan.json>` makes a website project from a JSON plan of the same engine version, for the frameworks **Astro,
 Next.js and SvelteKit**, each as a static site or with a Node.js server, as the plan says; a plan with another framework is
-refused. The project has every page of the plan in every language, except for those of single entries of a list, such as a product or
-an article, which come with the entries. Each page has its title, the navigation and a choice of the language. With them come a page
+refused. The project has every page of the plan in each language that the plan gives it, except for those of single entries of a list,
+such as a product or an article, which come with the entries. Each page has its title, the navigation and a choice of the language. With them come a page
 for unknown addresses, the design system, a set of components, the checks and the guard rails. The project has no content yet and none
 of the functions: a marked notice stands in the place of each block, and no link leads to a page that a control will open, such as
 the basket. The result of the run lists what is still to be built, and those pages.

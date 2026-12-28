@@ -853,6 +853,163 @@ describe("a page that exists only in some of the languages", () => {
   });
 });
 
+describe("words that English shares with other languages", () => {
+  it.each<[string, Told, string[]]>([
+    ["client files", { purpose: "Client portal", outcome: "Fewer calls", audience: "Existing clients" }, ["Login", "Invoices", "Client files"]],
+    ["garage doors", { purpose: "Garage door supplier", outcome: "Quotes", audience: "Landlords" }, ["Door catalogue", "Contact form"]],
+    ["a door fitter", { purpose: "Door fitter", outcome: "Calls", audience: "Homeowners" }, ["Prices", "Contact form"]],
+    ["a hotel", { purpose: "Boutique hotel, Brighton", outcome: "Direct bookings", audience: "Couples" }, ["Rooms", "Booking", "Photo gallery"]],
+    ["fashion", { purpose: "Fashion boutique", outcome: "Online sales", audience: "Women over 40" }, ["Shop", "Contact form"]],
+    ["a barber", { purpose: "Male barber", outcome: "Bookings", audience: "Male adults" }, ["Prices", "Booking"]],
+    ["photographs", { purpose: "Client gallery", outcome: "Print orders", audience: "Couples" }, ["Photo gallery", "Contact form"]],
+  ])("a brief about %s is English", (_, told, features) => {
+    expect(planned(features, told).profile.locales).toEqual(["en"]);
+  });
+
+  it("a word that ordinary English has stands under English, whatever other language has it", () => {
+    // "die" is not in the row: it is the German article first, and a brief of a website hardly has the English word.
+    const ordinary = (
+      "a about above account across after again age all along also always among an and another any are area around as ask at available away back bad bank bar base be beach because bed been before behind being " +
+      "best better between big bill black blue board body book both bottom box brand bread bring brown build but buy by cafe cake call camp can car card care case cat chef child city class clean clear client close club " +
+      "coach coat code cold colour come commander company cook cost could country course craft cream credit cup cut daily dance data date day deal deep design desk diet dinner do doctor dog done door doors down draft " +
+      "drink drive dry due each early ease east eat edge else end enter even event ever every eye face fact fair fall family fan far farm fast few field file fill film find fine fire first fish fit five floor flow " +
+      "food for form found four free fresh from front full fun game garage garden gas get gift give glass go gold good grand great green grill group grow guest guide hair half hall hand hard have head health hear heat help " +
+      "her here high him his hold home hope horse host hot hotel hour house how human ice idea if in into iron is it its item job join just keep key kind kitchen know lab land lane large last late law lead learn " +
+      "left legal lesson let level life lift light like line list live local long look low lunch made main make male man map mark market match material may meal mean meet men met middle mind mine modern money month more most move much " +
+      "museum music must near need never new news next night no north not note now number of off office old on one open or order other our out over own pack page paint paper park part past pay people per person pet place " +
+      "plan plant play plus point pool post power price print problem product public put quick quiet race rain range read ready real red rent repair rest rich ride right river road rock role roof room route run safe sale salon same " +
+      "sauna save school sea seat second see self sell send sense set seven shape she shop short show side sign simple single site six size skin small so soap soft some son song soon sort sound south space spa sport spring staff stage stand " +
+      "star start stay step still stone stop store story street strong student studio such summer sun sure table take talk tall tax tea team test text than that the their them then there these they thing this three tie time to today tone too top tour toward " +
+      "town trade train travel tree trip true try turn two type under until up upon us use value van version very via vice view visit voice wait walk wall want war warm was water way we wear web week well west what wheel when where which white who " +
+      "why wide wife will win wind window wine winter with woman wood word work world would write year yes yet you young your zone"
+    ).split(" ");
+    const foreign = ordinary.filter((word) => languageSigns(word).some(({ languages }) => !languages.includes("en")));
+    expect(foreign).toEqual([]);
+  });
+
+  it("one such word in a wish of an English site leaves its title English", () => {
+    const wishes = ["Print version", "Mobile app version", "Client list", "Garage door quotes", "Craft ale list", "Male grooming", "Over 60s club", "Over-the-counter medicines", "Boutique hotel guide", "Co-op board minutes", "Tone of voice guide", "Au pair matching", "Tai chi planner", "Le Mans results"];
+    const titles = planned(wishes).site.pages.flatMap(({ versions }) => versions.map(({ title }) => title));
+    expect(titles).toEqual(expect.arrayContaining(wishes));
+    expect(titles).not.toContain(null);
+  });
+
+  it("a wish that is in another language keeps its title open", () => {
+    for (const wish of ["Panier de saison", "Regulamin zwrotów", "Unsere Werkstatt"]) {
+      expect(planned(["About us", "Opening hours", wish]).site.pages.flatMap(({ versions }) => versions.map(({ title }) => title)), wish).toContain(null);
+    }
+  });
+});
+
+describe("wishes about a language that no rule may pass over", () => {
+  it.each<[string, Told, string]>([
+    ["Translation of texts from English to Polish", { purpose: "Hotel in Kraków", industry: "hotel" }, "Polish"],
+    ["Translations from Polish into German and English", { purpose: "Hotel in Kraków", industry: "hotel" }, "German"],
+    ["Tłumaczenie tekstów na niemiecki", { purpose: "Strona hotelu", outcome: "Więcej rezerwacji", audience: "Rodziny" }, "German"],
+    ["Tłumaczenie tekstów z polskiego na angielski", { purpose: "Strona hotelu", outcome: "Więcej rezerwacji", audience: "Rodziny" }, "English"],
+    ["Website: Polish, English", {}, "Polish"],
+    ["Website (Polish, English)", {}, "Polish"],
+    ["Website Polish/English", {}, "Polish"],
+    ["All content in Polish and English", {}, "Polish"],
+    ["Everything in English and Polish", {}, "Polish"],
+    ["Main language Polish, second English", {}, "Polish"],
+    ["English first, German in phase two", {}, "German"],
+    ["AR version", {}, "Arabic"],
+  ])("%s is asked about", (feature, told, language) => {
+    const plan = planned(["About us", feature], told);
+    expect(plan.profile.locales).toHaveLength(1);
+    expect(gap(plan, "locales")).toMatchObject({ severity: "important" });
+    expect(gap(plan, "locales")?.question).toMatch(new RegExp(`"${feature.replace(/[()]/g, "\\$&")}" may ask for [^.]*${language}`));
+  });
+
+  it.each(["Books in Polish", "Guided tours in German", "All guided tours in German", "Every menu in German", "Only Polish cuisine", "German courses", "Kurs: język angielski", "First aid course", "Content strategy"])("%s is none", (feature) => {
+    expect(gap(planned(["About us", feature]), "locales")).not.toMatchObject({ severity: "important" });
+  });
+
+  it.each<[string, Told, string[]]>([
+    ["Second language: Spanish", { purpose: "Primary school" }, ["en", "es"]],
+    ["Drugi język: niemiecki", { purpose: "Strona szkoły", outcome: "Więcej zapisów", audience: "Rodzice" }, ["pl", "de"]],
+  ])("%s is planned, and the plan says that it may be a subject", (feature, told, locales) => {
+    const plan = planned([feature], told);
+    expect(plan.profile.locales).toEqual(locales);
+    expect(gap(plan, "locales")).toMatchObject({ severity: "important", question: expect.stringContaining("may be a subject that is taught") as string });
+  });
+
+  it.each<[string, string]>([
+    ["Client portal only in German", "German"],
+    ["Careers and FAQ only in German", "German"],
+    ["Loan calculator only in Polish", "Polish"],
+  ])("%s, on a site in English, names a language that the site does not have", (feature, language) => {
+    expect(gap(planned(["About us", feature], { locales: ["en"] }), "page-languages")).toMatchObject({
+      severity: "important",
+      question: expect.stringContaining(`"${feature}" names ${language}, which the site does not have`) as string,
+    });
+  });
+
+  it.each<[string, string[]]>([
+    ["Strona także po angielsku", ["pl", "en"]],
+    ["Strona również po niemiecku", ["pl", "de"]],
+    ["Strona internetowa także po angielsku", ["pl", "en"]],
+    ["Strona dostępna też po angielsku", ["pl", "en"]],
+    ["Strona także po angielsku i niemiecku", ["pl", "en", "de"]],
+    ["Website also in German", ["en", "de"]],
+  ])("%s is the whole site and no question about a page", (feature, locales) => {
+    const plan = planned([feature], locales[0] === "pl" ? { purpose: "Strona gabinetu", outcome: "Więcej wizyt", audience: "Rodziny" } : {});
+    expect(plan.profile.locales).toEqual(locales);
+    expect(gap(plan, "page-languages")).toBeUndefined();
+  });
+
+  it.each(["Dokumenty do pobrania (PL)", "Do pobrania (PL)", "Wolontariat (PL)", "Photo gallery (PL)", "Online booking (EN)"])("%s: the code is asked about and changes nothing", (feature) => {
+    const [plan, bare] = [feature, feature.replace(/ \(..\)$/, "")].map((wish) => planned(["About us", wish], { locales: ["pl", "en"] }));
+    expect(gap(plan!, "page-languages")?.question).toContain(`"${feature}"`);
+    expect(gap(bare!, "page-languages")).toBeUndefined();
+    expect(plan!.site.pages.map(({ versions }) => versions.map(({ locale }) => locale))).toEqual(bare!.site.pages.map(({ versions }) => versions.map(({ locale }) => locale)));
+  });
+
+  it.each(["Photo gallery (UK)", "Photo gallery (PL/EN)", "Online booking (24/7)", "Photo gallery (HD)"])("%s names no language that is left out", (feature) => {
+    expect(gap(planned(["About us", feature], { locales: ["pl", "en"] }), "page-languages")).toBeUndefined();
+  });
+});
+
+describe("the result of a payment", () => {
+  it.each<[string[], string[]]>([
+    [["O nas", "Sklep internetowy tylko po polsku", "Płatności online"], ["pl"]],
+    [["O nas", "Sklep internetowy tylko po polsku", "Płatności kartą"], ["pl"]],
+    [["About us", "Online shop only in English", "Stripe payments"], ["en"]],
+    [["About us", "Online shop", "Stripe payments"], ["pl", "en"]],
+  ])("%j: it has the languages of the shop", (features, languages) => {
+    const plan = planned(features, { locales: ["pl", "en"] });
+    expect(["shop", "checkout", "payment-result"].map((id) => languagesOf(plan, id))).toEqual([languages, languages, languages]);
+  });
+
+  it("has those of each page where something is paid for", () => {
+    const plan = planned(["About us", "Online shop only in English", "Donations only in Polish"], { locales: ["pl", "en"] });
+    const paid = plan.site.pages.filter(({ id, blocks }) => id !== "payment-result" && blocks.some(({ kind }) => kind === "payment"));
+    expect(paid.length).toBeGreaterThan(1);
+    expect(languagesOf(plan, "payment-result")).toEqual(["pl", "en"]);
+  });
+});
+
+describe("a refusal before a remark that something is welcome", () => {
+  it.each<[string, string[], string[]]>([
+    ["Online booking, no payments, nice to have", ["booking"], ["payments"]],
+    ["Rezerwacja, bez płatności, mile widziana", ["booking"], ["payments"]],
+    ["Katalog produktów, bez sklepu, opcjonalnie", [], ["e-commerce", "payments"]],
+    ["Blog, no newsletter, optional", ["blog"], ["newsletter"]],
+    ["Blog, bez newslettera, opcjonalnie", ["blog"], ["newsletter"]],
+    ["Events page, no booking - nice to have", [], ["booking"]],
+  ])("%s refuses what it refuses", (feature, wanted, refused) => {
+    const capabilities = planned([feature]).features.flatMap((entry) => entry.capabilities);
+    expect(capabilities).toEqual(expect.arrayContaining(wanted));
+    expect(capabilities.filter((capability) => refused.includes(capability))).toEqual([]);
+  });
+
+  it.each(["Price list, no shop, optional", "Grafik zajęć, bez zapisów, mile widziany", "No pets - welcome"])("%s: no title has the refused thing as a wanted one", (feature) => {
+    const titles = planned(["About us", feature]).site.pages.flatMap(({ versions }) => versions.map(({ title }) => title ?? ""));
+    expect(titles.filter((title) => /, shop|, zapisów|^pets/i.test(title))).toEqual([]);
+  });
+});
+
 describe("the address of the old site (186)", () => {
   const accepted = (existingWebsite: string): boolean => validateBrief({ ...brief(["Contact form"]), business: { existingWebsite } }).ok;
   it.each([
