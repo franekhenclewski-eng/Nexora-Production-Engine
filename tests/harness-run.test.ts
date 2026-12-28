@@ -16,7 +16,8 @@ interface Check {
   status: string;
   details: string[];
 }
-const readChecks = () => (JSON.parse(readFileSync(resultFile(), "utf8")) as { checks: Check[] }).checks;
+const readResult = () => JSON.parse(readFileSync(resultFile(), "utf8")) as { checks: Check[] } & Record<"schemaVersion" | "pages" | "findings" | "tests" | "open", unknown>;
+const readChecks = () => readResult().checks;
 const scripts = Object.fromEntries(["types", "lint", "test", "build"].map((id) => [id, "node -e 0"]));
 const run = () => spawnSync(process.execPath, ["harness/run.ts"], { cwd: folder, encoding: "utf8", timeout: 50_000 });
 
@@ -32,7 +33,9 @@ beforeEach(() => {
     "package.json": JSON.stringify({ type: "module", scripts }),
     "harness/project.ts": "",
     "harness/site.ts": `export const buildFolders = []; export const startSite = async () => ({ origin: "", pages: ["/"] });`,
-    "harness/links.ts": `export const checkLinks = async ({ pages }) => ({ pages, external: [], problems: [] });`,
+    "harness/links.ts": `export const checkLinks = async ({ pages }) => ({ pages, external: [], problems: [], linked: null });`,
+    "harness/planned.ts": `export const readExpected = JSON.parse; export const startsOf = () => ["/"]; export const checkPlanned = async () => ({ found: "found", problems: [] });`,
+    "nexora.project.json": "{}",
     "harness/responsive.ts": `export const checkPages = async () => [];`,
     "harness/design.ts": `export const checkDesign = async () => [];`,
     // What an earlier run has left.
@@ -45,8 +48,9 @@ describe("npm run verify", { timeout: 60_000 }, () => {
   it("passes when every check has passed", () => {
     expect(run().status).toBe(0);
     const checks = readChecks();
-    expect(checks.map(({ id }) => id)).toEqual(["project", "types", "lint", "test", "build", "links", "responsive", "design"]);
+    expect(checks.map(({ id }) => id)).toEqual(["project", "types", "lint", "test", "build", "links", "pages", "responsive", "design"]);
     expect(checks.every(({ status }) => status === "passed")).toBe(true);
+    expect(readResult()).toMatchObject({ schemaVersion: 3, pages: "found", findings: [], tests: null, open: null });
   });
 
   it("does not pass when the site ends the process", () => {
@@ -121,7 +125,7 @@ describe("npm run verify", { timeout: 60_000 }, () => {
     });
     expect(run().status).toBe(1);
     const failed = readChecks().filter(({ status }) => status !== "passed");
-    expect(failed.map(({ id }) => id)).toEqual(["links", "responsive", "design"]);
+    expect(failed.map(({ id }) => id)).toEqual(["links", "pages", "responsive", "design"]);
     expect(failed[0]?.details.join()).toContain("did not start within 1 s");
   });
 
@@ -150,7 +154,50 @@ describe("npm run verify", { timeout: 60_000 }, () => {
   it("fails the build when site.ts cannot be loaded", () => {
     write({ "harness/site.ts": "export const = 1;" });
     expect(run().status).toBe(1);
-    expect(readChecks().map(({ status }) => status).slice(-4)).toEqual(["failed", "skipped", "skipped", "skipped"]);
+    expect(readChecks().map(({ status }) => status).slice(-5)).toEqual(["failed", "skipped", "skipped", "skipped", "skipped"]);
+    expect(readResult().pages).toBeNull();
+  });
+
+  it("keeps what the check of the pages has found when something is missing, and asks for them although a link is broken", () => {
+    write({
+      "harness/links.ts": `export const checkLinks = async (site, load, starts) => ({ pages: ["/", "/x/"], external: [], problems: [{ from: "/", to: "/y/", problem: "gone" }], linked: starts });`,
+      "harness/planned.ts": `export const readExpected = JSON.parse; export const startsOf = ({ home }) => home;
+        export const checkPlanned = async (origin, expected, reached) => ({ found: { expected, reached }, problems: ["a block is missing"] });`,
+      "nexora.project.json": `{ "home": ["/", "/en/"] }`,
+    });
+    expect(run().status).toBe(1);
+    expect(readChecks().filter(({ status }) => status !== "passed")).toMatchObject([{ id: "links" }, { id: "pages", status: "failed", details: ["a block is missing"] }]);
+    expect(readResult().pages).toEqual({ expected: { home: ["/", "/en/"] }, reached: { all: ["/", "/x/"], linked: ["/", "/en/"] } });
+  });
+
+  it("follows the links also when nexora.project.json cannot be read, and fails the check of the pages", () => {
+    write({ "nexora.project.json": "{", "harness/links.ts": `export const checkLinks = async (site, load, starts) => ({ pages: [String(starts)], external: [], problems: [], linked: null });` });
+    expect(run().status).toBe(1);
+    expect(readChecks().filter(({ status }) => status !== "passed")).toMatchObject([{ id: "pages", status: "failed", details: [expect.stringContaining("SyntaxError")] }]);
+    expect(readResult().pages).toBeNull();
+  });
+
+  it("gives the findings of the check of the project with their kinds, up to forty, only when it did not pass", () => {
+    const findings = Array.from({ length: 50 }, (_, index) => ({ kind: "secret", message: `${index} ${"x".repeat(600)}` }));
+    const project = (code: number) => `import { writeFileSync } from "node:fs"; writeFileSync(".harness/project.json", ${JSON.stringify(JSON.stringify({ findings }))}); process.exit(${code});`;
+    write({ "harness/project.ts": project(1) });
+    expect(run().status).toBe(1);
+    expect(readResult().findings).toEqual(findings.slice(0, 40).map(({ kind, message }) => ({ kind, message: `${message.slice(0, 500)}…` })));
+    write({ "harness/project.ts": project(0) });
+    expect(run().status).toBe(0);
+    expect(readResult().findings).toEqual([]);
+  });
+
+  it.each([
+    [`{ "numTotalTests": 7, "numPassedTests": 6 }`, { total: 7, passed: 6 }],
+    [`{ "numTotalTests": 7 }`, null],
+    [`{ "numTotalTests": "7", "numPassedTests": -1 }`, null],
+    ["null", null],
+    ["{", null],
+  ])("takes the number of the unit tests from %s, and fails nothing without it", (text, tests) => {
+    write({ "test.js": `import { writeFileSync } from "node:fs"; writeFileSync(".harness/tests.json", ${JSON.stringify(text)});`, "package.json": JSON.stringify({ type: "module", scripts: { ...scripts, test: "node test.js" } }) });
+    expect(run().status).toBe(0);
+    expect(readResult().tests).toEqual(tests);
   });
 });
 
