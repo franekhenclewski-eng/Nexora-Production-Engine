@@ -38,9 +38,9 @@ const brief = (features: string[], more: Partial<ProjectBrief> = {}): ProjectBri
 const features = (words: readonly string[], separator: string, count: number, length: number): ProjectBrief =>
   brief(Array.from({ length: count }, (_, index) => `F${index} ${text(words, separator, length - 6, index)}`));
 
-/** The time that the processor has worked for this file, in milliseconds. Vitest gives each file a process of its own. */
+/** The time that the processor has worked for this thread, in milliseconds. Planning runs in it alone and without a pause, so nothing else counts. */
 const worked = (): number => {
-  const { user, system } = process.cpuUsage();
+  const { user, system } = process.threadCpuUsage();
   return (user + system) / 1000;
 };
 const planningTime = (of: ProjectBrief): number => {
