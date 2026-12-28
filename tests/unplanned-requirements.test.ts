@@ -12,6 +12,7 @@ import { buildPlan as buildPlanWith } from "../src/plan/build.js";
 import { renderPlanMarkdown } from "../src/report/markdown.js";
 import type { ProjectPlan, RequirementGap } from "../src/types.js";
 import { loadCatalog } from "../src/workflows/catalog.js";
+import { worked } from "./worked.js";
 
 const catalog = loadCatalog();
 const registry = loadDocumentsRegistry();
@@ -1166,11 +1167,11 @@ describe("requirements in the notes (NX-AUD-091)", () => {
   });
 
   it("long notes are quoted in part and read in reasonable time", () => {
-    const start = Date.now();
+    const start = worked();
     const found = ask("We also need an online shop. ".repeat(600) + Array.from({ length: 60 }, (_, n) => `We need a blog ${n}.`).join(" "));
     expect(found?.question.length).toBeLessThan(2500);
     expect(found?.question).toContain("more");
-    expect(Date.now() - start).toBeLessThan(5000);
+    expect(worked() - start).toBeLessThan(5000);
   });
 });
 
@@ -1264,9 +1265,9 @@ describe("sweep: what the notes, the purpose and a feature name", () => {
   });
 
   it("a long list is read in linear time", () => {
-    const started = performance.now();
+    const started = worked();
     buildPlan(brief({ notes: `We don't want ${"a blog, ".repeat(2400)}x.` }));
-    expect(performance.now() - started).toBeLessThan(5000);
+    expect(worked() - started).toBeLessThan(5000);
   });
 });
 

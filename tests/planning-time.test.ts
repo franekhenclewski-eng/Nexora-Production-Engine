@@ -9,6 +9,7 @@ import { welcomeThings, withoutHowMuch } from "../src/analysis/features/refusals
 import { namedInSeveralLanguages, splitLanguages, splitLanguagesInside, wantedInAnother } from "../src/analysis/languages.js";
 import { buildPlan } from "../src/index.js";
 import type { ProjectBrief } from "../src/index.js";
+import { worked } from "./worked.js";
 
 const WANTED = ["blog", "shop", "chat", "newsletter", "booking", "gallery", "map", "forum", "login", "payments", "search", "reviews"];
 const REFUSED = WANTED.map((name) => `no ${name}`);
@@ -38,11 +39,6 @@ const brief = (features: string[], more: Partial<ProjectBrief> = {}): ProjectBri
 const features = (words: readonly string[], separator: string, count: number, length: number): ProjectBrief =>
   brief(Array.from({ length: count }, (_, index) => `F${index} ${text(words, separator, length - 6, index)}`));
 
-/** The time that the processor has worked for this thread, in milliseconds. Planning runs in it alone and without a pause, so nothing else counts. */
-const worked = (): number => {
-  const { user, system } = process.threadCpuUsage();
-  return (user + system) / 1000;
-};
 const planningTime = (of: ProjectBrief): number => {
   const start = worked();
   buildPlan(of);

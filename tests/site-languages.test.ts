@@ -1415,8 +1415,10 @@ describe("what holds for every wording", () => {
         return plan.profile.locales[0] === language || asksAbout(plan, "locales") ? [] : [`${purpose} | ${outcome} | ${audience} | ${features.join(", ")}: ${plan.profile.locales.join()}`];
       });
 
-    it.each(Object.entries(RESTS))("%s: whatever trade is named in English", (language, rests) => {
-      expect(silent(language, TRADES.flatMap((trade) => rests.map((rest): [string, string, string, string[]] => [trade, ...rest])))).toEqual([]);
+    // In two halves, since each trade is planned with every rest of a language.
+    const HALVES = [TRADES.slice(0, TRADES.length / 2), TRADES.slice(TRADES.length / 2)];
+    it.each(Object.entries(RESTS).flatMap(([language, rests]) => HALVES.map((trades) => [language, trades[0], trades, rests] as const)))("%s: whatever trade is named in English, from %s on", (language, _, trades, rests) => {
+      expect(silent(language, trades.flatMap((trade) => rests.map((rest): [string, string, string, string[]] => [trade, ...rest])))).toEqual([]);
     });
     it.each(Object.entries(AT_HOME))("%s: whatever a neighbour has of its words", (language, briefs) => {
       expect(silent(language, briefs)).toEqual([]);

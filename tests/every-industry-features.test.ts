@@ -12,6 +12,7 @@ import { mayCollectPersonalData } from "../src/knowledge/capabilities.js";
 import { buildPlan } from "../src/plan/build.js";
 import { verifyPlan } from "../src/plan/verify.js";
 import type { Capability, ProjectPlan } from "../src/types.js";
+import { worked } from "./worked.js";
 
 type Reading = "page" | "custom" | "excluded" | Capability[];
 
@@ -2948,8 +2949,8 @@ describe("a word of a trade that begins like the word of a function", () => {
 
   // Text of a brief is external input: one long word must not take the square of its length.
   it("reads one very long word in linear time", () => {
-    const started = performance.now();
+    const started = worked();
     for (const stem of ["kontaktowa", "alergia kontaktowa", "artykulowa", "zbiorka zlomua", "rejestracja zgonua", "mapa do celow projektowa", "optymalizacja pod wyszukiwarka"]) normalizeFeatures([stem + "a".repeat(20_000)]);
-    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(worked() - started).toBeLessThan(2_000);
   });
 });
