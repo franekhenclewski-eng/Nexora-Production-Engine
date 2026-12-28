@@ -34,6 +34,12 @@ export const wantedLanguages = (clause: string): string => tidy(withoutReplaced(
 
 /** Where the language is that of a version, a translation or the site, or the wish is nothing but languages. */
 const LIST = `${LANGUAGE}(?:(?: \\|)?(?: (?:and|i|oraz|&))? ${LANGUAGE})*`;
+/** What may stand between the texts of the site and their language: whose they are, and that they are or have to be there. */
+const OF_WHOLE_SITE =
+  "(?:of|on|for) (?:(?:the|our|this|whole|entire) )*(?:web ?)?(?:site|page)|(?:of|on|in) (?:the|our|this) (?:(?:whole|entire|online) )*(?:platform|portal|shop|store|app)|(?:of|on) (?:(?:all|every|each)(?: of)?(?: the| our)? )(?:sub)?pages?|" +
+  "(?:na|dla) (?:(?:nasz(?:a|ej)|cal(?:a|ej)) )?(?:stron(?:e|ie|y)|witryn(?:e|ie|y))(?: internetow(?:a|ej))?|na www|na (?:wszystkich|kazdej) (?:pod)?stron(?:ach|ie)|(?:strony|witryny|serwisu|sklepu|portalu|platformy|aplikacji)(?: internetow(?:ej|ego))?|" +
+  "is|are|be|must|should|will|has|have|had|needs?|to|ought|also|only|both|available|written|published|provided|delivered|" +
+  "jest|sa|ma|maja|musi|musza|powin(?:na|no|ny|ien)|trzeba|byc|bedzie|beda|tez|takze|rowniez|tylko|dostepn[aey]|napisan[aey]";
 const OF_THE_SITE = new RegExp(
   `(?<![a-z])(?:${[
     `(?:translat(?:e|ed|ions?)|(?:prze)?tlumacz[a-z]*)(?: [a-z]+){0,4} (?:in|into|to|na|po)(?: jezyk[a-z]*)? ${LANGUAGE}`,
@@ -44,7 +50,10 @@ const OF_THE_SITE = new RegExp(
     `${LANGUAGE}(?: language)? (?:web ?sites?|sites?|stron[aey]|witryn[aey])(?= internetow| \\||$)`,
     // "Website: Polish, English", "All content in Polish and English", "Main language Polish, second English".
     `(?:web ?sites?|sites?|stron[ay]|witryn[ay]|serwis)(?: internetow[ay])?(?: \\|)? ${LIST}(?= \\||$)`,
-    `(?:content|texts?|everything|calosc|wszystko|tresci?|teksty)(?: [a-z]+){0,3} (?:in|po|w jezyk(?:u|ach)) ${LANGUAGE}`,
+    // Those of the site as a whole. "Content writing in English" and "Exhibition texts in Polish" are what somebody offers or shows.
+    `(?<=^|\\| )(?:(?:all|the|our|its|page|text|full|complete|whole|entire|cal[aey]|peln[aey]|wszystkie|nasz[ae]) )*(?:content|texts?|tresci?|teksty)(?: (?:${OF_WHOLE_SITE}))* (?:in|po|w jezyk(?:u|ach)) ${LANGUAGE}`,
+    // These name nothing that is sold or shown, so any few words may stand behind them.
+    `(?:everything|calosc|wszystko)(?:(?: (?:${OF_WHOLE_SITE}))*|(?: [a-z]+){0,3}) (?:in|po|w jezyk(?:u|ach)) ${LANGUAGE}`,
     `(?:main|first|primary|default|second|glown[a-z]*|pierwsz[a-z]*|podstawow[a-z]*|domysln[a-z]*|drug[a-z]*) (?:languages?|jezyk[a-z]*)(?: [a-z]+){0,2}(?: \\|)? ${LANGUAGE}`,
   ].join("|")})`,
 );
@@ -59,7 +68,7 @@ const isListOfLanguages = (text: string): boolean => {
   return words.every((word) => ORDER.test(word) || tagOf(word) !== undefined) && words.some((word) => tagOf(word) !== undefined);
 };
 /** What is taught, read or shown in a language is no version of the site. */
-const TAUGHT =
+export const TAUGHT =
   /(?<![a-z])(?:courses?|class(?:es)?|lessons?|learn[a-z]*|teach[a-z]*|taught|tutor[a-z]*|exams?|foreign|spoken|books?|films?|kurs[a-z]*|lekcj[a-z]*|nauk[a-z]*|naucza[a-z]*|korepetycj[a-z]*|egzamin[a-z]*|obc(?:y|e|ych)|ksiazk[a-z]*|film[a-z]*)(?![a-z])/;
 
 // --- briefs in other languages than Polish and English --------------------------------------------------------------------

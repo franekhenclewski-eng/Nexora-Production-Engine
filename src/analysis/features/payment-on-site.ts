@@ -116,6 +116,7 @@ export const WAYS_TO_PAY = new RegExp(`^(?:(?:${PAID_HOW}|przelewem|gotowka|${ON
 const NAMES_ONLINE_WAY = new RegExp(`(?<![a-z0-9])${ONLINE_WAY}(?![a-z0-9])`);
 /** The clause behind a payment; in a list of ways ("w gabinecie, gotówką, kartą, online") the online one, wherever it stands. */
 export function nextWay(clauses: readonly string[], at: number): string {
+  if ((clauses[at] ?? "") === "") return "";
   for (const clause of clauses.slice(at, at + 6)) {
     if (!WAYS_TO_PAY.test(clause)) break;
     if (NAMES_ONLINE_WAY.test(clause)) return "online";
@@ -131,6 +132,7 @@ const wordsBefore = (text: string, offset: number): string => text.slice(Math.ma
 
 /** `clause` (normalized) without payment on site or in cash, and whether it had any. `next`: the clause after it. */
 export function withoutOnSitePayment(clause: string, next: string): { text: string; found: boolean } {
+  if (clause === "") return { text: "", found: false };
   let found = false;
   const alsoOnline = (rest: string): boolean => OR_ONLINE.test(rest) || WAY_NEXT.test(rest) || (/^(?: [a-z]+){0,2} *$/.test(rest) && ONLINE_NEXT.test(next));
   /** The span as it stands, named as what it is where the online way is only named behind it. */

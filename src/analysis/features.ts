@@ -65,9 +65,18 @@ export function languageClauses(source: string): string[] {
     });
 }
 
+/** What siteLanguages read in a feature: a dozen rules ask it about each of them. */
+const statedBy = new WeakMap<Pick<NormalizedFeature, "source">, { source: string; stated: SiteLanguage[] }>();
 /** The languages the features plainly state for the whole site ("English only", "Wersja polska"), in brief order. */
 export function siteLanguages(features: readonly Pick<NormalizedFeature, "source">[]): SiteLanguage[] {
-  return features.flatMap((feature) => statedLanguage(prepareFeature(feature.source)) ?? []);
+  return features.flatMap((feature) => {
+    const known = statedBy.get(feature);
+    if (known !== undefined && known.source === feature.source) return known.stated;
+    const language = statedLanguage(prepareFeature(feature.source));
+    const stated = language === undefined ? [] : [language];
+    statedBy.set(feature, { source: feature.source, stated });
+    return stated;
+  });
 }
 
 /**

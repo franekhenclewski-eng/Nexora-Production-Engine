@@ -268,6 +268,7 @@ function repeatInClause(lead: string, list: string, sentence: boolean, isPlain: 
 function repeatRefusals(clauses: string[], breaks: readonly string[], isPlain: IsPlain): void {
   for (let at = 0; at < clauses.length; at++) {
     const clause = clauses[at] ?? "";
+    if (clause === "") continue;
     const sentence = REFUSAL.exec(clause)?.[1];
     const [, negator = "", named = ""] = REFUSED_LAST.exec(clause) ?? [];
     const lead = sentence === undefined ? negator : clause.slice(0, -sentence.length);
@@ -361,16 +362,29 @@ const HOW_MUCH_WANTED =
   /(?:\s?[,;:(]\s?(?:(?:but|although|though|ale|lecz|choć)\s)?|\s[-–—]\s|\s(?:but|although|though|ale|lecz|choć)\s)(?:(?:it\s)?(?:is|are|would\sbe|jest|są|byłoby|byłby|byłaby)\s)?(?:(?:a\s)?nice[\s-]to[\s-]have|optional|welcome|mile\swidzian\p{L}*|opcjonaln\p{L}*)\s?\)?[\s.!]*$/iu;
 /** The same where it takes back what stands before it. */
 const TAKES_BACK = /^[\s,;:(–—-]*(?:but|although|though|ale|lecz|choć)\s/iu;
+/** A single thing that only is not required (in one of the groups), so that a remark of this kind takes it back without a "but" as well. */
+const NOT_REQUIRED =
+  /^(?:(?:not\s(?:required|needed|necessary)|unnecessary|nie\s?(?:(?:jest|są)\s)?(?:wymagan|potrzebn|konieczn)\p{L}*)(?:\s?:\s?|\s[-–—]\s)(.+)|(.*?[^\s,:(–—-])(?:\s?[,:(]\s?|\s[-–—]\s|\s)(?:(?:(?:is|are)\s)?not|isn['’]?t|aren['’]?t|nie(?:\s(?:jest|są))?)\s(?:required|needed|necessary|wymagan\p{L}*|potrzebn\p{L}*|konieczn\p{L}*)|(.*?[^\s,:(–—-])(?:\s?[,:(]\s?|\s[-–—]\s|\s)(?:(?:is|are|jest|są)\s)?(?:unnecessary|niepotrzebn\p{L}*|niewymagan\p{L}*|niekonieczn\p{L}*))$/iu;
 /**
- * A wish without such an end. A refusal that is the whole of it and is taken back by a "but" is none: "Contact form not required, but
- * nice to have" wants the form. Any other one stays ("Online booking, no payments, nice to have", "No pets - welcome").
+ * More than one thing, or a refusal of another kind ("Online booking, payments not required", "No shop, blog not needed"), or a thing with
+ * a detail that is what is not required ("Shop where registration is not required").
+ */
+const SAYS_MORE = /[,;:.!?()\n]|\s[-–—]\s|^(?:no|not|without|bez|brak|nie|we|i)\s|\s(?:where|with|that|which|gdzie|z|ze|któr\p{L}*|ktor\p{L}*)\s/iu;
+function notRequired(clause: string): string | undefined {
+  const thing = NOT_REQUIRED.exec(clause)?.slice(1).find((part) => part !== undefined)?.trim();
+  return thing === undefined || SAYS_MORE.test(thing) ? undefined : thing;
+}
+/**
+ * A wish without such an end. A refusal that is the whole of it and is taken back is none: "Contact form not required, but nice to
+ * have" wants the form, and so does "Contact form not required, nice to have". Any other one stays ("No contact form, nice to have",
+ * "Online booking, no payments, nice to have", "No pets - welcome").
  */
 export function withoutHowMuch(feature: string): string {
   const text = squeezed(feature);
   const end = HOW_MUCH_WANTED.exec(text)?.index;
   if (end === undefined || end === 0) return feature;
   const before = text.slice(0, end);
-  return (TAKES_BACK.test(text.slice(end)) ? refusedAsWritten(before) : undefined) ?? before;
+  return (TAKES_BACK.test(text.slice(end)) ? refusedAsWritten(before) : undefined) ?? notRequired(before.trim()) ?? before;
 }
 /** "No blog in Polish, only in English" wants the blog, in English: "blog, only in English". */
 function wantedInOneLanguage(feature: string): string {
@@ -465,6 +479,13 @@ export function prepareFeature(feature: string): PreparedFeature {
     let compound = HYPHENATED_NEGATOR.test(raw);
     const refused = plain ? refusals[index] : undefined;
     let clause = refused?.text ?? normalized[index] ?? "";
+    // Nothing stands between two marks beside each other: a row of a thousand commas is read at once.
+    if (clause === "" && refused === undefined) {
+      clauses.push("");
+      hyphenated.push(compound);
+      spans.push([]);
+      continue;
+    }
     // A clause that is only "not needed" ("Rezerwacje online - niepotrzebne") negates the previous
     // one (whose own negations are taken again with it).
     if (clauses.length > 0 && (clauses.at(-1)?.length ?? 0) < 300 && TRAILING_NEGATION.exec(clause)?.index === 0) {

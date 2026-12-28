@@ -47,9 +47,9 @@ const START_LISTS = [
   /^[-–—]\s+(?!.*\s[-–—]\s)(.+)$/u,
   /^\((?!(?:for|dla|für)\s)([^()]+)\)$/iu,
 ];
-/** "Reviews on the home page", "Slider na stronie głównej": group 1 is what stands there. */
+/** "Reviews on the home page", "Slider na stronie głównej": group 1 is what stands there. It ends before the marks, so that a row of them is read once. */
 const ON_START_PAGE = new RegExp(
-  `^(.+?)[\\s,:–—-]+(?:(?:on|at|for)\\s+(?:(?:the|our)\\s+)?(?:home[\\s-]?page|(?:start|front|main)[\\s-]?page)|na\\s+(?:naszej\\s+)?stron(?:ie|ę|e)\\s+(?:głównej|glownej|startowej|główną|glowna|startową|startowa)|auf\\s+(?:der|unserer)\\s+startseite)$`,
+  `^(.*?[^\\s,:–—-])[\\s,:–—-]+(?:(?:on|at|for)\\s+(?:(?:the|our)\\s+)?(?:home[\\s-]?page|(?:start|front|main)[\\s-]?page)|na\\s+(?:naszej\\s+)?stron(?:ie|ę|e)\\s+(?:głównej|glownej|startowej|główną|glowna|startową|startowa)|auf\\s+(?:der|unserer)\\s+startseite)$`,
   "iu",
 );
 /** Polish names behind "z" ("z opiniami i mapą"), as they are called alone. */

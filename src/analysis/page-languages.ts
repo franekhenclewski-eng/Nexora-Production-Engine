@@ -7,8 +7,9 @@ import { startPageWish, topicNamed } from "../knowledge/page-wording.js";
 import { topicTitle, type TopicId } from "../knowledge/pages.js";
 import { normalizeText } from "../knowledge/text.js";
 import type { BlockKind, Capability, NormalizedFeature, PageType, PlannedPage, RequirementGap, SiteSource } from "../types.js";
-import { siteLanguages, thingsInLanguages } from "./features.js";
-import { LANGUAGE_NAMES, LIMITS_LANGUAGES, namesLanguage, ONLY_SITE, saysOnly, splitLanguages, splitLanguagesInside, tagOf, wantedInAnother, withoutSeveralLanguages, type LanguagesOfWish } from "./languages.js";
+import { asksForFunction, siteLanguages, thingsInLanguages } from "./features.js";
+import { TAUGHT } from "./language-wishes.js";
+import { isElsewhereCode, LANGUAGE_NAMES, LIMITS_LANGUAGES, namesLanguage, ONLY_SITE, saysOnly, splitLanguages, splitLanguagesInside, tagOf, wantedInAnother, withoutSeveralLanguages, type LanguagesOfWish } from "./languages.js";
 import { languageOf, nameLanguages } from "./locale.js";
 import { plainWording } from "./plain-wording.js";
 import { lastClause, readWish, type Wish } from "./refused-wishes.js";
@@ -106,7 +107,7 @@ function languagesBeside(said: string, capabilities: readonly Capability[]): Lan
   if (name === null) return undefined;
   const wish = { ...readWish(name), topics: others.topics };
   // "No prices in Polish, only in English" says in which language the page is wanted.
-  if (inAnother !== undefined && others.wanted === "") return { ...split, wording: name, wish, besideRefusal: true };
+  if (inAnother !== undefined && others.wanted === "") return { ...split, wording: name, wish, besideRefusal: true, elsewhere: false };
   return { ...split, languages: inAnother?.refused ?? split.languages, wording: name, only: false, negated: "refused", wish, besideRefusal: true };
 }
 /** What a wish refuses and what is left of it, without the languages of its page. The one reading for the list of pages and the questions. */
@@ -132,12 +133,13 @@ export const isPageOfVersion = cached((feature: NormalizedFeature): boolean => {
 /**
  * What a wish that pageWish does not read says of a language: that something is only in it or not translated ("Online booking,
  * English only", "Bez tłumaczeń bloga"), or that there are `more` ("Client portal, not only in Polish"). `wanted`: the languages
- * that it is to have.
+ * that it is to have; one that the site lacks stands there only where the wish names it for a page or a function of the site.
  */
 function limitsUnread(feature: NormalizedFeature, locales: readonly string[]): { more?: readonly string[]; wanted: readonly string[] } | undefined {
   const said = plainWording(feature.source);
   const text = clausesAsSaid(said);
   const found = LIMITS_LANGUAGES.exec(text);
+  const has = (language: string): boolean => hasLanguage(locales, language);
   const rest = (part: string): string => part.replace(/[^\p{L}\p{N} ]/gu, " ").replace(/ {2,}/g, " ").trim();
   if (found !== null) {
     const languages = [...new Set(found[0].split(/[^a-z]+/).flatMap((word) => tagOf(word) ?? []))];
@@ -146,16 +148,36 @@ function limitsUnread(feature: NormalizedFeature, locales: readonly string[]): {
     // The languages of the whole site are read by siteLanguages, but no rule reads that it has no translation.
     const named = beside.split(" ").filter((word) => tagOf(word) === undefined && !BESIDE_LANGUAGE.test(word)).join(" ");
     const whole = named === "" || ONLY_SITE.test(named);
-    return !whole || /translat|tlumacz/.test(found[0]) ? { wanted: /^(?:not|nie|no|without|bez|brak) /.test(found[0]) ? [] : languages } : undefined;
+    return !whole || /translat|tlumacz/.test(found[0]) ? { wanted: /^(?:not|nie|no|without|bez|brak) /.test(found[0]) ? [] : languages.filter((language) => has(language) || isOfSite(feature, beside)) } : undefined;
   }
   const codes = CODES_ANYWHERE.exec(said);
   const code = (codes?.[1] ?? codes?.[2])?.toLowerCase() ?? "";
-  if (codes !== null && isLanguage(code) && rest(normalizeText(said.replace(codes[0], " "))) !== "") return { wanted: [code] };
-  // "Volunteering (PL)": without "only" a code counts where it is that of a language of the site, and "UK" may be the country.
+  if (codes !== null && isLanguage(code) && rest(normalizeText(said.replace(codes[0], " "))) !== "") {
+    // "DE only" may be where something is sold, and "UK only", "HR only" and "IT only" hardly ever name a language.
+    return has(code) ? { wanted: [code] } : isElsewhereCode(code) ? undefined : { wanted: [] };
+  }
+  // "Volunteering (PL)": without "only" codes count where all are of languages of the site: "Delivery (PL/DE)" names countries.
   const listed: string[] = CODES_BEHIND.exec(said)?.[1]?.toLowerCase().match(/[a-z]{2}/g) ?? [];
-  const has = (locale: string): boolean => listed.includes(languageOf(locale));
-  return listed.join() !== "uk" && listed.every(isLanguage) && locales.some(has) && !locales.every(has) ? { wanted: listed } : undefined;
+  return listed.length > 0 && listed.join() !== "uk" && listed.every(has) && !locales.every((locale) => listed.includes(languageOf(locale))) ? { wanted: listed } : undefined;
 }
+/**
+ * Things of the site that people read or fill in there: parts that the rules know as neither a function nor a page, and pages that stand
+ * beside the word for what they are about ("Course FAQ", "Cennik szkoleń"). "Panel discussions" and "Area tours" are none.
+ */
+const PART_OF_SITE = new RegExp(
+  "(?<![a-z])(?:pages?|sections?|portals?|panels?|forms?|areas?|zones?|knowledge base|help cent(?:re|er)|documentation|case stud(?:y|ies)|downloads?|(?:pod)?stron[aey]|sekcj[aei]|portal[a-z]*|panel[a-z]*|formularz[a-z]*|stref[a-z]*|baz[aey] wiedzy|centrum pomocy|dokumentacj[a-z]*|studi(?:a|um|ow) przypadk(?:ow|u)|do pobrania|" +
+    "shops?|stores?|sklep[a-z]*|faqs?|prices|price lists?|cennik[a-z]*|careers?|vacanc(?:y|ies)|recruitment|karier[a-z]*|rekrutacj[a-z]*)(?![a-z])" +
+    "(?! (?:(?:guided|walking) )?(?:discussions?|debates?|talks?|sessions?|lectures?|tours?|shows?|concerts?|performances?|workshops?|class(?:es)?|courses?|dyskusyjn[a-z]*)(?![a-z]))",
+);
+/** What is held, played or told in a language, beside what is taught and sold in one: "Talks only in French" are no page in French. */
+const HELD =
+  /(?<![a-z])(?:talks?|lectures?|speech(?:es)?|presentations?|sessions?|workshops?|seminars?|webinars?|trainings?|tours?|audio ?guides?|mass(?:es)?|sermons?|theat(?:re|er)|plays?|shows?|performances?|concerts?|readings?|podcasts?|therap(?:y|ies)|consultations?|conversations?|wyklad[a-z]*|prelekcj[a-z]*|wystapien[a-z]*|prezentacj[a-z]*|sesj[a-z]*|warsztat[a-z]*|seminari[a-z]*|webinar[a-z]*|szkolen[a-z]*|zajec[a-z]*|wyciecz[a-z]*|zwiedzan[a-z]*|oprowadzan[a-z]*|audioprzewodnik[a-z]*|msz(?:a|e|y|ach)|nabozenstw[a-z]*|kazan[a-z]*|spektakl[a-z]*|przedstawien[a-z]*|koncert[a-z]*|podcast[a-z]*|terapi[a-z]*|konsultacj[a-z]*|konwersacj[a-z]*)(?![a-z])/;
+/** Whether a wish, without its words about a language, is a page or a function, so that the language is that of the site there. */
+const isOfSite = (feature: NormalizedFeature, beside: string): boolean =>
+  // What it is about says nothing against a page or a function: "Tour booking form", "Training portal". It decides only without one.
+  feature.capabilities.length > 0 ||
+  PART_OF_SITE.test(beside) ||
+  (!TAUGHT.test(beside) && !HELD.test(beside) && (asksForFunction(beside) || beside.split(/ (?:and|or|i|oraz|lub) /).some((part) => { const topic = topicNamed(part); return topic !== undefined && !IN_A_LANGUAGE.has(topic); })));
 const isLanguage = (code: string): boolean => LANGUAGE_NAMES.some(([tag]) => tag === code);
 /** Words that only lead to a language or join two of them. */
 const BESIDE_LANGUAGE = /^(?:and|but|in|into|not|no|without|only|just|versions?|languages?|i|oraz|a|ale|na|po|w|nie|bez|tylko|wylacznie|jedynie|wersj[a-z]*|jezyk[a-z]*)$/;
@@ -168,11 +190,15 @@ const CODES_ANYWHERE = /(?<!\p{L})(?:(?:only|just|tylko|wyłącznie|jedynie) ([A
 /** The words of a wish that name its subject. */
 export const subjectWording = (feature: NormalizedFeature): string => pageWish(feature)?.wording ?? plainWording(feature.source);
 
+const hasLanguage = (locales: readonly string[], language: string): boolean => locales.some((locale) => languageOf(locale) === language);
+/** Whether the codes of a wish are a country or a department on this site ("Prices (UK only)" where it has no Ukrainian). */
+const namesNoLanguage = ({ elsewhere, languages }: PageWish, locales: readonly string[]): boolean =>
+  elsewhere === true && languages !== "first" && !languages.every((language) => hasLanguage(locales, language));
 const named = ({ languages }: PageWish, locales: readonly string[]): readonly string[] => (languages === "first" ? locales.slice(0, 1).map(languageOf) : languages);
 /** The languages of the site that a wish limits its page to; undefined when it leaves them all, or names none that the site has. */
 function limits(feature: NormalizedFeature | undefined, locales: readonly string[]): string[] | undefined {
   const wish = feature === undefined ? undefined : pageWish(feature);
-  if (wish === undefined || !wish.only || wish.unsure === true) return undefined;
+  if (wish === undefined || !wish.only || wish.unsure === true || namesNoLanguage(wish, locales)) return undefined;
   const kept = locales.filter((locale) => named(wish, locales).includes(languageOf(locale)));
   return kept.length === 0 ? undefined : kept;
 }
@@ -248,6 +274,8 @@ export function pageLanguagesGap(pages: readonly PlannedPage[], features: readon
       return unread !== undefined && locales.length > 1 ? [`${said} may take a language from the site or a part of it, and the plan leaves out none for it`] : [];
     }
     const languages = named(wish, locales);
+    // "FAQ (IT/HR)" on a site that has one of the two may be either.
+    if (namesNoLanguage(wish, locales)) return languages.some((language) => hasLanguage(locales, language)) ? [`${said} may take a language from the site or a part of it, and the plan leaves out none for it`] : [];
     if (wish.unsure) return locales.length > 1 ? [`${said} may mean the language of the page or of what the page is about`] : [];
     if (wish.negated === "refused") {
       const had = languages.filter((language) => locales.some((locale) => languageOf(locale) === language));

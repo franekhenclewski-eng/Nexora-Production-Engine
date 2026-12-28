@@ -138,7 +138,14 @@ const WORDS: Readonly<Record<string, string>> = {
     "photographer plumber electrician hairdresser accountant wedding weddings enquiry visits subscribers mothers sermons stories dental " +
     "tourists projects products " +
     "client version door doors over boutique male ale ales co met see till mums pod pods pour commander vice pre sense tone est son sons " +
-    "patisserie nov",
+    "patisserie nov portal reservations inscriptions inscription assurance formation pains gateaux broker " +
+    "fewer calls existing rooms bedrooms quote quotes invoice invoices files landlords tenants couples travellers travelers drivers commuters pensioners residents " +
+    "locals villagers parishioners pupils officers employers employees workers carers solicitors accountants electricians plumbers joiners supplier suppliers " +
+    "repairs repair cleaning painting roofing flooring gardening grooming groomer matching planner timetable results cooking recipes meals cakes wines ales tastings " +
+    "exhibitions applications admissions vacancies careers fees fares rides trips holiday holidays cottages rentals property properties insurance " +
+    "parish charity charities worship nursery furniture clothing clothes shoes jewellery flowers florist pottery " +
+    "tutors tutoring therapist therapists haircuts birthday funeral funerals tyres vehicles bathroom bathrooms kitchens " +
+    "everyone everything because while during until any many few each every around behind near inside outside walks travel office wine hire schools teenagers law firm firms agency agencies clinic notary women gallery",
   pl:
     "i w z ze na do o po od przy oraz dla jest lub sie przez ktory ktora ktore nasz nasza nasze naszych nasi nie tak jak sa byc za pod nad przed co czy " +
     "tylko wiecej nowa nowy nowe strona strony strone stronie firma firmy firme klient klienci klientow klientami uslugi uslug sklep sprzedaz zamowienia " +
@@ -148,30 +155,36 @@ const WORDS: Readonly<Record<string, string>> = {
     "warsztat samochodowy elektryk hydraulik cukiernia piekarnia kwiaciarnia fryzjer ogrodnik tapicer stolarz biuro rachunkowe ksiegowosc prawnik adwokat " +
     "dentysta przychodnia gabinet szkola przedszkole fundacja stowarzyszenie kosciol parafia telefony domy koszyk platnosc platnosci " +
     "zamowienie wizyty wizyt zapisy uczniowie uczniow dzieci pacjenci kobiety turysci czytelnicy regulamin realizacje fotograf slub sluby " +
-    "ceny wersja jezyk",
+    "ceny wersja jezyk portal broker planner firm",
   de:
     "der die das und mit von fur fuer zur zum uber ueber unsere unser unserer unseren unserem wir ihre ihr ihren sie ist sind ein eine einer einen eines " +
     "auf bei aus nach oder nicht auch mehr neue neuen neuer als wie im in am an den dem des durch wird werden kein keine ohne nur alle kunden webseite " +
     "internetseite seite unternehmen anfragen firma man will familien gaste preise termine aktuelles leistungen website " +
     "baeckerei backerei praxis zahnarzt friseur gartner handwerker kanzlei rechtsanwalt verein schule hochzeit hochzeiten warenkorb " +
     "bezahlung zahlung preisliste termin gutschein speisekarte stellenangebote karriere buchung anmeldung eltern kinder mitglieder " +
-    "nachrichten patienten fotograf sprachen sprache version galerie",
+    "nachrichten patienten fotograf sprachen sprache version galerie portal messe quartier dienst broker",
   fr:
     "le la les des du de et pour avec une un sur dans nos notre votre vos est sont plus par au aux a ou qui que nous vous leur leurs sans ce cette ces en on " +
     "ne pas tous toutes nouveau nouvelle client clients entreprise boutique services patients courses photos local simple " +
     "site photographe boulangerie patisserie coiffeur plombier avocat ecole mariage maries panier paiement commande commander compte " +
     "actualites adhesion association adherents ventes familles enfants galerie devis tarifs accueil ligne vetements contacts parents " +
-    "catalogue horaires version langues",
+    "catalogue horaires version langues reservations inscriptions " +
+    "moins appels portail espace couples connexion facture factures dons benevole benevoles assurance assurances particulier particuliers commandes livraison touriste " +
+    "touristes touristique chambre chambres entreprises inscription calendrier hommes femmes achat achats acheter vendre voyages recette recettes lecteurs traiteur " +
+    "jardin jardinier fleurs fleuriste bijoux chaussures meubles maison maisons immobilier immobiliere agence agences notaire comptable traducteur traduction " +
+    "traductions musee billets billetterie visites paroisse messe messes eglise mairie quartier ville eleves etudiants formation formations emploi emplois " +
+    "artisanal artisanale pains gateaux fromages vins coiffure soins horaire bienvenue plusieurs chaque voiture voitures conducteurs proprietaires reparation " +
+    "reparations dentaire medecin medecins veterinaire animaux primaire musique adhesions sportive tout toute elle offertes mes ses office",
   es:
     "el la los las de del y para con una un por en nuestra nuestro nuestros nuestras sus su es a son mas que nuevo nueva sin se al como o tienda cliente " +
     "clientes empresa pagina sitio nosotros reservas oferta local simple " +
     "ropa carrito pago cuenta citas ventas familias fotografo panaderia peluqueria abogado abogados escuela bodas boda electricista " +
-    "fontanero jardinero pedido pedidos precios envios noticias socios clinica dental turistas idiomas version",
+    "fontanero jardinero pedido pedidos precios envios noticias socios clinica dental turistas idiomas version portal",
   pt:
     "o a os as de do da dos das para com uma um por em no na nos nas nossa nosso nossos nossas mais que novo nova sem se ao ou loja cliente clientes empresa " +
     "pagina sobre oferta local " +
     "site padaria fotografo cabeleireiro advogado escola casamento carrinho pagamento conta encomendas precos noticias vendas roupa telefone " +
-    "bairro familias clinica dental turistas idiomas",
+    "bairro familias clinica dental turistas idiomas portal",
   it:
     "il lo la a i gli le di del della dei delle degli per con una un in nel nella nostra nostro nostri nostre sono piu che nuovo nuova senza si al alla da o sito negozio cliente clienti azienda chi siamo " +
     "panificio fotografo parrucchiere avvocato scuola matrimonio matrimoni carrello pagamento ordini prezzi notizie vendite vendita famiglie " +
@@ -180,7 +193,14 @@ const WORDS: Readonly<Record<string, string>> = {
     "het een en van voor met onze ons op aan bij uit naar of niet ook meer nieuwe wij de in is te zijn door over klant klanten bedrijf webwinkel geen alle " +
     "uw per zonder afspraak website clienten " +
     "winkelwagen kapsalon betaling afrekenen betalen bakkerij kapper fotograaf loodgieter advocaat tandarts praktijk verkoop gezinnen kinderen " +
-    "prijslijst prijzen nieuws kleding bestellen bestelling tuinman aannemer winkel rijschool patienten talen",
+    "prijslijst prijzen nieuws kleding bestellen bestelling tuinman aannemer winkel rijschool patienten talen " +
+    "reizen reizigers lezers koken recepten nieuwsbrief boeking boekingen toeristen kamers werkplaats afspraken autobezitters tarief tarieven " +
+    "reservering reserveringen bestellingen producten vrouwen mannen aanmelding aanmeldingen ouders basisschool jongeren leerlingen kerk giften leden dienst " +
+    "diensten stichting donaties vrijwilligers doneren vertaler vertaling vertalingen offerte offertes bedrijven boekhouder ondernemers gids rondleiding " +
+    "rondleidingen recensies kaartjes bezoekers tentoonstelling tentoonstellingen buurt taarten tuin tuinen wandelaars fietsen fietsers fietsenwinkel " +
+    "reparatie reparaties huiseigenaren opleiding opleidingen cursus cursussen verzekering verzekeringen bloemen bloemenwinkel boeketten bezorging deur deuren " +
+    "kozijn kozijnen woning woningen huis huizen huur verhuur makelaar zorg huisarts dieren dierenarts honden eten wijn vragen contactformulier openingstijden particulier broker planner " +
+    "welkom verkopen kopen vakantie deze maar waar hij wij zij hun ons moet wordt worden elke",
   sv:
     "och for med av till pa den det en ett vi var vara om fran inte mer ny nya kunder foretag oss i er eller utan alla hemsida by " +
     "bageri fotograf frisor kundvagn betalning priser bokning skola familjer tandlakare patienten",
@@ -199,7 +219,7 @@ const WORDS: Readonly<Record<string, string>> = {
   cs:
     "a pro na ve se je jsou nase nas nasi nebo o z do po od webove stranky stranka zakaznici zakazniky firma firmy nabidka vice nova novy bez jak kde to by " +
     "v restaurace rezervace fotograf kosik platba obchod skola cenik svatba svatby turiste kontakty telefony domy verze objednavky galerie " +
-    "jazyky",
+    "jazyky leden",
   sk:
     "a pre na vo sa je su nase nas nasa alebo o z do po od webova stranka stranky zakaznici zakaznikov firma firmy ponuka viac nova novy bez ako kde to by " +
     "v restauracia rezervacia fotograf kosik platba obchod skola cennik svadba svadby kontakty telefony domy verzia objednavky jazyky",
@@ -283,8 +303,9 @@ const SHAPES: readonly (readonly [RegExp, readonly string[]])[] = (
     [/^(?:zamowi|sklep|rezerwac|platnosc|wizytow|zdjec|formularz|mieszka|ogloszen|wydarz|cennik|aktualnosc|artykul|pracown|kancelari|restauracj|informacj|wypiek|zapyta)/, "pl"],
     [/^uslug/, "pl hr sr"],
     [/[^aeiou]nej$/, "pl sk"],
-    [/(?:ness|ship|less|ably|ingly|ought?|ights?|(?<!n)ings?)$/, "en"],
-    [/(?:ers|ies)$/, "en nl"],
+    [/(?:ness|ship|less|ably|ingly|ought?|ights?|(?<!n)ings)$/, "en"],
+    // "Opleiding" is Dutch.
+    [/(?:ers|ies|(?<!n)ing)$/, "en nl"],
     [/(?:ung|ungen|keit|keiten|heiten|schaft|schaften|liche[nrs]?|ische[nrs]?)$/, "de"],
     [/(?:cion|ciones|idad|idades|miento|mientos)$/, "es"],
     [/(?:coes|idade|idades)$/, "pt"],

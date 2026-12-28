@@ -74,6 +74,27 @@ function weigh(words: readonly Evidence[], { near = [], names = [] }: { near?: r
   return first === undefined ? sorted : [first, ...sorted.filter((entry) => entry !== first)];
 }
 
+/** Words that hold an English sentence together: with one of them the purpose is more than the name of a trade ("Website for our wine bar"). */
+const JOINS_ENGLISH = /(?<![a-z])(?:the|a|an|and|with|our|your|for|from|of|to|in|that|which|where|we|is|are|by|on|at)(?![a-z])/;
+/**
+ * The other language that the `texts` beside an English purpose are in: no word there is English alone, and some are in that one.
+ * `sure`: the goal or the audience has such words, or more than one text ("Crème brûlée" alone is a dish), and the purpose is only the
+ * name of a trade, which clients of every language give in English ("Office cleaning", "Wine bar"). It weighs as much as three other
+ * words, and must not outvote what the client wrote.
+ */
+function besidePurpose({ project: { purpose }, goals, audience }: ProjectBrief, texts: readonly string[]): { language: string; sure: boolean } | undefined {
+  const rest = evidenceOf(texts, undefined, false);
+  if (rest.some(({ languages }) => languages.join() === "en")) return undefined;
+  const isOwn = ({ word, languages }: Evidence): boolean => !languages.includes("en") && !isLoan(word);
+  const [[language] = [undefined]] = weigh(rest.filter(isOwn));
+  if (language === undefined) return undefined;
+  const spoken = texts.filter((text) => evidenceOf([text], undefined, false).some((word) => isOwn(word) && word.languages.includes(language)));
+  const told = spoken.includes(goals.primaryOutcome) || spoken.includes(audience.primary);
+  return { language, sure: (told || spoken.length > 1) && !JOINS_ENGLISH.test(normalizeText(purpose)) };
+}
+/** Words that both languages have, in an order that only English has: "Local clients", "IT services". */
+const ENGLISH_ORDER = /(?<![a-z])(?:local (?:clients|contacts|patients|services|associations)|(?:it|photo|video) (?:services|clients))(?![a-z])/;
+
 interface BriefLanguage {
   language: string | undefined;
   /** The languages that nearly as much speaks for, as in a brief in two languages, or that have the same words. */
@@ -84,6 +105,7 @@ interface BriefLanguage {
 /**
  * The language that a brief is written in: that of most of its words, the purpose before all. Names ("a bakery in Kraków") count
  * only where nothing else tells one, or the words are those of several languages. No language when no word of the brief is known.
+ * An English name of a trade in the purpose does not make English of a brief that is otherwise in another language (besidePurpose).
  */
 export function briefLanguage(brief: ProjectBrief): BriefLanguage {
   const { texts, names } = briefTexts(brief);
@@ -91,7 +113,12 @@ export function briefLanguage(brief: ProjectBrief): BriefLanguage {
   const near = audienceLanguages(brief);
   const plain = evidenceOf(texts, purpose, false);
   const named = evidenceOf([...names, ...texts], purpose, true);
-  const words = weigh(plain).length > 0 ? plain : named;
+  const all = weigh(plain).length > 0 ? plain : named;
+  const [first] = weigh(all, { near, names: named })[0] ?? [];
+  const other = besidePurpose(brief, texts);
+  const beside = first === "en" || first === other?.language ? other : undefined;
+  // The rest decides then, without the words that the purpose has in English.
+  const words = beside?.sure !== true ? all : all.filter(({ languages, times }) => times === 1 || !languages.includes("en"));
   const [[language, most] = [undefined, 0], ...others] = weigh(words, { near, names: named });
   if (language === undefined) return { language, rivals: [] };
   const speak = (other: string, among: readonly Evidence[] = words): Evidence[] => among.filter(({ languages }) => languages.includes(other));
@@ -100,6 +127,10 @@ export function briefLanguage(brief: ProjectBrief): BriefLanguage {
   const alike = near.includes(language)
     ? []
     : others.filter(([other, weight]) => weight >= ALIKE * most && speak(other).some(({ shape, languages }) => !shape && (isThird(language) || !languages.includes(language))));
+  // English that rests on words which another language has as well, every one of them, may be that one ("Service client", "Hotel met
+  // restaurant"). One such word alone is `only`.
+  const english = language === "en" && !near.includes(language) ? speak(language) : [];
+  const instead = english.length > 1 && ![purpose, ...texts].some((text) => ENGLISH_ORDER.test(normalizeText(text))) ? others.filter(([other]) => english.every(({ languages }) => languages.includes(other))).slice(0, 1) : [];
   const against = words.filter(({ languages }) => !languages.includes(language));
   // English takes words from everywhere: one word of a third language proves nothing beside a word that only English has.
   const [single, ...further] = speak(language);
@@ -112,7 +143,7 @@ export function briefLanguage(brief: ProjectBrief): BriefLanguage {
   const [[wished, much] = [language, 0], [, next] = ["", 0]] = weigh(evidenceOf(brief.features, undefined, false), { near: [language] });
   const wishes = wished !== language && much >= LEAST_WISHED && much > 2 * next ? [wished] : [];
   // Of the languages of one sentence only the first is meant: Ukrainian brings Belarusian along.
-  const rivals = [...new Set([...alike.map(([other]) => other), ...apart.slice(0, 1).map(([other]) => other), ...wishes])];
+  const rivals = [...new Set([...alike.map(([other]) => other), ...instead.map(([other]) => other), ...apart.slice(0, 1).map(([other]) => other), ...wishes, ...(beside !== undefined && beside.language !== language ? [beside.language] : [])])];
   const [sign, ...more] = speak(language);
   // A script of one language proves it, and there a whole sentence may be one "word".
   const thin = sign !== undefined && more.length === 0 && !near.includes(language) && /\p{Script=Latin}|\p{Script=Cyrillic}/u.test(sign.word);
@@ -193,17 +224,22 @@ export function wordingLanguages(features: readonly string[], locales: readonly 
   // On a site in several languages with a third one, one word is no proof for the whole list.
   const others = all.length > 0 ? most(count(all), third && primary.length > 1 ? 2 : 1) : primary.length === 1 && !third ? primary[0] : undefined;
   const [only = "en", ...more] = primary;
-  /** Whether a wish of several words has nothing against the one language of the site but such words, no two of one language, and not of Polish or English. */
-  const borrows = (signs: readonly LanguageSign[], at: number): boolean => {
+  /**
+   * Whether a wish of several words has nothing against the one language of the site but such words, no two of one language, and not of
+   * Polish or English. Another word has to speak for that language, and for none of those: "El equipo", "Das Team" and "Nos services"
+   * are written in the other one.
+   */
+  const borrows = (signs: readonly LanguageSign[]): boolean => {
     const foreign = signs.filter(({ word, languages }) => !languages.includes(languageOf(only)) && !isLoan(word));
     const spoken = foreign.flatMap(({ languages }) => languages);
-    return (features[at]?.match(/\p{L}+/gu) ?? []).length > foreign.length && new Set(spoken).size === spoken.length &&
+    return new Set(spoken).size === spoken.length &&
+      signs.some(({ word, languages }) => languages.includes(languageOf(only)) && !isLoan(word) && !languages.some((language) => spoken.includes(language))) &&
       foreign.every(({ word, languages }) => isPlainWord(word) && word.length <= LONGEST_BORROWED && languages.length > 0 && !languages.includes("en") && !languages.includes("pl"));
   };
-  return wishes.map((signs, at) => {
+  return wishes.map((signs) => {
     const shown = count(signs);
     if (shown.own.size + shown.other === 0) return others;
-    return most(shown, 1) ?? (more.length === 0 && others === only && borrows(signs, at) ? only : undefined);
+    return most(shown, 1) ?? (more.length === 0 && others === only && borrows(signs) ? only : undefined);
   });
 }
 
