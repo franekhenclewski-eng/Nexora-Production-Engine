@@ -155,7 +155,7 @@ required text or the statement that they are decoration, a box for a missing pic
 rows for prices and hours, badges, questions with their answers and large numbers; the components are now 20. No page uses
 them yet. The
 [document](roadmap/stage-2/PART-III.md) of the Part has the decisions, the sequence of pull requests, the completion criteria and the
-28 defects that the assessment found (NX-AUD-167 to NX-AUD-194): three are fixed (170, 188 and 193), and each of the other 25, like the two that the review of P3 added (195 and 196), has its pull request in
+28 defects that the assessment found (NX-AUD-167 to NX-AUD-194): five are fixed (170, 171, 186, 188 and 193), and each of the other 23, like the two that the review of P3 added (195 and 196), has its pull request in
 the sequence. The first five decisions are in
 [ADR-0009](architecture/adr/0009-pages-of-a-generated-project.md): the plan lists the pages, and a new check will compare them
 with the built site. For exit criterion 2 the document proposes a new wording about functions that wait for the client or that the
@@ -263,20 +263,36 @@ The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details an
   Graphify posted GF-0195 again on PR #37 (2026-12-27), and the dismissal still stands. No finding has been reopened and none
   is linked as a duplicate, so these two are shown on test data only (Stage III). Findings of sources other than Graphify can
   only be entered by hand; CodeQL alerts fixed within a PR have no entry.
-- Language detection (`src/analysis/locale.ts`): a brief counts as Polish when its text has Polish diacritics, an
-  audience region names Poland, or at least two words of a short list of Polish function and business words appear
-  in their listed forms. A Polish brief written without diacritics and using other or inflected words (for example
-  "Wizytowka lokalnej piekarni", "Wiecej zamowien tortow", "galeria wypiekow") is planned as English (`en`). The
-  inferred language is shown as a `locales` assumption in the plan, and `project.locales` sets it explicitly (one locale
+- Language detection (`src/analysis/locale.ts`, with the words in `src/knowledge/language-signs.ts`): the script, the letters,
+  frequent words and typical endings of the whole brief tell its language, those of the purpose most; the names of places,
+  people and companies count only where nothing else shows one. It is a list of signs and no statistics, so a short brief can
+  be misread, most easily between languages with the same words (Croatian and Serbian, Danish and Norwegian, Czech and Slovak).
+  Where the words are the same, the regions of the audience decide, then the names, then a fixed order of how likely a brief is
+  in a language; a language outside that order (Catalan, Belarusian, Kazakh) needs a word of its own. Where a second
+  language has nearly as much for it, where the wishes are in another language than the rest, where one word is all there is or no
+  word is known, or where the audience lives where another language is spoken, the question `locales` is important and says why. In
+  a Polish or English brief a second language needs a word of its own for that. The region alone no longer
+  makes a site Polish. A site in several languages that names none takes those of the regions, behind the language of the brief:
+  one for a bilingual site, and none where the regions have more than two. That is a guess, so the question names it as an
+  important one. Codes that are a state of the USA as well ("DE", "IL") count only beside another country.
+  `project.locales` sets the languages explicitly (one locale
   sets the primary language; what the features add to it is shown as the same assumption; a language version
-  that they name in a usual form, such as "German version", beside two or more given locales is asked about);
-  better detection (inflected forms, n-gram scoring) is deferred to Stage II (NX-AUD-045). A feature that says
+  that they name in a usual form, such as "German version", beside two or more given locales is asked about).
+  Functions such as a form or a shop are recognized almost only by Polish and English words, and names of pages also by German
+  ones, so a wish in another language is mostly planned as a bespoke part under the client's own words, and the important
+  question `wishes-language` says so. A wish for a language of the site is read in Polish and English, and as a list of codes also
+  behind a heading in other languages ("Sprachen: DE, EN"). Where another wish seems to name a language that the site does not have
+  ("Englische Version", "Tłumaczenia na angielski i niemiecki" of a hotel), nothing is planned and the question `locales` quotes it;
+  it does so too for what a translator lists as the languages of the work. The start page and the legal pages have no title in other languages than these three; it is
+  shown as open. That a page exists only in some languages is read only from its own wish in Polish or English, not from the
+  notes. A wish that limits something else to a language ("Online booking, English only"), or refuses one ("Blog nie po
+  angielsku", "Bez tłumaczeń bloga"), changes nothing in the plan, and the question `page-languages` quotes it. A feature that says
   nothing but the language of the site or shop sets the locales ("English only", "Wersja ukraińska", "Strona także po
   angielsku", "Język strony: polski", "Languages: Polish and English", "Online shop, English only"). The same words
   beside another feature ("Contact form, English only") or in the purpose do not, and in the notes they give a
   question. A list of language codes sets them too ("PL / EN / DE", "Wersje językowe: PL, EN, UA"); a Polish brief
   whose list leaves Polish out keeps Polish first. A list of language names without a heading ("Norwegian and
-  English") stays a custom feature, codes written as "PL-EN" are not read, and "Przepisy w wersji włoskiej" is read as
+  English") stays a custom feature, about which `locales` asks; codes written as "PL-EN" are not read, and "Przepisy w wersji włoskiej" is read as
   an Italian version of the site (NX-AUD-089).
 - A rebuild of an existing site is recognized from the purpose or the notes when they name the work and the one site
   ("Przebudowa strony hotelu", "Hotel website redesign"); other wording ("Zmiana wyglądu strony", "Nowa odsłona strony")

@@ -79,7 +79,10 @@ describe("buildPlan normalizes the features once", () => {
 
   /** Calls that read any of the brief's features; the purpose, the goal and the notes are read on their own (NX-AUD-082, 091). */
   const callsReading = (features: string[]): string[][][] =>
-    vi.mocked(normalizeFeatures).mock.calls.filter(([texts]) => texts.some((text) => features.includes(text)));
+    vi
+      .mocked(normalizeFeatures)
+      .mock.calls.filter(([texts]) => texts.some((text) => features.includes(text)))
+      .map(([texts]) => [texts]);
 
   /** Reaches every step that reads the features: named languages, provider and custom-feature gaps, conflicts, dependencies. */
   const everyReader: ProjectBrief = {

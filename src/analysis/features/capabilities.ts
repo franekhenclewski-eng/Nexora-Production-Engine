@@ -5,7 +5,7 @@
 import { containsTerm, normalizeText, removeTerms } from "../../knowledge/text.js";
 import { CAPABILITIES } from "../../types.js";
 import type { Capability } from "../../types.js";
-import { FURTHER_LANGUAGES, POLISH_AND_OTHER_VERSION } from "../languages.js";
+import { besidePeople, FURTHER_LANGUAGES, MULTILINGUAL_PEOPLE, namesSiteOfPeople, offersTranslation, POLISH_AND_OTHER_VERSION } from "../languages.js";
 import {
   BOOKING_SIGN_UP_CONTEXT,
   booksImperatively,
@@ -332,8 +332,18 @@ export function matchCapabilities(feature: string, pricesBeside = false): Capabi
   }
   if (
     matched.has("multilingual") &&
-    (containsTerm(feature, TRANSLATION_SERVICE_CONTEXT) || ordersService(feature) || TRANSLATED_BOOK.test(feature)) &&
-    !containsTerm(feature, NON_TRANSLATION_MULTILINGUAL)
+    (containsTerm(feature, TRANSLATION_SERVICE_CONTEXT) || ordersService(feature) || TRANSLATED_BOOK.test(feature) || offersTranslation(feature)) &&
+    !containsTerm(feature, NON_TRANSLATION_MULTILINGUAL) &&
+    !FURTHER_LANGUAGES.test(feature)
+  ) {
+    matched.delete("multilingual");
+  }
+  // The people alone make no site in several languages; the site beside them may, and then the plan asks (languagesGuessed).
+  if (
+    matched.has("multilingual") &&
+    feature.search(MULTILINGUAL_PEOPLE) >= 0 &&
+    !namesSiteOfPeople(feature) &&
+    !besidePeople(feature).some((clause) => FURTHER_LANGUAGES.test(clause) || containsTerm(clause, CAPABILITY_KEYWORDS.multilingual))
   ) {
     matched.delete("multilingual");
   }

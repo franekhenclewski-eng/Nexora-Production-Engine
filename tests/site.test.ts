@@ -211,7 +211,8 @@ describe("what a feature is about", () => {
     expect(page(plan, "doctor-profiles-and-services-list").versions.map(({ title }) => title)).toEqual([null, "Doctor profiles and services list", null]);
     expect(page(plan, "prices").versions).toEqual([
       { locale: "pl", path: "cennik", title: "Cennik" },
-      { locale: "en-GB", path: "prices", title: "Prices" },
+      // The client's own name for it: beside a third language, too, "Pricing" is an English word (P5).
+      { locale: "en-GB", path: "prices", title: "Pricing" },
       { locale: "uk", path: "prices", title: null },
     ]);
     const long = planned(brief([`Price comparison of ${"many ".repeat(12)}products`]));
@@ -225,17 +226,22 @@ describe("what a feature is about", () => {
     // Nothing shows the language: that of a site in one language, and else none.
     expect(wordingLanguages(["Galeria"], ["pl"])).toEqual(["pl"]);
     expect(wordingLanguages(["Galeria"], ["pl", "en"])).toEqual([undefined]);
-    // Loan words and the words that neighbours share are no evidence beside a third language.
-    for (const [wishes, locales] of [
-      [["Rechner für Baukosten online", "Karte der Baustellen"], ["de", "en"]],
-      [["Neuigkeiten", "Stellenangebote", "Online-Buchung", "Website"], ["en", "de"]],
-      [["Calculadora online de presupuestos"], ["es", "en"]],
-      [["Kalkulačka na hypotéky", "Ceník", "Okolí", "Mapa na web"], ["cs", "pl"]],
-      [["Contact of afspraak", "Priser for bedrifter"], ["nl", "nb", "en"]],
-      [["قائمة الطعام", "من نحن"], ["ar", "en"]],
-      [["Rechner für Baukosten", "Stellenangebote"], ["en"]],
-    ] as [string[], string[]][]) {
-      expect([wishes, wordingLanguages(wishes, locales).filter(Boolean)]).toEqual([wishes, []]);
+    // Each language of the site has its evidence (P5); before, only Polish and English had, and these had no title.
+    for (const [wishes, locales, languages] of [
+      [["Rechner für Baukosten online", "Karte der Baustellen"], ["de", "en"], ["de", "de"]],
+      [["Neuigkeiten", "Stellenangebote", "Online-Buchung", "Website"], ["en", "de"], ["de", "de", "de", "de"]],
+      [["Calculadora online de presupuestos"], ["es", "en"], ["es"]],
+      [["Kalkulačka na hypotéky", "Ceník", "Okolí", "Mapa na web"], ["cs", "pl"], ["cs", "cs", "cs", "cs"]],
+      [["Contact of afspraak", "Priser for bedrifter"], ["nl", "nb", "en"], ["nl", "nb"]],
+      [["قائمة الطعام", "من نحن"], ["ar", "en"], ["ar", "ar"]],
+      [["Послуги та ціни", "Калькулятор"], ["uk", "ru"], ["uk", "uk"]],
+      // None of the site's languages, or words that both of them have.
+      [["Rechner für Baukosten", "Stellenangebote"], ["en"], [undefined, undefined]],
+      [["Kontakt", "Galeria"], ["pl", "de"], [undefined, undefined]],
+      [["Café"], ["de", "en"], [undefined]],
+      [["Галерея"], ["uk", "ru"], [undefined]],
+    ] as [string[], string[], (string | undefined)[]][]) {
+      expect([wishes, wordingLanguages(wishes, locales)]).toEqual([wishes, languages]);
     }
     // "of" is Dutch, and no word of German; a word that every object has is an ordinary word.
     expect(wordingLanguages(["Price of a trip"], ["en", "de"])).toEqual(["en"]);

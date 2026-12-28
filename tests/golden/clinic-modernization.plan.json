@@ -86,13 +86,20 @@
     "hasExistingSite": true,
     "hasCustomFeatures": false,
     "locales": [
-      "pl",
-      "en"
+      "en",
+      "pl"
     ],
     "budgetTier": "medium",
     "contentReadiness": "partial"
   },
   "gaps": [
+    {
+      "id": "locales",
+      "field": "project.locales",
+      "severity": "important",
+      "question": "Which language versions should the website have? It is not certain: no wish names the languages, so the plan takes Polish from the regions of the audience.",
+      "assumption": "Website language(s): en, pl (first is primary), inferred from the brief."
+    },
     {
       "id": "booking-provider",
       "field": "constraints.mustUse",
@@ -134,13 +141,6 @@
       "severity": "optional",
       "question": "The project was classified as \"modernization\" (confidence 90%). Is this the right archetype?",
       "assumption": "Project is planned as a modernization (inferred: Existing website referenced and the purpose/notes describe a redesign or migration.)"
-    },
-    {
-      "id": "locales",
-      "field": "project.locales",
-      "severity": "optional",
-      "question": "Which language versions should the website have?",
-      "assumption": "Website language(s): pl, en (first is primary), inferred from the brief."
     },
     {
       "id": "design-character",
@@ -186,13 +186,13 @@
     }
   ],
   "assumptions": [
+    "locales: Website language(s): en, pl (first is primary), inferred from the brief.",
     "booking-provider: An external scheduling provider is embedded; the provider is chosen during architecture.",
     "industry-requirements: The brief points to a trade that may have rules of its own; NEXORA names the topics and does not say what applies. Until the client or their lawyer confirms them, the website publishes no picture of a child, no legal text and no claim of compliance.",
     "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review. Health data is special-category data (GDPR Art. 9): forms and booking collect only the minimum needed, and no medical details reach third-party tools without a DPA.",
     "existing-site-access: A public audit of the existing site runs first; CMS/hosting/analytics access is requested before any migration step.",
     "hosting: Free-tier static hosting is used where the stack allows it. Any purchase remains the client's decision.",
     "project-type: Project is planned as a modernization (inferred: Existing website referenced and the purpose/notes describe a redesign or migration.)",
-    "locales: Website language(s): pl, en (first is primary), inferred from the brief.",
     "design-character: design.character is not set: \"calm\" (quiet and clear) was chosen for the industry in business.industry, for client approval. The others are warm (friendly), editorial (for reading and pictures), bold (large and loud), practical (compact).",
     "content-completion: Missing content is drafted by NEXORA from the existing material and submitted for client approval.",
     "content-pages: Planned as content to read, without a function for visitors, a payment or a login: \"Doctor profiles and services list\". If one of them is to do something, the client says what, it is written into the features and the plan is made again.",
@@ -258,11 +258,11 @@
             "topic": null,
             "titles": [
               {
-                "locale": "pl",
+                "locale": "en",
                 "title": null
               },
               {
-                "locale": "en",
+                "locale": "pl",
                 "title": null
               }
             ],
@@ -278,14 +278,14 @@
         ],
         "versions": [
           {
-            "locale": "pl",
-            "path": "",
-            "title": "Strona główna"
-          },
-          {
             "locale": "en",
             "path": "",
             "title": "Home"
+          },
+          {
+            "locale": "pl",
+            "path": "",
+            "title": "Strona główna"
           }
         ]
       },
@@ -309,12 +309,12 @@
             "topic": "booking",
             "titles": [
               {
-                "locale": "pl",
-                "title": "Rezerwacja"
-              },
-              {
                 "locale": "en",
                 "title": "Booking"
+              },
+              {
+                "locale": "pl",
+                "title": "Rezerwacja"
               }
             ],
             "capability": "booking",
@@ -332,14 +332,14 @@
         ],
         "versions": [
           {
-            "locale": "pl",
-            "path": "rezerwacja",
-            "title": "Rezerwacja"
-          },
-          {
             "locale": "en",
             "path": "booking",
             "title": "Booking"
+          },
+          {
+            "locale": "pl",
+            "path": "rezerwacja",
+            "title": "Rezerwacja"
           }
         ]
       },
@@ -363,12 +363,12 @@
             "topic": null,
             "titles": [
               {
-                "locale": "pl",
-                "title": null
-              },
-              {
                 "locale": "en",
                 "title": "Doctor profiles and services list"
+              },
+              {
+                "locale": "pl",
+                "title": null
               }
             ],
             "capability": null,
@@ -384,14 +384,14 @@
         ],
         "versions": [
           {
-            "locale": "pl",
-            "path": "doctor-profiles-and-services-list",
-            "title": null
-          },
-          {
             "locale": "en",
             "path": "doctor-profiles-and-services-list",
             "title": "Doctor profiles and services list"
+          },
+          {
+            "locale": "pl",
+            "path": "doctor-profiles-and-services-list",
+            "title": null
           }
         ]
       },
@@ -415,12 +415,12 @@
             "topic": "privacy",
             "titles": [
               {
-                "locale": "pl",
-                "title": "Polityka prywatności"
-              },
-              {
                 "locale": "en",
                 "title": "Privacy policy"
+              },
+              {
+                "locale": "pl",
+                "title": "Polityka prywatności"
               }
             ],
             "capability": null,
@@ -436,14 +436,14 @@
         ],
         "versions": [
           {
-            "locale": "pl",
-            "path": "polityka-prywatnosci",
-            "title": "Polityka prywatności"
-          },
-          {
             "locale": "en",
             "path": "privacy-policy",
             "title": "Privacy policy"
+          },
+          {
+            "locale": "pl",
+            "path": "polityka-prywatnosci",
+            "title": "Polityka prywatności"
           }
         ]
       }

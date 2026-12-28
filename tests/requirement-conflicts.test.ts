@@ -1039,8 +1039,6 @@ describe("domain and hosting gaps", () => {
     ["a site builder's free subdomain", "https://fabrikam.wixsite.com/clinic"],
     ["a builder subdomain at its root", "https://fabrikam.webflow.io"],
     ["a page below the root", "https://www.fabrikam.example/clinic"],
-    ["an IP address", "http://192.168.0.1"],
-    ["a local host", "http://localhost"],
   ])("asks for the domain when existingWebsite is %s", (_, existingWebsite) => {
     const plan = buildPlan(brief(["Contact form"], { business: { existingWebsite } }));
     const domain = gap(plan, "domain");

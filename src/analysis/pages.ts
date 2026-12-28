@@ -44,6 +44,7 @@ import { normalizeText } from "../knowledge/text.js";
 import type { BlockKind, Capability, NormalizedFeature, PageType, PlannedBlock, PlannedPage, PlannedSite, ProjectProfile, RequirementGap, SiteSource } from "../types.js";
 import { siteLanguages } from "./features.js";
 import type { WordingLanguage } from "./locale.js";
+import { leadingPage, pageLanguagesGap, pageLocales, pageOfVersion, sourcesOf, subjectWording } from "./page-languages.js";
 import { plainWording } from "./unplanned.js";
 
 export interface SiteInput {
@@ -91,7 +92,7 @@ export const statesLanguage = (feature: NormalizedFeature): boolean => feature.s
 
 export function planSite({ profile, features, wording, dependencies, systems }: SiteInput): PlannedSite {
   const { locales } = profile;
-  const words = features.map(({ source }) => plainWording(source));
+  const words = features.map(subjectWording);
   const ids = titleIds(words, (slug) => isTakenWord(slug, locales));
   /** One feature for all that say the same, so that a wish that the brief repeats is one page: the shortest wording, whatever the order. */
   const firstSaying = ids.map((id) =>
@@ -248,7 +249,7 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
     const sources: SiteSource[] = [{ from: "feature", feature: position }];
     if (statesLanguage(feature)) return addSources(home.sources, sources);
     for (const capability of feature.capabilities) deliver(capability, sources, index, feature.capabilities);
-    if (feature.capabilities.length > 0) return;
+    if (feature.capabilities.length > 0 && pageOfVersion(feature) === undefined) return;
     const said = words[index] ?? "";
     const legal = legalTopics(said);
     for (const topic of legal) block(page({ topic }, sources).blocks, feature.custom ? "custom" : "text", null, sources, { subject: { topic }, feature: index });
@@ -338,7 +339,7 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
   const formOf = new Map(shown.map(({ draft, id }, at) => [draft, formIds[at] ?? id]));
 
   const forms: PlannedSite["forms"] = [];
-  const finish = (blocks: ReturnType<typeof named>): PlannedBlock[] =>
+  const finish = (blocks: ReturnType<typeof named>, spoken: readonly string[]): PlannedBlock[] =>
     blocks.map(({ draft, subject, id }) => {
       const { kind, purpose, capability, sources, needs } = draft;
       const form = formOf.get(draft) ?? null;
@@ -347,7 +348,7 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
         id,
         kind,
         topic: draft.subject !== null && "topic" in draft.subject ? draft.subject.topic : null,
-        titles: UNTITLED_BLOCKS.includes(kind) ? [] : locales.map((locale) => ({ locale, title: titleOf(subject, locale) })),
+        titles: UNTITLED_BLOCKS.includes(kind) ? [] : spoken.map((locale) => ({ locale, title: titleOf(subject, locale) })),
         capability,
         sources,
         form,
@@ -357,6 +358,8 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
   const planned = ordered.map(({ draft, blocks }): PlannedPage => {
     const { subject, type, parent, sources } = draft;
     const entry = type === "entry";
+    const leading = leadingPage(draft, "topic" in subject ? subject.topic : null, parent, byKey.get(JSON.stringify({ topic: "shop" })));
+    const spoken = pageLocales(leading.type, sourcesOf(leading), features, locales);
     return {
       id: entry ? entryId(idOf(subject)) : idOf(subject),
       type,
@@ -365,11 +368,11 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
       navigation: navigationOf(draft),
       access: "public",
       sources,
-      blocks: finish(blocks),
-      versions: locales.map((locale) => ({ locale, path: `${pathOf(subject, locale)}${entry ? "/:entry" : ""}`, title: entry ? null : titleOf(subject, locale) })),
+      blocks: finish(blocks, spoken),
+      versions: spoken.map((locale) => ({ locale, path: `${pathOf(subject, locale)}${entry ? "/:entry" : ""}`, title: entry ? null : titleOf(subject, locale) })),
     };
   });
-  return { pages: planned, everywhere: finish(common), forms };
+  return { pages: planned, everywhere: finish(common, locales), forms };
 }
 
 const navigationOf = ({ subject, type }: DraftPage): PlannedPage["navigation"] => (type === "entry" ? "none" : "topic" in subject ? topicPlace(subject.topic).navigation : "primary");
@@ -388,7 +391,7 @@ function inNavigationOrder(pages: readonly DraftPage[]): DraftPage[] {
   return [...start, ...menu, ...others, ...top.filter((page) => navigationOf(page) === "footer")].flatMap((page) => [page, ...pages.filter(({ parent }) => parent === page)]);
 }
 
-/** One question that offers the usual pages the brief does not name, and a blocking one for a site that is too large. */
+/** The questions about the pages: those the brief does not name, those without every language, and a blocking one for a site that is too large. */
 export function sitePageGaps(site: PlannedSite, profile: ProjectProfile, features: readonly NormalizedFeature[]): RequirementGap[] {
   const gaps: RequirementGap[] = [];
   const versions = pageVersions(site);
@@ -401,7 +404,9 @@ export function sitePageGaps(site: PlannedSite, profile: ProjectProfile, feature
       question: `The site has ${count} pages in ${profile.locales.length} languages, which is ${versions} page versions; NEXORA builds and checks at most ${MAX_PAGE_VERSIONS}. Which pages or languages are left out, or which of the pages are entries of one list?`,
     });
   }
-  const wanted = features.filter((feature) => !isRefused(feature)).map(({ source }) => plainWording(source));
+  const languages = pageLanguagesGap(site.pages, features, profile.locales);
+  if (languages !== undefined) gaps.push(languages);
+  const wanted = features.filter((feature) => !isRefused(feature)).map(subjectWording);
   const refused = new Set(features.filter(isRefused).flatMap(({ source }) => refusedTopics(plainWording(source))));
   const contact = site.pages.find(({ topic }) => topic === "contact");
   /** A page "Contact" that holds only a map tells nobody how to reach the client. */

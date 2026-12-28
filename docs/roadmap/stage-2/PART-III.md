@@ -6,7 +6,7 @@
 | Stage | [Stage II — Website Production Engine](../MASTER-ROADMAP.md#stage-ii--website-production-engine) |
 | Assigned | 2026-12-27, on the user's explicit instruction, to start after Part II has been closed and reported. "§18" and other numbers after "assignment" are those of that text |
 | Baseline | `main` at d7013cc, the merge of the last corrections of Part II (#43). The assessment read cdd7fc6 |
-| Status | In progress: assessed, the feature rules are split (P1 and P2, one pull request), and the plan lists the pages (P3). No project has them yet |
+| Status | In progress: assessed, the feature rules are split (P1 and P2, one pull request), the plan lists the pages (P3), and it reads the languages of the site and of each page (P5). No project has them yet |
 | Governed by | [`NEXORA-OP-1`](../../policy/OPERATING-POLICY.md); where this document and the policy conflict, the policy wins |
 
 ## Objective
@@ -69,9 +69,9 @@ The phases are those of the assignment.
 | Phase | Content | Pull requests | State |
 | --- | --- | --- | --- |
 | A | Assessment and architecture | P1 | Assessed; recorded in P1 |
-| B | Page model and generation contract | P2, P3, P5, P9, P12, P17, P25 | In progress: the feature rules are split (P2), and the plan lists the pages (P3) |
+| B | Page model and generation contract | P2, P3, P5, P9, P12, P17, P25 | In progress: the feature rules are split (P2), and the plan lists the pages (P3) with the languages of each (P5) |
 | C | Routes, navigation, error pages | P6a, P6b, P10, P11 | Planned |
-| D | Content and composition, languages | P4, P5, P6a, P11, P15 | In progress: the components for the first pages (P4) |
+| D | Content and composition, languages | P4, P5, P6a, P11, P15 | In progress: the components for the first pages (P4), the languages in the plan (P5) |
 | E | Assets | P13, P14, P24 | Planned |
 | F | Forms and interactive functions | P18, P19a | Planned |
 | G | Integrations | P19b, P20, P22b, P22c, P23b | Planned |
@@ -121,7 +121,7 @@ The next bundle is built while the one before it is reviewed, on a branch of its
 | P2 | First the comparison of the assessment with the repository after the closing corrections of Part II (§1). Then the split of the feature rules (078) into ten modules behind `features.ts`, without a new rule. The 13 drafts stand as made-up data in a file of the tests, which `check:policy` allows; each moves to `examples/briefs/` in the pull request that brings its rules | `src/analysis/features.ts`, `src/analysis/features/`, `tests/draft-briefs.ts` | Old and new rules give the same on every text of the tests, briefs, drafts and fixtures; the golden plans without an update | 9 |
 | P3 | `site` in the plan, filled from the present rules, with `access` on each page and an id, topic and title on each block; addresses with a digest where a title gives none; agreement of the parts; the limit of its size (193); section "Pages" in the report; engine version and its message (168, 170). The workflows name this list and no sitemap that an agent has to define | `src/types.ts`, `src/plan/`, `src/knowledge/` with the new `pages.ts` and `page-wording.ts`, new `src/analysis/pages.ts`, new `src/plan/site.ts`, `src/analysis/locale.ts` and `unplanned.ts`, `src/dependencies/detect.ts`, `src/report/`, `src/workflows/planner.ts`, four files of `workflows/catalog/` (`architecture-and-stack`, `content-production`, `core-development`, `seo-accessibility`), golden plans | A planted defect of each kind is refused: missing page, double address, unknown parent, missing language, dropped capability. A table by hand gives each feature of the 24 briefs and each kind of selling (§1.8) the kind that it has at the end of the Part, and each of these kinds is in the closed list | 1, 2 |
 | P4 | Components for the first pages (154): picture in `Figure`, its look for a missing picture, `Grid` compact and side, compact `Card`, figure look of `Text`, `Rows`, `Badge`, `Accordion` | `templates/common/src/design/`, `templates/common/tests/`, component folders | Contract, catalogue, `design`, `responsive` in the six variants | 3, 12 |
-| P5 | Language of the site: evidence for both languages, a third language, translators, a page that exists only in some languages (045, 156, 171). No IP address or `localhost` as the old site (186), a check of one field that waits for nothing | `src/analysis/locale.ts`, `languages.ts`, `gaps.ts`, `src/brief/schema.ts`, golden plans | Wordings in both languages, briefs in German, Ukrainian, Arabic; a page in one of two languages; private addresses in each spelling | 2, 4, 8 |
+| P5 | Language of the site: evidence for both languages, a third language, translators, a page that exists only in some languages (045, 156, 171). No IP address or `localhost` as the old site (186), a check of one field that waits for nothing. No field of the plan was added, so the engine version stays. One golden plan changed: the clinic, whose brief is in English and asks for several languages without naming them, has English before the Polish of its region, and an important question about it | `src/analysis/locale.ts`, `languages.ts`, `gaps.ts`, new `page-languages.ts` and `language-wishes.ts`, `pages.ts`, `features.ts` and `features/capabilities.ts`, `src/workflows/planner.ts`, `src/plan/site.ts`, `src/knowledge/` with the new `language-signs.ts` and `regions.ts`, `src/brief/schema.ts` | Wordings in both languages, briefs in German, Ukrainian, Arabic; a page in one of two languages; private addresses in each spelling | 2, 4, 8 |
 | P6a | What the routes stand on: the type of the data file, the shared functions for addresses, languages and navigation, and the dictionaries of the interface in Polish, English and German. A trial of the two routes in the three frameworks comes first | `templates/common/src/`, `templates/common/tests/` | Fast tests of addresses, languages, navigation (more than seven pages, a page below another) and collisions (168); each key in each dictionary | 2, 4 |
 | P6b | Data file in the project, route for the pages built in advance and renderer, titles, navigation, footer, switch to the same page in another language, not-found page; refusal of a file that replaces a template (169); a kind that is not built yet as a marked notice; pages in `nexora.project.json` | `src/generator/render.ts`, `metadata.ts`, routes and layouts of the three frameworks, `README.md` of the templates, `tests/scaffolds.test.ts` | Names that look like code; the example projects; a list of the kinds not built yet. The test "without the brief" allows the titles of `site` and still refuses wishes, purpose, goals, audience, brand context and notes | 1, 2, 3, 6 |
 | P7 | Check `pages`, results of version 3 with the places that ADR-0009 names, status by completeness, structured limitations, state and evidence per capability (167). The matrix in CI gets six jobs, by framework and runtime, each with a budget of 12 minutes. Directly after P6b | `src/generator/generate.ts`, `result.ts`, `report.ts`, `templates/common/harness/`, `.github/workflows/ci.yml` and the test that pins the job | In a clone: a page, a route, a block, a form, an integration and a language version removed, each reported once; one test for each status; time of CI measured | 1, 2, 5, 7, 11 |
@@ -146,7 +146,7 @@ The next bundle is built while the one before it is reviewed, on a branch of its
 | P22c | PayU and Przelewy24 on the same contract | `templates/common/src/`, `server/` folders | The trials of P22b for each provider | 5, 8 |
 | P23b | Accounts in development, member pages, profiles, lessons for buyers. Security review of its own | `server/` folders, renderers, golden plans; briefs `pl-kursy-online`, `en-community-forum` | The trials of P23a with accounts; access after a purchase in test mode and none without it | 5, 8, 12 |
 | P24 | Client's brand material: dark ground, second colour, font file with the client's statement that its licence allows use on the web (159, 160) | `src/brief/schema.ts`, `src/generator/design/`, `templates/common/src/design/`; brief `pl-fotograf-slubny` | The grid of colours on both grounds, print, WOFF2 by its first bytes; no font without the statement | 3, 4, 12 |
-| P25 | What is left of the planning rules (083, 088, 089, 091, 092), a CMS planned twice, providers by trade, the trade of a beekeeping club (187). The workflows no longer ask an agent for what the generator has made: `core-development`, `content-production`, `cms-integration`, `forms-and-integrations` (182) | `src/analysis/`, `src/knowledge/`, `workflows/catalog/`, golden plans | Wordings in both languages; a static plan asks for no check on a server | 9, 10 |
+| P25 | What is left of the planning rules (083, 088, 089, 091, 092), functions and names of pages in further languages than Polish and English (since P5 a question, `wishes-language`, says that they are hardly recognized), a wish for a language of the site in such words ("Englische Version", "Website auf Deutsch und Englisch": since P5 the question `locales` quotes it) or in a Polish or English form that is only asked about ("Polish website", "English and Polish, but no German"), a page's own language in such words ("Karriere nur auf Deutsch": neither followed nor asked about by itself), as a refusal or beside a function ("Bez tłumaczeń bloga", "Blog nie po angielsku", "Online booking, English only": since P5 a question, `page-languages`), a CMS planned twice, providers by trade, the trade of a beekeeping club (187). The workflows no longer ask an agent for what the generator has made: `core-development`, `content-production`, `cms-integration`, `forms-and-integrations` (182) | `src/analysis/`, `src/knowledge/`, `workflows/catalog/`, golden plans | Wordings in both languages; a static plan asks for no check on a server | 9, 10 |
 
 **So that parallel work does not collide:**
 
@@ -178,7 +178,7 @@ merge.
 | P2 | Comparison with the assessment, split of the feature rules, drafts of the briefs | P1 | A | In progress |
 | P3 | List of pages in the plan | P2 | B | In progress |
 | P4 | Components for the first pages | P1 | B | In progress |
-| P5 | Languages of the site | P3 | C | Planned |
+| P5 | Languages of the site | P3 | C | In progress |
 | P6a | Shared page functions and dictionaries | P3 | C | Planned |
 | P6b | Pages, routes and navigation in a project | P4, P6a | C | Planned |
 | P7 | Check `pages`, status and result, six jobs in CI | P6b | D | Planned |
@@ -309,7 +309,7 @@ time.
 | External integrations | Structured, with ids. The provider is mostly open, and none is tied to a page | P3, P9 |
 | CMS | An id, but empty where the plan only recommends two | P16 |
 | Shop | An id, `null` in all examples; number and source of the products only as a question | P9 |
-| Languages | Structured. The words of a feature may be in another language than the site | P5 |
+| Languages | Structured. The words of a feature may be in another language than the site: each is read for its own, and a question names what is doubtful | Done in P5 |
 | Assets and content | One level for the whole site; `assets.images` is read by no rule | P11, P14, P17 |
 | Dependencies of a page | No | P3 |
 
@@ -442,7 +442,7 @@ foundations need it. It is a purpose of the form contract and no new system, so 
 | Pages composed from the components of Part II | IMPLEMENT IN THIS PART | P6b, then every page type |
 | Split of the feature rules (078) | IMPLEMENT IN THIS PART | Done in P2, before the first new rule |
 | List of pages (085) | IMPLEMENT IN THIS PART | P3, before the first page |
-| Better language detection (045) | IMPLEMENT IN THIS PART | P5 |
+| Better language detection (045) | IMPLEMENT IN THIS PART | Done in P5; functions and further pages in other languages than Polish and English in P25 |
 | Configuration of the CLI, package entry (033, 040) | READY WITH DOCUMENTED LIMITATIONS | Known limitation: `--catalog` and an import of the package have no user in this Part. They wait for the first one outside this repository |
 | Time and tentative wording, mixed features, lists, notes and refusals, language names, rebuild wording (rests of 083, 088, 089, 091, 092); a CMS planned twice | IMPLEMENT IN THIS PART | "Later", which blocks a plan wrongly, in P9; the rest in P25 |
 | 149 Kinds of selling, orders without an online payment | IMPLEMENT IN THIS PART | Recognition, question and dependency in P9, pages and functions in P22a to P22c; what stays unsupported is in §1.8 |
@@ -452,7 +452,7 @@ foundations need it. It is a purpose of the form contract and no new system, so 
 | 153 Restricted sites | IMPLEMENT IN THIS PART | Plan and `noindex` in P8, protection in P23a and P23b; the check of indexing is Stage III Part III |
 | 154 Components | IMPLEMENT IN THIS PART | P4, P10, P15, P19b |
 | 155 Booking wording | IMPLEMENT IN THIS PART | P9; examples of providers by trade in P25 |
-| 156 Languages of a translator | IMPLEMENT IN THIS PART | P5 |
+| 156 Languages of a translator | IMPLEMENT IN THIS PART | Done in P5 |
 | 157 Media from elsewhere | IMPLEMENT IN THIS PART | Recognition and dependency in P9, `Embed` and captions in P19b |
 | 158 Way to the main outcome | IMPLEMENT IN THIS PART | P17 |
 | 159 Dark ground; 160 second colour and typeface | IMPLEMENT IN THIS PART | P24 |
@@ -530,7 +530,7 @@ fixed.
 | 168 | `slugify` gives the same word for every title in Cyrillic, Arabic or Chinese, and the same 40 characters for two long titles, so addresses made from titles would collide without a notice | Medium, functional | Planned: P6a. Its part in the plan is done in P3: `titleIds` gives each title an address of its own |
 | 169 | In `renderScaffold` a generated file with the path of a template replaces it without a word | Low, reliability | Planned: P6b |
 | 170 | A plan of an older engine is refused with "expected object, received undefined" and without the advice to plan again, and the engine version did not rise when the field `design` was added | Low, functional | Fixed in P3: `verifyPlan` compares the version first, and it rose to 0.3.0 |
-| 171 | A brief in German, Ukrainian, Arabic or Czech gives an English site, and the plan calls the question optional. An English brief that names Kraków or Poland gives a Polish one | Medium, functional | Planned: P5 |
+| 171 | A brief in German, Ukrainian, Arabic or Czech gives an English site, and the plan calls the question optional. An English brief that names Kraków or Poland gives a Polish one | Medium, functional | Fixed in P5: the words of the brief decide (`languageSigns`), a place does not, and the question is important where the language is doubtful |
 | 172 | The wish not to be found by search engines is not understood: "Strona niewidoczna dla wyszukiwarek" plans a search function, the opposite of what is meant, and "Not to be found by search engines" a bespoke function. The workflow `seo-accessibility` makes a public sitemap for a restricted site too | High, functional | Planned: P8 |
 | 173 | A provider that the brief names plainly can stay open: "Donations via PayPal" and "Table booking via Booksy" give no `providerId`, and Resend, which the plan itself proposes, is no known service | Medium, functional | Planned: P9 |
 | 174 | "Subskrypcja powiadomień SMS" is planned as a newsletter by e-mail | Low, functional | Planned: P9 |
@@ -545,7 +545,7 @@ fixed.
 | 183 | The check `links` accepts a form that sends its data to an address of this computer, so a site built with a test address would pass | Low, tests | Planned: P18 |
 | 184 | A map always needs a secret key in the plan, although its own text names a way without one | Low, functional | Planned: P19b |
 | 185 | A modernization can end as `generated` without a word about the old site | Medium, functional | Planned: P21 |
-| 186 | `business.existingWebsite` accepts `localhost` and private IP addresses, and the workflow `site-audit` sends an agent there | Medium, security | Planned: P5 |
+| 186 | `business.existingWebsite` accepts `localhost` and private IP addresses, and the workflow `site-audit` sends an agent there | Medium, security | Fixed in P5: the brief is refused with an IP address in any spelling, `localhost` or a name of a private network. A public name that leads to a private address shows only in a lookup, which planning does not do; it stays for whoever opens the site |
 | 187 | A club of beekeepers is asked about the rules for food, because the trade table knows the word only from honey producers | Low, functional | Planned: P25 |
 | 188 | STATUS gives `features.ts` about 3,400 lines; it has 4,157 | Low, documentation | Fixed in P2: STATUS says of when that number is, and that the file is split |
 | 189 | The instruction of `nexora-implementer` forbids personal data of the client in a commit without an exception, although public contact data belongs in the client's own project | Low, documentation | Planned: P17 |
