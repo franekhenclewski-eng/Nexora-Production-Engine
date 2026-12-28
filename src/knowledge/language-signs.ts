@@ -138,49 +138,71 @@ const WORDS: Readonly<Record<string, string>> = {
     "photographer plumber electrician hairdresser accountant wedding weddings enquiry visits subscribers mothers sermons stories dental " +
     "tourists projects products " +
     "client version door doors over boutique male ale ales co met see till mums pod pods pour commander vice pre sense tone est son sons " +
-    "patisserie nov",
+    "patisserie nov portal reservations inscriptions inscription assurance formation pains gateaux broker " +
+    "fewer calls existing rooms bedrooms quote quotes invoice invoices files landlords tenants couples travellers travelers drivers commuters pensioners residents " +
+    "locals villagers parishioners pupils officers employers employees workers carers solicitors accountants electricians plumbers joiners supplier suppliers " +
+    "repairs repair cleaning painting roofing flooring gardening grooming groomer matching planner timetable results cooking recipes meals cakes wines ales tastings " +
+    "exhibitions applications admissions vacancies careers fees fares rides trips holiday holidays cottages rentals property properties insurance " +
+    "parish charity charities worship nursery furniture clothing clothes shoes jewellery flowers florist pottery " +
+    "tutors tutoring therapist therapists haircuts birthday funeral funerals tyres vehicles bathroom bathrooms kitchens " +
+    "everyone everything because while during until any many few each every around behind near inside outside walks travel office wine hire schools teenagers law firm firms agency agencies clinic notary women gallery",
   pl:
     "i w z ze na do o po od przy oraz dla jest lub sie przez ktory ktora ktore nasz nasza nasze naszych nasi nie tak jak sa byc za pod nad przed co czy " +
     "tylko wiecej nowa nowy nowe strona strony strone stronie firma firmy firme klient klienci klientow klientami uslugi uslug sklep sprzedaz zamowienia " +
     "zamowien oferta oferty ofert mozliwosc polska polsce polski naszej naszego ich jej jego ma maja mozna chcemy potrzebujemy osoby osob rodzice " +
     "mieszkancy goscie kontaktowy zdjec zdjecia cennik cennika bez wszystkie male mala sprzedawac nas we u ani lecz ale aby zeby a gdzie kiedy kazdy kazda " +
-    "moje moj moja jako rowniez takze tez to by " +
+    "moje moj moja jako rowniez takze tez to by kancelaria rodziny rodzin " +
     "warsztat samochodowy elektryk hydraulik cukiernia piekarnia kwiaciarnia fryzjer ogrodnik tapicer stolarz biuro rachunkowe ksiegowosc prawnik adwokat " +
     "dentysta przychodnia gabinet szkola przedszkole fundacja stowarzyszenie kosciol parafia telefony domy koszyk platnosc platnosci " +
     "zamowienie wizyty wizyt zapisy uczniowie uczniow dzieci pacjenci kobiety turysci czytelnicy regulamin realizacje fotograf slub sluby " +
-    "ceny wersja jezyk",
+    "ceny wersja jezyk portal broker planner firm",
   de:
     "der die das und mit von fur fuer zur zum uber ueber unsere unser unserer unseren unserem wir ihre ihr ihren sie ist sind ein eine einer einen eines " +
     "auf bei aus nach oder nicht auch mehr neue neuen neuer als wie im in am an den dem des durch wird werden kein keine ohne nur alle kunden webseite " +
     "internetseite seite unternehmen anfragen firma man will familien gaste preise termine aktuelles leistungen website " +
     "baeckerei backerei praxis zahnarzt friseur gartner handwerker kanzlei rechtsanwalt verein schule hochzeit hochzeiten warenkorb " +
     "bezahlung zahlung preisliste termin gutschein speisekarte stellenangebote karriere buchung anmeldung eltern kinder mitglieder " +
-    "nachrichten patienten fotograf sprachen sprache version galerie",
+    "nachrichten patienten fotograf sprachen sprache version galerie portal messe quartier dienst broker angebot angebote besucher privatkunden dienstleistungen projekte was so",
   fr:
     "le la les des du de et pour avec une un sur dans nos notre votre vos est sont plus par au aux a ou qui que nous vous leur leurs sans ce cette ces en on " +
     "ne pas tous toutes nouveau nouvelle client clients entreprise boutique services patients courses photos local simple " +
     "site photographe boulangerie patisserie coiffeur plombier avocat ecole mariage maries panier paiement commande commander compte " +
     "actualites adhesion association adherents ventes familles enfants galerie devis tarifs accueil ligne vetements contacts parents " +
-    "catalogue horaires version langues",
+    "catalogue horaires version langues reservations inscriptions " +
+    "moins appels portail espace couples connexion facture factures dons benevole benevoles assurance assurances particulier particuliers commandes livraison touriste " +
+    "touristes touristique chambre chambres entreprises inscription calendrier hommes femmes achat achats acheter vendre voyages recette recettes lecteurs traiteur " +
+    "jardin jardinier fleurs fleuriste bijoux chaussures meubles maison maisons immobilier immobiliere agence agences notaire comptable traducteur traduction " +
+    "traductions musee billets billetterie visites paroisse messe messes eglise mairie quartier ville eleves etudiants formation formations emploi emplois " +
+    "artisanal artisanale pains gateaux fromages vins coiffure soins horaire bienvenue plusieurs chaque voiture voitures conducteurs proprietaires reparation " +
+    "reparations dentaire medecin medecins veterinaire animaux primaire musique adhesions sportive tout toute elle offertes mes ses office",
   es:
     "el la los las de del y para con una un por en nuestra nuestro nuestros nuestras sus su es a son mas que nuevo nueva sin se al como o tienda cliente " +
     "clientes empresa pagina sitio nosotros reservas oferta local simple " +
     "ropa carrito pago cuenta citas ventas familias fotografo panaderia peluqueria abogado abogados escuela bodas boda electricista " +
-    "fontanero jardinero pedido pedidos precios envios noticias socios clinica dental turistas idiomas version",
+    "fontanero jardinero pedido pedidos precios envios noticias socios clinica dental turistas idiomas version portal servicios contacto presupuesto presupuestos precio consultas llamadas solicitudes oficinas parejas huespedes viajeros empresas productos no " +
+    "casas turismo restaurante contactos horarios ofertas obras consulta habitaciones habitacion alojamiento alquiler opiniones trabajos novios invitados alumnos tarifas matriculas clases padres abogados coches muebles",
   pt:
     "o a os as de do da dos das para com uma um por em no na nos nas nossa nosso nossos nossas mais que novo nova sem se ao ou loja cliente clientes empresa " +
     "pagina sobre oferta local " +
     "site padaria fotografo cabeleireiro advogado escola casamento carrinho pagamento conta encomendas precos noticias vendas roupa telefone " +
-    "bairro familias clinica dental turistas idiomas",
+    "bairro familias clinica dental turistas idiomas portal servicos contacto orcamentos empresas " +
+    "reservas casas turismo restaurante contactos contato horarios ofertas obras consulta consultas oficinas pedidos quartos quarto cardapio ementa casais noivos socios envios pago pedido tarifas matriculas casamentos alojamento atividades hospedes pousada diretas estrangeiros turisticas moveis carros saude orcamento agendamento agendamentos entrega receitas produtos equipa equipe depoimentos localizacao alunos aulas pais trabalhos imoveis festas convidados marcacoes marcacao",
   it:
     "il lo la a i gli le di del della dei delle degli per con una un in nel nella nostra nostro nostri nostre sono piu che nuovo nuova senza si al alla da o sito negozio cliente clienti azienda chi siamo " +
     "panificio fotografo parrucchiere avvocato scuola matrimonio matrimoni carrello pagamento ordini prezzi notizie vendite vendita famiglie " +
-    "bambini clinica ristorante idraulico elettricista abbigliamento turisti lingue conto",
+    "turismo bambini clinica ristorante idraulico elettricista abbigliamento turisti lingue conto servizi contatti contatto preventivi preventivo sposi coppie uffici ospiti pazienti prodotti richieste due",
   nl:
     "het een en van voor met onze ons op aan bij uit naar of niet ook meer nieuwe wij de in is te zijn door over klant klanten bedrijf webwinkel geen alle " +
     "uw per zonder afspraak website clienten " +
     "winkelwagen kapsalon betaling afrekenen betalen bakkerij kapper fotograaf loodgieter advocaat tandarts praktijk verkoop gezinnen kinderen " +
-    "prijslijst prijzen nieuws kleding bestellen bestelling tuinman aannemer winkel rijschool patienten talen",
+    "prijslijst prijzen nieuws kleding bestellen bestelling tuinman aannemer winkel rijschool patienten talen " +
+    "reizen reizigers lezers koken recepten nieuwsbrief boeking boekingen toeristen kamers werkplaats afspraken autobezitters tarief tarieven " +
+    "reservering reserveringen bestellingen producten vrouwen mannen aanmelding aanmeldingen ouders basisschool jongeren leerlingen kerk giften leden dienst " +
+    "diensten stichting donaties vrijwilligers doneren vertaler vertaling vertalingen offerte offertes bedrijven boekhouder ondernemers gids rondleiding " +
+    "rondleidingen recensies kaartjes bezoekers tentoonstelling tentoonstellingen buurt taarten tuin tuinen wandelaars fietsen fietsers fietsenwinkel " +
+    "reparatie reparaties huiseigenaren opleiding opleidingen cursus cursussen verzekering verzekeringen bloemen bloemenwinkel boeketten bezorging deur deuren " +
+    "kozijn kozijnen woning woningen huis huizen huur verhuur makelaar zorg huisarts dieren dierenarts honden eten wijn vragen contactformulier openingstijden particulier broker planner " +
+    "welkom verkopen kopen vakantie deze maar waar hij wij zij hun ons moet wordt worden elke aanbod aanvraag aanvragen kantoren gasten contactgegevens particulieren projecten",
   sv:
     "och for med av till pa den det en ett vi var vara om fran inte mer ny nya kunder foretag oss i er eller utan alla hemsida by " +
     "bageri fotograf frisor kundvagn betalning priser bokning skola familjer tandlakare patienten",
@@ -199,10 +221,10 @@ const WORDS: Readonly<Record<string, string>> = {
   cs:
     "a pro na ve se je jsou nase nas nasi nebo o z do po od webove stranky stranka zakaznici zakazniky firma firmy nabidka vice nova novy bez jak kde to by " +
     "v restaurace rezervace fotograf kosik platba obchod skola cenik svatba svatby turiste kontakty telefony domy verze objednavky galerie " +
-    "jazyky",
+    "jazyky leden sluzby poptavky poptavka portal klientu kancelare klienti ceny zapisy mala male ubytovani pokoje hoste rodice zaci",
   sk:
     "a pre na vo sa je su nase nas nasa alebo o z do po od webova stranka stranky zakaznici zakaznikov firma firmy ponuka viac nova novy bez ako kde to by " +
-    "v restauracia rezervacia fotograf kosik platba obchod skola cennik svadba svadby kontakty telefony domy verzia objednavky jazyky",
+    "v restauracia rezervacia fotograf kosik platba obchod skola cennik svadba svadby kontakty telefony domy verzia objednavky jazyky sluzby dopyty portal klientov klienti ceny mala male kancelaria advokatska rezervacie ubytovanie izby hostia rodicia ziaci recenzie svadobny",
   hu:
     "es egy az a nem hogy vagy is mi uj honlap weboldal ugyfelek ugyfeleink ceg szamara nekunk rolunk kapcsolat minden tobb webaruhaz " +
     "etterem vendegek etlap asztalfoglalas kosar fizetes pekseg fogorvos iskola arak hirek csaladok fotograf nyelvek",
@@ -211,10 +233,10 @@ const WORDS: Readonly<Record<string, string>> = {
     "brutarie plata preturi programari scoala nunta familii comenzi fotograf oferta contacte clinica limbi",
   hr:
     "i za na u sa od je su ili nasa nas nase nasi o do po bez stranica stranice tvrtka kupci kupce vise novi nova koji nama trgovina " +
-    "pekara fotograf cijene kosarica placanje skola ponuda cjenik jezici",
+    "pekara fotograf cijene kosarica placanje skola ponuda cjenik jezici usluge upiti firme klijenti narudzbe rezervacije sobe gosti roditelji ucenici recenzije",
   sr:
     "i za na u sa od je su ili nasa nas nase nasi o do po bez sajt stranica firma kupci kupce vise novi nova koji o nama prodavnica " +
-    "pekara fotograf cene korpa placanje skola ponuda cenovnik jezici",
+    "pekara fotograf cene korpa placanje skola ponuda cenovnik jezici usluge upiti firme klijenti porudzbine rezervacije sobe gosti roditelji ucenici recenzije zakazivanje",
   sl:
     "in za na z je so ali nasa nas nase o do po od brez spletna stran podjetje stranke vec nov nova ki kje trgovina " +
     "v pekarna fotograf cene kosarica placilo sola ponudba cenik jeziki",
@@ -275,16 +297,24 @@ const LANGUAGES_OF_WORD: ReadonlyMap<string, readonly string[]> = (() => {
 const LOANS = new Set(
   list("booking catering coaching marketing landing parking hosting streaming branding camping leasing monitoring shopping training trening fitness wellness business networking consulting outsourcing gaming bowling jogging ranking samsung"),
 );
+/** Words that a brief in any language may have: they speak for none, and against none. */
+const INTERNATIONAL = new Set(
+  list(
+    "blog online newsletter team contact menu photo video app login shop chat forum podcast portfolio agenda hotel restaurant bar studio museum club festival event events " +
+      "internet email mail web webshop webinar info media social instagram facebook google youtube linkedin tiktok",
+  ),
+);
 /** Endings and beginnings of longer words that few languages have, over normalized text. A Polish text is often typed without its marks. */
 const SHAPES: readonly (readonly [RegExp, readonly string[]])[] = (
   [
-    [/[iknst]ow$|w(?:ych|ymi|ego|ej|ka|ki|ke|ek|ac|anie|ania|any|ana|ane)$|[kg]iego$|[csn]ji$|cj[ae]$|cyjn[aey]$|osci?$|arni[ae]$|iec$/, "pl"],
+    [/[iknst]ow$|w(?:ych|ymi|ego|ej|ka|ki|ke|ek|ac|anie|ania|any|ana|ane)$|[kg]iego$|[csn]ji$|cj[ae]$|cyjn[aey]$|[a-z]{3}ow[aey]$|osci?$|arni[ae]$|iec$/, "pl"],
     [/arni$/, "pl sl"],
     [/^(?:zamowi|sklep|rezerwac|platnosc|wizytow|zdjec|formularz|mieszka|ogloszen|wydarz|cennik|aktualnosc|artykul|pracown|kancelari|restauracj|informacj|wypiek|zapyta)/, "pl"],
     [/^uslug/, "pl hr sr"],
     [/[^aeiou]nej$/, "pl sk"],
-    [/(?:ness|ship|less|ably|ingly|ought?|ights?|(?<!n)ings?)$/, "en"],
-    [/(?:ers|ies)$/, "en nl"],
+    [/(?:ness|ship|less|ably|ingly|ought?|ights?|(?<!n)ings)$/, "en"],
+    // "Opleiding" is Dutch.
+    [/(?:ers|ies|(?<!n)ing)$/, "en nl"],
     [/(?:ung|ungen|keit|keiten|heiten|schaft|schaften|liche[nrs]?|ische[nrs]?)$/, "de"],
     [/(?:cion|ciones|idad|idades|miento|mientos)$/, "es"],
     [/(?:coes|idade|idades)$/, "pt"],
@@ -339,19 +369,39 @@ export const isLoan = (word: string): boolean => /^[a-zé]+$/.test(word) && word
 
 /** Where a new sentence or part begins, so that a capital there makes no name. */
 const PART = /[.!?:;()\n\u2013\u2014]| - /;
+/** The words of a text, part by part. The pronoun "I" is no Polish "i", a capital inside a word makes a brand ("WhatsApp"), and two capitals are a code ("PL-EN"). */
+const wordsOf = (text: string): string[][] =>
+  text.normalize("NFC").split(PART).map((part) => (part.match(/[\p{L}\p{M}]+/gu) ?? []).filter((word) => word !== "I" && !/\p{Ll}\p{Lu}|^[A-Z]{2}$/u.test(word)));
+const isSentence = (parts: readonly (readonly string[])[]): boolean => parts.some((part) => part.some((word) => /^\p{Ll}\p{L}/u.test(word)));
+/** Letters of a word before it is missed in the tables. */
+const LEAST_UNKNOWN = 4;
+/**
+ * The words of a text that no table and no shape knows, each once, without names, abbreviations and what every language borrows. They
+ * speak for no language, and yet they say that the brief may be in one whose words the tables lack.
+ */
+export function unknownWords(text: string): string[] {
+  const parts = wordsOf(text);
+  const sentence = isSentence(parts);
+  const unknown = parts.flatMap((part) =>
+    part.filter((written, at) => {
+      const plain = normalizeText(written);
+      return plain.length >= LEAST_UNKNOWN && !/^\p{Lu}+$/u.test(written) && !(sentence && at > 0 && /^\p{Lu}/u.test(written)) && !LOANS.has(plain) && !INTERNATIONAL.has(plain) && languagesOf(written.toLowerCase()) === undefined;
+    }),
+  );
+  return [...new Set(unknown.map((word) => word.toLowerCase()))];
+}
 
 /** The words of a text that tell its language, each once. */
 export function languageSigns(text: string): LanguageSign[] {
   const signs = new Map<string, LanguageSign>();
-  // The pronoun "I" is no Polish "i", a capital inside a word makes a brand ("WhatsApp"), and two capitals are a code ("PL-EN").
-  const parts = text.normalize("NFC").split(PART).map((part) => (part.match(/[\p{L}\p{M}]+/gu) ?? []).filter((word) => word !== "I" && !/\p{Ll}\p{Lu}|^[A-Z]{2}$/u.test(word)));
-  const isSentence = parts.some((part) => part.some((word) => /^\p{Ll}\p{L}/u.test(word)));
+  const parts = wordsOf(text);
+  const sentence = isSentence(parts);
   for (const part of parts) {
     for (const [at, written] of part.entries()) {
       const word = written.toLowerCase();
       const read = languagesOf(word);
       if (read === undefined) continue;
-      const name = PLACES.has(word) || (isSentence && at > 0 && /^\p{Lu}/u.test(written));
+      const name = PLACES.has(word) || (sentence && at > 0 && /^\p{Lu}/u.test(written));
       if (signs.get(word)?.name !== false) signs.set(word, { word, ...read, name });
     }
   }

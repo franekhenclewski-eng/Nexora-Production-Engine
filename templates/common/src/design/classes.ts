@@ -40,7 +40,8 @@ export const cluster = "flex flex-wrap items-center gap-x-6 gap-y-3";
 export const grid: Record<Columns, string> = {
   cards: "grid grid-cols-cards gap-6",
   halves: "grid grid-cols-1 gap-8 md:grid-cols-2 md:gap-12",
-  compact: "grid grid-cols-compact gap-4",
+  // A cell with a figure is asked how wide it is, for the size of that figure (tokens.css).
+  compact: "grid grid-cols-compact gap-4 *:has-[.text-figure]:@container",
   side: "grid grid-cols-1 gap-8 md:grid-cols-side md:gap-12",
 };
 
@@ -168,7 +169,7 @@ export const pagination = {
   pages: "flex flex-wrap gap-1",
   // Seven page numbers, which is the most, stand in one line on the narrowest phone, so there they are not as wide as they are high.
   // Labels of four digits each, such as years, take two lines there. On paper the ground is left out, and with it the light text.
-  page: "flex min-h-control min-w-8 items-center justify-center rounded-control border border-field bg-surface px-2 text-ink hover:underline aria-[current]:border-primary-edge aria-[current]:bg-primary aria-[current]:font-bold aria-[current]:text-on-primary md:min-w-control forced-colors:aria-[current]:border-mark print:aria-[current]:bg-surface print:aria-[current]:text-ink",
+  page: "flex min-h-control min-w-8 items-center justify-center rounded-control border border-field bg-surface px-1 text-ink hover:underline aria-[current]:border-primary-edge aria-[current]:bg-primary aria-[current]:font-bold aria-[current]:text-on-primary md:min-w-control md:px-2 forced-colors:aria-[current]:border-mark print:aria-[current]:bg-surface print:aria-[current]:text-ink",
   gap: "flex items-center px-1",
   steps: "flex flex-wrap gap-2",
 };
@@ -205,8 +206,8 @@ export const header = {
   action: `${action} ${primary} max-md:grow max-md:group-has-[details]:w-full`,
 };
 
-/** "note" is also the hint of a field. A "figure" is never torn between its digits, and one of seven has room in a compact grid. */
-export const text = { body: "max-w-prose", lead: "max-w-prose text-lg", note: "text-sm text-ink-muted", figure: "font-heading text-xl wrap-normal" };
+/** "note" is also the hint of a field. A "figure" is torn between its digits only where its place is narrower than it, and one of seven has room in a compact grid. */
+export const text = { body: "max-w-prose", lead: "max-w-prose text-lg", note: "text-sm text-ink-muted", figure: "font-heading text-figure break-keep wrap-break-word" };
 /** Stands in design.css: it is the look of elements that a CMS or a text file writes, which have no class of their own. */
 export const prose = "prose";
 /** "cropped" and "uncropped" stand in design.css, because they reach the picture inside a link or a <picture> too. */

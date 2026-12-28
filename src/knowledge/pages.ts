@@ -40,7 +40,7 @@ export const TOPICS = {
   partners: { names: { pl: "Partnerzy", en: "Partners", de: "Partner" }, terms: ["partners", "partnerzy", "partner"], refused: ["partnerow"] },
   sponsors: { names: { pl: "Sponsorzy", en: "Sponsors", de: "Sponsoren" }, terms: ["sponsors", "sponsorzy", "sponsoren"], refused: ["sponsorow"] },
   certificates: { names: { pl: "Certyfikaty", en: "Certificates", de: "Zertifikate" }, terms: ["certificates", "certifications", "certyfikaty", "zertifikate"], refused: ["certyfikatow"] },
-  careers: { names: { pl: "Kariera", en: "Careers", de: "Karriere" }, terms: ["careers", "career", "jobs", "kariera", "praca", "karriere"], refused: ["kariery"] },
+  careers: { names: { pl: "Kariera", en: "Careers", de: "Karriere" }, terms: ["careers", "career", "jobs", "job vacancies", "job offers", "oferty pracy", "kariera", "praca", "karriere"], refused: ["kariery"] },
   faq: { names: { pl: "Najczęstsze pytania", en: "Questions and answers", de: "Häufige Fragen" }, address: { en: "faq", de: "haeufige-fragen" }, terms: ["faq", "faqs", "frequently asked questions", "questions", "questions and answers", "najczestsze pytania", "czeste pytania", "pytania i odpowiedzi", "haufige fragen"], refused: ["najczestszych pytan", "czestych pytan", "pytan i odpowiedzi"] },
   events: { names: { pl: "Wydarzenia", en: "Events", de: "Veranstaltungen" }, terms: ["events", "events calendar", "event calendar", "wydarzenia", "kalendarz wydarzen", "veranstaltungen"], refused: ["wydarzen", "kalendarza wydarzen"] },
   programme: { names: { pl: "Program", en: "Programme", de: "Programm" }, terms: ["programme", "program", "agenda", "conference program", "event program", "program konferencji", "program wydarzenia", "programm"], refused: ["programu", "agendy"] },

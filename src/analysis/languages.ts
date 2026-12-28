@@ -342,7 +342,7 @@ export const LIMITS_LANGUAGES = new RegExp(
     `(?:not )?${EN_ONLY} (?:available )?in (?:the )?${EN_LANGUAGE}`,
     `not (?:available )?in (?:the )?${EN_LANGUAGE}`,
     `${EN_LANGUAGE}(?: versions?)? ${EN_ONLY}`,
-    `${EN_ONLY} (?:the |an? )?${EN_LANGUAGE}(?: versions?|$)`,
+    `${EN_ONLY} (?:the |an? )?${EN_LANGUAGE}(?: versions?|(?=[ |]*$))`,
     `(?:nie )?${PL_ONLY} (?:(?:dostepn[aey]|na razie) )*${PL_IN}`,
     `${PL_IN} ${PL_ONLY}`,
     `nie (?:po ${PL_LANGUAGE}u|w (?:jezyku|wersji) ${PL_LANGUAGE}(?:im|iej))`,
@@ -373,6 +373,11 @@ export interface LanguagesOfWish {
   negated?: "more" | "refused";
   /** Whether the wish refuses any translation, or a certain one: only what has words of its own is translated. */
   untranslated: boolean;
+  /**
+   * Whether the languages are nothing but codes that may as well be a country or a department (isElsewhereCode). Only the languages of
+   * the site tell: one that has them all has the page in them, and on any other one the page has no language of its own.
+   */
+  elsewhere?: boolean;
 }
 
 const CODE_LIST = "(?<codes>[A-Z]{2}(?: ?[/,+&] ?[A-Z]{2}){0,30})";
@@ -386,6 +391,8 @@ const CODES = [
   new RegExp(`${BEFORE_CODES}(?:(?<not>[Nn]ot|[Nn]ie) )?${ONLY} ${CODE_LIST}$`),
   new RegExp(`${BEFORE_CODES}${CODE_LIST} ${ONLY}$`),
 ];
+/** Codes that beside "only" are rather a country or a department where the site lacks the language ("Prices (UK only)", "Careers, IT only"). */
+export const isElsewhereCode = (code: string): boolean => code === "uk" || code === "hr" || code === "it";
 const NEGATION = /^(?:not|nie)$/;
 /** Another language refused at the end by its name alone ("Prices only in English, no Polish"). */
 const NO_LANGUAGE_BEHIND = /[\s,;:(\u2013\u2014-](?:(?:and|but|i|a|ale) )?(?:no|without|bez) (\p{L}+)\)?$/iu;
@@ -402,15 +409,17 @@ export function splitLanguages(said: string): LanguagesOfWish | undefined {
   // One page by its name in each language: "O nas (PL) / About us (EN)".
   if (sides.length > 1 && sides.every((side) => side !== undefined && side.negated === undefined && !side.untranslated && side.languages.length === 1)) {
     const each = sides.filter((side) => side !== undefined);
-    return { wording: each.map(({ wording }) => wording).join(" / "), languages: [...new Set(each.flatMap(({ languages }) => languages))], only: true, untranslated: false };
+    const elsewhere = each.every((side) => side.elsewhere === true);
+    return { wording: each.map(({ wording }) => wording).join(" / "), languages: [...new Set(each.flatMap(({ languages }) => languages))], only: true, untranslated: false, ...(elsewhere && { elsewhere }) };
   }
   const last = cutLanguages(said);
   // "Blog only in English, not in Polish", "Blog, not in Polish, only in English": the refusal of the others says "only" once more.
   const beforeRefusal = last?.negated === "refused" ? last.wording : last === undefined ? beforeRefusedLanguage(said) : undefined;
   const wanted = beforeRefusal === undefined ? undefined : cutLanguages(beforeRefusal);
-  if (wanted !== undefined && wanted.negated === undefined && !wanted.untranslated) return { ...wanted, only: true };
+  // Beside a language that is refused the codes are languages too ("Blog only IT, not in Polish").
+  if (wanted !== undefined && wanted.negated === undefined && !wanted.untranslated) return { ...wanted, only: true, elsewhere: false };
   const refused = last === undefined || last.negated !== undefined || last.untranslated ? undefined : cutLanguages(last.wording);
-  return last !== undefined && refused?.negated === "refused" ? { ...last, wording: refused.wording, only: true } : last;
+  return last !== undefined && refused?.negated === "refused" ? { ...last, wording: refused.wording, only: true, elsewhere: false } : last;
 }
 /** Where one clause of a wish ends: at a mark, or before the "and" of a refusal. */
 const CLAUSE_ENDS = /\s*[,;:(\n]|\s+[-–—]\s|\s+(?=(?:and|but|i|a|ale|lecz)\s+(?:no|not|bez|nie)\s)/giu;
@@ -454,7 +463,8 @@ function cutLanguages(said: string): LanguagesOfWish | undefined {
     const only = codes.groups?.["only"] !== undefined || written.length > 1;
     if (!written.every((code) => LANGUAGE_NAMES.some(([tag]) => tag === code)) || (written.includes("uk") && !only)) return undefined;
     if (codes.groups?.["not"] !== undefined && !more) return { wording: plainSaid.slice(0, codes.index).trim(), languages: written, only: false, negated: "refused", untranslated: false };
-    return { wording: plainSaid.slice(0, codes.index).trim(), languages: written, only: only && !more, ...(more && { negated: "more" }), untranslated: false };
+    const elsewhere = only && written.every(isElsewhereCode);
+    return { wording: plainSaid.slice(0, codes.index).trim(), languages: written, only: only && !more, ...(more && { negated: "more" }), untranslated: false, ...(elsewhere && { elsewhere }) };
   }
   // The words are compared in their normalized form and cut off in the written one.
   const words = [...said.matchAll(/[\p{L}\p{M}\p{N}]+/gu)];

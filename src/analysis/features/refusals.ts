@@ -2,7 +2,7 @@
  * Plain refusals ("No blog", "Bez forum") of capabilities, pages and bespoke functions. prepareFeature takes the refusals
  * out of a feature before its capabilities are read.
  */
-import { NOT_NEEDED_LEAD, refusedThing } from "../../knowledge/page-wording.js";
+import { NOT_NEEDED_LEAD, refusedThing, topicNamed } from "../../knowledge/page-wording.js";
 import { containsTerm, NEGATORS, normalizeText, remembered } from "../../knowledge/text.js";
 import { wantedInAnother } from "../languages.js";
 import {
@@ -268,6 +268,7 @@ function repeatInClause(lead: string, list: string, sentence: boolean, isPlain: 
 function repeatRefusals(clauses: string[], breaks: readonly string[], isPlain: IsPlain): void {
   for (let at = 0; at < clauses.length; at++) {
     const clause = clauses[at] ?? "";
+    if (clause === "") continue;
     const sentence = REFUSAL.exec(clause)?.[1];
     const [, negator = "", named = ""] = REFUSED_LAST.exec(clause) ?? [];
     const lead = sentence === undefined ? negator : clause.slice(0, -sentence.length);
@@ -361,16 +362,51 @@ const HOW_MUCH_WANTED =
   /(?:\s?[,;:(]\s?(?:(?:but|although|though|ale|lecz|choć)\s)?|\s[-–—]\s|\s(?:but|although|though|ale|lecz|choć)\s)(?:(?:it\s)?(?:is|are|would\sbe|jest|są|byłoby|byłby|byłaby)\s)?(?:(?:a\s)?nice[\s-]to[\s-]have|optional|welcome|mile\swidzian\p{L}*|opcjonaln\p{L}*)\s?\)?[\s.!]*$/iu;
 /** The same where it takes back what stands before it. */
 const TAKES_BACK = /^[\s,;:(–—-]*(?:but|although|though|ale|lecz|choć)\s/iu;
+/** A single thing that only is not required (in one of the groups), so that a remark of this kind takes it back without a "but" as well. */
+const NOT_REQUIRED =
+  /^(?:(?:not\s(?:required|needed|necessary)|unnecessary|nie\s?(?:(?:jest|są)\s)?(?:wymagan|potrzebn|konieczn)\p{L}*)(?:\s?:\s?|\s[-–—]\s)(.+)|(.*?[^\s,:(–—-])(?:\s?[,:(]\s?|\s[-–—]\s|\s)(?:(?:(?:is|are)\s)?not|isn['’]?t|aren['’]?t|nie(?:\s(?:jest|są))?)\s(?:required|needed|necessary|wymagan\p{L}*|potrzebn\p{L}*|konieczn\p{L}*)|(.*?[^\s,:(–—-])(?:\s?[,:(]\s?|\s[-–—]\s|\s)(?:(?:is|are|jest|są)\s)?(?:unnecessary|niepotrzebn\p{L}*|niewymagan\p{L}*|niekonieczn\p{L}*))$/iu;
+const notRequired = (clause: string): string | undefined => NOT_REQUIRED.exec(clause)?.slice(1).find((part) => part !== undefined)?.trim();
+/** A mark inside of what is not required stands between two things ("Online booking / payment not required"); one at its end does not ("Live chat: not needed"). */
+const TWO_THINGS = /[,;:.!?()\n/|&+]|\s[-–—]\s/u;
+const END_MARKS = /[\s,;:(–—-]+$/u;
+/** Begins with a refusal or a sentence of its own, or sets one thing against another: "FAQ but blog". */
+const SETS_AGAINST = /^(?:no|not|without|bez|brak|nie|we|i) | (?:but|although|though|unless|if|when|ale|lecz|choc|chociaz|chyba|jesli|jezeli|gdy|a) /;
+/** Words that join two things, and not a thing to its detail ("of", "for", "about"). */
+const JOINS_TWO = /^(?:and|or|nor|plus|with|without|as|so|while|because|even|where|which|whose|that|whether|i|oraz|lub|albo|z|ze|bez|bo|gdzie|ktor[a-z]*)$/;
+const namesPart = (words: readonly string[]): boolean => topicNamed(words.join(" ")) !== undefined || isPlainFunction(words);
 /**
- * A wish without such an end. A refusal that is the whole of it and is taken back by a "but" is none: "Contact form not required, but
- * nice to have" wants the form. Any other one stays ("Online booking, no payments, nice to have", "No pets - welcome").
+ * Whether a refusal that is taken back brings back nothing but the one thing that stands before it, whatever detail that has ("Photo
+ * gallery of our projects"). It does not where the refusal as it stands leaves another function or page that is wanted ("Shop where
+ * registration", "FAQ and blog"), or where the thing is two functions ("Blog and newsletter"): there it is read as it stands.
+ */
+function isOneThing(thing: string): boolean {
+  const name = normalizeText(thing);
+  if (TWO_THINGS.test(thing) || SETS_AGAINST.test(name)) return false;
+  const all = spanCapabilities(name);
+  if (all.size === 0) return true;
+  const { text, negated, spans } = stripTrailingNegation(`${name} not required`, true);
+  if (!negated) return false;
+  const refused = spanCapabilities(spans.flatMap(({ words }) => words).join(" "));
+  const left = stripLeadingNegations(text).text;
+  if ([...spanCapabilities(left)].some((capability) => !refused.has(capability))) return false;
+  const words = left.split(" ");
+  const joined = words.findIndex((word, at) => at > 0 && JOINS_TWO.test(word));
+  if (joined > 0 && (namesPart(words.slice(0, joined)) || namesPart(words.slice(0, joined - 1)))) return false;
+  const [first, ...others] = name.split(LIST_CONNECTOR).map((part) => spanCapabilities(part.trim())).filter(({ size }) => size > 0);
+  return others.every((other) => [...other].every((capability) => first?.has(capability)));
+}
+/**
+ * A wish without such an end. A refusal that is the whole of it and is taken back is none: "Contact form not required, but nice to
+ * have" wants the form, and so does "Contact form not required, nice to have". Any other one stays ("No contact form, nice to have",
+ * "Online booking, no payments, nice to have", "No pets - welcome").
  */
 export function withoutHowMuch(feature: string): string {
   const text = squeezed(feature);
   const end = HOW_MUCH_WANTED.exec(text)?.index;
   if (end === undefined || end === 0) return feature;
   const before = text.slice(0, end);
-  return (TAKES_BACK.test(text.slice(end)) ? refusedAsWritten(before) : undefined) ?? before;
+  const thing = ((TAKES_BACK.test(text.slice(end)) ? refusedAsWritten(before) : undefined) ?? notRequired(before.trim()))?.replace(END_MARKS, "");
+  return thing !== undefined && isOneThing(thing) ? thing : before;
 }
 /** "No blog in Polish, only in English" wants the blog, in English: "blog, only in English". */
 function wantedInOneLanguage(feature: string): string {
@@ -465,6 +501,13 @@ export function prepareFeature(feature: string): PreparedFeature {
     let compound = HYPHENATED_NEGATOR.test(raw);
     const refused = plain ? refusals[index] : undefined;
     let clause = refused?.text ?? normalized[index] ?? "";
+    // Nothing stands between two marks beside each other: a row of a thousand commas is read at once.
+    if (clause === "" && refused === undefined) {
+      clauses.push("");
+      hyphenated.push(compound);
+      spans.push([]);
+      continue;
+    }
     // A clause that is only "not needed" ("Rezerwacje online - niepotrzebne") negates the previous
     // one (whose own negations are taken again with it).
     if (clauses.length > 0 && (clauses.at(-1)?.length ?? 0) < 300 && TRAILING_NEGATION.exec(clause)?.index === 0) {

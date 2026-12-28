@@ -15,8 +15,8 @@ const EXAMPLES = fileURLToPath(new URL("../examples/briefs/", import.meta.url));
 /** For the variants that no example brief selects, and a site that is closed as a whole. The companies are made up. */
 const MORE_BRIEFS: Record<string, ProjectBrief> = {
   "scenario-next-js-static": {
-    // Japanese has no spaces between its words, and letters as wide as two others.
-    project: { name: "Lantern & Oak Joinery", purpose: "Present the work of a joinery", locales: ["en", "ja"] },
+    // Japanese has no spaces between its words, and letters as wide as two others. Burmese has digits of its own, the widest of any language.
+    project: { name: "Lantern & Oak Joinery", purpose: "Present the work of a joinery", locales: ["en", "ja", "my"] },
     goals: { primaryOutcome: "More enquiries for fitted furniture" },
     audience: { primary: "Home owners who renovate" },
     features: ["Contact form", "Gallery of finished work"],

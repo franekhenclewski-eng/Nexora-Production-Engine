@@ -223,10 +223,19 @@ console.log(pages.includes("/"));
 process.exit();`;
 
 /** Where each framework has the files in which mistakes are planted, and how it writes the style that is one of them. */
-const COMPONENTS: Record<string, { button: string; header: string; wide: string; prose: string; extra: string }> = {
-  astro: { button: "src/components/Button.astro", header: "src/components/Header.astro", wide: 'style="min-width: 40rem"', prose: "src/components/Prose.astro", extra: "src/components/Extra.astro" },
-  "next-js": { button: "src/components/button.tsx", header: "src/components/header.tsx", wide: 'style={{ minWidth: "40rem" }}', prose: "src/components/prose.tsx", extra: "src/components/extra.tsx" },
-  sveltekit: { button: "src/lib/components/Button.svelte", header: "src/lib/components/Header.svelte", wide: 'style="min-width: 40rem"', prose: "src/lib/components/Prose.svelte", extra: "src/lib/components/Extra.svelte" },
+const COMPONENTS: Record<string, { button: string; header: string; wide: string; prose: string; extra: string; typed: readonly (readonly [file: string, from: string, to: string])[] }> = {
+  astro: { button: "src/components/Button.astro", header: "src/components/Header.astro", wide: 'style="min-width: 40rem"', prose: "src/components/Prose.astro", extra: "src/components/Extra.astro", typed: [
+    ["src/components/Checkbox.astro", '{ ...parts.control, type: "checkbox" }', '{ type: "checkbox", ...parts.control }'],
+    ["src/components/FileField.astro", '{ ...parts.control, type: "file" }', '{ type: "file", ...parts.control }'],
+  ] },
+  "next-js": { button: "src/components/button.tsx", header: "src/components/header.tsx", wide: 'style={{ minWidth: "40rem" }}', prose: "src/components/prose.tsx", extra: "src/components/extra.tsx", typed: [
+    ["src/components/checkbox.tsx", '{...parts.control} ref={useFirstValue(ref)} type="checkbox"', 'type="checkbox" {...parts.control} ref={useFirstValue(ref)}'],
+    ["src/components/file-field.tsx", '{...parts.control} type="file"', 'type="file" {...parts.control}'],
+  ] },
+  sveltekit: { button: "src/lib/components/Button.svelte", header: "src/lib/components/Header.svelte", wide: 'style="min-width: 40rem"', prose: "src/lib/components/Prose.svelte", extra: "src/lib/components/Extra.svelte", typed: [
+    ["src/lib/components/Checkbox.svelte", '{...parts.control} type="checkbox"', 'type="checkbox" {...parts.control}'],
+    ["src/lib/components/FileField.svelte", '{...parts.control} type="file"', 'type="file" {...parts.control}'],
+  ] },
 };
 
 /**
@@ -241,8 +250,9 @@ const COMPONENTS: Record<string, { button: string; header: string; wide: string;
  * class, never so round that it looks like a radio button, and has a tick in the colour of its text only when it is ticked; where
  * the visitor has replaced all colours, the browser paints it, and shows an arrow of its own at each list that opens. A compact grid
  * has two columns on a phone and four on a wide screen, and stays in a box that is narrower than one of them. With the values of every
- * character its large numbers have room up to seven digits, and are torn at no length, and a word of a title or a badge breaks only
- * where its language allows it. Of the fonts only those of this machine are measured. The box of a missing picture has at least the
+ * character its large numbers are whole up to seven digits, a longer one stays in its place too, and a word of a title or a badge breaks
+ * only where its language allows it. With large text on a phone seven digits are whole even when each is as wide as it is high. Of the
+ * fonts only those of this machine are measured. The box of a missing picture has at least the
  * form of its class. A caption in a card begins where the title does. In rows, such as opening hours, the name of a day beside
  * hours in two parts is not torn at any width of a phone, a usual value stands beside it, and an address stays in its row, also
  * where a box is as wide as its content. An accordion opens and closes with the keyboard, in a page that may run no script, and a closed one has its
@@ -254,8 +264,8 @@ const COMPONENTS: Record<string, { button: string; header: string; wide: string;
  * are dark on paper, and there a heading goes to the next sheet with the card below it. On a phone, and in larger windows with text of
  * twice its size, no table in a text makes the page wider than the window or stands out of its text, also in a list, in a row written by
  * hand, or with cells that an editor forbade to break. Where the text has its usual size, a table of two columns has no torn word, one of
- * eight columns of numbers in Chinese does not scroll, and a name in Chinese stays whole beside a long text. A field for files shows the
- * whole name of a long one.
+ * eight columns of numbers in Chinese does not scroll, and a name in Chinese stays whole beside a long text. A field for a colour keeps its
+ * size there. A field for files shows the whole name of a long one.
  */
 const MEASURE_CATALOGUE = `
 import { serveCatalogue } from "./harness/catalogue.ts";
@@ -294,8 +304,9 @@ for (const address of await serveCatalogue(context, origin, [])) {
     };
     const line = code.querySelector("code").firstChild;
     // In Chinese and Japanese a line may end behind any letter.
+    // The languages of these scripts have no spaces between their words, so a line may end inside of what looks like one.
     const isTorn = ({ firstChild: text }) => [...text.data.matchAll(/[^ ,،]+/g)].some(({ 0: word, index }) =>
-      word.length <= 14 && !/[\\p{sc=Han}\\p{sc=Hira}\\p{sc=Kana}]/u.test(word) && boxOf(text, index).top + 5 < boxOf(text, index + word.length - 1).top);
+      word.length <= 14 && !/[\\p{sc=Han}\\p{sc=Hira}\\p{sc=Kana}\\p{sc=Mymr}]/u.test(word) && boxOf(text, index).top + 5 < boxOf(text, index + word.length - 1).top);
     // A drawing written into the page, in the link of a picture that is cut to its form.
     const link = document.querySelector("figure > .cropped > a");
     const drawing = link.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "svg"));
@@ -598,6 +609,7 @@ for (const address of await serveCatalogue(context, origin, [])) {
         "cells that may not break": '<table><tr><td nowrap>Poniedziałek i wtorek w sklepie</td><td style="white-space: nowrap">od 8:00 do 16:00 bez przerwy</td></tr></table>',
         "words that may not break": "<table>" + row(["<nobr>Poniedziałek i wtorek w sklepie</nobr>", '<span style="white-space: nowrap">od 8:00 do 16:00 bez przerwy</span>']) + "</table>",
         "fields": "<table>" + row(['<input size="30">', '<textarea cols="50"></textarea>']) + "</table>",
+        "a field for a colour": "<table>" + row(["Kolor", '<input type="color">']) + "</table>",
       };
       // How many of the first cells have to stay whole where the text has its usual size and all of the width.
       const whole = { "two columns": 4, ...(width === 390 ? { "three columns in Chinese": 1 } : {}) };
@@ -613,7 +625,9 @@ for (const address of await serveCatalogue(context, origin, [])) {
         const { scrollWidth, clientWidth } = document.documentElement;
         const [own, place] = [table, table.closest(".prose")].map((box) => box.getBoundingClientRect());
         const isUsual = text === texts[0] && !isLarge;
+        const colour = table.querySelector("[type=color]");
         const isRight = scrollWidth <= clientWidth && own.left > place.left - 1 && own.right < place.right + 1 &&
+          !(colour && colour.offsetWidth < 40) &&
           !(isUsual && [...table.querySelectorAll("td")].slice(0, whole[kind] ?? 0).some(isTorn)) &&
           !(isUsual && kind.startsWith("eight") && table.scrollWidth > table.clientWidth);
         added.remove();
@@ -674,19 +688,42 @@ for (const address of await serveCatalogue(context, origin, [])) {
   if ((await tab.locator("main").count()) > 0) {
     for (const [character, values] of ${JSON.stringify(CHARACTER_VALUES)}) {
       const style = await tab.addStyleTag({ content: values });
-      for (const width of [320, 360, 768, 800, 1024, 1440]) {
+      for (const [width, standard] of [[320, 16], [360, 16], [768, 16], [800, 16], [1024, 16], [1440, 16], [320, 32]]) {
         await tab.setViewportSize({ width, height: 900 });
-        const tears = await tab.evaluate(() => {
-          // One that is a little wider than its column still stands in the gap beside it.
+        await browser.send("Page.setFontSizes", { fontSizes: { standard } });
+        const tears = await tab.evaluate((isLarge) => {
+          const isInside = (number) => number.scrollWidth <= number.clientWidth && document.documentElement.scrollWidth <= innerWidth;
           const stands = (number) => number.offsetHeight < 1.5 * parseFloat(getComputedStyle(number).lineHeight);
-          const numbers = [...document.querySelectorAll(".grid-cols-compact .font-heading")].filter((number) => {
+          /** How many times its size the number is wide. */
+          const lengthOf = (number) => {
+            const range = document.createRange();
+            range.selectNodeContents(number);
+            number.style.whiteSpace = "nowrap";
+            const { width } = range.getBoundingClientRect();
+            number.style.whiteSpace = "";
+            return width / parseFloat(getComputedStyle(number).fontSize);
+          };
+          const all = [...document.querySelectorAll(".grid-cols-compact .font-heading")];
+          const numbers = all.filter((number) => {
             const text = number.textContent;
-            const fits = stands(number) && number.scrollWidth < number.clientWidth + 16;
+            // A machine without a font for the digits of a language draws them wider than any such font does (tokens.css).
+            const fits = isInside(number) && (stands(number) || (!isLarge && lengthOf(number) > 6.2));
             number.textContent = "1234567".repeat(5);
-            const isWhole = stands(number);
+            const isKept = isInside(number);
+            number.textContent = "１,２５０,０００";
+            const isWhole = isInside(number) && (stands(number) || !isLarge);
             number.textContent = text;
-            return !fits || !isWhole;
+            return !fits || !isKept || !isWhole;
           });
+          if (all.length === 0) return "no number";
+          // How a word of a title breaks in large text, the view above does not promise. In some fonts for Burmese a line of it is wider than
+          // its place, so a title in this language is no larger there than the one of a card. Its own fonts this machine does not have.
+          const probe = document.body.appendChild(document.createElement("p"));
+          probe.className = "text-xl";
+          const most = parseFloat(getComputedStyle(probe).fontSize);
+          probe.remove();
+          const titles = isLarge && document.documentElement.lang === "my" ? [...document.querySelectorAll("h1, h2")].filter((title) => parseFloat(getComputedStyle(title).fontSize) > most) : [];
+          if (isLarge) return [...numbers, ...titles].map((element) => element.textContent).join(" and ");
           const card = document.querySelector("ul.grid-cols-compact li:has(.w-fit)").cloneNode(true);
           document.querySelector("ul.grid-cols-compact").append(card);
           const [title, badge] = ["h3", ".w-fit"].map((name) => card.querySelector(name));
@@ -713,11 +750,12 @@ for (const address of await serveCatalogue(context, origin, [])) {
           });
           card.remove();
           return [...numbers.map((number) => number.textContent), ...words.map(([, , word]) => word)].join(" and ");
-        });
-        if (tears !== "") problems.push(address + " at " + width + " px, " + character + ", tears in a compact grid: " + tears);
+        }, standard === 32);
+        if (tears !== "") problems.push(address + " at " + width + " px with text of " + standard + " px, " + character + ", tears in a compact grid: " + tears);
       }
       await style.evaluate((element) => element.remove());
     }
+    await browser.send("Page.setFontSizes", { fontSizes: { standard: 16 } });
     await tab.setViewportSize({ width: 360, height: 900 });
   }
   const covered = await tab.evaluate(() => [["", ""], ["", "ltr"], ["", "rtl"], ["ltr", "rtl"]].flatMap(([outer, inner]) => [...document.querySelectorAll("select")].filter((list) => {
@@ -856,16 +894,18 @@ function checkCatalogue(project: string, framework: string): string[] {
 
   const files = COMPONENTS[framework];
   if (files === undefined) return [`example-projects.ts knows no components of ${framework}`];
-  const edited = ["src/design/classes.ts", "src/design/field.ts", files.button, files.header, ...locales.map((locale) => `.harness/catalogue/${locale}.html`)];
+  const edited = ["src/design/classes.ts", "src/design/field.ts", files.button, files.header, ...files.typed.map(([file]) => file), ...locales.map((locale) => `.harness/catalogue/${locale}.html`)];
   const before = new Map(edited.map((file) => [file, readFileSync(join(project, file), "utf8")]));
   const plant = (file: string, from: string, to: string): void => {
     const parts = (before.get(file) ?? "").split(from);
     if (parts.length !== 2) throw new Error(`${file} of ${framework} has ${parts.length - 1} places with ${from}`);
     writeFileSync(join(project, file), parts.join(to));
   };
-  plant("src/design/classes.ts", 'export const prose = "prose";', 'export const prose = "prose";\nexport const unseen = "p-4 font-bold";');
+  plant("src/design/classes.ts", 'export const prose = "prose";', 'export const prose = "prose";\nexport const unseen = "bg-primary text-on-primary print:bg-surface print:disabled:text-ink";');
   plant("src/design/field.ts", '("true" as const)', '("yes" as const)');
   plant(files.button, "button[look]", "button.secondary");
+  // A page can then make another field of these two.
+  for (const [file, from, to] of files.typed) plant(file, from, to);
   // Only the open menu of a phone is then too wide; the contract sees an attribute that it does not know.
   plant(files.header, 'role="list"', `role="list" ${files.wide}`);
   writeFileSync(join(project, files.extra), readFileSync(join(project, files.prose), "utf8").replace("function Prose(", "function Extra("));
@@ -886,6 +926,8 @@ function checkCatalogue(project: string, framework: string): string[] {
       "Button", "Checkbox", "Choices", "Choices", "FileField", "Header", "Header", "Input", "Select",
       "Choices: what a page says about the group is added to the hint, and an error counts more",
       ...["Checkbox", "FileField", "Input", "Select", "Textarea"].map((name) => `${name}: what a page says about the control is added to the hint, and an error counts more`),
+      ...["Checkbox", "FileField"].map((name) => `${name} writes no attribute twice, and what it sets itself stays`),
+      "every look with a text on the main colour gives it a dark one on paper, prints its ground, or stays off the paper",
       "every component has its markup in the contract", "every look has its markup in the contract", "every component stands in the catalogue",
       ...locales.map((locale) => `the catalogue shows every look of src/design/classes.ts, and no other: ${locale}`),
     ];

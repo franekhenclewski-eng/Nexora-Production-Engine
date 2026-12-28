@@ -9,7 +9,7 @@
  * scripts stay: in Thai, Hindi or Japanese they tell one word from another.
  */
 export function normalizeText(text: string): string {
-  if (NORMALIZED.test(text)) return text;
+  if (text === "" || NORMALIZED.test(text)) return text;
   return text
     .toLowerCase()
     .normalize("NFD")
