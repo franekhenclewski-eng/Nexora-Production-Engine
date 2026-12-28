@@ -25,7 +25,7 @@ const TYPES = join(COMMON, "structure/types.ts");
 
 interface Place { page: PlannedPage; locale: string; address: string; entry: string | null }
 type Structure = PlannedSite & { runtime: string; onePage: boolean; indexing: string };
-type Links = readonly { href: string }[];
+type Links = readonly { href: string; current?: string }[];
 interface View { type: string; title: string; head: { noindex: boolean }; parts?: { title: string; starts: Links }[] }
 interface Functions {
   TRIAL: { variable: string; value: string };
@@ -130,6 +130,8 @@ describe("the pages of a plan in a project", () => {
     const header = navigationOf(structure, start, "en").header.map(({ href }) => href);
     expect(header).toHaveLength(MAX_HEADER_ENTRIES);
     expect(header.filter((href) => !href.includes("#"))).toEqual(["/blog/"]);
+    // The parts stand first all the same: they are what the page itself is about.
+    expect(header.at(-1)).toBe("/blog/");
   });
 
   it("name the start page once above a page that somebody puts below it", async () => {
@@ -140,6 +142,53 @@ describe("the pages of a plan in a project", () => {
     const place = placesOf({ ...structure, pages }).find(({ page }) => page.id === "team");
     if (!place) throw new Error("no page of the team");
     expect(navigationOf({ ...structure, pages }, place, "en").trail.map(({ href }) => href)).toEqual(["/", "/team/"]);
+  });
+
+  it("stand once in each list of links, whatever somebody puts below what", async () => {
+    const plan = buildPlan({ project: { name: "Fabrikam", purpose: "Company website", type: "marketing-site", locales: ["en"] }, goals: { primaryOutcome: "More enquiries" }, audience: { primary: "Clients" }, features: ["Team", "Blog", "About us"] });
+    const { placesOf, navigationOf } = await functionsFor(["en"]);
+    const structure = structureOf(plan);
+    const ids = structure.pages.map(({ id }) => id);
+    const [twice, wrong]: [string[], string[]] = [[], []];
+    for (const onePage of [false, true]) {
+      for (const [one, two] of ids.flatMap((id) => ids.map((other) => [id, other] as const))) {
+        for (const above of ids) {
+          // One page below another one, and that one below a third: the start page, a circle and a page below itself among them.
+          const pages = structure.pages.map((page) => ({ ...page, parent: page.id === one ? two : page.id === two ? above : page.parent }));
+          for (const place of placesOf({ ...structure, onePage, pages }, () => ["bread"])) {
+            const { header, footer, trail, below } = navigationOf({ ...structure, onePage, pages }, place, "en");
+            for (const links of [header, footer, trail, below]) {
+              const hrefs = links.map(({ href }) => href);
+              if (new Set(hrefs).size < hrefs.length) twice.push(`${place.address} with ${one} below ${two} below ${above}: ${hrefs.join(" ")}`);
+            }
+            if (place.address === "/" && trail.length > 0) twice.push(`a way to the start page with ${one} below ${two} below ${above}`);
+            // Those below this page, else those beside it with this one marked, else none. An entry is reached from its overview.
+            const lying = (id: string | null): PlannedPage[] => pages.filter(({ parent, type }) => parent === id && type !== "entry");
+            const [own, beside] = [lying(place.page.id).filter(({ id }) => id !== place.page.id), place.page.parent === null || place.entry !== null ? [] : lying(place.page.parent)];
+            const expected = own.length > 0 ? own.length : beside.length > 1 ? beside.length : 0;
+            const marked = below.filter(({ current }) => current === "page").length;
+            if (below.length !== expected || marked !== (own.length === 0 && expected > 0 ? 1 : 0)) wrong.push(`${place.address} with ${one} below ${two} below ${above}: ${below.map(({ href }) => href).join(" ")}`);
+          }
+        }
+      }
+    }
+    expect([twice, wrong]).toEqual([[], []]);
+  });
+
+  it("lead to the pages beside one whose own pages its language does not have, and never to that one alone", async () => {
+    const plan = buildPlan({ project: { name: "Fabrikam", purpose: "Company website", type: "marketing-site", locales: ["en", "pl"] }, goals: { primaryOutcome: "More enquiries" }, audience: { primary: "Clients" }, features: ["Team", "Blog", "Careers", "About us"] });
+    const { placesOf, navigationOf } = await functionsFor(["en", "pl"]);
+    const structure = structureOf(plan);
+    // As somebody orders the pages later: the blog and the careers below the team, and a page in English alone below the blog.
+    const parents: Record<string, string> = { blog: "team", careers: "team", about: "blog" };
+    const pages = structure.pages.map((page) => ({ ...page, parent: parents[page.id] ?? page.parent, versions: page.id === "about" ? page.versions.filter(({ locale }) => locale === "en") : page.versions }));
+    const below = (id: string, locale: string, without = ""): number => {
+      const site = { ...structure, pages: pages.filter((page) => page.id !== without) };
+      const place = placesOf(site).find((one) => one.page.id === id && one.locale === locale);
+      if (!place) throw new Error(`no page ${id}`);
+      return navigationOf(site, place, locale).below.length;
+    };
+    expect([below("team", "pl"), below("blog", "en"), below("blog", "pl"), below("blog", "pl", "careers")]).toEqual([2, 1, 2, 0]);
   });
 });
 

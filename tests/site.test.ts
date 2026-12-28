@@ -27,6 +27,7 @@ import { isAboutWholeSite, isWayThere, legalTopics, onlyRefuses, refusedTopics, 
 import { verifyPlan } from "../src/plan/verify.js";
 import type { PlannedBlock, PlannedPage, ProjectPlan } from "../src/types.js";
 import { DRAFT_BRIEFS } from "./draft-briefs.js";
+import { worked } from "./worked.js";
 
 const DIR = fileURLToPath(new URL("../examples/briefs/", import.meta.url));
 const examples: [string, ProjectBrief][] = readdirSync(DIR).map((file) => {
@@ -1205,9 +1206,9 @@ describe("readPlan refuses a site", () => {
     const plan = example("pl-bakery");
     const model = page(plan, "gallery");
     for (let at = 0; at < 20_000; at += 1) plan.site.pages.push({ ...model, id: `p${at}`, parent: `p${(at + 1) % 20_000}`, navigation: "none" });
-    const start = performance.now();
+    const start = worked();
     expect(problems(plan)).toMatch(/page "p0" lies below itself/);
-    expect(performance.now() - start).toBeLessThan(10_000);
+    expect(worked() - start).toBeLessThan(10_000);
   });
 });
 

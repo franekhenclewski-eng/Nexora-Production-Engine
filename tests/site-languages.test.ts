@@ -313,12 +313,30 @@ describe("the language of a brief", () => {
     expect([language("WordPress, bo znamy go z poprzedniej strony"), language("Next.js + Sanity")]).toEqual(["pl", undefined]);
   });
 
+  it.each([
+    ["Site vitrine", "Plus de clients", "Familles", "Laravel with Vue and MySQL", "fr"],
+    ["Portfolio", "Más clientes", "Familias", "Laravel with Vue and MySQL", "es"],
+    ["Landing page", "Anfragen", "Familien", "Laravel with Vue and MySQL", "de"],
+    ["Portfolio", "Sales", "B2B", "WordPress lub Webflow", "en"],
+  ])("lets the technology outvote nothing else: %s, %s", (purpose, outcome, audience, preferredStack, language) => {
+    const told = brief(["Blog"], { purpose, outcome, audience });
+    expect([briefLanguage(told).language, briefLanguage({ ...told, constraints: { preferredStack } }).language]).toEqual([language, language]);
+  });
+
+  it("reads a brief again that was changed since", () => {
+    const told = brief(["Blog"], { purpose: "Portfolio", outcome: "Sales", audience: "Families" });
+    const before = briefLanguage(told).language;
+    Object.assign(told.project, { purpose: "Strona dla piekarni" });
+    Object.assign(told.audience, { primary: "Rodziny z okolicy" });
+    expect([before, briefLanguage(told).language]).toEqual(["en", "pl"]);
+  });
+
   it("takes neither the pronoun I, a brand nor a loan word for a sign", () => {
     expect(languageSigns("I").map(({ word }) => word)).toEqual([]);
     expect(languageSigns("WhatsApp WooCommerce")).toEqual([]);
     expect(languageSigns("booking catering newsletter")).toEqual([]);
     // They end as Polish words do ("budynków", "klientow").
-    for (const word of ["bestow", "undertow", "kowtow", "minnow", "winnow", "shadowy", "willowy", "billowy"]) expect([word, languageSigns(word).flatMap(({ languages }) => languages)]).toEqual([word, ["en"]]);
+    for (const word of ["bestow", "undertow", "kowtow", "minnow", "winnow", "shadowy", "willowy", "billowy", "pillowy", "meadowy", "marshmallowy", "yellowy", "tallowy"]) expect([word, languageSigns(word).flatMap(({ languages }) => languages)]).toEqual([word, ["en"]]);
     expect(briefLanguage(brief(["Café and catering"], { purpose: "Website for our café" }))).toEqual({ language: "en", rivals: [] });
   });
 });
@@ -908,6 +926,12 @@ describe("a page that exists only in some of the languages", () => {
       if (languages.length > 1) expect([plan.profile.capabilities, pagesOf(plan)]).toEqual([["multilingual"], ["home"]]);
     });
 
+    it("a line of its own behind a colon wants its page as well", () => {
+      for (const feature of ["Online shop:\nBlog not required, but nice to have", "Online shop:\n\nBlog not required, but nice to have"]) {
+        expect([feature, pagesOf(planned([feature], two))]).toEqual([feature, expect.arrayContaining(["shop", "blog"])]);
+      }
+    });
+
     it.each([
       ["Contact form not required, but nice to have", "contact", "contact-form"],
       ["Formularz kontaktowy niepotrzebny, ale mile widziany", "contact", "contact-form"],
@@ -1391,8 +1415,10 @@ describe("what holds for every wording", () => {
         return plan.profile.locales[0] === language || asksAbout(plan, "locales") ? [] : [`${purpose} | ${outcome} | ${audience} | ${features.join(", ")}: ${plan.profile.locales.join()}`];
       });
 
-    it.each(Object.entries(RESTS))("%s: whatever trade is named in English", (language, rests) => {
-      expect(silent(language, TRADES.flatMap((trade) => rests.map((rest): [string, string, string, string[]] => [trade, ...rest])))).toEqual([]);
+    // In two halves, since each trade is planned with every rest of a language.
+    const HALVES = [TRADES.slice(0, TRADES.length / 2), TRADES.slice(TRADES.length / 2)];
+    it.each(Object.entries(RESTS).flatMap(([language, rests]) => HALVES.map((trades) => [language, trades[0], trades, rests] as const)))("%s: whatever trade is named in English, from %s on", (language, _, trades, rests) => {
+      expect(silent(language, trades.flatMap((trade) => rests.map((rest): [string, string, string, string[]] => [trade, ...rest])))).toEqual([]);
     });
     it.each(Object.entries(AT_HOME))("%s: whatever a neighbour has of its words", (language, briefs) => {
       expect(silent(language, briefs)).toEqual([]);

@@ -732,7 +732,8 @@ A refusal now reads no more of its context than it needs, a keyword list is one 
 not normalized again, and a name is examined once per feature. Results are kept for one call only; what lives longer are the
 compiled patterns of the keyword lists. More than 11,000 random briefs gave the same plans byte for byte before and after, and
 no golden plan changed. `tests/planning-time.test.ts` compares the time of the same amount of text in short and in long features, and
-of short and long notes, so a slow machine does not fail it, and holds the largest briefs to a bound.
+of short and long notes. It counts the time that the processor works, so neither a slow nor a busy machine fails it, and holds the
+largest briefs to a bound.
 
 An alert of CodeQL then led to the notes: with 20,000 characters that repeat one mark, "i", a word of buying or "login no"
 they took up to 1.5 s, as each of them had the row read again. Now each of the about 4,650 words in the rules, repeated in the

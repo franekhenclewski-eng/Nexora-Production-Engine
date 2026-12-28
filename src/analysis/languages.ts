@@ -469,7 +469,7 @@ export function splitLanguages(said: string): LanguagesOfWish | undefined {
 const CLAUSE_ENDS = /(?<!\s)(?:\s*[,;:(\n]|\s+[-–—](?=\s)|\s+(?=(?:and|but|i|a|ale|lecz)\s+(?:no|not|bez|nie)\s))/giu;
 /** More refusals than these behind one page are no list that a client writes, and a long text would take long to read. */
 const MAX_CLAUSES_BEHIND = 10;
-const REFUSES_BEHIND = /^[^\p{L}]*(?:[^,;:()\n]*\s)?(?:no|not|without|bez|brak|nie|unnecessary|niepotrzebn\p{L}*|zbędn\p{L}*|(?:do|does)n['’]?t)(?!\p{L})/iu;
+const REFUSES_BEHIND = /^[^\p{L}]*(?=\p{L})(?:[^,;:()\n]*\s)?(?:no|not|without|bez|brak|nie|unnecessary|niepotrzebn\p{L}*|zbędn\p{L}*|(?:do|does)n['’]?t)(?!\p{L})/iu;
 /**
  * The same where a refusal stands behind the words about the language ("Prices (Polish only), no FAQ"). `behind`: all that follows
  * them, with the mark before it.

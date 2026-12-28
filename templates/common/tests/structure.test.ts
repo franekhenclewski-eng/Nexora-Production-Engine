@@ -116,9 +116,21 @@ describe("the navigation", () => {
     expect(hrefs(at(services, "en").below)).toEqual(["/en/services/roofs/"]);
   });
 
+  it("leads to the pages beside one whose own pages the language does not have, and to none from a page that has no other beside it", () => {
+    const floors = page("floors", { parent: "services", navigation: "none" }, ["pl", "en"], "services/floors");
+    const at = (one: Page, locale: string, ...pages: Page[]) => navigationOf(structureOf([home, services, ...pages]), placeIn(one, locale), locale).below;
+    expect(at(roofs, "en", roofs, flat, floors).map(({ href, current }) => [href, current])).toEqual([["/en/services/roofs/", "page"], ["/en/services/floors/", undefined]]);
+    expect(at(floors, "en", floors, walls)).toEqual([]);
+    // The other entries are reached from the overview, and a page beside that is none of them.
+    const archive = page("archive", { parent: "blog", navigation: "none" }, ALL, "blog/archive");
+    expect(navigationOf(structureOf([home, blog, post, archive]), placeIn(post, "en", "bread"), "en").below).toEqual([]);
+  });
+
   it("names the start page once where a page lies below it", () => {
     const below = page("team", { parent: home.id });
     expect(hrefs(navigationOf(structureOf([home, below]), placeIn(below, "pl"), "pl").trail)).toEqual(["/", "/team/"]);
+    const start = page("home", { type: "home", navigation: "none", parent: "team" }, ALL, "");
+    expect(navigationOf(structureOf([start, page("team")]), placeIn(start, "pl"), "pl").trail).toEqual([]);
   });
 
   it("ends where the pages above a page lead round in a circle", () => {

@@ -26,6 +26,7 @@ import { buildPlan as buildPlanWith } from "../src/plan/build.js";
 import { loadCatalog } from "../src/workflows/catalog.js";
 import { PROJECT_TYPES } from "../src/types.js";
 import type { Capability, ProjectPlan, ProjectType, RequirementGap } from "../src/types.js";
+import { worked } from "./worked.js";
 
 // The catalog and the registry are loaded once: the property tests plan hundreds of briefs.
 const catalog = loadCatalog();
@@ -984,9 +985,9 @@ describe("the time the conflict gaps take", () => {
     );
     const required = ["Online shop", "Contact form", "Blog", "Online booking", "Newsletter", "Site search", "Photo gallery", "Map", "Live chat"];
     const time = (features: string[]): number => {
-      const start = performance.now();
+      const start = worked();
       expect(conflictsOf(brief(features))).toEqual(features === refusals ? [] : ["capability-conflict"]);
-      return performance.now() - start;
+      return worked() - start;
     };
     time(refusals);
     const alone = time(refusals);

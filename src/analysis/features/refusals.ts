@@ -416,7 +416,7 @@ export function withoutHowMuch(feature: string): string {
   return comesBack ? `${lead}${thing}` : `${before}${/\([^()]*$/.test(before) && /\)[\s.!]*$/.test(feature) ? ")" : ""}`;
 }
 /** A clause that a refusal is alone in. Behind a full stop it is a wish of its own; behind a colon or in brackets it may be a detail of what stands before it. */
-const CLAUSE_STARTS = /([.!?]\s|\n)|:\s|\(/gu;
+const CLAUSE_STARTS = /([.!?]\s|\n)|:[^\S\n]|\(/gu;
 function ownClause(text: string): { lead: string; own: string; isBehindStop: boolean } | undefined {
   const start = [...text.matchAll(CLAUSE_STARTS)].filter(({ 0: mark, index }) => index + mark.length < text.length).at(-1);
   if (start === undefined) return undefined;
