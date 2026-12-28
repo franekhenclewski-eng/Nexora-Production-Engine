@@ -176,6 +176,13 @@ interface BriefLanguage {
  * An English name of a trade in the purpose does not make English of a brief that is otherwise in another language (besidePurpose).
  */
 export function briefLanguage(brief: ProjectBrief): BriefLanguage {
+  const known = readLanguages.get(brief) ?? readLanguage(brief);
+  readLanguages.set(brief, known);
+  return known;
+}
+/** A plan asks four times for the language of its brief, and with the longest wishes each answer took a sixth of its time. */
+const readLanguages = new WeakMap<ProjectBrief, BriefLanguage>();
+function readLanguage(brief: ProjectBrief): BriefLanguage {
   const { texts, own, names } = briefTexts(brief);
   const { purpose } = brief.project;
   const plain = evidenceOf(texts, purpose, false);
