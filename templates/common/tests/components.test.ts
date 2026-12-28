@@ -179,11 +179,17 @@ const contract: [part: Exclude<Part, string>, html: string][] = [
   tableOf([["a"], "text"], ...times(6, [["125만원정도"], "crowded"])),
   // What stands in an empty cell can break, so it takes no room of a number.
   tableOf([["a", "b"], "text"], ...times(2, [["1", ""], "number"])),
-  [["Breadcrumbs", { label: "L", items: [], current: "C" }], ""],
+  [["Breadcrumbs", { label: "L", items: [], current: { label: "C" } }], ""],
   [
-    ["Breadcrumbs", { label: "L", items: [{ href: "/", label: "A" }, { href: "/b/", label: "B" }], current: "C" }],
-    `<nav aria-label="L"><ol class="breadcrumbs.items" role="list"><li class="breadcrumbs.item"><a class="link" href="/">A</a></li><li class="breadcrumbs.item"><a class="link" href="/b/">B</a></li>` +
-      `<li class="breadcrumbs.item"><span aria-current="page" class="breadcrumbs.current">C</span></li></ol></nav>`,
+    ["Breadcrumbs", { label: "L", items: [{ href: "/", label: "A" }, { href: "/b/", label: "B" }], current: { label: "C" } }],
+    `<nav aria-label="L"><ol class="breadcrumbs.items" role="list"><li class="breadcrumbs.item"><a class="link" href="/"><bdi>A</bdi></a></li><li class="breadcrumbs.item"><a class="link" href="/b/"><bdi>B</bdi></a></li>` +
+      `<li class="breadcrumbs.item"><span aria-current="page" class="breadcrumbs.current"><bdi>C</bdi></span></li></ol></nav>`,
+  ],
+  // English words on an Arabic page, and one title that is Arabic: the text alone gets a direction, and the arrows keep that of the page.
+  [
+    ["Breadcrumbs", { label: "L", lang: "en", items: [{ href: "/ar/", label: "A", dir: "ltr" }, { href: "/ar/b/", label: "B", lang: "ar" }], current: { label: "C", lang: "ar" } }],
+    `<nav aria-label="L" lang="en"><ol class="breadcrumbs.items" role="list"><li class="breadcrumbs.item"><a class="link" href="/ar/"><bdi dir="ltr">A</bdi></a></li><li class="breadcrumbs.item"><a class="link" href="/ar/b/" lang="ar"><bdi>B</bdi></a></li>` +
+      `<li class="breadcrumbs.item"><span aria-current="page" class="breadcrumbs.current" lang="ar"><bdi>C</bdi></span></li></ol></nav>`,
   ],
   ...[0, 1].map((count): [Exclude<Part, string>, string] => [["Pagination", { label: "L", pages: pagesOf(count), current: 1, previous: "P", next: "N" }], ""]),
   ...(
@@ -349,7 +355,7 @@ const texts: [name: string, write: (text: string) => Part][] = [
   ["the text for a missing picture", (text) => ["Figure", { missing: { id: "a", text } }]],
   ["rows", (text) => ["Rows", { items: [{ label: text, value: text, note: text }] }]],
   ["a table", (text) => ["Table", { caption: text, columns: [{ label: text }, { label: "B" }, { label: "C" }], rows: [[text, { text, href: "/a/" }, ""]], empty: text }]],
-  ["breadcrumbs", (text) => ["Breadcrumbs", { label: text, items: [{ href: "/", label: text }], current: text }]],
+  ["breadcrumbs", (text) => ["Breadcrumbs", { label: text, items: [{ href: "/", label: text }], current: { label: text } }]],
   ["a pagination", (text) => ["Pagination", { label: text, pages: ["/a/", "/b/", "/c/"].map((href) => ({ href, label: text })), current: 2, previous: text, next: text }]],
   ["the title of an accordion", (title) => ["Accordion", { title }]],
   ["the name of the site", (name) => ["Header", { name, home: "/" }]],

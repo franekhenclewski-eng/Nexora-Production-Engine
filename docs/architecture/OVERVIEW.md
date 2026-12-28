@@ -486,7 +486,8 @@ exactly those reported, and the types have to refuse a class, a style, the brows
 without a text, a group of checkboxes that has to be answered and a file that the page chooses. It also builds pages of its own and tries in a browser what no unit test runs: in every framework that without scripts the
 header, the labels and the heading of the page show their texts, the menu opens, a link leads on and the start page of
 the project shows its heading, that a link of the menu closes it, also one to a part of the same page, that the header with everything it can
-hold works with the keyboard and on a phone (`tests/planted/header.ts`), and for
+hold works with the keyboard and on a phone (`tests/planted/header.ts`), that the way up to the start page is right on a site with pages below others, also
+from right to left (`tests/planted/trail.ts`), and for
 SvelteKit and Next.js what a form with every kind of field that has a first value holds when it is filled in early, sent or reset, or gets other
 values or options.
 
@@ -499,7 +500,7 @@ tells it to leave out `src/structure/` and `src/site.ts`, and a test wants that 
 | --- | --- |
 | `types.ts` | The type of the data; `tests/project-structure.test.ts` here holds its closed lists to those of the plan |
 | `addresses.ts` | The address of each page and entry, the same page in other languages, which pages the server makes for each request. `placesOf` stops at two pages with one address, and `requestedAddress` reads the path of a request, in which letters can be encoded |
-| `navigation.ts` | Header (seven entries at most, and the languages: up to three by name, for more of them one entry that leads to the list in the footer), footer, choice of the language, the pages above and below. The way up to the start page (`trail`) is not shown yet: the component `Breadcrumbs` is there, and P10 of Part III puts it on the pages |
+| `navigation.ts` | Header (seven entries at most, and the languages: up to three by name, for more of them one entry that leads to the list in the footer), footer, choice of the language, the pages above and below. The way up to the start page (`trail`) stands above the heading of each page below another one |
 | `words.ts` | The words of the interface in Polish, English and German; every other language gets the English ones with their `lang` and `dir` |
 | `view.ts` | Everything that a page shows, as plain data: title, frame, and for each block its title and the notice in its place. `blockStates` says of each closed kind of block whether it is built, and a test names those that are not |
 

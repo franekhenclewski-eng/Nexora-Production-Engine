@@ -99,7 +99,7 @@ export function catalogue(locale: string): Part[] {
               ["Grid", { columns: "compact" }, [7, 98.5, 1250, 1250000].map((value, index): Part => ["Stack", { gap: "tight" }, [["Text", { look: "figure" }, [new Intl.NumberFormat(locale).format(value)]], ["Text", { look: "note" }, [months[index] ?? ""]]]])],
             ]],
           ]],
-          ["Breadcrumbs", { label: short, items: items.slice(0, 2), current: long }],
+          ["Breadcrumbs", { label: short, items: items.slice(0, 2), current: { label: long } }],
           // Wider than a phone, then one whose numbers are wider than a sheet of paper, and then two that fit a phone.
           ["Table", {
             caption: long,
@@ -187,7 +187,7 @@ export function catalogue(locale: string): Part[] {
         ["Grid", { columns: "halves" }, [
           ["Rows", { items: [{ label: short, value: hours(9, 17), note: second }, { label: second, value: hours(10, 14) }] }],
           ["Stack", {}, [
-            ["Breadcrumbs", { label: second, items: items.slice(0, 1), current: third }],
+            ["Breadcrumbs", { label: second, items: items.slice(0, 1), current: { label: third } }],
             ["Pagination", { label: short, pages: items, current: 2, previous: second, next: third }],
             ["Table", { caption: second, columns: [{ label: short }, { label: third, number: true }], rows: [[second, digits(12)], [third, ""]], empty: short }],
             ["Accordion", { title: third }, [long]], ["Badge", {}, [short]], ["Figure", { shape: "whole", missing: { id: "footer", text: second } }],

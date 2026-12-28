@@ -1,9 +1,11 @@
 /**
  * Tries the header of a generated project in a browser with everything that it can hold: a long name or a logo, as many entries as
  * a navigation has, languages, and an action. The pages of a project show only a part of that, and the catalogue is not used.
+ * With the same build it tries the way up to the start page (trail.ts).
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { trailSite, TRY_TRAIL } from "./trail.js";
 
 /** Runs a program in a folder. "output" is everything that it has printed, "stdout" what it has printed there. */
 type Run = (program: string, args: readonly string[], cwd: string) => { status: number | null; stdout: string; output: string };
@@ -183,11 +185,12 @@ try {
 console.log(JSON.stringify([...problems]));
 process.exit();`;
 
-/** What is wrong with the header in a browser. Leaves the files of the project as they were; its last build is that of the trial. */
-export function checkHeader(project: string, framework: string, run: Run): string[] {
+/** What is wrong with the header and with the way up in a browser. Leaves the files of the project as they were; its last build is that of the trial. */
+export function checkHeader(project: string, framework: string, runtime: string, run: Run): string[] {
   const pagesOf = PAGES[framework];
   if (pagesOf === undefined) return [`header.ts knows no trial of the header for ${framework}`];
   const files = Object.entries({ "src/header-trial.ts": HEADERS, ...Object.assign({}, ...NAMES.map(pagesOf)) as Record<string, string> });
+  const site = Object.entries(trailSite(framework, runtime)).map(([file, content]) => ({ file: join(project, file), content, own: readFileSync(join(project, file), "utf8") }));
   // The proxy of a Next.js server answers each page that it does not know with the status 404.
   const proxy = join(project, "src/proxy.ts");
   const before = existsSync(proxy) ? readFileSync(proxy, "utf8") : undefined;
@@ -197,6 +200,10 @@ export function checkHeader(project: string, framework: string, run: Run): strin
       mkdirSync(dirname(join(project, file)), { recursive: true });
       writeFileSync(join(project, file), content);
     }
+    for (const { file, content } of site) writeFileSync(file, content);
+    // The test that each project has holds the HTML of every page to what the page is to show, here also of those below another one.
+    const tested = run(process.execPath, ["node_modules/vitest/vitest.mjs", "run", "tests/pages.test"], project);
+    if (tested.status !== 0) return [`the test of the pages does not pass on a site with pages below others:\n${tested.output.slice(-4000)}`];
     if (before !== undefined) {
       const parts = before.split("otherPages: readonly string[] = [");
       if (parts.length !== 2) return ["src/proxy.ts has no list of other pages"];
@@ -204,11 +211,14 @@ export function checkHeader(project: string, framework: string, run: Run): strin
     }
     const built = run("npm", ["run", "build"], project);
     if (built.status !== 0) return [`the trial of the header cannot be built:\n${built.output.slice(-4000)}`];
-    const { stdout, output } = run(process.execPath, ["--input-type=module", "--eval", TRY], project);
-    const report = stdout.trim().split("\n").at(-1) ?? "";
-    return report.startsWith("[") ? (JSON.parse(report) as string[]) : [`the trial of the header did not end:\n${output.slice(-4000)}`];
+    return Object.entries({ "the header": TRY, "the way up": TRY_TRAIL }).flatMap(([name, code]) => {
+      const { stdout, output } = run(process.execPath, ["--input-type=module", "--eval", code], project);
+      const report = stdout.trim().split("\n").at(-1) ?? "";
+      return report.startsWith("[") ? (JSON.parse(report) as string[]) : [`the trial of ${name} did not end:\n${output.slice(-4000)}`];
+    });
   } finally {
     if (before !== undefined) writeFileSync(proxy, before);
+    for (const { file, own } of site) writeFileSync(file, own);
     for (const path of [...folders, join(project, "src/header-trial.ts")]) rmSync(path, { recursive: true, force: true });
   }
 }

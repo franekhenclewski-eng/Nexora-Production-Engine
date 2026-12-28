@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { View } from "../../structure/view.ts";
+  import Breadcrumbs from "../components/Breadcrumbs.svelte";
   import Cluster from "../components/Cluster.svelte";
   import Heading from "../components/Heading.svelte";
   import Link from "../components/Link.svelte";
@@ -15,6 +16,7 @@
 {#if view.type === "page"}
   <Section>
     <Stack>
+      {#if view.trail}<Breadcrumbs {...view.trail} />{/if}
       <Heading level={1} lang={view.heading.lang}><bdi>{view.heading.text}</bdi></Heading>
       {#if view.below.length > 0}
         <Stack as="ul" gap="tight">

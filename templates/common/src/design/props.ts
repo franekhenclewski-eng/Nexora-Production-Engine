@@ -215,14 +215,20 @@ export interface CheckboxProps extends Omit<FieldProps, "label"> {
   type?: never;
 }
 
+/** The language of a text, where it is another one than that of what stands around it, and its direction, where it is another one than that of the page. */
+interface Told {
+  lang?: string;
+  dir?: "ltr" | "rtl";
+}
+
 /** The way from the start page to a page below it. Without a page above, nothing is written. */
 export interface BreadcrumbsProps extends Named {
   /** The name of this navigation, for a screen reader. */
   label: string;
   /** The pages above, the start page first. */
-  items: readonly { href: string; label: string }[];
-  /** The title of the page itself. */
-  current: string;
+  items: readonly (Told & { href: string; label: string })[];
+  /** The page itself, by its title. */
+  current: Told & { label: string };
 }
 
 /**
@@ -239,12 +245,6 @@ export interface PaginationProps extends Named {
   /** On the links to the page before and the one behind. */
   previous: string;
   next: string;
-}
-
-/** The language of a text, where it is another one than that of what stands around it, and its direction, where it is another one than that of the page. */
-interface Told {
-  lang?: string;
-  dir?: "ltr" | "rtl";
 }
 
 /**

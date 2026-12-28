@@ -9,8 +9,8 @@ export function Breadcrumbs({ label, items, current, ...rest }: Native<"nav", Br
     <nav {...rest} aria-label={label}>
       <ol role="list" className={breadcrumbs.items}>
         {/* The address is no key: two entries may lead to the same page. */}
-        {items.map((item, index) => <li key={index} className={breadcrumbs.item}><Link href={item.href}>{item.label}</Link></li>)}
-        <li className={breadcrumbs.item}><span aria-current="page" className={breadcrumbs.current}>{current}</span></li>
+        {items.map(({ href, label: text, lang, dir }, index) => <li key={index} className={breadcrumbs.item}><Link href={href} lang={lang}><bdi dir={dir}>{text}</bdi></Link></li>)}
+        <li className={breadcrumbs.item}><span aria-current="page" lang={current.lang} className={breadcrumbs.current}><bdi dir={current.dir}>{current.label}</bdi></span></li>
       </ol>
     </nav>
   );

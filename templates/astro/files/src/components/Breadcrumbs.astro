@@ -12,8 +12,8 @@ const { label, items, current, ...rest } = Astro.props;
   items.length > 0 && (
     <nav {...{ ...rest, "aria-label": label }}>
       <ol role="list" class={breadcrumbs.items}>
-        {items.map((item) => <li class={breadcrumbs.item}><Link href={item.href}>{item.label}</Link></li>)}
-        <li class={breadcrumbs.item}><span aria-current="page" class={breadcrumbs.current}>{current}</span></li>
+        {items.map(({ href, label: text, lang, dir }) => <li class={breadcrumbs.item}><Link href={href} lang={lang}><bdi dir={dir}>{text}</bdi></Link></li>)}
+        <li class={breadcrumbs.item}><span aria-current="page" lang={current.lang} class={breadcrumbs.current}><bdi dir={current.dir}>{current.label}</bdi></span></li>
       </ol>
     </nav>
   )

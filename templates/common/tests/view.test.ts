@@ -83,6 +83,33 @@ describe("what a page shows", () => {
     expect(frameOf({ ...structure, everywhere: [] }, "/", "x").header.languages).toBeUndefined();
   });
 
+  it("says below another page how to get up to the start page, and in which language each title and the words are", () => {
+    const branch = page("branch", [], { parent: "contact", navigation: "none" });
+    const hall = page("hall", [], { parent: "branch", navigation: "none" });
+    const trailOf = (one: Page, locale: string) => viewOf({ ...structure, pages: [home, contact, branch, hall] }, placeOf(one, locale) ?? expect.fail()).trail;
+    expect([home, contact].map((one) => trailOf(one, "pl"))).toEqual([null, null]);
+    expect(trailOf(hall, "pl")).toEqual({
+      label: "Jesteś tutaj",
+      items: [{ href: "/", label: "home pl" }, { href: "/contact/", label: "contact pl" }, { href: "/branch/", label: "branch pl" }],
+      current: { label: "hall pl" },
+    });
+    // The words are English on both of these pages. On the Arabic one the titles are Arabic; on the Ukrainian one they are missing, and the note is English.
+    expect(trailOf(branch, "ar")).toEqual({
+      label: "You are here",
+      lang: "en",
+      items: [{ href: "/ar/", label: "home ar", lang: "ar" }, { href: "/ar/contact/", label: "contact ar", lang: "ar" }],
+      current: { label: "branch ar", lang: "ar" },
+    });
+    expect(trailOf(branch, "uk")).toEqual({
+      label: "You are here",
+      lang: "en",
+      items: [{ href: "/uk/", label: "Title missing (home)" }, { href: "/uk/contact/", label: "Title missing (contact)" }],
+      current: { label: "Title missing (branch)" },
+    });
+    const untitled = { ...branch, versions: branch.versions.map((one) => ({ ...one, title: null })) };
+    expect(viewOf({ ...structure, pages: [home, contact, untitled] }, placeOf(untitled, "ar") ?? expect.fail()).trail?.current).toEqual({ label: "Title missing (branch)", dir: "ltr" });
+  });
+
   it("names what a block and the choice of the language need", () => {
     const newsletter = block("newsletter", "form", { needs: ["newsletter-provider", "email"] });
     const choice = block("languages", "languages", { titles: [], needs: ["translations"] });

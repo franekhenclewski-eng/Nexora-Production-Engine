@@ -1,4 +1,4 @@
-import type { HeaderProps } from "../design/props.ts";
+import type { BreadcrumbsProps, HeaderProps } from "../design/props.ts";
 import { defaultLocale, languageName, localePath, textDirection } from "../locales.ts";
 import { locales, name } from "../site.ts";
 import { localeAt, type Place } from "./addresses.ts";
@@ -69,6 +69,8 @@ export interface Frame {
 
 export interface PageView extends Frame {
   type: "page";
+  /** The way from the start page down to this one, for Breadcrumbs; null at the top level. Its language is that of the words. */
+  trail: (BreadcrumbsProps & { lang?: string }) | null;
   heading: Label;
   below: NavigationEntry[];
   blocks: BlockView[];
@@ -93,6 +95,12 @@ export type View = PageView | NotFoundView;
 const titleOf = (text: string): string => `${text} – ${name}`;
 const idsOf = (needs: readonly string[] = []): string | null => (needs.length > 0 ? needs.join(" ") : null);
 
+/** What an element says of its text: a language only where it is not that of the element around it, a direction only where it is not that of the page. */
+const told = (own: string, around: string, page: string): { lang?: string; dir?: "ltr" | "rtl" } => ({
+  ...(own !== around && { lang: own }),
+  ...(textDirection(own) !== textDirection(page) && { dir: textDirection(own) }),
+});
+
 /** The frame of a page. One that has a file of its own, and is not in pages.ts, gets it by its address, and nothing is marked in it. */
 export function frameOf(structure: Structure, at: Place | string, title: string): Frame {
   const place = typeof at === "string" ? null : at;
@@ -100,12 +108,7 @@ export function frameOf(structure: Structure, at: Place | string, title: string)
   const { lang, dir, words } = wordsFor(locale);
   const { header, footer, languages } = navigationOf(structure, place, locale);
   const choice = structure.everywhere.find(({ kind }) => kind === "languages");
-  /** What an element says of its text: a language only where it is not that of the element around it, a direction only where it is not that of the page. */
-  const told = (own: string, around: string) => ({
-    ...(own !== around && { lang: own }),
-    ...(textDirection(own) !== textDirection(locale) && { dir: textDirection(own) }),
-  });
-  const named = languages.map((one) => ({ href: one.href, hreflang: one.locale, label: one.name, ...told(one.locale, lang), ...(one.current && { current: true }) }));
+  const named = languages.map((one) => ({ href: one.href, hreflang: one.locale, label: one.name, ...told(one.locale, lang, locale), ...(one.current && { current: true }) }));
   // The whole list stands in the footer.
   const ways = languages.length <= MAX_HEADER_LANGUAGES ? named : choice ? [{ href: `#${choice.id}`, label: words.languages }] : [];
   return {
@@ -120,12 +123,12 @@ export function frameOf(structure: Structure, at: Place | string, title: string)
           label: words.mainNavigation,
           menu: words.menu,
           skip: words.skip,
-          ...told(lang, locale),
-          items: header.map(({ href, label, current }) => ({ href, label: label.text, ...told(label.lang, lang), ...(current && { current }) })),
+          ...told(lang, locale, locale),
+          items: header.map(({ href, label, current }) => ({ href, label: label.text, ...told(label.lang, lang, locale), ...(current && { current }) })),
         },
       }),
       // A page that exists in one language only has no other one to lead to.
-      ...(languages.length > 1 && ways.length > 0 && { languages: { label: words.languages, ...told(lang, locale), items: ways } }),
+      ...(languages.length > 1 && ways.length > 0 && { languages: { label: words.languages, ...told(lang, locale, locale), items: ways } }),
     },
     footer,
     languages,
@@ -143,14 +146,23 @@ export function viewOf(structure: Structure, place: Place): PageView {
   const own = labelOf(page.versions, locale, page.id);
   const frame = frameOf(structure, place, isStart ? name : titleOf(own.text));
   const heading = isStart ? { text: name, lang: locale, missing: false } : own;
+  const { trail, below } = navigationOf(structure, place, locale);
+  const { wordsLang, words } = frame;
   // The frame draws the choice of the language, where there is one.
   const blocks = [...page.blocks, ...structure.everywhere].filter(({ kind }) => kind !== "languages" || frame.languages.length === 0);
   return {
     ...frame,
     type: "page",
+    // The page itself ends the way, with its heading.
+    trail: trail.length === 0 ? null : {
+      label: words.trail,
+      ...(wordsLang !== locale && { lang: wordsLang }),
+      items: trail.slice(0, -1).map(({ href, label }) => ({ href, label: label.text, ...told(label.lang, wordsLang, locale) })),
+      current: { label: heading.text, ...told(heading.lang, wordsLang, locale) },
+    },
     heading,
-    below: navigationOf(structure, place, locale).below,
-    blocks: blocks.map((block) => blockView(block, locale, heading, frame.words)),
+    below,
+    blocks: blocks.map((block) => blockView(block, locale, heading, words)),
   };
 }
 

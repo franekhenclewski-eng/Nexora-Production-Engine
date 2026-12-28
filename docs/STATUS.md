@@ -166,12 +166,13 @@ forms and connections; the engine holds what it found to the plan itself. A page
 `generated-with-warnings`, and the result (version 3) names it: the state of each page, function, connection, file, text and language, and each limitation with its effect,
 its severity and what becomes of it. The status `generated` is for a site with nothing open, and no plan reaches it before the content comes (P11).
 The header (P10) can hold a logo, languages and an action beside the entries, and marks the entry above the page. The pages fill the entries and the
-languages; the logo comes with the client's files (P14) and the action with the way to the main outcome (P17).
+languages; the logo comes with the client's files (P14) and the action with the way to the main outcome (P17). A page below another one shows the way up to the
+start page above its heading; no plan has such a page yet but that of a single entry.
 The components for the first pages are built (P4): pictures with a
 required text or the statement that they are decoration, a box for a missing picture, a compact grid and one with a side column,
 rows for prices and hours, badges, questions with their answers and large numbers. The second set is built, too (P15): tables, groups of
-choices, a field for files, breadcrumbs and pagination; the components are now 25. These new ones stand in the
-catalogue only, because no block has content yet. The
+choices, a field for files, breadcrumbs and pagination; the components are now 25. But for the breadcrumbs, these
+stand in the catalogue only, because no block has content yet. The
 [document](roadmap/stage-2/PART-III.md) of the Part has the decisions, the sequence of pull requests, the completion criteria and the
 28 defects that the assessment found (NX-AUD-167 to NX-AUD-194): eight are fixed (167 to 171, 186, 188 and 193), and each of the other 20, like the six that reviews of the first steps added (195 to 199, 201), has its pull request in
 the sequence. One more (200) was found and fixed in P6a. The first five decisions are in

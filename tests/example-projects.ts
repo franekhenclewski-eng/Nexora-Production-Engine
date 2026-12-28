@@ -144,7 +144,7 @@ const SHOWN_BLOCKS: Record<string, string> = {
   faded: '<p id="faded" style="opacity: 0">x</p>',
   later: '<p id="later" style="visibility: hidden">x</p>',
   spoken: '<p id="spoken" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">x</p>',
-  field: '<div id="field"><input></div>',
+  field: '<div id="field"><input style="max-width: 100%"></div>',
   choice: '<div id="choice"><select><option>x</option></select></div>',
   drawing: '<div id="drawing"><svg width="20" height="20"><path d="M0 0h20v20H0z"/></svg></div>',
   film: '<div id="film"><video controls><source src="data:,"></video></div>',
@@ -1596,7 +1596,7 @@ function checkClone(project: string, clone: string, variant: string): string[] {
   if (wrong.length > 0) return wrong.map((problem) => `in a clone, ${problem}`);
   // Of each framework once: the runtime changes nothing in that test.
   const large = variant.endsWith(" static") ? checkLargeSite(clone, framework) : [];
-  const misbehaving = [...large, ...checkPlantedPages(clone, framework, runtime), ...checkTypes(clone, framework), ...checkInBrowser(clone, framework), ...checkHeader(clone, framework, run)];
+  const misbehaving = [...large, ...checkPlantedPages(clone, framework, runtime), ...checkTypes(clone, framework), ...checkInBrowser(clone, framework), ...checkHeader(clone, framework, runtime, run)];
   if (misbehaving.length > 0) return misbehaving.map((problem) => `in a clone, ${problem}`);
   if (variant === "astro static") {
     mkdirSync(join(clone, "dist/client"));

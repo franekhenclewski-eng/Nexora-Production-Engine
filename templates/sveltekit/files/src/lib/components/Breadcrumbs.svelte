@@ -11,8 +11,8 @@
   <nav {...rest} aria-label={label}>
     <ol role="list" class={breadcrumbs.items}>
       <!-- The address is no key: two entries may lead to the same page. -->
-      {#each items as item, index (index)}<li class={breadcrumbs.item}><Link href={item.href}>{item.label}</Link></li>{/each}
-      <li class={breadcrumbs.item}><span aria-current="page" class={breadcrumbs.current}>{current}</span></li>
+      {#each items as { href, label: text, lang, dir }, index (index)}<li class={breadcrumbs.item}><Link {href} {lang}><bdi {dir}>{text}</bdi></Link></li>{/each}
+      <li class={breadcrumbs.item}><span aria-current="page" lang={current.lang} class={breadcrumbs.current}><bdi dir={current.dir}>{current.label}</bdi></span></li>
     </ol>
   </nav>
 {/if}

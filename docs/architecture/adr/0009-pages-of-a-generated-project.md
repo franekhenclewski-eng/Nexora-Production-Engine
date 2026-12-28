@@ -3,7 +3,7 @@
 - Status: Accepted (2026-12-27). Decided at the start of Stage II Part III. The list in the plan (decisions 1 and 2) is built with P3, which also
   corrected these two decisions where the work showed them wrong, and P5 built pages in only some languages. Decision 3 is built with
   P6a (shared functions, words of the interface, after a trial of the routes) and P6b (data file, routes, renderers, refusal of a replaced file, pages in
-  `nexora.project.json`), except for the way up to the start page and the side column; the mark on the entry of a parent came with the header of P10. Decision 4 is built with
+  `nexora.project.json`), except for the side column; the mark on the entry of a parent and the way up to the start page came with P10. Decision 4 is built with
   P7, except for what waits for a later step (named there), and of decision 5 the notices and their place in the result are. The pull requests that build the rest are in
   [PART-III](../../roadmap/stage-2/PART-III.md#pull-request-sequence).
 

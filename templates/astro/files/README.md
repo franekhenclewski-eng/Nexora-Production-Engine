@@ -192,9 +192,9 @@ that one is there.
   takes files, and that address has to check the kind, the size and the number again: `accept` is only a proposal to the browser. The
   browser writes the button in its own language, and the name of a long file goes on below it.
 
-**Ways through the site.** `Breadcrumbs` gets the pages above and the title of the page itself. `Pagination` gets the address of every
-page of a list and the place of the current one, and shows the first, the last and those beside it. Answer an address behind the last
-page as not found: the component stops there.
+**Ways through the site.** `Breadcrumbs` gets the pages above and the title of the page itself. The pages of `src/structure/pages.ts` that
+have a `parent` show it already. `Pagination` gets the address of every page of a list and the place of the current one, and shows the
+first, the last and those beside it. Answer an address behind the last page as not found: the component stops there.
 
 Astro writes colours, classes and `left` or `right` into the HTML of a Markdown file, and `npm run verify` reports them. For
 such a file in a `Prose`:

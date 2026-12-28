@@ -1,3 +1,4 @@
+import { Breadcrumbs } from "../components/breadcrumbs.tsx";
 import { Cluster } from "../components/cluster.tsx";
 import { Heading } from "../components/heading.tsx";
 import { Link } from "../components/link.tsx";
@@ -12,11 +13,12 @@ export function Content({ view }: { view: View }) {
   return view.type === "page" ? <Page {...view} /> : <NotFound {...view} />;
 }
 
-function Page({ heading, below, blocks, wordsLang, wordsDir }: PageView) {
+function Page({ trail, heading, below, blocks, wordsLang, wordsDir }: PageView) {
   return (
     <>
       <Section>
         <Stack>
+          {trail && <Breadcrumbs {...trail} />}
           <Heading level={1} lang={heading.lang}><bdi>{heading.text}</bdi></Heading>
           {below.length > 0 && (
             <Stack as="ul" gap="tight">
