@@ -1,7 +1,7 @@
 # ADR-0009: The pages of a generated project: list in the plan, data in the project, proof in the built site
 
 - Status: Accepted (2026-12-27). Decided at the start of Stage II Part III. The list in the plan (decisions 1 and 2) is built with P3, which also
-  corrected these two decisions where the work showed them wrong. Decision 3 is built with
+  corrected these two decisions where the work showed them wrong, and P5 built pages in only some languages. Decision 3 is built with
   P6a (shared functions, words of the interface, after a trial of the routes) and P6b (data file, routes, renderers, refusal of a replaced file, pages in
   `nexora.project.json`), except for the way up to the start page and the side column; the mark on the entry of a parent came with the header of P10. Decision 4 is built with
   P7, except for what waits for a later step (named there), and of decision 5 the notices and their place in the result are. The pull requests that build the rest are in
@@ -71,7 +71,14 @@ so it cannot make the list itself. And a check that compares the project's page 
   główna z przyciskiem wpłaty") and the table of such forms does not know the word; the address then comes from the client's words as they stand.
 - **Languages:** a page has every language of the site, unless the brief says that it exists only in some. Then it has fewer `versions`, and a
   question names the page. The start page and the legal pages always have all. The language switch and `hreflang` leave out what does not exist.
-  No rule reads such a wish before P5, so until then every page has all languages and `readPlan` refuses a plan where one lacks some.
+  Such a wish names the language beside the page ("Careers, only in Polish", "Kariera (tylko po polsku)") or refuses its translation ("Blog without
+  translations", which leaves the first language), and is read in Polish and English. "Not only in Polish" limits nothing. An entry follows its list,
+  basket and checkout follow the shop, and the result of a payment has the languages of all pages where something is paid for. All wishes behind a page have to agree. The page keeps all languages, and the question says so,
+  where something may be held or sold in a language ("Events only in English"), where the wish names a language that the site does not have or only
+  refuses one ("Blog, but not in English"), and where a wish with "only" or "without translations" is about something else than a page that is known
+  ("Workshops in English only", "Online booking, English only"), or ends with the code of a language alone ("Volunteering (PL)"). A page that stands beside a language version ("Careers, English version") is planned
+  like any other. `readPlan` accepts fewer `versions` only where
+  the wishes of the plan give them and the question names the page. Since P5 the plan is so; a project does not use the versions before P6.
 - **Addresses:** a known topic brings its own word in Polish, English and German, whatever the client calls it; the page of another language takes the English word. For an unknown
   title the id and the address come from `slugify`. Where that gives nothing (another script), it is `page-` with a short digest of the client's words,
   and pages whose titles give the same word, or one that is reserved or belongs to a known topic, get such a digest at the end. The same title again

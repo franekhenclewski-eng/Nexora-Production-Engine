@@ -5,6 +5,18 @@ import { findUnseen, noteForeign, photograph, serveCatalogue, type Unseen } from
 /** The breakpoints that every page has to fit, in CSS pixels. */
 const WIDTHS = [360, 768, 1024, 1440];
 
+/** How a visitor sees a page: how wide the window is, how messages say that, and whether the text has twice its size. */
+interface View {
+  width: number;
+  label: string;
+  isLarge: boolean;
+}
+/** The last one is the narrowest phone with large text (WCAG 2.2, 1.4.4 and 1.4.10): the least room that a page gets. */
+const VIEWS: View[] = [
+  ...WIDTHS.map((width) => ({ width, label: `${width} px`, isLarge: false })),
+  { width: 320, label: "320 px with text of 200 %", isLarge: true },
+];
+
 interface Measurement {
   missing: string[];
   excess: number;
@@ -15,7 +27,7 @@ interface Measurement {
 }
 
 /**
- * Opens every page at every width, and with them the catalogue of the components. Returns a line for each one that is wider
+ * Opens every page in every view, and with them the catalogue of the components. Returns a line for each one that is wider
  * than the window, or lacks what a page declares, for a catalogue with something that nobody can see or that is cut off, and for
  * each address of another server that the catalogue asks for. `blocks` has the ids of the blocks that belong on each page: one that
  * the styles hide has a line, too. It says nothing about a page whose script sends its visitor to
@@ -26,7 +38,7 @@ export async function checkPages(origin: string, pages: readonly string[], withC
   const browser = await launch();
   try {
     const context = await openContext(browser, origin);
-    // A set, because what a page lacks is the same at every width.
+    // A set, because what a page lacks is the same in every view.
     const problems = new Set<string>();
     const foreign = new Map<string, string>();
     // The addresses of the site itself, for all its pages. Only the catalogue is asked what it asks for (noteForeign), and it names
@@ -40,15 +52,15 @@ export async function checkPages(origin: string, pages: readonly string[], withC
     const catalogue = withCatalogue ? await serveCatalogue(context, origin, pages).catch(missCatalogue) : [];
     for (const page of [...pages, ...catalogue]) {
       try {
-        for (const width of WIDTHS) {
-          const { missing, excess, elements, hidden, own: named, unseen, cutOff, withoutContent } = await measureAt(context, origin + page, width, foreign, blocks.get(page) ?? []);
+        for (const view of VIEWS) {
+          const { missing, excess, elements, hidden, own: named, unseen, cutOff, withoutContent } = await measureIn(view, context, origin + page, foreign, blocks.get(page) ?? []);
           for (const server of named) own.add(server);
           for (const what of missing) problems.add(`${shorter(page)}: ${what}`);
           const which = elements.join(", ") || "the body";
-          if (excess > 0) problems.add(`${shorter(page)} at ${width} px: ${excess} px too wide (${which})${hidden ? HIDDEN : ""}`);
-          for (const id of withoutContent) problems.add(`${shorter(page)} at ${width} px: the block "${id}" shows nothing, because its styles hide it`);
-          if (unseen.length > 0) problems.add(`${shorter(page)} at ${width} px: ${unseen.length} things that nobody can see, not even with the menu open (${unseen.slice(0, 3).join(", ")})`);
-          if (cutOff.length > 0) problems.add(`${shorter(page)} at ${width} px: ${cutOff.length} things that are cut off (${cutOff.slice(0, 3).join(", ")})`);
+          if (excess > 0) problems.add(`${shorter(page)} at ${view.label}: ${excess} px too wide (${which})${hidden ? HIDDEN : ""}`);
+          for (const id of withoutContent) problems.add(`${shorter(page)} at ${view.label}: the block "${id}" shows nothing, because its styles hide it`);
+          if (unseen.length > 0) problems.add(`${shorter(page)} at ${view.label}: ${unseen.length} things that nobody can see, not even with the menu open (${unseen.slice(0, 3).join(", ")})`);
+          if (cutOff.length > 0) problems.add(`${shorter(page)} at ${view.label}: ${cutOff.length} things that are cut off (${cutOff.slice(0, 3).join(", ")})`);
         }
       } catch (error) {
         problems.add(`${shorter(page)}: could not be measured (${String(error).split("\n")[0]})`);
@@ -77,18 +89,21 @@ export async function openContext(browser: Browser, origin: string): Promise<Bro
 }
 
 /** Opens the page in a tab of its own: in the same one, a page that is still on its way to another would stop the next goto(). */
-async function measureAt(context: BrowserContext, url: string, width: number, foreign: Map<string, string>, blocks: readonly string[]): Promise<Measurement & Unseen & { withoutContent: string[] }> {
+async function measureIn({ width, isLarge }: View, context: BrowserContext, url: string, foreign: Map<string, string>, blocks: readonly string[]): Promise<Measurement & Unseen & { withoutContent: string[] }> {
   const tab = await context.newPage();
   noteForeign(tab, url, foreign);
   try {
     await tab.setViewportSize({ width, height: 900 });
+    // As a visitor sets it in the browser: every size in rem goes by it, and the breakpoints too.
+    if (isLarge) await (await context.newCDPSession(tab)).send("Page.setFontSizes", { fontSizes: { standard: 32 } });
     await openPage(tab, url);
-    await photograph(tab, url, width);
+    // With large text the catalogue is so long that its pictures would take longer than everything else.
+    if (!isLarge) await photograph(tab, url, width);
     // Asked before and after measure() has opened what a visitor can open: a block may be seen only in one of the two.
     const closed = blocks.length > 0 ? await askPage(tab, () => tab.evaluate(findHidden, { ids: blocks, isToOpen: false })) : [];
     const measurement = await askPage(tab, () => tab.evaluate(measure));
     const withoutContent = closed.length > 0 ? await askPage(tab, () => tab.evaluate(findHidden, { ids: closed, isToOpen: true })) : [];
-    return { ...measurement, withoutContent, ...(await askPage(tab, () => findUnseen(tab, url, width))) };
+    return { ...measurement, withoutContent, ...(await askPage(tab, () => findUnseen(tab, url, isLarge ? undefined : width))) };
   } finally {
     await tab.close();
   }

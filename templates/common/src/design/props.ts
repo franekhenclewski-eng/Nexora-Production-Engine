@@ -17,6 +17,10 @@ export type Gap = "tight" | "normal";
  */
 export type Columns = "cards" | "halves" | "compact" | "side";
 export type Group = "div" | "ul";
+/** The name of the part for a screen reader is one of its texts, so a page does not give it as an attribute. */
+interface Named {
+  "aria-label"?: never;
+}
 
 export interface ButtonProps {
   look?: Look;
@@ -78,9 +82,12 @@ export type TableCell = string | { text: string; href: string };
  * short list are Rows. Where it is wider than its place, it scrolls by itself. Every cell belongs to one row and one column; what stands
  * over several is several tables. Without rows, nothing is written.
  */
-export interface TableProps {
+export interface TableProps extends Named {
   /** Says what the table shows. */
   caption: string;
+  role?: never;
+  tabindex?: never;
+  tabIndex?: never;
   columns: readonly {
     label: string;
     /**
@@ -209,7 +216,7 @@ export interface CheckboxProps extends Omit<FieldProps, "label"> {
 }
 
 /** The way from the start page to a page below it. Without a page above, nothing is written. */
-export interface BreadcrumbsProps {
+export interface BreadcrumbsProps extends Named {
   /** The name of this navigation, for a screen reader. */
   label: string;
   /** The pages above, the start page first. */
@@ -222,7 +229,7 @@ export interface BreadcrumbsProps {
  * The pages of a long list. It shows the first and the last one, the current one with its neighbours, and a gap for the others. With one
  * page, nothing is written.
  */
-export interface PaginationProps {
+export interface PaginationProps extends Named {
   /** The name of this navigation, for a screen reader, such as "Pages of the archive". */
   label: string;
   /** Every page in its order. The label is mostly its number, but it can be a year, too. */

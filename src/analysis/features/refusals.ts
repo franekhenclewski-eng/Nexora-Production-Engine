@@ -2,8 +2,9 @@
  * Plain refusals ("No blog", "Bez forum") of capabilities, pages and bespoke functions. prepareFeature takes the refusals
  * out of a feature before its capabilities are read.
  */
-import { NOT_NEEDED_LEAD } from "../../knowledge/page-wording.js";
+import { NOT_NEEDED_LEAD, refusedThing } from "../../knowledge/page-wording.js";
 import { containsTerm, NEGATORS, normalizeText, remembered } from "../../knowledge/text.js";
+import { wantedInAnother } from "../languages.js";
 import {
   capabilityWords,
   CLAUSE_BREAK,
@@ -347,6 +348,39 @@ const IN_PLACE_OF = /^(.*?\S)\s(instead\sof|rather\sthan|zamiast)\s(?:(?:an?|the
 const IN_PLACE_FIRST = /^\s?(instead\sof|rather\sthan|zamiast)\s(?:(?:an?|the|any|our)\s)?([^\s,;:.!()][^,;:.!()\n]{0,59}?)\s?,\s?/iu;
 /** What people do instead of something else, and no function of the site. */
 const ACTIVITY = /^(?:buying|purchas(?:e|ing)|ordering|paying|booking|kupn[ao]|kupowania|zakupu|zamawiania|placenia|rezerwowania)$/;
+/** What a clause refuses, in the words of the client ("Contact form" of "Contact form not required"). */
+function refusedAsWritten(clause: string): string | undefined {
+  const thing = refusedThing(clause);
+  if (thing === undefined || thing === "") return undefined;
+  const words = clause.trim().split(/\s+/);
+  const length = thing.split(" ").length;
+  return words.map((_, at) => words.slice(at, at + length).join(" ")).find((part) => normalizeText(part) === thing);
+}
+/** The end of a wish that only says how much it is wanted ("..., but nice to have"): a remark on the thing before it, and no thing itself. */
+const HOW_MUCH_WANTED =
+  /(?:\s?[,;:(]\s?(?:(?:but|although|though|ale|lecz|choć)\s)?|\s[-–—]\s|\s(?:but|although|though|ale|lecz|choć)\s)(?:(?:it\s)?(?:is|are|would\sbe|jest|są|byłoby|byłby|byłaby)\s)?(?:(?:a\s)?nice[\s-]to[\s-]have|optional|welcome|mile\swidzian\p{L}*|opcjonaln\p{L}*)\s?\)?[\s.!]*$/iu;
+/** The same where it takes back what stands before it. */
+const TAKES_BACK = /^[\s,;:(–—-]*(?:but|although|though|ale|lecz|choć)\s/iu;
+/**
+ * A wish without such an end. A refusal that is the whole of it and is taken back by a "but" is none: "Contact form not required, but
+ * nice to have" wants the form. Any other one stays ("Online booking, no payments, nice to have", "No pets - welcome").
+ */
+export function withoutHowMuch(feature: string): string {
+  const text = squeezed(feature);
+  const end = HOW_MUCH_WANTED.exec(text)?.index;
+  if (end === undefined || end === 0) return feature;
+  const before = text.slice(0, end);
+  return (TAKES_BACK.test(text.slice(end)) ? refusedAsWritten(before) : undefined) ?? before;
+}
+/** "No blog in Polish, only in English" wants the blog, in English: "blog, only in English". */
+function wantedInOneLanguage(feature: string): string {
+  if (!NEGATED_START.test(feature)) return feature;
+  const found = wantedInAnother(feature);
+  const thing = found === undefined || /[,;:]/.test(found.wording) ? undefined : refusedAsWritten(found.wording);
+  return found === undefined || thing === undefined ? feature : `${thing}${found.stated}`;
+}
+const NEGATED_START = /^\s*(?:please|prosimy|we|i|no|not|without|bez|brak|nie|don['’]?t)\s/iu;
+
 /**
  * A feature with its refusals in the one form that the rules read: "No ...", or "bez ..." behind something wanted. A thing that is
  * no function of a site stays as it is said ("Leasing zamiast kupna", "Renting instead of buying").
@@ -354,7 +388,7 @@ const ACTIVITY = /^(?:buying|purchas(?:e|ing)|ordering|paying|booking|kupn[ao]|k
 export function restated(feature: string, isPlain: IsPlain = isPlainCapability): string {
   const isRefused = (thing: string): boolean => plainlyRefused(normalizeText(thing).split(" "), isPlain) !== undefined;
   const instead = (whole: string, thing: string): string => (isRefused(thing) ? `No ${thing}` : whole);
-  return refuseEach(squeezed(feature))
+  return refuseEach(wantedInOneLanguage(withoutHowMuch(squeezed(feature))))
     .replace(SELLS_NOTHING_ONLINE, "No online shop")
     .replace(NIE_SPRZEDAJE, "Bez sklepu internetowego")
     .replace(REFUSED_FOR_ANOTHER, instead)

@@ -24,8 +24,9 @@ const nextConfig: NextConfig = {
         .map(({ address }) => ({ source: `/:path(${partsOf(address).join("/")})`, destination: "/on-request/:path/" })),
     ],
     afterFiles: [],
-    // Not an address with a dot: that is a file, and src/proxy.ts does not see it.
-    fallback: [{ source: "/:path([^.]+?)", destination: "/on-request/:path/" }],
+    // Not an address with a dot: that is a file. Nor one below /_next/, where the files of Next.js are. src/proxy.ts sees neither, so
+    // the page would come with the status 200.
+    fallback: [{ source: "/:path((?!_next/)[^.]+?)", destination: "/on-request/:path/" }],
   }),
   // Without these two lines, `next dev` writes into AGENTS.md, and a build started by a coding agent can stop.
   agentRules: false,

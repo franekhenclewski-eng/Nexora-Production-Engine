@@ -15,7 +15,8 @@ const EXAMPLES = fileURLToPath(new URL("../examples/briefs/", import.meta.url));
 /** For the variants that no example brief selects. Both companies are made up. */
 const MORE_BRIEFS: Record<string, ProjectBrief> = {
   "scenario-next-js-static": {
-    project: { name: "Lantern & Oak Joinery", purpose: "Present the work of a joinery" },
+    // Japanese has no spaces between its words, and letters as wide as two others.
+    project: { name: "Lantern & Oak Joinery", purpose: "Present the work of a joinery", locales: ["en", "ja"] },
     goals: { primaryOutcome: "More enquiries for fitted furniture" },
     audience: { primary: "Home owners who renovate" },
     features: ["Contact form", "Gallery of finished work"],
@@ -25,7 +26,8 @@ const MORE_BRIEFS: Record<string, ProjectBrief> = {
     project: { name: "Klub Żeglarski Przystań", purpose: "Strona klubu ze strefą dla członków", locales: ["pl", "en"] },
     goals: { primaryOutcome: "Członkowie sami sprawdzają terminy rejsów" },
     audience: { primary: "Członkowie klubu" },
-    features: ["Logowanie członków", "Kalendarz rejsów"],
+    // The analytics stand on every page, also on those that the server makes for each request.
+    features: ["Logowanie członków", "Kalendarz rejsów", "Statystyki odwiedzin Google Analytics"],
     constraints: { preferredStack: "SvelteKit", hosting: "VPS" },
   },
 };

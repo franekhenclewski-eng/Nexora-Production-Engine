@@ -3,7 +3,8 @@ import { classifyProject } from "../analysis/classify.js";
 import { designDirection } from "../analysis/design.js";
 import { collectCapabilities, normalizeFeatures } from "../analysis/features.js";
 import { analyzeGaps, constraintCapabilities, hostingConflictGap, sortGaps } from "../analysis/gaps.js";
-import { resolveLocales, wordingLanguages } from "../analysis/locale.js";
+import { isTranslator, resolveLocales, wordingLanguages } from "../analysis/locale.js";
+import { subjectWording } from "../analysis/page-languages.js";
 import { planSite, settleRefusals, sitePageGaps } from "../analysis/pages.js";
 import { buildProfile } from "../analysis/profile.js";
 import { mustUseGap } from "../analysis/unplanned.js";
@@ -72,7 +73,7 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
     throw new Error(`Invalid planning date "${options.today}": expected an ISO date (YYYY-MM-DD).`);
   }
   const brief = validated.brief;
-  const features = settleRefusals(normalizeFeatures(brief.features));
+  const features = settleRefusals(normalizeFeatures(brief.features, { translator: isTranslator(brief) }));
   const capabilities = collectCapabilities(features);
   const classification = classifyProject(brief, capabilities);
   const { locales } = resolveLocales(brief, capabilities, features);
@@ -89,7 +90,7 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
   const site = planSite({
     profile,
     features,
-    wording: wordingLanguages(features.map(({ source }) => source), profile.locales),
+    wording: wordingLanguages(features.map(subjectWording), profile.locales),
     dependencies: new Set(dependencies.map((dependency) => dependency.id)),
     systems: externalSystems(dependencies),
   });

@@ -96,11 +96,11 @@ export interface Unseen {
 
 /**
  * What is not seen of the catalogue; nothing for another page. A site can hide a slide until a script brings it in, or show only
- * the start of a text on purpose, and no rule tells that from a mistake. Keeps a second picture when something is open.
+ * the start of a text on purpose, and no rule tells that from a mistake. Given a width, keeps a second picture when something is open.
  */
-export async function findUnseen(tab: Page, url: string, width: number): Promise<Unseen> {
+export async function findUnseen(tab: Page, url: string, width?: number): Promise<Unseen> {
   if (!new URL(url).pathname.startsWith(ADDRESS)) return { unseen: [], cutOff: [] };
-  if ((await tab.locator("details[open]").count()) > 0) await photograph(tab, url, width, "-open");
+  if (width !== undefined && (await tab.locator("details[open]").count()) > 0) await photograph(tab, url, width, "-open");
   return tab.evaluate(listUnseen);
 }
 
@@ -118,8 +118,11 @@ async function listUnseen(): Promise<Unseen> {
     link.focus({ preventScroll: true });
     finishAnimations();
     link.scrollIntoView({ block: "center", behavior: "instant" });
-    const [line] = link.getClientRects();
-    return line !== undefined && link.contains(document.elementFromPoint(line.x + line.width / 2, line.y + line.height / 2));
+    const lines = [...link.getClientRects()];
+    // Large text can make a link larger than the window. Then the line in its middle counts, and of that the part in the window.
+    const line = lines[(lines[0]?.top ?? 0) < 0 ? Math.floor(lines.length / 2) : 0];
+    const middle = (from: number, to: number, size: number): number => (Math.max(from, 0) + Math.min(to, size)) / 2;
+    return line !== undefined && link.contains(document.elementFromPoint(middle(line.left, line.right, innerWidth), middle(line.top, line.bottom, innerHeight)));
   };
   const AXES = [
     ["left", "right", "clientLeft", "clientWidth", "offsetWidth", "overflowX"],

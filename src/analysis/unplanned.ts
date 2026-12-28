@@ -15,7 +15,9 @@ import type {
   StackRecommendation,
 } from "../types.js";
 import { requiresPlainly } from "./certainty.js";
-import { readWish, refusesKnown, refusesPage } from "./refused-wishes.js";
+import { isPageOfVersion, pageWish, wishOf } from "./page-languages.js";
+import { LIST_MARK, withoutWishWords } from "./plain-wording.js";
+import { refusesKnown, refusesPage } from "./refused-wishes.js";
 import {
   capabilitiesOfProse,
   excludedCapabilities,
@@ -25,6 +27,7 @@ import {
   refusedGenitive,
   restated,
   siteLanguages,
+  thingsInLanguages,
   STANDARD_PAGE_TERMS,
 } from "./features.js";
 import { FURTHER_LANGUAGES, LANGUAGE_NAMES, LANGUAGE_VERSIONS, languageCodes } from "./languages.js";
@@ -625,22 +628,6 @@ function piecesOf(source: string): { piece: string; separator: string }[] {
   return split.flatMap((piece, at) => (at % 2 === 0 ? [{ piece: piece.trim(), separator: (split[at - 1] ?? "").trim() }] : []));
 }
 
-/** The mark at the start of a line in a list: a dash, a dot, a number, or any symbol such as "✓" and the private characters of a word processor. */
-const LIST_MARK = /^[^\S\n]{0,20}(?:(?:[-–—*•·‣→]|[\p{So}\p{Co}]\uFE0F?)\s*|\d{1,2}[.)]\s+)/gmu;
-
-/** The start of a clause that only says that somebody wants what follows ("Online shop, we need a mobile app"). */
-const SAYS_WANTED =
-  /(?<=^|[,;.:!?\n]\s?|\s(?:and|but|i|oraz|ale)\s)(?:(?:we|i)(?:(?:['’]d|\swould)(?:\salso|\sreally)?\slike|(?:\salso|\sreally)?\s(?:want|need))(?:\sto\s(?:have|add))?|(?:chcemy|chcę|chcielibyśmy|chciałbym|chciałabym)(?:\s(?:też|także|również))?(?:\s(?:mieć|dodać))?)\s(?!to\s)/giu;
-
-const withoutWishWords = (text: string): string => text.replace(SAYS_WANTED, "");
-/** The wording of a feature without its list mark, the words that only say it is wanted, and the full stop at its end. */
-export function plainWording(source: string): string {
-  const said = source.replace(LIST_MARK, "").replace(/\s+/g, " ").trim();
-  const thing = withoutWishWords(said);
-  // "We want a calculator" is about a "Calculator".
-  const named = thing === said ? said : thing.replace(/^(?:an?|the|some) /, "").replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
-  return named.replace(/[\s.,;:]+$/, "");
-}
 /** The end of a sentence, which ends a refusal too; a short word before the dot is an abbreviation ("incl. Shop"). */
 const SENTENCE_END = /(?<=\p{L}{4}[.!?])\s+(?=\p{Lu})/u;
 
@@ -895,7 +882,9 @@ export function featurePartsGap(brief: readonly NormalizedFeature[]): Requiremen
       const feature = { ...marked, source: withoutWishWords(said.source) };
       const { functions, pages } = besideStart(feature);
       const beside = feature.capabilities.length > 0 ? [...pageParts(feature), ...functionParts(feature), ...namedParts(said, all, privacy)] : [];
-      const parts = [...beside, ...pages, ...functions].map((part) => part.trim().replace(/^(?:an?|the)\s+/i, ""));
+      // What is in several languages, where the plan has only the languages for it.
+      const things = beside.length > 0 || isPageOfVersion({ ...marked, source: written }) ? [] : thingsInLanguages(feature).filter(({ capabilities }) => capabilities.length === 0).map((thing) => thing.source);
+      const parts = [...beside, ...pages, ...functions, ...things].map((part) => part.trim().replace(/^(?:an?|the)\s+/i, ""));
       const place = (part: string): number => feature.source.indexOf(part);
       return { source: written, parts: [...new Set(parts)].filter((part) => (functions.includes(part) || !isPlanned(part)) && !refusesKnown(part)).sort((a, b) => place(a) - place(b)) };
     })
@@ -915,6 +904,13 @@ export function featurePartsGap(brief: readonly NormalizedFeature[]): Requiremen
 const USUAL_PAGE = new RegExp(`^(?:${STANDARD_PAGE_TERMS.map((term) => (term.endsWith("*") ? term : `${term}s?`).replaceAll("*", "[a-z0-9]*")).join("|")}|contact|kontakt)$`);
 const isUsualPage = (source: string): boolean =>
   source.split(LIST_SEPARATOR).map((part) => normalizeText(part).replace(/[.!]+$/, "")).every((part) => PAGE_NAME.test(part) || USUAL_PAGE.test(part));
+
+/** The same without the words about languages. A page that is refused in one language only stands under its usual name (page-languages asks). */
+const isUsualWish = (feature: NormalizedFeature): boolean => {
+  const page = pageWish(feature);
+  if (page?.negated === "refused" && topicNamed(page.wording) !== undefined) return true;
+  return isUsualPage(page?.wording ?? (isPageOfVersion(feature) ? wishOf(feature).wanted : feature.source));
+};
 
 const PAYMENT_WORDS = [
   ...["paid", "pay", "payable", "paying", "payment*", "prepay*", "donate", "donation*", "deposit", "fundrais*"],
@@ -1000,17 +996,18 @@ const NO_NEED_FOR = /(?:there(?:\s+is|['’]s)\s+)?no\s+need\s+for(?=\s)/giu;
 
 const REFUSED_FOR_NOW = /\s+(?:yet|for\s+now|at\s+the\s+moment|jeszcze|na\s+razie)[\s.!]*$/iu;
 /** Whether a wish is for the start page: what it lists is planned there or asked about by a question of its own (start-page-parts). */
-const isForStartPage = ({ source }: Pick<NormalizedFeature, "source">): boolean => startPageWish(readWish(plainWording(source)).wanted) !== undefined;
+const isForStartPage = (feature: NormalizedFeature): boolean => startPageWish(wishOf(feature).wanted) !== undefined;
 
 /**
  * True for a feature read as refused that says more than the refusal: "Zapłać rachunek bez logowania" and "Order without
  * online payment" say how a thing is done. A plain refusal leaves nothing, or behind its first word one word of the
  * refused thing ("Bez sklepu internetowego", "We do not want an online shop").
  */
-function saysMoreThanRefusal({ source, excluded, standardPage }: NormalizedFeature): boolean {
+function saysMoreThanRefusal(feature: NormalizedFeature): boolean {
+  const { source, excluded, standardPage } = feature;
   // An ordinary page that is refused for something else ("No shop, only a catalogue"): what else it is, only the client knows.
   if (standardPage) {
-    const wish = readWish(plainWording(source));
+    const wish = wishOf(feature);
     return wish.wanted !== "" && refusesPage(wish);
   }
   if (excluded !== true) return false;
@@ -1068,7 +1065,8 @@ export function silentReadingGaps(profile: ProjectProfile, features: readonly No
   }
 
   const pages = features.filter(
-    (feature) => feature.standardPage && !named.has(feature) && siteLanguages([feature]).length === 0 && !isUsualPage(feature.source) && !isForStartPage(feature) && !refusesPage(readWish(plainWording(feature.source))),
+    (feature) =>
+      (feature.standardPage || isPageOfVersion(feature)) && !named.has(feature) && siteLanguages([feature]).length === 0 && !isUsualWish(feature) && !isForStartPage(feature) && !refusesPage(wishOf(feature)),
   );
   if (pages.length === 0) return gaps;
   gaps.push({

@@ -7,9 +7,9 @@ import type { Columns, Gap, Level, Look } from "./props.ts";
  * A component that has a ground of its own names the text on it, too.
  */
 const disabled = "disabled:border-line disabled:bg-surface-muted disabled:text-ink-muted";
-const action = "inline-flex min-h-control items-center justify-center rounded-control border px-6 py-2 text-center font-bold";
-const primary = "border-primary-edge bg-primary text-on-primary hover:bg-primary-hover";
-/** "secondary" is readable on every ground; "primary" stands on "plain" and "muted" only. */
+const action = "inline-flex min-h-control items-center justify-center rounded-control border px-6 py-2 text-center font-bold print:break-inside-avoid";
+const primary = "border-primary-edge bg-primary text-on-primary hover:bg-primary-hover print:not-disabled:bg-surface print:not-disabled:text-ink";
+/** "secondary" is readable on every ground; "primary" stands on "plain" and "muted" only. On paper its ground is left out, and with it the light text. */
 export const button: Record<Look, string> = {
   primary: `${action} ${disabled} ${primary}`,
   secondary: `${action} ${disabled} border-field bg-surface text-ink hover:border-ink hover:bg-surface-muted`,
@@ -45,8 +45,9 @@ export const grid: Record<Columns, string> = {
 };
 
 // The picture has the outer corners of the card. The card cuts nothing off, or the ring of a link with the focus would not be seen.
-// The box of a missing picture has a line of its own, which stays only below it.
-const cardRoot = "relative flex h-full flex-col rounded-card border border-line bg-surface text-ink [&>figure>*]:rounded-b-none [&>figure>*]:border-x-0 [&>figure>*]:border-t-0";
+// The box of a missing picture has a line of its own, which stays only below it. Torn between two sheets of paper, a card would grow
+// over what stands below it.
+const cardRoot = "print:break-inside-avoid relative flex h-full flex-col rounded-card border border-line bg-surface text-ink [&>figure>*]:rounded-b-none [&>figure>*]:border-x-0 [&>figure>*]:border-t-0";
 export const card = {
   // The picture reaches the edge of the card, and its caption begins where the title does.
   root: {
@@ -132,8 +133,9 @@ export const field = {
   error: "text-sm font-bold text-danger",
   control,
   select: `${control} chevron pe-12`,
-  // The words on its button are those of the browser. They can be longer than a phone is wide in a large size.
-  file: `my-1 min-h-control w-full rounded-control border border-field bg-surface p-2 text-ink file:me-3 file:cursor-pointer file:rounded-control file:border file:border-field file:bg-surface-muted file:px-3 file:py-2 file:font-bold file:text-ink aria-invalid:border-danger disabled:file:cursor-auto disabled:file:text-ink-muted ${disabled}`,
+  // The words on its button are those of the browser. In a large size they can be longer than a phone is wide, so they may take two
+  // lines, and the name of the chosen file goes below them instead of being cut off.
+  file: `my-1 min-h-control w-full rounded-control border border-field bg-surface p-2 text-clip whitespace-normal text-ink file:me-3 file:max-w-full file:whitespace-normal file:cursor-pointer file:rounded-control file:border file:border-field file:bg-surface-muted file:px-3 file:py-2 file:font-bold file:text-ink aria-invalid:border-danger disabled:file:cursor-auto disabled:file:text-ink-muted ${disabled}`,
   choice: "group flex items-start gap-3",
   // One that is closed looks so at its words, too: the fill of the small box is hardly seen. What is chosen there still counts.
   choiceLabel: "group-has-[>:disabled]:text-ink-muted group-has-[>:disabled:not(:checked)]:line-through",
@@ -146,9 +148,9 @@ export const choices = {
   root: "flex min-w-0 flex-col gap-1",
   list: "my-1 flex flex-col gap-3",
   row: "my-1 flex flex-wrap gap-x-6 gap-y-3",
-  // As field.checkbox, and round. An error is said of the whole group.
+  // As field.checkbox, and round. An error is said of the whole group, and alone it would count less than a state of the button itself.
   radio:
-    "dot size-6 shrink-0 rounded-full border border-field bg-surface text-ink checked:border-primary-edge checked:bg-primary checked:text-on-primary in-aria-invalid:border-danger disabled:border-field disabled:bg-surface-muted disabled:text-ink-muted",
+    "dot size-6 shrink-0 rounded-full border border-field bg-surface text-ink checked:border-primary-edge checked:bg-primary checked:text-on-primary in-aria-invalid:border-danger in-aria-invalid:checked:border-danger in-aria-invalid:disabled:border-danger disabled:border-field disabled:bg-surface-muted disabled:text-ink-muted",
   // The one with a field takes a line of its own, also among those in a row.
   free: "group flex basis-full items-start gap-3",
   field: "flex min-w-0 grow flex-col gap-2",
@@ -162,7 +164,7 @@ export const breadcrumbs = {
 };
 
 export const pagination = {
-  root: "flex flex-wrap items-center justify-between gap-4",
+  root: "flex flex-wrap items-center justify-between gap-4 print:break-inside-avoid",
   pages: "flex flex-wrap gap-1",
   // Seven page numbers, which is the most, stand in one line on the narrowest phone, so there they are not as wide as they are high.
   // Labels of four digits each, such as years, take two lines there. On paper the ground is left out, and with it the light text.
@@ -180,7 +182,7 @@ export const pagination = {
 export const header = {
   root: "group border-b border-line",
   // It has its place at the start of the row also while it is hidden: its margin of -1 px would stand out of a page that runs the other way.
-  skip: "sr-only start-4 focus:not-sr-only focus:absolute focus:top-2 focus:z-10 focus:rounded-control focus:bg-primary focus:px-6 focus:py-3 focus:font-bold focus:text-on-primary",
+  skip: "sr-only start-4 print:hidden focus:not-sr-only focus:absolute focus:top-2 focus:z-10 focus:rounded-control focus:bg-primary focus:px-6 focus:py-3 focus:font-bold focus:text-on-primary",
   bar: `${width} flex flex-wrap items-center gap-x-6 gap-y-3 py-3 md:gap-x-12`,
   // Beside the button of the menu a long name breaks; it keeps half of the width at least.
   name: "min-w-0 grow basis-1/2 py-2 font-heading text-lg font-bold text-balance has-[img]:py-0 md:me-auto md:grow-0 md:basis-auto",

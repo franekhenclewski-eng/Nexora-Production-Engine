@@ -1,14 +1,14 @@
 import type { TableProps } from "./props.ts";
 
+/** A letter of Chinese, Japanese, Korean or Yi is as wide as two others. */
+const widthOf = (text: string): number => text.length + (text.match(/[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Hang}\p{sc=Yi}]/gu)?.length ?? 0);
 /**
- * More than 40 letters are a sentence and no name: the column gets room for one. So are more than ten in one piece with Chinese,
+ * More than 40 narrow letters are a sentence and no name: the column gets room for one. So are more than ten in one piece with Chinese,
  * Japanese or Korean ones, which hardly need a space.
  */
-const isSentence = (text: string): boolean => text.length > 40 || /(?=[\p{L}\p{N}]*[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Hang}])[\p{L}\p{N}]{11}/u.test(text);
+const isSentence = (text: string): boolean => widthOf(text) > 40 || /(?=[\p{L}\p{N}]*[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Hang}])[\p{L}\p{N}]{11}/u.test(text);
 /** The narrow letters that a sheet of paper (A4, upright) has room for beside each other, with one for the space between two columns. */
 const SHEET = 72;
-/** A letter of Chinese, Japanese or Korean is as wide as two others. */
-const widthOf = (text: string): number => text.length + (text.match(/[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Hang}]/gu)?.length ?? 0);
 
 /**
  * The columns and cells of a table, each with its look. One that has no name for something stops the build: whoever sees the page would

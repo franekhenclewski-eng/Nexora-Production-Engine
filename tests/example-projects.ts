@@ -129,6 +129,11 @@ function checkProject(project: string, result: GenerationResult): string[] {
 /** Made up, and put together here so that no check takes it for a secret. */
 const SECRET = ["made-up", "value", "4711"].join("-");
 
+/** The widths of the check "responsive", and the names of all its views, as its messages say them. */
+const WIDTHS = [360, 768, 1024, 1440];
+const LARGE = "320 px with text of 200 %";
+const VIEWS = [...WIDTHS.map((width) => `${width} px`), LARGE];
+
 /** Blocks of a page that a visitor sees, or can open: each has to be passed over. The last one is not there, which the check "pages" reports. */
 const SHOWN_BLOCKS: Record<string, string> = {
   text: '<section id="text"><div><p>x</p></div></section>',
@@ -172,7 +177,8 @@ const bodies = {
   "/leftwards": '<style>html { direction: rtl }</style><body><div style="width: 2000px">x</div>',
   "/menu": '<body><details name="menu"><summary>x</summary><div style="width: 2000px">x</div></details><details name="menu"><summary>x</summary>x</details>',
   "/closed": '<style>[open] + div { display: none }</style><body><details><summary>x</summary>x</details><div style="width: 2000px">x</div>',
-  "/one-open": '<body style="display: flex">' + '<details name="menu"><summary>x</summary><div style="width: 250px">x</div></details>'.repeat(4),
+  // Small, so that the titles of the closed ones leave room for the open one on the narrowest phone too.
+  "/one-open": '<body style="display: flex; font-size: 8px">' + '<details name="menu"><summary>x</summary><div style="width: 250px">x</div></details>'.repeat(4),
   "/sends-on": '<body><script>addEventListener("load", () => location.replace("/good"))</script>',
   "/sends-on-twice": '<body><script>addEventListener("load", () => location.replace("/sends-on"))</script>',
   "/sends-on-slowly": '<body><script>addEventListener("load", () => location.replace("/slow"))</script>',
@@ -202,11 +208,11 @@ server.listen(0, "127.0.0.1", async () => {
   const problems = await checkPages(origin, Object.keys(bodies));
   const asked = (await checkPages(origin, ["/named"], true)).filter((problem) => problem.includes("another server"));
   const blocks = await checkPages(origin, ["/blocks"], false, new Map([["/blocks", ${JSON.stringify(Object.keys({ ...SHOWN_BLOCKS, ...HIDDEN_BLOCKS }))}]]));
-  console.log([...problems.map((problem) => problem.split(" px:")[0]), ...blocks.map((problem) => problem.split(", because")[0]), ...asked.map((problem) => problem.split(" (")[0]), ...calls].join());
+  console.log([...problems.map((problem) => problem.replace(/: \\d+ px too wide.*/, "")), ...blocks.map((problem) => problem.split(", because")[0]), ...asked.map((problem) => problem.split(" (")[0]), ...calls].join());
   process.exit();
 });`;
-const TOO_WIDE = ["/wide", "/hidden", "/both", "/pseudo", "/leftwards", "/menu", "/closed", "/sends-on-slowly"].flatMap((page) => [360, 768, 1024, 1440].map((width) => `${page} at ${width}`));
-const UNSEEN_BLOCKS = [360, 768, 1024, 1440].flatMap((width) => Object.keys(HIDDEN_BLOCKS).filter((id) => id !== "phone" || width === 360).map((id) => `/blocks at ${width} px: the block "${id}" shows nothing`));
+const TOO_WIDE = ["/wide", "/hidden", "/both", "/pseudo", "/leftwards", "/menu", "/closed", "/sends-on-slowly"].flatMap((page) => VIEWS.map((view) => `${page} at ${view}`));
+const UNSEEN_BLOCKS = VIEWS.flatMap((view) => Object.keys(HIDDEN_BLOCKS).filter((id) => id !== "phone" || view === "360 px" || view === LARGE).map((id) => `/blocks at ${view}: the block "${id}" shows nothing`));
 
 /** A page at /client/ makes this folder in an Astro site without a server. It must not hide the other pages from the checks. */
 const PAGES = `
@@ -243,7 +249,12 @@ const COMPONENTS: Record<string, { button: string; header: string; wide: string;
  * a name in Japanese stays whole; on paper all of it stands in the page, and only one that is wider than a sheet tears a number. The choices
  * of a group are drawn as the checkboxes are, and round, and one that is closed looks so at its words. The pages of a long list stand in
  * one line on a phone, each large enough for a finger. The numbers of a table end on the right and the arrows between breadcrumbs point
- * on, also in a part of the page with another direction, and those arrows and the current page of a list are dark on paper.
+ * on, also in a part of the page with another direction, and those arrows, the current page of a list and the words of the main button
+ * are dark on paper, and there a heading goes to the next sheet with the card below it. On a phone, and in larger windows with text of
+ * twice its size, no table in a text makes the page wider than the window or stands out of its text, also in a list, in a row written by
+ * hand, or with cells that an editor forbade to break. Where the text has its usual size, a table of two columns has no torn word, one of
+ * eight columns of numbers in Chinese does not scroll, and a name in Chinese stays whole beside a long text. A field for files shows the
+ * whole name of a long one.
  */
 const MEASURE_CATALOGUE = `
 import { serveCatalogue } from "./harness/catalogue.ts";
@@ -281,8 +292,9 @@ for (const address of await serveCatalogue(context, origin, [])) {
       return range.getBoundingClientRect();
     };
     const line = code.querySelector("code").firstChild;
+    // In Chinese and Japanese a line may end behind any letter.
     const isTorn = ({ firstChild: text }) => [...text.data.matchAll(/[^ ,،]+/g)].some(({ 0: word, index }) =>
-      word.length <= 14 && boxOf(text, index).top + 5 < boxOf(text, index + word.length - 1).top);
+      word.length <= 14 && !/[\\p{sc=Han}\\p{sc=Hira}\\p{sc=Kana}]/u.test(word) && boxOf(text, index).top + 5 < boxOf(text, index + word.length - 1).top);
     // A drawing written into the page, in the link of a picture that is cut to its form.
     const link = document.querySelector("figure > .cropped > a");
     const drawing = link.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "svg"));
@@ -392,11 +404,27 @@ for (const address of await serveCatalogue(context, origin, [])) {
       const numbers = tables.filter((table) => table.rows[0].cells.length < 13).flatMap((table) => [...table.querySelectorAll(".tabular-nums:not(:has(span))")]);
       const { backgroundColor: surface, color: ink } = getComputedStyle(document.documentElement);
       const [pages, arrows] = [all("nav > ul:has(+ div) a[aria-current]").map((page) => getComputedStyle(page)), all("nav > ol > li + li").map((item) => getComputedStyle(item, "::before"))];
+      const buttons = all(".bg-primary:is(a, button):not(:disabled)").map((button) => getComputedStyle(button));
       return Object.entries({
         "whole tables": tables.length > 0 && tables.every((table) => table.offsetWidth <= table.parentElement.clientWidth),
         "whole numbers": numbers.length > 9 && !numbers.some(isTorn),
         "a dark current page": pages.length > 0 && pages.every(({ backgroundColor, color }) => backgroundColor === surface && color === ink),
+        "a dark main button": buttons.length > 0 && buttons.every(({ backgroundColor, color }) => backgroundColor === surface && color === ink),
         "dark arrows": arrows.length > 0 && arrows.every(({ borderTopColor }) => borderTopColor === ink),
+        // Columns break by the same rules as sheets. The card has no room below the heading, alone or in a Stack.
+        "a heading with its card": ["", "flex flex-col gap-6"].every((stack) => {
+          const sheets = document.querySelector("main").appendChild(document.createElement("div"));
+          sheets.style.cssText = "columns: 1; height: 1000px; column-fill: auto";
+          const space = sheets.appendChild(document.createElement("div"));
+          space.style.height = "800px";
+          const place = sheets.appendChild(document.createElement("div"));
+          place.className = stack;
+          place.append(...["main h2:not(.prose *)", "article:not(:has(figure))"].map((name) => document.querySelector(name).cloneNode(true)));
+          place.lastChild.style.minHeight = "400px";
+          const [first, heading, card] = [space, ...place.children].map((box) => box.getBoundingClientRect().left);
+          sheets.remove();
+          return Math.abs(card - first) > 100 && Math.abs(heading - card) < 2;
+        }),
       }).filter(([, isRight]) => !isRight).map(([name]) => name).join(" and ");
     });
     if (unread !== "") problems.push(address + " does not have on paper: " + unread);
@@ -535,8 +563,79 @@ for (const address of await serveCatalogue(context, origin, [])) {
     });
     if (misshapen !== "") problems.push(address + " at " + width + " px, " + media + ", has something in a text without its form: " + misshapen);
   }
-  await tab.setViewportSize({ width: 360, height: 900 });
   await tab.emulateMedia({ media: "screen" });
+  const browser = await context.newCDPSession(tab);
+  for (const [width, size, standard] of [[320, "100", 16], [390, "100", 16], [320, "200", 32], [560, "200", 32]]) {
+    await tab.setViewportSize({ width, height: 900 });
+    await browser.send("Page.setFontSizes", { fontSizes: { standard } });
+    const crowded = await tab.evaluate(([width, isLarge]) => {
+      const texts = [document.querySelector("main .prose"), document.querySelector("article:not(:has(figure))")];
+      if (!texts[0]) return "";
+      const card = texts[1].appendChild(document.createElement("div"));
+      card.className = "prose";
+      const row = (cells) => "<tr><td>" + cells.join("</td><td>") + "</td></tr>";
+      const two = (style = "") => '<table style="' + style + '">' + row(["Poniedziałek", "9:00–17:00"]) + row(["Donnerstag", "geschlossen"]) + "</table>";
+      const three = "<table>" + row(["Strzyżenie damskie", "od 120 zł", "60 minut"]) + "</table>";
+      const list = (html) => "<ul><li>Sklep<ul><li>Godziny" + html + "</li></ul></li></ul>";
+      const kinds = {
+        "two columns": two(),
+        "two columns with a width": two("width: 900px"),
+        "a long word": "<table>" + row(["Rechtsschutzversicherungsgesellschaften", "Donaudampfschifffahrtsgesellschaft"]) + "</table>",
+        "an address": "<table>" + row(["E-mail", "biuro.rezerwacje@piekarniapodklosemwarszawa.example"]) + "</table>",
+        "Chinese": '<table lang="zh">' + row(["星期一", "上午九点至下午五点"]) + row(["星期二", "休息"]) + "</table>",
+        "three columns in Chinese": '<table lang="zh">' + row(["星期一", "上午九点至下午五点，中午十二点至一点休息，节假日除外", "一百二十元"]) + "</table>",
+        "eight columns of numbers in Chinese": '<table lang="zh">' + row(["球队", "赛", "胜", "平", "负", "进", "失", "分"]) + row(["北京国安", "9", "6", "2", "1", "18", "7", "20"]) + "</table>",
+        "a table in a cell": "<table>" + row([two(), "9:00"]) + "</table>",
+        "two tables in a row": "<table>" + row([two(), two()]) + "</table>",
+        "a table of three columns in a frame of one cell": "<table>" + row([three]) + "</table>",
+        "a cell over two columns": '<table><tr><td colspan="2">Kontakt</td></tr>' + row(["Telefon", "+48 22 123 45 67"]) + "</table>",
+        "a cell over two rows": '<table><tr><td rowspan="2">Poniedziałek</td><td>9:00–12:00</td></tr><tr><td>14:00–18:00</td></tr></table>',
+        "a table in a list of the second level": list(two()),
+        "a table in a quote in a list": "<ul><li><blockquote>" + two() + "</blockquote></li></ul>",
+        "a table in an explanation": "<dl><dt>Sklep</dt><dd>" + two() + "</dd></dl>",
+        "a table in a row written by hand": '<div style="display: flex; gap: 1rem"><div class="prose">' + list(two()) + "</div><p>Zapraszamy</p></div>",
+        "cells that may not break": '<table><tr><td nowrap>Poniedziałek i wtorek w sklepie</td><td style="white-space: nowrap">od 8:00 do 16:00 bez przerwy</td></tr></table>',
+        "words that may not break": "<table>" + row(["<nobr>Poniedziałek i wtorek w sklepie</nobr>", '<span style="white-space: nowrap">od 8:00 do 16:00 bez przerwy</span>']) + "</table>",
+        "fields": "<table>" + row(['<input size="30">', '<textarea cols="50"></textarea>']) + "</table>",
+      };
+      // How many of the first cells have to stay whole where the text has its usual size and all of the width.
+      const whole = { "two columns": 4, ...(width === 390 ? { "three columns in Chinese": 1 } : {}) };
+      const wrong = [texts[0], card].flatMap((text) => Object.entries(kinds).filter(([kind, html]) => {
+        text.insertAdjacentHTML("beforeend", html);
+        const added = text.lastElementChild;
+        const table = added.matches("table") ? added : added.querySelector("table");
+        const isTorn = ({ firstChild: words }) => {
+          const range = document.createRange();
+          range.selectNodeContents(words);
+          return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size > 1;
+        };
+        const { scrollWidth, clientWidth } = document.documentElement;
+        const [own, place] = [table, table.closest(".prose")].map((box) => box.getBoundingClientRect());
+        const isUsual = text === texts[0] && !isLarge;
+        const isRight = scrollWidth <= clientWidth && own.left > place.left - 1 && own.right < place.right + 1 &&
+          !(isUsual && [...table.querySelectorAll("td")].slice(0, whole[kind] ?? 0).some(isTorn)) &&
+          !(isUsual && kind.startsWith("eight") && table.scrollWidth > table.clientWidth);
+        added.remove();
+        return !isRight;
+      }).map(([kind]) => kind + (text === card ? " in a card" : "")));
+      card.remove();
+      return wrong.join(" and ");
+    }, [width, standard === 32]);
+    if (crowded !== "") problems.push(address + " at " + width + " px with text of " + size + " % has no room for: " + crowded);
+  }
+  await tab.setViewportSize({ width: 320, height: 900 });
+  if ((await tab.locator("main").count()) > 0) {
+    // The browser draws the name itself. Where it is whole, a longer one takes more lines.
+    const field = tab.locator("main [type=file]:enabled:not([multiple])");
+    const heights = [];
+    for (const name of ["a.pdf", "a-letter-to-the-bakery-with-a-long-name-of-2026.pdf"]) {
+      await field.setInputFiles({ name, mimeType: "application/pdf", buffer: Buffer.from("x") });
+      heights.push(await field.evaluate((box) => box.offsetHeight));
+    }
+    if (!(heights[1] > heights[0] + 40)) problems.push(address + " has a field for files that cuts off the name of one: " + heights.join());
+  }
+  await browser.send("Page.setFontSizes", { fontSizes: { standard: 16 } });
+  await tab.setViewportSize({ width: 360, height: 900 });
   const torn = await tab.evaluate(() => {
     if (!document.querySelector("main")) return "";
     const heading = document.body.appendChild(document.createElement("h1"));
@@ -674,7 +773,7 @@ const SEEN = `<style>
 </style>
 <a href="#x" class="fades">x</a><a href="#x" class="slides">x</a><p style="height: 2000px">x</p>
 <details name="group"><summary>x</summary>x</details><details name="group"><summary>x</summary><a href="#x">x</a></details>
-<input type="hidden"><input list="list"><datalist id="list"><option>x</option></datalist><button disabled style="pointer-events: none">x</button>
+<input type="hidden"><input size="4" list="list"><datalist id="list"><option>x</option></datalist><button disabled style="pointer-events: none">x</button>
 <script type="application/ld+json">{}</script><noscript>x</noscript><template>x</template>
 <a href="#x"><svg width="20" height="20"><title>x</title><desc>x</desc><path d="M0 0h20v20H0z"/></svg></a>
 ${[
@@ -685,13 +784,17 @@ ${[
   '<div style="width: 20px; height: 20px; overflow: auto"><p style="width: 200px; height: 200px; padding: 50px">scrolls</p></div>',
   '<p style="overflow: hidden; font-size: 40px; line-height: 1">tight</p>',
   // A field that is a pixel too high for its box, and texts that leave theirs: a legend stands on the border.
-  '<div style="border: 9px solid; height: 40px; overflow: hidden"><input style="display: block; margin: 0; height: 23px; min-height: 0"></div>',
+  '<div style="border: 9px solid; height: 40px; overflow: hidden"><input style="display: block; margin: 0; height: 23px; min-height: 0; font-size: 13px"></div>',
   '<div style="height: 4px; overflow: hidden"><p style="position: absolute">placed</p><p style="position: fixed; pointer-events: none">fixed</p></div>',
   '<fieldset style="border: 9px solid; overflow: hidden"><legend>legend</legend>x</fieldset>',
   // A box that is drawn larger than it is laid out.
   '<div style="width: 40px; overflow: hidden; transform: scale(1.5)">scaled</div>',
   // One that always stands open, and needs no button. Closed, a list without height shows nothing; open, it is whole.
   '<details open><summary style="display: none">x</summary>always open</details>',
+  // Links that are higher than the window, as one box and line by line, and one that is wider.
+  `<a href="#x">${"x<br>".repeat(90)}</a>`,
+  `<p><a href="#x">${"x<br>".repeat(90)}</a></p>`,
+  '<div style="overflow-x: auto"><a href="#x" style="display: block; width: 4000px; text-align: center">wide</a></div>',
   '<style>.list { height: 0; overflow: hidden } [open] + .list { height: auto }</style><details><summary>x</summary></details><p class="list">opened</p>',
 ].join("\n")}`;
 /** A ground and a picture from another server: the first in a list that has to be opened, the second far down and asked for late. */
@@ -702,7 +805,7 @@ const ASKING = `<details name="group"><summary>x</summary>x</details>
 /** As a site with a strict policy in its <head> has it: the page may not fetch anything itself. The late picture is still heard. */
 const POLICY = `<meta http-equiv="content-security-policy" content="connect-src 'none'">`;
 /** Seven things that nobody can see, or reach, each in another way. */
-const UNSEEN = `<a href="#x" style="display: block; height: 4px; overflow: hidden; opacity: 0">faded</a><p hidden>hidden</p><input style="visibility: hidden"><button disabled hidden>x</button>
+const UNSEEN = `<a href="#x" style="display: block; height: 4px; overflow: hidden; opacity: 0">faded</a><p hidden>hidden</p><input size="4" style="visibility: hidden"><button disabled hidden>x</button>
 <details name="group"><summary style="display: none">x</summary>closed for ever</details><details name="group"><summary>x</summary>x</details>
 <a href="#x" style="position: absolute; left: -99rem">outside</a>
 <div style="position: relative"><a href="#x">covered</a><div style="position: absolute; inset: 0"></div></div>`;
@@ -725,7 +828,7 @@ const CUT = `<style>.half { height: 10px; overflow: hidden; line-height: 20px }<
 function checkCatalogue(project: string, framework: string): string[] {
   const folder = join(project, ".harness/catalogue");
   const locales = readdirSync(folder).filter((file) => file.endsWith(".html")).map((file) => file.replace(".html", "")).sort();
-  const pictures = locales.flatMap((locale) => [360, 768, 1024, 1440].map((width) => `${locale}-${width}.png`).concat(`${locale}-360-open.png`));
+  const pictures = locales.flatMap((locale) => WIDTHS.map((width) => `${locale}-${width}.png`).concat(`${locale}-360-open.png`));
   const missing = pictures.filter((picture) => !existsSync(join(folder, picture)));
   if (!locales.includes("ar") || missing.length > 0) return [`the catalogue is not complete: ${locales.join()} without ${missing.join()}`];
 
@@ -738,12 +841,13 @@ function checkCatalogue(project: string, framework: string): string[] {
   if (line === undefined) return [`${source} has no picture to look for`];
   const making = holding(line, `./${source}`);
   if (making.length > 0) return [`the site can make the catalogue: ${making.join(", ")}`];
-  // Two things that stand nowhere else: the address of its picture, and the word that is wider than a phone.
+  // Two things that stand nowhere else: the address of its picture, and the word made of all months, which has more than 40 letters in some languages only.
   for (const locale of locales) {
     const html = readFileSync(join(folder, `${locale}.html`), "utf8");
-    for (const mark of [/src="(data:image[^"]+)"/, />([^<>\s]{40,})</]) {
-      const text = mark.exec(html)?.[1];
-      if (text === undefined) return [`the catalogue ${locale} has nothing like ${mark}`];
+    const { format } = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" });
+    const word = Array.from({ length: 12 }, (_, month) => format(Date.UTC(2026, month))).join("").replaceAll(" ", "");
+    for (const [mark, text] of [["a picture", /src="(data:image[^"]+)"/.exec(html)?.[1]], [`the word ${word}`, html.includes(`>${word}<`) ? word : undefined]]) {
+      if (text === undefined) return [`the catalogue ${locale} does not have ${mark}`];
       const outside = holding(text, "./.harness/catalogue/");
       if (outside.length > 0) return [`the catalogue is part of the site: ${outside.join(", ")}`];
     }
@@ -791,14 +895,14 @@ function checkCatalogue(project: string, framework: string): string[] {
     const misreported = (expected: readonly string[]): string[] => {
       const measured = run(process.execPath, ["--input-type=module", "--eval", MEASURE_CATALOGUE], project);
       const planted = Object.entries({ "a-cut": "10 things that are cut off", "a-unseen": `7 ${unseen}` }).flatMap(([page, what]) =>
-        [360, 768, 1024, 1440].map((width) => `/.catalogue/${page} at ${width} px: ${what}`),
+        VIEWS.map((view) => `/.catalogue/${page} at ${view}: ${what}`),
       );
-      // Each once, although the page is opened at four widths.
+      // Each once, although the page is opened in five views.
       const asking = [...FOREIGN.map((address) => `/.catalogue/a-foreign: asks another server for ${address}`), `/.catalogue/a-strict: asks another server for https://other.invalid/strict.png`];
       const lines = [...planted, ...locales.flatMap((locale) => expected.map((line) => `/.catalogue/${locale} at ${line}`)), ...asking].join();
       return measured.stdout.trim().split("\n").at(-1) === lines ? [] : [`the responsive check did not report exactly this:\n${lines}\nbut:\n${lastLines(measured.output)}`];
     };
-    const wide = misreported(["360 px: too wide"]);
+    const wide = misreported(["360 px: too wide", `${LARGE}: too wide`]);
     if (wide.length > 0) return wide;
     // In the HTML alone, because the styles are those of the last build: a menu that shows nothing when it is open, a skip link
     // that stays small when it has the focus, and notices that are hidden.
@@ -807,7 +911,7 @@ function checkCatalogue(project: string, framework: string): string[] {
       const planted = html.replace(" peer-open:flex ", " ").replace(/"sr-only [^"]*"/, '"sr-only"').replaceAll('class="rounded-control border border-s-mark ', 'class="hidden ');
       writeFileSync(join(project, `.harness/catalogue/${locale}.html`), planted);
     }
-    return misreported([`360 px: 9 ${unseen}`, ...[768, 1024, 1440].map((width) => `${width} px: 4 ${unseen}`)]);
+    return misreported(VIEWS.map((view) => `${view}: ${view === "360 px" || view === LARGE ? 9 : 4} ${unseen}`));
   } finally {
     for (const [file, content] of before) writeFileSync(join(project, file), content);
     for (const file of [join(project, files.extra), ...more.map(({ file }) => file)]) rmSync(file, { force: true });
@@ -1282,8 +1386,8 @@ try {
     if (!plain.startsWith("200 ") || encoded !== plain) wrong.push(address + " is answered with " + plain + ", and encoded with " + encoded);
   }
   say(wrong.join() || "every page at its address");
-  const [nothing, index] = [await answer("/no-such-page/"), await answer("/index/")];
-  say(nothing.startsWith("404 ") && index === nothing ? "no page at /index/" : "/index/ is answered with " + index);
+  const [nothing, index, files] = [await answer("/no-such-page/"), await answer("/index/"), await answer("/_next/no-such-page/")];
+  say(nothing.startsWith("404 ") && index === nothing && files.startsWith("404 ") ? "no page at /index/" : "/index/ is answered with " + index + ", and /_next/no-such-page/ with " + files);
   await plain.goto(origin + "/trial/a/");
   say(await texts());
   await plain.click("#trial summary");

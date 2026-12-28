@@ -9,5 +9,6 @@ it("the page for unknown addresses says so in every language", () => {
   const view = notFoundView(structure, "/404");
   const { head, body } = render(NotFound, { props: { data: { view }, params: {} } });
   expect(elements(head, "title")).toMatchObject([{ text: shown(view.title) }]);
-  expect([...elements(body, "h1"), ...elements(body, "h2")].map(({ text }) => text)).toEqual(view.parts.map(({ title }) => title));
+  const [first, ...others] = view.parts.map(({ title }) => title);
+  expect(["h1", "h2"].map((level) => elements(body, level).map(({ text }) => text))).toEqual([[first], others]);
 });

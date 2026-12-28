@@ -81,10 +81,10 @@ against the order of the feature rules or around their door. It also holds the r
 | Module | Responsibility |
 | --- | --- |
 | `src/types.ts` | Shared domain contract (the domain types modules exchange; option and helper-result types stay in their own modules; see also Shared predicates below) and, re-exported from `src/knowledge/vocabulary.ts`, the value lists the schemas share (`PROJECT_TYPES`, `CAPABILITIES`, `WORKFLOW_PHASES`, `BUDGET_TIERS`, `CONTENT_READINESS`, `SITE_RUNTIMES`, `DESIGN_CHARACTERS`, and those of the pages: `PAGE_TYPES`, `PAGE_ACCESS`, `NAVIGATION_PLACES`, `BLOCK_KINDS`, `FORM_PURPOSES`, `FIELD_TYPES`) |
-| `src/knowledge/` | What more than one step knows; imports nothing of the engine outside itself: the closed value lists (`vocabulary.ts`), the form, length and derivation of ids and slugs (`identifiers.ts`: `KEBAB_CASE_ID`, `MAX_SLUG_LENGTH`, `slugify`, `titleIds`), keyword matching over normalized text and the negators (`text.ts`), the trade phrases that name no function of a website when they are the whole feature (`other-uses.ts`: `isTradePhrase`), which one known name a text settles on (`names.ts`: `nameReader`), known platforms and their ids (`platforms.ts`: `platformId`), known hosts, their ids and what they run (`hosting.ts`: `KNOWN_HOSTS`, `hostId`, `hostRuns`, `OWN_PLATFORM_HOSTS`), payment and booking providers and the ids of all providers (`providers.ts`), other known services (`services.ts`), what the trade of a client means (`industries.ts`: the character of the design, the topics that the plan asks the client to confirm in the gap `industry-requirements`, and the health note of `privacy-compliance`), the known subjects of pages with their names, addresses and terms, the blocks of each capability, the usual pages of each project type and the limits of a site (`pages.ts`), how a wish is read for the list of pages: the subject it names, what it refuses, whether it says more than its function (`page-wording.ts`), and what capabilities mean for the whole engine (`capabilities.ts`) |
+| `src/knowledge/` | What more than one step knows; imports nothing of the engine outside itself: the closed value lists (`vocabulary.ts`), the form, length and derivation of ids and slugs (`identifiers.ts`: `KEBAB_CASE_ID`, `MAX_SLUG_LENGTH`, `slugify`, `titleIds`), keyword matching over normalized text and the negators (`text.ts`), the trade phrases that name no function of a website when they are the whole feature (`other-uses.ts`: `isTradePhrase`), which one known name a text settles on (`names.ts`: `nameReader`), by which words, letters and scripts a text shows its language (`language-signs.ts`: `languageSigns`), which languages are spoken in the countries that the regions of an audience name (`regions.ts`: `regionLanguages`; a country with several has none, and what a region leaves out counts for nothing), known platforms and their ids (`platforms.ts`: `platformId`), known hosts, their ids and what they run (`hosting.ts`: `KNOWN_HOSTS`, `hostId`, `hostRuns`, `OWN_PLATFORM_HOSTS`), payment and booking providers and the ids of all providers (`providers.ts`), other known services (`services.ts`), what the trade of a client means (`industries.ts`: the character of the design, the topics that the plan asks the client to confirm in the gap `industry-requirements`, and the health note of `privacy-compliance`), the known subjects of pages with their names, addresses and terms, the blocks of each capability, the usual pages of each project type and the limits of a site (`pages.ts`), how a wish is read for the list of pages: the subject it names, what it refuses, whether it says more than its function (`page-wording.ts`), and what capabilities mean for the whole engine (`capabilities.ts`) |
 | `src/input/` | Reading a text file that a user names (`text-file.ts`): a regular file only, a size limit, strict UTF-8, and the place of a JSON error without the text around it. The brief and the plan loader share it |
 | `src/brief/` | Brief schema (`schema.ts`: text rules and size limits) and file loading (`load.ts`: the 1 MiB file cap, empty-file and load-failure messages) and the recognition of credentials (`credentials.ts`, see Credentials and private data below; the generator takes its known key formats out of the logs); the limits are listed in the [README](../../README.md) |
-| `src/analysis/` | Feature normalization (EN/PL; `features.ts`, with its rules in the folder of the next row), classification, locale inference, profile, gap analysis (`gaps.ts`; `server-need` asks about a feature that a site without a server cannot offer), what the design starts from (`design.ts`), the list of pages (`pages.ts`: `settleRefusals`, `planSite`, `sitePageGaps`), what a wish refuses and what is left of it (`refused-wishes.ts`) and the language that the wishes are written in (`wordingLanguages` in `locale.ts`) |
+| `src/analysis/` | Feature normalization (EN/PL; `features.ts`, with its rules in the folder of the next row), classification, locale inference, profile, gap analysis (`gaps.ts`; `server-need` asks about a feature that a site without a server cannot offer), what the design starts from (`design.ts`), the list of pages (`pages.ts`: `settleRefusals`, `planSite`, `sitePageGaps`), a wish without the words that only say that it is one (`plain-wording.ts`), what a wish refuses and what is left of it (`refused-wishes.ts`: `readWish`; without the words about the languages of its page: `wishOf` in `page-languages.ts`), the languages of a single page (`page-languages.ts`: `pageLocales`), wishes that may ask for a language of the site and that no rule reads (`language-wishes.ts`: `openLanguageWishes`, for the question `locales`) and, in `locale.ts`, the language of the brief (`briefLanguage`), what makes it doubtful (`languageDoubt`) and that of each wish (`wordingLanguages`) |
 | `src/analysis/features/` | The rules that read a feature, by family: shared words and helpers (`words.ts`), the keywords of each capability (`keywords.ts`), booking (`booking.ts`), donations, vouchers, paid access and subscriptions (`payments.ts`), payment that needs no online provider (`payment-on-site.ts`), shops and orders (`selling.ts`), ordinary pages and bespoke functions (`pages.ts`), which capabilities a text names (`capabilities.ts`), how far a negation reaches (`negation.ts`) and plain refusals (`refusals.ts`) |
 | `src/stack/` | Rule-based stack recommendation with rationale, alternatives and ids (`select.ts`); the hosting a client gives, read by the table of known hosts (`hosting.ts`) |
 | `src/dependencies/` | Early detection of accounts, access, credentials, decisions and content needed |
@@ -209,7 +209,8 @@ The brief is also read for what the plan leaves out (`src/analysis/unplanned.ts`
 to the plan: `unlisted-capabilities` (a shop, payments, user accounts or booking named only in the purpose or goal),
 `notes-requirements` (notes that name a capability or a language of the site the plan lacks, or refuse a capability it
 has or, in the bare form "No German version", a language; notes that ask for several languages in general are asked
-about even when `project.locales` lists them) and `must-use-unplanned` (`constraints.mustUse` entries the plan does not
+about even when `project.locales` lists them), `wishes-language` (wishes in a language other than Polish and English, whose
+functions are hardly recognized) and `must-use-unplanned` (`constraints.mustUse` entries the plan does not
 settle on: named nowhere, only as one of several options, or only in a feature that a question repeats). So that a misread
 feature never passes in silence,
 `content-pages` names every standard page that has more than a usual page name and says that it is built as content alone;
@@ -245,7 +246,7 @@ that is not planned; `readPlan` refuses that plan). `readPlan`
 - each feature in exactly one class, its capabilities in the profile, and one generated workflow per custom feature;
 - the project type and the existing site, which the classification and the profile both give;
 - the pages (`src/plan/site.ts`): each wanted feature and each capability is delivered and no refused feature is, each page has
-  every language and an address of its own that is not reserved, and parents, forms, needs and sources exist;
+  every language, or only those that its wishes give it while the question `page-languages` names it, and an address of its own that is not reserved, and parents, forms, needs and sources exist;
 - that no text of the brief is recognized as a credential.
 
 It compares nothing else, so it accepts an edit that keeps the parts in agreement: another stack, another title of a page, an
@@ -325,7 +326,7 @@ client approves them with the plan. The generator writes them into the project a
 
 | Field | Content |
 | --- | --- |
-| `site.pages` | In the order of the navigation. Each has an id, a closed `type`, an open `topic` or `null`, its `parent`, its place in the `navigation`, its `access` (`public` until the rules of P8), its `sources`, its `blocks` and one entry in `versions` for each language: address and title. A `null` title is one that the engine does not know |
+| `site.pages` | In the order of the navigation. Each has an id, a closed `type`, an open `topic` or `null`, its `parent`, its place in the `navigation`, its `access` (`public` until the rules of P8), its `sources`, its `blocks` and one entry in `versions` for each language that it exists in: address and title. These are all languages of the site, unless the client's wish gives the page only some; the start page and the legal pages always have all. A `null` title is one that the engine does not know |
 | `site.everywhere` | The blocks that stand on every page: live chat, analytics, the editing of content, the choice of the language, and wishes about the whole site, such as "Responsive design", "Cookie banner" or "No animations" |
 | `site.forms` | Each form with its `purpose` and its fields, so the client approves what is asked of a visitor |
 
@@ -465,7 +466,9 @@ disk, in this contract and in `tests/catalogue.ts` to the same set; only `tests/
 test writes the catalogue, every component in every look, to `.harness/catalogue/`. There the check `responsive` shows
 it in the styles of the built site (`harness/catalogue.ts`), measures it like a page, wants everything in it to be
 visible and no text or field to be cut off by its box, and keeps the pictures; no built file holds it.
-Every page gets a tab of its own at each width, which is closed after it. The check `design` reads the catalogue, too,
+It opens every page at the four widths of the workflow `responsive-implementation` and, with text of twice its size, at 320 px
+(WCAG 2.2, 1.4.4 and 1.4.10): the browser's own text size is set there, so the breakpoints change with it, as for a visitor. Of that view
+there is no picture. Every page gets a tab of its own in each of the five views, which is closed after it. The check `design` reads the catalogue, too,
 so a look that no page uses is held to the design system as well. The frame, the pages and the page for unknown addresses are built
 from the components. `npm run check:projects` plants mistakes in the components of a clone of each variant and wants
 exactly those reported, and the types have to refuse a class, a style, the browser's names of a first value and a picture
@@ -485,7 +488,7 @@ tells it to leave out `src/structure/` and `src/site.ts`, and a test wants that 
 | --- | --- |
 | `types.ts` | The type of the data; `tests/project-structure.test.ts` here holds its closed lists to those of the plan |
 | `addresses.ts` | The address of each page and entry, the same page in other languages, which pages the server makes for each request. `placesOf` stops at two pages with one address, and `requestedAddress` reads the path of a request, in which letters can be encoded |
-| `navigation.ts` | Header (seven entries at most, and the languages: up to three by name, for more of them one entry that leads to the list in the footer), footer, choice of the language, the pages above and below. The way up to the start page is not shown yet, as its component is still to come |
+| `navigation.ts` | Header (seven entries at most, and the languages: up to three by name, for more of them one entry that leads to the list in the footer), footer, choice of the language, the pages above and below. The way up to the start page (`trail`) is not shown yet: the component `Breadcrumbs` is there, and P10 of Part III puts it on the pages |
 | `words.ts` | The words of the interface in Polish, English and German; every other language gets the English ones with their `lang` and `dir` |
 | `view.ts` | Everything that a page shows, as plain data: title, frame, and for each block its title and the notice in its place. `blockStates` says of each closed kind of block whether it is built, and a test names those that are not |
 
@@ -666,12 +669,12 @@ functions of the project, each once: 19 of other modules and 7 local ones. Two m
 dependents, against 21 at the earlier review. That number of callees is the orchestration itself, one call per step of
 the planning process, so it is not split: the steps are modules of their own already, and a layer between them would
 only move the calls. The list of pages (Stage II Part III) added five calls: `settleRefusals`, `wordingLanguages`,
-`externalSystems`, `planSite` and `sitePageGaps`.
+`externalSystems`, `planSite` and `sitePageGaps`. The languages of the site added one: `isTranslator`.
 
 The other two functions with many callers are the same kind of thing. `loadBriefFile` (`src/brief/load.ts`) is the one
 way to read a brief from a file: only `src/cli.ts` calls it, and tests. `normalizeFeatures` (`src/analysis/features.ts`)
 is the one reading of a feature: `buildPlan` calls it for the list, `src/analysis/gaps.ts`, `src/analysis/unplanned.ts`,
-`src/analysis/refused-wishes.ts` and `src/analysis/pages.ts` for single texts, so that a gap and the plan never read the same words differently. Neither keeps any state between
+`src/analysis/refused-wishes.ts`, `src/analysis/locale.ts` and `src/analysis/pages.ts` for single texts, so that a gap and the plan never read the same words differently. Neither keeps any state between
 calls. The debt here was the size of the rule files, not the calls (NX-AUD-078). The feature rules are split since
 Stage II Part III (§1); `gaps.ts` and `unplanned.ts` are still large.
 

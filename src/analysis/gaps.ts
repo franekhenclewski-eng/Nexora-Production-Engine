@@ -38,7 +38,8 @@ import {
   unsettledNeeds,
 } from "../stack/select.js";
 import { clientHosting, siteHostOf } from "../stack/hosting.js";
-import { canonicalLocale, furtherLanguageFeatures, unplannedLanguages } from "./locale.js";
+import { canonicalLocale, furtherLanguageFeatures, languageDoubt, languageName, languagesAside, languagesGuessed, languagesOfAudience, nameLanguages, unplannedLanguages, wishesLanguage } from "./locale.js";
+import { pageWish } from "./page-languages.js";
 import { featurePartsGap, notesGap, silentReadingGaps, unlistedCapabilitiesGap } from "./unplanned.js";
 
 /**
@@ -1235,7 +1236,7 @@ const START_PAGE_PATH = /^\/(?:[a-z]{2}(?:-[a-z]{2})?(?:\/|$))?(?:(?:index|defau
 
 /**
  * The client's own domain from a website address validated by the brief schema, or undefined
- * when the address is not plausibly one: no domain name ("http://localhost", "http://192.168.0.1"), a page
+ * when the address is not plausibly one: a host name that no registry gives ("https://-bad.example"), a page
  * below the start page ("https://www.facebook.com/fabrikam") or a host under a shared platform (SHARED_HOSTS:
  * "fabrikam.wixsite.com").
  */
@@ -1284,21 +1285,38 @@ export function analyzeGaps(
   const unlisted = unlistedCapabilitiesGap(brief, profile, features);
   if (unlisted) gaps.push(unlisted.gap);
 
+  // The rules of the functions know hardly any words but Polish and English ones, so a shop in another language looks like a page of its own.
+  const wishes = wishesLanguage(brief, features);
+  if (wishes !== undefined) {
+    const language = languageName(wishes);
+    gaps.push({
+      id: "wishes-language",
+      field: "features",
+      severity: "important",
+      question: `The wishes are in ${language}, and functions such as a form, a booking or a shop are recognized mainly by Polish and English words. Which of the wishes planned as bespoke are such functions, and which are ordinary pages?`,
+      assumption: `Each wish in ${language} that is not recognized is planned as a bespoke part under the client's own words; said in English or Polish it is read again.`,
+    });
+  }
+
   const secondLanguageOpen = has("multilingual") && profile.locales.length === 1;
+  const ofSite = features.filter((feature) => pageWish(feature) === undefined);
   if (secondLanguageOpen) {
+    const spoken = languagesOfAudience(brief, profile.locales);
+    const why = [...(spoken.length === 0 ? [] : [`The audience is where people speak ${nameLanguages(spoken)}`]), ...languagesAside(brief, features, ofSite, profile.locales), ...languagesGuessed(brief, features, profile.locales)];
     gaps.push({
       id: "locales",
       field: "project.locales",
       severity: "important",
-      question: "The site should be multilingual: which languages besides the primary one?",
+      question: `The site should be multilingual: which languages besides the primary one?${why.map((point) => ` ${point}.`).join("")}`,
       assumption: `Primary language ${profile.locales.join(", ")}; the additional language(s) are not named in the brief and are confirmed before the translation work starts (i18n routing is prepared from the start).`,
     });
   } else if (!brief.project.locales || brief.project.locales.length === 0) {
+    const doubt = languageDoubt(brief, features, profile.locales, ofSite);
     gaps.push({
       id: "locales",
       field: "project.locales",
-      severity: "optional",
-      question: "Which language versions should the website have?",
+      severity: doubt === undefined ? "optional" : "important",
+      question: `Which language versions should the website have?${doubt === undefined ? "" : ` It is not certain: ${doubt}.`}`,
       assumption: `Website language(s): ${profile.locales.join(", ")} (first is primary), inferred from the brief.`,
     });
   } else {
@@ -1306,6 +1324,7 @@ export function analyzeGaps(
     const given = new Set(brief.project.locales.map(canonicalLocale));
     const added = profile.locales.filter((locale) => !given.has(locale));
     const missing = unplannedLanguages(features, profile.locales);
+    const aside = [...languagesAside(brief, features, ofSite, profile.locales), ...languagesGuessed(brief, features, profile.locales)];
     const planned =
       `Website language(s): ${profile.locales.join(", ")} (first is primary)` +
       (added.length > 0
@@ -1316,8 +1335,16 @@ export function analyzeGaps(
         id: "locales",
         field: "project.locales",
         severity: "important",
-        question: `The features name a language that project.locales leaves out (${missing.join(", ")}). Should the website have it?`,
+        question: `The features name a language that project.locales leaves out (${missing.join(", ")}). Should the website have it?${aside.map((point) => ` Also: ${point}.`).join("")}`,
         assumption: `${planned}; ${missing.join(", ")} is not planned until the client confirms it.`,
+      });
+    } else if (aside.length > 0) {
+      gaps.push({
+        id: "locales",
+        field: "project.locales",
+        severity: "important",
+        question: `Which language versions should the website have? It is not certain: ${aside.join("; ")}.`,
+        assumption: `${planned}.`,
       });
     } else if (added.length > 0) {
       gaps.push({

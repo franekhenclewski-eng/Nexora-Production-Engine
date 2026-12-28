@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { LANGUAGE_NAMES } from "../src/analysis/languages.js";
 import { CHARACTERS, designNotes, paletteOf, textSizes } from "../src/generator/design/characters.js";
 import { ALWAYS_READABLE, contrast, makePalette, PART_CONTRAST, shadeForTabs } from "../src/generator/design/palette.js";
 import type { Palette } from "../src/generator/design/palette.js";
@@ -98,6 +99,32 @@ describe("the characters", () => {
   });
 });
 
+describe("the catalogue of the components", async () => {
+  const load = (file: string): Promise<object> => import(pathToFileURL(join(ROOT, "templates/common", file)).href) as Promise<object>;
+  type Part = string | [name: string, props?: object, children?: Part[], media?: Part[]];
+  type Looks = Record<string, string>;
+  const { catalogue } = (await load("tests/catalogue.ts")) as { catalogue: (locale: string) => Part[] };
+  const { tableParts } = (await load("src/design/table.ts")) as {
+    tableParts: (table: object) => { columns: { look: string }[]; rows: { look: string; isName: boolean }[][] };
+  };
+  const { table } = (await load("src/design/classes.ts")) as { table: { head: Looks; name: Looks; cell: Looks } };
+  const tablesIn = (parts: readonly Part[] = []): object[] =>
+    parts.flatMap((part) => (typeof part === "string" ? [] : [...(part[0] === "Table" ? [part[1] ?? {}] : []), ...tablesIn(part[2]), ...tablesIn(part[3])]));
+
+  // Every project tests its catalogue in its own languages, so a language that fails there cannot be generated. The look of a column is
+  // the only one that depends on the length of the words.
+  it.each([...LANGUAGE_NAMES.map(([tag]) => tag), "zh-Hans", "zh-Hant", "yue", "ii", "th", "km", "am"])("shows every look of a table in %s", (locale) => {
+    const parts = tablesIn(catalogue(locale)).map(tableParts);
+    const cells = parts.flatMap(({ rows }) => rows.flat());
+    const shown = (looks: string[]): string[] => [...new Set(looks)].sort();
+    expect({
+      head: shown(parts.flatMap(({ columns }) => columns.map(({ look }) => look))),
+      name: shown(cells.filter(({ isName }) => isName).map(({ look }) => look)),
+      cell: shown(cells.filter(({ isName }) => !isName).map(({ look }) => look)),
+    }).toEqual({ head: Object.keys(table.head).sort(), name: Object.keys(table.name).sort(), cell: Object.keys(table.cell).sort() });
+  });
+});
+
 describe("the looks of the components", async () => {
   const classes = (await import(pathToFileURL(join(ROOT, "templates/common/src/design/classes.ts")).href)) as object;
   const listed = new Set(ALWAYS_READABLE.map(([front, ground]) => `${front} on ${ground}`));
@@ -164,6 +191,17 @@ describe("the looks of the components", async () => {
     expect(found.sort()).toEqual(edges.sort());
   });
 
+  it("are dark on paper where they stand on the main colour, because a browser leaves out that ground there", () => {
+    // Printed with their ground, or not at all.
+    const apart = /^(?:field\.checkbox|choices\.radio|header\.skip)$/;
+    const found = looksOf({ ...classes }).filter(([name, look]) => !apart.test(name) && look.includes("text-on-primary"));
+    expect(found.map(([name]) => name).sort()).toEqual(["button.primary", "header.action", "pagination.page", "section.brand"]);
+    for (const [name, look] of found) {
+      const paper = look.split(" ").filter((css) => css.startsWith("print:")).map((css) => css.slice(css.lastIndexOf(":") + 1));
+      expect(paper, name).toEqual(expect.arrayContaining(["bg-surface", "text-ink"]));
+    }
+  });
+
   it.each([
     ["button.primary", ["border", "border-primary-edge"]],
     ["button.secondary", ["border", "border-field"]],
@@ -171,7 +209,7 @@ describe("the looks of the components", async () => {
     ["field.select", ["border", "border-field"]],
     ["field.checkbox", ["tick", "border", "border-field", "checked:border-primary-edge", "checked:text-on-primary", "aria-invalid:border-danger", "disabled:border-field", "disabled:bg-surface-muted", "disabled:text-ink-muted"]],
     ["field.file", ["border", "border-field", "file:border", "file:border-field"]],
-    ["choices.radio", ["dot", "border", "border-field", "checked:border-primary-edge", "checked:text-on-primary", "in-aria-invalid:border-danger", "disabled:border-field", "disabled:bg-surface-muted", "disabled:text-ink-muted"]],
+    ["choices.radio", ["dot", "border", "border-field", "checked:border-primary-edge", "checked:text-on-primary", "in-aria-invalid:border-danger", "in-aria-invalid:checked:border-danger", "in-aria-invalid:disabled:border-danger", "disabled:border-field", "disabled:bg-surface-muted", "disabled:text-ink-muted"]],
     ["header.button", ["border", "border-field"]],
   ])("show the edge of a control, or its tick: %s", (name, edge) => {
     expect(new Map(looksOf({ ...classes })).get(name)?.split(" ")).toEqual(expect.arrayContaining(edge));

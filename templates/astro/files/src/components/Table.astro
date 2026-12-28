@@ -13,7 +13,7 @@ const parts = tableParts({ caption, columns, rows, empty });
 {/* The box can be reached by the keyboard, because its content may have to be scrolled, and not every browser offers that by itself. */}
 {
   rows.length > 0 && (
-    <div {...rest} role="region" aria-label={caption} tabindex="0" class={table.root[parts.size]}>
+    <div {...{ ...rest, role: "region", "aria-label": caption, tabindex: "0" }} class={table.root[parts.size]}>
       <table class={table.grid}>
         <caption class={table.caption}>
           <span class={table.title}>{caption}</span>

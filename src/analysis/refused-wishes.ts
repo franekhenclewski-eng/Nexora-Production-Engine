@@ -5,7 +5,7 @@
 import { namedAlone, namesPartOfPage, namesRefusedPages, onlyRefuses, refusedThing, refusedTopics, refusesOnOnePage, saysHowNot, topicNamed } from "../knowledge/page-wording.js";
 import type { TopicId } from "../knowledge/pages.js";
 import { normalizeText } from "../knowledge/text.js";
-import { excludedCapabilities, normalizeFeatures, restated } from "./features.js";
+import { excludedCapabilities, normalizeFeatures, restated, withoutHowMuch } from "./features.js";
 
 /** Most wishes refuse nothing, and need no closer look. */
 const MAY_REFUSE = /(?<!\p{L})(?:no|not|without|bez|brak|nie|(?:do|does)n['’]?t|unnecessary|niepotrzebn\p{L}*|zbędn\p{L}*|zbedn\p{L}*|instead|rather|zamiast)(?!\p{L})/iu;
@@ -73,9 +73,15 @@ function withoutLacking(clause: string): string {
   const no = /^bez$/iu.test(lead) ? "bez" : "no";
   return thing.split(/\s+(?:and|or|i|ani|lub|oraz)\s+/iu).every((one) => namesPartOfPage(normalizeText(one)) || refusesKnown(`${no} ${one}`)) ? page : clause;
 }
+/** A wording cut before its last clause: what stands before it, and the clause without its mark. */
+export function lastClause(wording: string): { before: string; clause: string } {
+  const parts = wording.split(SEPARATOR);
+  return { before: parts.slice(0, -2).join(""), clause: (parts.at(-1) ?? "").replace(JOINS, "") };
+}
 const topicsRefusedBy = (clause: string): TopicId[] => (refusesOnOnePage(clause) ? [] : refusedTopics(clause));
 
-export function readWish(source: string): Wish {
+export function readWish(feature: string): Wish {
+  const source = withoutHowMuch(feature);
   const plain: Wish = { wanted: source, refuses: false, instead: false, topics: [], sure: true };
   if (!MAY_REFUSE.test(source)) return plain;
   const wording = restated(source);

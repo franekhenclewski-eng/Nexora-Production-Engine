@@ -54,9 +54,11 @@ import {
 import { normalizeText } from "../knowledge/text.js";
 import type { BlockKind, Capability, NormalizedFeature, PageType, PlannedBlock, PlannedPage, PlannedSite, ProjectProfile, RequirementGap, SiteSource } from "../types.js";
 import { asksForFunction, normalizeFeatures, siteLanguages } from "./features.js";
+import { wantedInAnother } from "./languages.js";
 import { wordingLanguages, type WordingLanguage } from "./locale.js";
-import { readWish, refusesOnly, refusesPage } from "./refused-wishes.js";
-import { plainWording } from "./unplanned.js";
+import { isPageOfVersion, languagesOfPage, pageLanguagesGap, wishOf } from "./page-languages.js";
+import { plainWording } from "./plain-wording.js";
+import { refusesOnly, refusesPage } from "./refused-wishes.js";
 
 export interface SiteInput {
   profile: ProjectProfile;
@@ -145,7 +147,8 @@ function startOf(wanted: string, feature: NormalizedFeature): Reading["start"] {
   if (one !== undefined && parts.length === 1) {
     // What only the whole wish says is said of the one thing that it puts there ("Members' lounge on the home page").
     if (feature.custom && one.topic === undefined) one.bespoke = true;
-    const rest = feature.capabilities.filter((capability) => !one.capabilities.includes(capability));
+    // The languages of the site are no thing on it ("Homepage with about us, English version").
+    const rest = feature.capabilities.filter((capability) => capability !== "multilingual" && !one.capabilities.includes(capability));
     if (rest.length > 0) Object.assign(one, { capabilities: [...one.capabilities, ...rest], topic: undefined });
   }
   /** Whether what is planned for a part is there for this thing in it too. */
@@ -197,10 +200,9 @@ function readingOf(feature: NormalizedFeature): Reading {
   const known = readings.get(feature);
   const { source, excluded, standardPage } = feature;
   if (known?.of.source === source && known.of.excluded === excluded && known.of.standardPage === standardPage) return known;
-  const said = plainWording(source);
-  const wish = readWish(said);
+  const wish = wishOf(feature);
   const refused = excluded === true || (standardPage && !statesLanguage(feature) && refusesPage(wish));
-  const wanted = wish.wanted === "" || refused ? said : wish.wanted;
+  const wanted = wish.wanted === "" || refused ? plainWording(source) : wish.wanted;
   const remark = feature.capabilities.length > 0 && saysHowOnly(wanted, (clause) => normalizeFeatures([clause]).some(({ capabilities }) => capabilities.length > 0));
   const reading: Reading = { of: { source, excluded, standardPage }, refused, wanted, remark, sure: wish.sure, refusedTopics: wish.topics, start: refused || statesLanguage(feature) ? undefined : startOf(wanted, feature) };
   readings.set(feature, reading);
@@ -218,7 +220,7 @@ export const settleRefusals = (features: readonly NormalizedFeature[]): Normaliz
     if (!feature.custom) return feature;
     const { source } = feature;
     const said = plainWording(source);
-    const wish = readWish(said);
+    const wish = wishOf(feature);
     const refused: NormalizedFeature = { source, capabilities: [], standardPage: false, custom: false, excluded: true };
     if (wish.wanted === "") return refusesOnly(said) ? refused : feature;
     if (!wish.instead || isAboutWholeSite(wish.wanted) || statesOneLanguage(said)) return feature;
@@ -455,12 +457,12 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
     const { start } = readingOf(feature);
     if (start !== undefined) return compose(position, start.onStart, sources);
     for (const capability of feature.capabilities) deliver(capability, sources, index, feature.capabilities);
-    if (feature.capabilities.length > 0) return;
+    if (feature.capabilities.length > 0 && !isPageOfVersion(feature)) return;
     const said = words[index] ?? "";
     const legal = legalTopics(said);
     for (const topic of legal) block(page({ topic }, sources).blocks, feature.custom ? "custom" : "text", null, sources, { subject: { topic }, feature: feature.custom ? index : null });
     if (legal.length > 0) return;
-    if (isAboutWholeSite(said) || statesOneLanguage(plainWording(feature.source))) return block(everywhere, feature.custom ? "custom" : "text", null, sources, { subject: { feature: index }, feature: index });
+    if (isAboutWholeSite(said) || (statesOneLanguage(plainWording(feature.source)) && wantedInAnother(plainWording(feature.source)) === undefined)) return block(everywhere, feature.custom ? "custom" : "text", null, sources, { subject: { feature: index }, feature: index });
     const topic = topicNamed(said);
     const subject: Subject = topic === undefined ? { feature: index } : { topic };
     const system = systems.get(feature.source);
@@ -569,7 +571,7 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
   const formOf = new Map(shown.map((form) => [form.draft, idOfForm.get(formKey(form)) ?? form.id]));
 
   const forms = new Map<string, PlannedSite["forms"][number]>();
-  const finish = (blocks: ReturnType<typeof named>): PlannedBlock[] =>
+  const finish = (blocks: ReturnType<typeof named>, spoken: readonly string[]): PlannedBlock[] =>
     blocks.map(({ draft, subject, id }) => {
       const { kind, purpose, capability, sources, needs } = draft;
       const form = formOf.get(draft) ?? null;
@@ -578,7 +580,7 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
         id,
         kind,
         topic: draft.subject !== null && "topic" in draft.subject ? draft.subject.topic : null,
-        titles: UNTITLED_BLOCKS.includes(kind) ? [] : locales.map((locale) => ({ locale, title: titleOf(subject, locale) })),
+        titles: UNTITLED_BLOCKS.includes(kind) ? [] : spoken.map((locale) => ({ locale, title: titleOf(subject, locale) })),
         capability,
         sources,
         form,
@@ -588,6 +590,7 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
   const planned = ordered.map(({ draft, blocks }): PlannedPage => {
     const { subject, type, parent, sources } = draft;
     const entry = type === "entry";
+    const spoken = languagesOfPage(draft, { pages, topicOf: (one) => ("topic" in one.subject ? one.subject.topic : null), parentOf: (one) => one.parent }, features, locales);
     return {
       id: entry ? entryId(idOf(subject)) : idOf(subject),
       type,
@@ -596,11 +599,11 @@ export function planSite({ profile, features, wording, dependencies, systems }: 
       navigation: navigationOf(draft),
       access: "public",
       sources,
-      blocks: finish(blocks),
-      versions: locales.map((locale) => ({ locale, path: `${pathOf(subject, locale)}${entry ? "/:entry" : ""}`, title: entry ? null : titleOf(subject, locale) })),
+      blocks: finish(blocks, spoken),
+      versions: spoken.map((locale) => ({ locale, path: `${pathOf(subject, locale)}${entry ? "/:entry" : ""}`, title: entry ? null : titleOf(subject, locale) })),
     };
   });
-  return { pages: planned, everywhere: finish(common), forms: [...forms.values()] };
+  return { pages: planned, everywhere: finish(common, locales), forms: [...forms.values()] };
 }
 
 const navigationOf = ({ subject, type }: DraftPage): PlannedPage["navigation"] => (type === "entry" ? "none" : "topic" in subject ? topicPlace(subject.topic).navigation : "primary");
@@ -637,7 +640,7 @@ function startPageGap(features: readonly NormalizedFeature[]): RequirementGap | 
   };
 }
 
-/** One question that offers the usual pages the brief does not name, and a blocking one for a site that is too large. */
+/** The questions about the pages: those the brief does not name, those without every language, and a blocking one for a site that is too large. */
 export function sitePageGaps(site: PlannedSite, profile: ProjectProfile, features: readonly NormalizedFeature[]): RequirementGap[] {
   const gaps: RequirementGap[] = [];
   const versions = pageVersions(site);
@@ -652,6 +655,8 @@ export function sitePageGaps(site: PlannedSite, profile: ProjectProfile, feature
   }
   const start = startPageGap(features);
   if (start !== undefined) gaps.push(start);
+  const languages = pageLanguagesGap(site.pages, features, profile.locales);
+  if (languages !== undefined) gaps.push(languages);
   const wanted = features.filter((feature) => !isRefused(feature)).map((feature) => readingOf(feature).wanted);
   const refused = new Set(features.flatMap((feature) => readingOf(feature).refusedTopics));
   const contact = site.pages.find(({ topic }) => topic === "contact");

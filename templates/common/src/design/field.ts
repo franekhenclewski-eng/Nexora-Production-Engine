@@ -6,6 +6,8 @@ interface Said {
   "aria-invalid"?: unknown;
 }
 
+type Capture = boolean | string | null | undefined;
+
 /**
  * The ids that tie the parts of a field together, and all attributes of the control: those of the page are the rest. A list of ids
  * is divided by spaces, so none stays in an id that comes from the name.
@@ -24,10 +26,14 @@ export function fieldParts<Rest extends Said>({ name, id = name.replace(/\s+/g, 
   };
 }
 
-/** The parts of a field for files. Without its limits a visitor would learn them only from the error, so that stops the build. */
-export function fileParts<Rest extends Said>(given: Omit<FileFieldProps, "label">, rest: Rest) {
+/**
+ * The parts of a field for files. Without its limits a visitor would learn them only from the error, so that stops the build. "capture"
+ * is a word or none at all, and not every framework makes that of true and false.
+ */
+export function fileParts<Rest extends Said & { capture?: Capture }>(given: Omit<FileFieldProps, "label">, rest: Rest) {
   if (!given.limits?.trim()) throw new Error(`The field for files "${given.name}" needs a text that says what it takes, as "limits".`);
-  return fieldParts(given, rest);
+  const { capture } = rest;
+  return fieldParts(given, { ...rest, capture: capture === true ? "" : capture === false ? undefined : capture });
 }
 
 export type Control = HTMLInputElement | HTMLTextAreaElement;

@@ -1,3 +1,4 @@
+import { calledPage, languagesOfPage } from "../analysis/page-languages.js";
 import { isRefused, statesLanguage } from "../analysis/pages.js";
 import {
   CAPABILITY_BLOCKS,
@@ -12,7 +13,7 @@ import {
   topicPlace,
   UNTITLED_BLOCKS,
 } from "../knowledge/pages.js";
-import type { PlannedBlock, ProjectPlan, SiteSource } from "../types.js";
+import type { PlannedBlock, PlannedPage, ProjectPlan, SiteSource } from "../types.js";
 
 /** Pages that lie below themselves, and not those below them. Each page is walked once, so a long chain takes no longer than a flat list. */
 function circular(parents: ReadonlyMap<string, string | null>): string[] {
@@ -57,12 +58,19 @@ export function siteProblems(plan: ProjectPlan): string[] {
   const prefixes = new Set(languagePrefixes(locales));
   const taken = new Map<string, string>();
   const lists = pages.filter(({ type }) => type === "collection");
+  const parentOf = ({ type, parent }: PlannedPage): PlannedPage | undefined => (type === "entry" && parent !== null ? byId.get(parent) : undefined);
   for (const page of pages) {
     const said = `page "${page.id}"`;
-    if (page.versions.map(({ locale }) => locale).join() !== languages) {
-      problems.push(`${said} does not have one version in each language of the site (${locales.join(", ")})`);
-    }
     const parent = page.parent === null ? undefined : byId.get(page.parent);
+    // A page has all languages of the site, unless each wish behind it names only some.
+    const spoken = languagesOfPage(page, { pages, topicOf: ({ topic }) => topic, parentOf }, plan.features, locales);
+    if (page.versions.map(({ locale }) => locale).join() !== spoken.join()) {
+      const why = spoken.length === locales.length ? "each language of the site" : "each language that the brief gives it";
+      problems.push(`${said} does not have one version in ${why} (${spoken.join(", ")})`);
+    }
+    if (page.type !== "entry" && page.versions.length < locales.length && !plan.gaps.some(({ id, question }) => id === "page-languages" && question.includes(calledPage(page)))) {
+      problems.push(`${said} lacks a language of the site, and no question names it`);
+    }
     if (page.parent !== null && parent === undefined) problems.push(`${said} lies below "${page.parent}", which is not planned`);
     if (page.parent !== null && page.navigation !== "none") problems.push(`${said} lies below another page, so it cannot stand in the navigation`);
     const known = TOPIC_IDS.find((id) => id === page.topic);
@@ -74,7 +82,7 @@ export function siteProblems(plan: ProjectPlan): string[] {
     if (page.type === "entry" && parent?.type !== "collection") problems.push(`${said} is an entry, but no collection stands above it`);
     const own = entries.get(page.id) ?? 0;
     if (page.type === "collection" && own !== 1) problems.push(`the collection "${page.id}" has ${own} entry pages, not one`);
-    for (const [at, { locale, path, title }] of page.versions.entries()) {
+    for (const { locale, path, title } of page.versions) {
       const where = `${said}: the address "${path}" (${locale})`;
       const parts = path.split("/");
       const first = parts[0] ?? "";
@@ -85,9 +93,9 @@ export function siteProblems(plan: ProjectPlan): string[] {
       if (parent?.type === "collection" && /^\d+$/.test(last)) problems.push(`${where} is that of a further page of the list`);
       const list = lists.find((one) => one.id !== page.parent && one.versions.some((version) => version.locale === locale && path.startsWith(`${version.path}/`)));
       if (list !== undefined) problems.push(`${where} lies below the list "${list.id}", which is not above it: it would be that of an entry or of a further page`);
-      // Both pages have the languages in one order, or that is a problem of its own.
-      const above = parent?.versions[at];
-      if (above?.locale === locale && !path.startsWith(`${above.path}/`)) problems.push(`${where} does not lie below that of "${page.parent ?? ""}"`);
+      const above = parent?.versions.find((version) => version.locale === locale);
+      if (parent !== undefined && above === undefined) problems.push(`${where} is in a language that the page above it does not have`);
+      if (above !== undefined && !path.startsWith(`${above.path}/`)) problems.push(`${where} does not lie below that of "${page.parent ?? ""}"`);
       const key = `${locale} ${path}`;
       const other = taken.get(key);
       if (other !== undefined) problems.push(`pages "${other}" and "${page.id}" have the same address "${path}" (${locale})`);

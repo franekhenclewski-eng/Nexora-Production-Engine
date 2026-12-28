@@ -34,7 +34,9 @@ const CHECK_ONLY: readonly Line[] = [
   ["reviews@pl /opinie/", 'the block "reviews" is empty'],
   ["reviews@en /en/reviews/", 'the block "reviews" is empty'],
 ];
-const MEASURED: readonly Line[] = ["/wydarzenia/", "/en/events/"].flatMap((page) => [360, 768, 1024, 1440].map((width) => [`${page} at ${width} px`, 'the block "events" shows nothing'] as const));
+const MEASURED: readonly Line[] = ["/wydarzenia/", "/en/events/"].flatMap((page) =>
+  ["360 px", "768 px", "1024 px", "1440 px", "320 px with text of 200 %"].map((view) => [`${page} at ${view}`, 'the block "events" shows nothing'] as const),
+);
 const COMPARISON_ONLY: readonly Line[] = [
   ["partners@pl /partnerzy/", "its heading is not the title in the plan"],
   ["partners@en /en/partners/", "its heading is not the title in the plan"],

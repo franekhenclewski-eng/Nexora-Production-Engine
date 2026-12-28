@@ -13,5 +13,5 @@ const parts = fileParts({ name, id, hint, limits, error }, rest);
 <Field {label} {hint} {error} {parts}>
   <p id={parts.limits} class={text.note}>{limits}</p>
   {/* Astro would write true and false as words, and a browser takes both for true. */}
-  <input {...parts.control} type="file" multiple={multiple ? "" : undefined} class={field.file} />
+  <input {...{ ...parts.control, type: "file" }} multiple={multiple ? "" : undefined} class={field.file} />
 </Field>

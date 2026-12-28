@@ -4,7 +4,7 @@ import { load as loadLayout } from "../src/routes/+layout.server.ts";
 import { load, prerender } from "../src/routes/[...path=onRequest]/+page.server.ts";
 import { isMadeOnRequest, partsOf, placesOf } from "../src/structure/addresses.ts";
 import { structure } from "../src/structure/pages.ts";
-import type { View } from "../src/structure/view.ts";
+import { type View, viewOf } from "../src/structure/view.ts";
 
 const requested = placesOf(structure).filter(({ page }) => isMadeOnRequest(structure, page));
 /** What the route does with a request that src/params.ts has let through. */
@@ -23,10 +23,11 @@ it("the server makes for each request exactly the pages that are not the same fo
 });
 
 it("such a page is shown at its address, also where letters of it are encoded, and no cache keeps it", async () => {
-  for (const { page, address } of requested) {
+  for (const place of requested) {
+    const { address } = place;
     for (const spelling of [address, address.replace(/[a-z]/g, (letter) => `%${letter.charCodeAt(0).toString(16)}`)]) {
       const { view, setHeaders } = await ask(spelling);
-      expect(view, spelling).toMatchObject({ type: "page", blocks: page.blocks.map(({ id }) => ({ id })) });
+      expect(view, spelling).toEqual(viewOf(structure, place));
       expect(setHeaders).toHaveBeenCalledWith({ "cache-control": "private, no-store" });
     }
   }

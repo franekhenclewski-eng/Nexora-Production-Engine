@@ -35,6 +35,15 @@ describe("an address that no page has", () => {
     for (const address of unknown) await check(address, notFoundView(structure, address));
   }, timeFor(unknown.length));
 
+  it("shows it too where an encoded slash makes it look like that of a page", async () => {
+    for (const { address } of requested) {
+      const parts = partsOf(address);
+      if (parts.length < 2) continue;
+      const params = Promise.resolve({ path: [parts.join("/")] });
+      expect((await generateMetadata({ params, children: null })).title, address).toBe(notFoundView(structure, `/${parts.join("%2F")}/`).title);
+    }
+  });
+
   it("gets the status 404, and that of a page does not, also where letters of it are encoded", () => {
     const statusOf = (address: string) => proxy(new NextRequest(`https://example.com${address}`)).status;
     expect(unknown.map(statusOf)).toEqual(unknown.map(() => 404));
