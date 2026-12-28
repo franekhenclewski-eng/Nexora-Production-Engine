@@ -290,6 +290,9 @@ const DOUBTFUL = [
   ...["Galeria sali, która nie jest dostępna dla osób z zewnątrz", "Aktualności o basenie, który nie jest dostępny dla osób z zewnątrz"],
   ...["Aktualności o basenie dla mieszkańców, który nie jest dostępny dla osób z zewnątrz", "Galeria i zapisy nie mogą być widoczne dla obcych", "Lista rezerwacji nie może być widoczna dla obcych"],
   ...["Galeria zdjęć dzieci nie może być widoczna dla obcych, zapisy na zajęcia"],
+  ...["Zdjęcia dzieci mają być ukryte przed obcymi", "Lista członków ukryta przed obcymi", "Member list hidden from strangers", "Exam results not for the public", "Wyniki egzaminów nie dla osób postronnych"],
+  ...["Lista gości nie może być pokazywana obcym", "Wyniki badań nie mogą być udostępniane nikomu obcemu", "Wyniki egzaminów mają nie być pokazywane osobom z zewnątrz"],
+  ...["Fotografie dzieci nie powinny być dostępne dla wszystkich, newsletter", "Wyniki badań nie powinny być dostępne dla każdego, rezerwacja wizyt"],
   // A shop beside something with a password stays a shop, and an advertisement has a slogan.
   ...["Sklep internetowy, film instruktażowy na hasło", "Sklep internetowy i lista klientów na hasło", "Sklep internetowy, pliki dla klientów hurtowych na hasło", "Sklep z grafikami, fotografie z wesela na hasło"],
   ...["Film reklamowy na hasło Zima", "Film promocyjny na hasło"],

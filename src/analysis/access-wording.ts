@@ -491,12 +491,12 @@ const VISITOR_FUNCTION =
   "calculators?|kalkulator\\w*|quiz\\w*|surveys?|ankiet\\w*|polls?|sondaz\\w*|vot(?:e|es|ing)|glosowan\\w*|chats?|czat\\w*|search|wyszukiwark[ai]|wyszukiwani\\w*|comments?|komentarz\\w*|uploads?|registration|rejestracj\\w*|szuka\\w*|filtr\\w*|sortow\\w*";
 const DOES_SOMETHING = words(VISITOR_FUNCTION);
 const SELLS = words("shop|sklep\\w*");
-/** "Nie mogą być widoczne dla obcych", "mają nie być pokazywane osobom z zewnątrz". */
+/** "Nie mogą być widoczne dla obcych", "mają nie być pokazywane przez osoby z zewnątrz". */
 const KEPT_BACK =
   `nie (?:(?:ma|maja|moze|moga|powinn\\w*|jest|sa|beda|bedzie|byc|byly|byla|bylo) ){0,3}(?:dostepn|widoczn|pokazywan|udostepnian|publikowan)\\w* (?:\\w+ )?(?:dla|przez) (?:\\w+ )?(?:${STRANGERS})|` +
-  "nie (?:moze|moga|powinn\\w*|ma|maja) byc (?:dostepn|widoczn|pokazywan|udostepnian|publikowan)\\w* dla (?:wszystkich|kazdego)(?=$| (?:i|a|ale|na|tylko))";
+  "nie (?:moze|moga|powinn\\w*|ma|maja) byc (?:dostepn|widoczn|pokazywan|udostepnian|publikowan)\\w* dla (?:wszystkich|kazdego)(?=$| (?:,|i|a|ale|na|tylko)(?![a-z]))";
 const IS_KEPT_BACK = words(KEPT_BACK);
-const KEPT_THING = words(`${HELD}|${SITE_NAME}|wynik\\w*|list[aey]|ceny|cen|wszystko`);
+const KEPT_THING = words(`${HELD}|${SITE_NAME}|wynik\\w*|results|list[aey]|lists?|ceny|cen|prices|wszystko|everything`);
 const BEFORE_NIE = "(?:(?:ale|i|a|lecz|bo|wiec|to|one|ona|on|absolutnie|oczywiscie|w ogole|w zadnym razie) ){0,2}";
 /**
  * A clause about the thing before it: "Galeria z wycieczki, nie może być …", "Zdjęcia dzieci, które nie są …". "Galeria sali, która nie
@@ -558,11 +558,16 @@ export function chatOf(source: string): "closed" | "asked" | undefined {
 
 /** What may mean a closed door and passes the floor without a question. */
 const ASKED_AS_WELL = words(
-  `${KEPT_BACK}|` +
-    `nie (?:ma|maja|moze|moga|powin\\w*) (?:\\w+ ){0,2}?(?:widziec|zobaczyc|ogladac|przegladac|czytac) (?:\\w+ ){0,3}?(?:${STRANGERS})|(?:do not|don t|never|not) (?:let|allow|show) (?:(?!open )\\w+ ){1,9}?to (?:${STRANGERS})|` +
+  `nie (?:ma|maja|moze|moga|powin\\w*) (?:\\w+ ){0,2}?(?:widziec|zobaczyc|ogladac|przegladac|czytac) (?:\\w+ ){0,3}?(?:${STRANGERS})|(?:do not|don t|never|not) (?:let|allow|show) (?:(?!open )\\w+ ){1,9}?to (?:${STRANGERS})|` +
     `(?:(?:sees?|views?|opens?|access to|widzi|widza|widziec|zobacz\\w*|oglada\\w*|(?:ma|maja) dostep do) (?:${ONLY})|(?:${ONLY}) (?:see|sees|view|open|access)) (?:(?:the|of|${HELD}) ){1,4}(?:their|his|her|its|swoj\\w*|wlasn\\w*)|` +
     `(?:${SITE_NAME}|${HELD}) (?:\\w+ ){0,3}?pod haslem|(?:${SITE_NAME}|${HELD}) (?:\\w+ ){0,3}?(?:${SHUT_NOW}|zabezpieczon\\w*) (?:\\w+ ){0,5}?(?:code|pin|kodu|kodem|pinu|pinem)(?: is entered)?$`,
 );
+/** The same of what is shown, in words that close nothing by themselves: "ukryte przed obcymi", "not for the public", "nie pokazywane nikomu obcemu". */
+const ASKED_IF_SHOWN = words(
+  `(?:ukryt|schowan)\\w* przed (?:\\w+ )?(?:${STRANGERS}|obcymi)|(?:hidden|kept) from (?:\\w+ )?(?:${STRANGERS})|(?:not|nie) (?:for|dla) (?:${STRANGERS})|` +
+    `nie (?:(?:ma|maja|moze|moga|powinn\\w*|jest|sa|beda|bedzie|byc) ){0,3}(?:pokazywan|udostepnian|publikowan)\\w* (?:nikomu|(?:\\w+ )?(?:${STRANGERS}))`,
+);
+const isAskedAsWell = (source: string, text: string): boolean => ASKED_AS_WELL.test(text) || IS_KEPT_BACK.test(clausesOf(source)) || (ASKED_IF_SHOWN.test(text) && KEPT_THING.test(text));
 const TYPES_CODE = words("until (?:\\w+ ){0,4}?(?:enters?|types?|gives?|entered|typed|given)|do (?:czasu|momentu) (?:podania|wpisania|wprowadzenia)");
 
 /** Who may see the site or a part of it, as far as the wording says so; undefined when it is about something else. */
@@ -576,7 +581,7 @@ export function accessOf(source: string): AccessWish | undefined {
   const chat = chatOf(source);
   // Beside a chat for some people only nothing else may be named, or it would be closed with it ("Booking and live chat for clients only").
   if (chat === "closed" && clausesOf(source).split(" , ").every((clause) => (CHAT.test(clause) ? /^(?:the|our|a|nasz)?$/.test(clause.replace(CHAT_FOR_SOME, " ").trim()) : besideDoor(clause) === ""))) return { ...doubt, door: doubt.noAccount || !NAMES_ONE_BY_ONE.test(text) ? "guests" : "accounts", scope: "part", sure: true };
-  if (plain === undefined) return chat !== undefined || ASKED_AS_WELL.test(text) ? doubt : undefined;
+  if (plain === undefined) return chat !== undefined || isAskedAsWell(source, text) ? doubt : undefined;
   // Such a door is not the one before the launch, whatever it is.
   const { forNow, ...lasting } = plain;
   return forNow && !TYPES_CODE.test(text) ? plain : lasting;
