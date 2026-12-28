@@ -2,7 +2,7 @@
  * Plants what can be missing or wrong with the pages of a site, so that the check "pages" of its harness and the comparison with the
  * plan (completenessOf) can be tried on it. Each defect has a page of its own, but the one of the contact has two, and expected.ts
  * says what has to be reported of it. Most of them are changes of data: of src/structure/pages.ts, and one of nexora.project.json too. A
- * block that nobody sees is one of the renderer or of the styles.
+ * block that nobody sees is one of the renderer or of the styles, and a public page that search engines may not list one of the view.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -15,7 +15,7 @@ export const defectsBrief = (framework: string, runtime: string): ProjectBrief =
   project: { name: "Brackenfold Studio", purpose: "Present the studio", locales: ["pl", "en"] },
   goals: { primaryOutcome: "More enquiries" },
   audience: { primary: "Local clients" },
-  features: ["Team", "Prices", "Services", "FAQ", "History", "Partners", "Careers", "Certificates", "Portfolio", "Reviews", "Events", "Opening hours", "Contact form", "Newsletter", ...(runtime === "server" ? ["Online payments with Stripe"] : [])],
+  features: ["Team", "Prices", "Services", "FAQ", "History", "Partners", "Careers", "Certificates", "Portfolio", "Reviews", "Events", "Opening hours", "Contact form", "Newsletter", ...(runtime === "server" ? ["Online payments with Stripe", "Password protected client gallery"] : [])],
   constraints: { preferredStack: framework, hosting: runtime === "server" ? "VPS" : "GitHub Pages" },
 });
 
@@ -33,10 +33,14 @@ const RENDERER: Readonly<Record<string, string>> = {
   sveltekit: "src/lib/blocks/Content.svelte",
 };
 const STYLES = "src/design/design.css";
+/** What says of each page whether search engines may list it. */
+const VIEW = "src/structure/view.ts";
+/** The page of the plan that only guests may open. A site without a server cannot have one. */
+const CLOSED = "password-protected-client-gallery";
 
 interface Block { id: string; titles: { locale: string; title: string | null }[]; form: string | null; needs: string[] }
 interface Version { locale: string; path: string; title: string | null }
-interface Page { id: string; navigation: string; versions: Version[]; blocks: Block[] }
+interface Page { id: string; navigation: string; access: string; versions: Version[]; blocks: Block[] }
 
 /** Otherwise a defect would be missing, and the check would seem to be blind. */
 function placeOf<T>(place: T | undefined, name: string): T {
@@ -51,8 +55,8 @@ function takeOut<T>(list: T[], isMeant: (entry: T) => boolean, name: string): vo
 /** The text of STRUCTURE_FILE with every defect that is one of data. */
 export function plantInStructure(text: string): string {
   const [start, end] = [text.indexOf(" = {") + " = ".length, text.lastIndexOf(";")];
-  const structure = JSON.parse(text.slice(start, end)) as { pages: Page[] };
-  const { pages } = structure;
+  const structure = JSON.parse(text.slice(start, end)) as { runtime: string; pages: Page[] };
+  const { runtime, pages } = structure;
   const pageOf = (id: string): Page => placeOf(pages.find((page) => page.id === id), `page "${id}"`);
   const versionOf = (id: string, locale: string): Version => placeOf(pageOf(id).versions.find((version) => version.locale === locale), `version of "${id}" in "${locale}"`);
   const blockOf = (id: string, block: string): Block => placeOf(pageOf(id).blocks.find((one) => one.id === block), `block "${block}" on "${id}"`);
@@ -76,6 +80,10 @@ export function plantInStructure(text: string): string {
   if (form.titles.some(({ title }, index) => title === null || title === contact.titles[index]?.title)) throw new Error('The two blocks of "contact" need two titles in each language');
   [form.titles, contact.titles] = [contact.titles, form.titles];
   takeOut(pages, ({ id }) => id === "careers", 'page "careers"');
+  if (runtime === "server") {
+    if (pageOf(CLOSED).access !== "guests") throw new Error(`"${CLOSED}" is not closed as it is: the planted defect has no place in it`);
+    pageOf(CLOSED).access = "public";
+  }
   return `${text.slice(0, start)}${JSON.stringify(structure, null, 2)}${text.slice(end)}`;
 }
 
@@ -92,6 +100,12 @@ function plantInRenderer(text: string): string {
   for (const place of [tag, notice]) if (text.split(place).length !== 2) throw new Error(`The renderer has not one ${place}: the planted defect has no place in it`);
   return text.replace(tag, `hidden={id === "portfolio"} ${tag}`).replace(notice, '>{id === "reviews" ? "" : notice}</p>');
 }
+/** The text of the view with a public page that is marked as not for search engines. */
+function plantInView(text: string): string {
+  const place = "noindex: isUnlisted(";
+  if (text.split(place).length !== 2) throw new Error(`The view has not one ${place}: the planted defect has no place in it`);
+  return text.replace(place, `noindex: place?.page.id === "privacy" || isUnlisted(`);
+}
 /** The text of the styles with a rule that hides a block. */
 const plantInStyles = (text: string): string => `${text}\n#events {\n  display: none;\n}\n`;
 
@@ -102,6 +116,7 @@ export function plantPages(project: string, framework: string, runtime: string):
     [join(project, METADATA_FILE), plantInMetadata],
     [join(project, placeOf(RENDERER[framework], `renderer in "${framework}"`)), plantInRenderer],
     [join(project, STYLES), plantInStyles],
+    [join(project, VIEW), plantInView],
   ] as const;
   const planted = changes.map(([file, change]) => {
     const text = readFileSync(file, "utf8");

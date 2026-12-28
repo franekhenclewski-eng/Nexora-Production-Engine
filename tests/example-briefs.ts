@@ -12,7 +12,7 @@ import type { ProjectPlan } from "../src/types.js";
 
 const EXAMPLES = fileURLToPath(new URL("../examples/briefs/", import.meta.url));
 
-/** For the variants that no example brief selects. Both companies are made up. */
+/** For the variants that no example brief selects, and a site that is closed as a whole. The companies are made up. */
 const MORE_BRIEFS: Record<string, ProjectBrief> = {
   "scenario-next-js-static": {
     // Japanese has no spaces between its words, and letters as wide as two others.
@@ -21,6 +21,13 @@ const MORE_BRIEFS: Record<string, ProjectBrief> = {
     audience: { primary: "Home owners who renovate" },
     features: ["Contact form", "Gallery of finished work"],
     constraints: { preferredStack: "Next.js", hosting: "GitHub Pages" },
+  },
+  "scenario-astro-intranet": {
+    project: { name: "Tartak Dębowy Las", purpose: "Intranet dla pracowników tartaku", locales: ["pl"] },
+    goals: { primaryOutcome: "Pracownicy sami znajdują dokumenty i grafiki" },
+    audience: { primary: "Pracownicy" },
+    features: ["Aktualności", "Dokumenty do pobrania", "Kontakt"],
+    constraints: { preferredStack: "Astro", hosting: "VPS" },
   },
   "scenario-sveltekit-server": {
     project: { name: "Klub Żeglarski Przystań", purpose: "Strona klubu ze strefą dla członków", locales: ["pl", "en"] },

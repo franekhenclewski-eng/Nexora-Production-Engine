@@ -7,7 +7,7 @@ import { Stack } from "../components/stack.tsx";
 import "../design/design.css";
 import type { Frame } from "../structure/view.ts";
 
-/** The common frame of all pages, from <html> on. The title stands in the metadata of the route. */
+/** The common frame of all pages, from <html> on. Its head comes from the metadata of the route (metadata.ts). */
 export function SiteDocument({ view, children }: { view: Frame; children: ReactNode }) {
   const { footer, languages, words, wordsLang } = view;
   return (

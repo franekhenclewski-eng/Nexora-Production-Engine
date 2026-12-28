@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import Layout, { dynamicParams, generateMetadata, generateStaticParams } from "../src/app/[[...path]]/layout.tsx";
@@ -8,7 +9,8 @@ import { structure } from "../src/structure/pages.ts";
 import { notFoundView, type View, viewOf } from "../src/structure/view.ts";
 import { checkPage, elements, timeFor } from "./html.ts";
 
-function check(html: string, view: View): void {
+function check(html: string, { title, robots }: Metadata, view: View): void {
+  expect([title, robots]).toEqual([view.title, view.head.noindex ? { index: false } : undefined]);
   expect(elements(html, "html")).toMatchObject([{ lang: view.locale, dir: view.dir }]);
   checkPage(html, view);
 }
@@ -23,18 +25,15 @@ describe("the pages that are built in advance", () => {
     expect(dynamicParams).toBe(false);
   });
 
-  it("show their title, blocks and links, in their language", async () => {
+  it("show their title, blocks and links, in their language, and say whether search engines may list them", async () => {
     for (const [index, place] of places.entries()) {
       const view = viewOf(structure, place);
       const params = Promise.resolve({ ...built[index] });
-      expect((await generateMetadata({ params, children: null })).title).toBe(view.title);
-      check(renderToStaticMarkup(await Layout({ params, children: await Page({ params, searchParams: Promise.resolve({}) }) })), view);
+      check(renderToStaticMarkup(await Layout({ params, children: await Page({ params, searchParams: Promise.resolve({}) }) })), await generateMetadata({ params, children: null }), view);
     }
   }, timeFor(places.length));
 });
 
 it("the page for unknown addresses says so in every language, and leads to the start pages", () => {
-  const view = notFoundView(structure, null);
-  expect(notFoundMetadata.title).toBe(view.title);
-  check(renderToStaticMarkup(<NotFound />), view);
+  check(renderToStaticMarkup(<NotFound />), notFoundMetadata, notFoundView(structure, null));
 });

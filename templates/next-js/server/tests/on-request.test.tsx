@@ -1,8 +1,8 @@
 import { NextRequest } from "next/server";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import Layout, { generateMetadata } from "../src/app/on-request/[...path]/layout.tsx";
-import Page from "../src/app/on-request/[...path]/page.tsx";
+import Layout, { generateMetadata } from "../src/app/on-request/[[...path]]/layout.tsx";
+import Page from "../src/app/on-request/[[...path]]/page.tsx";
 import { defaultLocale, localePath } from "../src/locales.ts";
 import { proxy } from "../src/proxy.ts";
 import { locales } from "../src/site.ts";
@@ -19,8 +19,10 @@ const requested = places.filter(({ page }) => isMadeOnRequest(structure, page));
 const unknown = [defaultLocale, ...locales].map((locale) => `${localePath(locale)}no-such-page/`);
 
 async function check(address: string, view: View): Promise<void> {
-  const params = Promise.resolve({ path: partsOf(address) });
-  expect((await generateMetadata({ params, children: null })).title).toBe(view.title);
+  // Next.js gives the start page no parts at all.
+  const params = Promise.resolve(address === "/" ? {} : { path: partsOf(address) });
+  const { title, robots } = await generateMetadata({ params, children: null });
+  expect([title, robots]).toEqual([view.title, view.head.noindex ? { index: false } : undefined]);
   const html = renderToStaticMarkup(await Layout({ params, children: await Page({ params, searchParams: Promise.resolve({}) }) }));
   expect(elements(html, "html")).toMatchObject([{ lang: view.locale, dir: view.dir }]);
   checkPage(html, view);

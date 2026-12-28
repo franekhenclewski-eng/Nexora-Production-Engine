@@ -86,8 +86,8 @@ vi.mock("node:os", async (original) => {
 });
 
 /**
- * What a test gives a plan beyond what the engine makes of a brief: titles that nobody has given yet, and pages for some people only,
- * which the engine does not plan yet. After verifyPlan, which refuses such a plan.
+ * What a test gives a plan beyond what the engine makes of a brief, such as titles that nobody has given yet. After verifyPlan, which
+ * refuses such a plan.
  */
 const planned = vi.hoisted((): { change?: (plan: ProjectPlan) => void } => ({}));
 vi.mock("../src/plan/verify.js", async (original) => {
@@ -444,6 +444,40 @@ describe("what a made project has of its plan", RUNS, () => {
     expect(result.status).toBe("generated-with-warnings");
     expect(ownWarnings(result)).toContain("These pages stand open to everybody, because their protection is not built yet: account");
     expect(result.limitations).toContainEqual(expect.objectContaining({ id: "pages-open", severity: "high", disposition: "later-part", planned: "Stage II, Part III", about: ["account"] }));
+  });
+
+  it("is never all of it where a page is not open to everybody, whatever is built: a whole site or a part of it, also in a dry run", async () => {
+    planned.change = titled;
+    const closed = (...features: string[]): ProjectPlan => plain((brief) => {
+      brief.features = ["About us", "FAQ", ...features];
+      brief.constraints = { hosting: "VPS", preferredStack: "Astro" };
+    });
+    const whole = closed("Strona na hasło");
+    expect([whole.profile.access, whole.profile.indexing, whole.site.pages.find(({ type }) => type === "home")?.access]).toEqual(["guests", "refused", "guests"]);
+    const part = closed("Password protected gallery of client photos");
+    expect([part.profile.access, part.profile.indexing, part.site.pages.find(({ type }) => type === "home")?.access]).toEqual(["guests", "allowed", "public"]);
+    for (const plan of [whole, part]) {
+      const names = plan.site.pages.filter(({ access }) => access !== "public").map(({ id }) => id);
+      const warning = `These pages stand open to everybody, because their protection is not built yet: ${names.join(", ")}`;
+      const limitation: unknown = expect.objectContaining({ id: "pages-open", severity: "high", about: names });
+      const dry = await generate(plan, { dryRun: true });
+      expect([dry.status, dry.warnings.includes(warning)]).toEqual(["would-generate", true]);
+      expect(dry.limitations).toContainEqual(limitation);
+      const result = await run(plan);
+      expect(result).toMatchObject({ status: "generated-with-warnings", problem: null, pages: { missing: 0 } });
+      expect(ownWarnings(result)).toEqual([warning]);
+      expect(result.limitations).toContainEqual(limitation);
+      rmSync(join(root, SLUG), { recursive: true });
+    }
+    const open = await run(plain((brief) => void (brief.features = ["FAQ", "Strona niewidoczna dla wyszukiwarek"])));
+    expect([ownWarnings(open), open.limitations.map(({ id }) => id)]).toEqual([[], []]);
+  });
+
+  it("fails where search engines may list a page that is not open to everybody", async () => {
+    const plan = examplePlan("member-portal.yaml", (brief) => void (brief.constraints = { hosting: "VPS", preferredStack: "Astro" }));
+    const result = await run(plan, (found) => found.versions.forEach((version) => void (version.noindex = false)));
+    expect(result).toMatchObject({ status: "failed", commit: null, problem: { code: "pages-incomplete" } });
+    expect(result.problem?.details).toEqual(result.pages?.versions.filter(({ page }) => page === "account").map(({ page, locale, address }) => `${page}@${locale} ${address}: search engines may list it`));
   });
 
   it("is judged by the plan, not by the list in the project: a page that both files of the project lack is missing", async () => {

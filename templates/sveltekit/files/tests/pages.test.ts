@@ -11,7 +11,7 @@ import { locales, name } from "../src/site.ts";
 import { addressFrom, isMadeOnRequest, partsOf, placesOf } from "../src/structure/addresses.ts";
 import { structure } from "../src/structure/pages.ts";
 import { notFoundView, type View, viewOf } from "../src/structure/view.ts";
-import { checkPage, elements, shown, timeFor } from "./html.ts";
+import { checkPage, checkRobots, elements, shown, timeFor } from "./html.ts";
 
 /** What SvelteKit tells the components about the page. */
 const page = vi.hoisted(() => ({ status: 200, data: {} as { view?: unknown } }));
@@ -22,7 +22,12 @@ const dataFor = (address: string): { view: View } => load({ url: new URL(address
 /** A page in its frame. */
 function inFrame(content: { head: string; body: string }, data: { view: View }): string {
   const children = createRawSnippet(() => ({ render: () => `<div>${content.body}</div>` }));
-  return `<!doctype html><title></title>${render(Layout, { props: { children, data, params: {} } }).body}`;
+  const frame = render(Layout, { props: { children, data, params: {} } });
+  return `<!doctype html><html><head><title></title>${frame.head}</head><body>${frame.body}</body></html>`;
+}
+function check(html: string, view: View): void {
+  checkRobots(html, view);
+  checkPage(html, view);
 }
 function showError(status: number, data: { view: View }): { head: string; body: string } {
   Object.assign(page, { status, data });
@@ -41,13 +46,13 @@ describe("the pages that are built in advance", () => {
     expect(ask("no-such-page")).toThrow(expect.objectContaining({ status: 404 }));
   });
 
-  it("show their title, blocks and links, in their language", () => {
+  it("show their title, blocks and links, in their language, and say whether search engines may list them", () => {
     for (const place of places) {
       const data = dataFor(place.address);
       expect(data.view).toEqual(viewOf(structure, place));
       const content = render(Page, { props: { data, params: { path: partsOf(place.address).join("/") }, form: null } });
       expect(elements(content.head, "title")).toMatchObject([{ text: shown(data.view.title) }]);
-      checkPage(inFrame(content, data), data.view);
+      check(inFrame(content, data), data.view);
     }
   }, timeFor(places.length));
 });
@@ -68,7 +73,7 @@ describe("the page for errors", () => {
       expect(data.view).toEqual(notFoundView(structure, address));
       const content = showError(404, data);
       expect(elements(content.head, "title")).toMatchObject([{ text: shown(data.view.title) }]);
-      checkPage(inFrame(content, data), data.view);
+      check(inFrame(content, data), data.view);
     }
   }, timeFor(locales.length));
 

@@ -337,7 +337,7 @@ client approves them with the plan. The generator writes them into the project a
 | Field | Content |
 | --- | --- |
 | `site.pages` | In the order of the navigation. Each has an id, a closed `type`, an open `topic` or `null`, its `parent`, its place in the `navigation`, its `access` (`public`, `guests` or `accounts`), its `sources`, its `blocks` and one entry in `versions` for each language that it exists in: address and title. These are all languages of the site, unless the client's wish gives the page only some; the start page and the legal pages always have all. A `null` title is one that the engine does not know |
-| `profile.access`, `profile.indexing` | The strictest `access` of all pages, and `refused` when search engines are not to list the site: by the client's wish, or because the start page is not public. The workflow conditions `restricted` and `indexed` read them. A project does not follow them yet: its server makes a page that is not public for each request and lets everybody in, and the result of the run names such pages in a warning and a limitation (P8, P23a and P23b in the Part document) |
+| `profile.access`, `profile.indexing` | The strictest `access` of all pages, and `refused` when search engines are not to list the site: by the client's wish, or because the start page is not public. The workflow conditions `restricted` and `indexed` read them. A project tells search engines to leave such pages out (`noindex`). Nothing protects them yet: its server makes a page that is not public for each request and lets everybody in, and the result of the run names such pages in a warning and a limitation (P23a and P23b in the Part document) |
 | `site.everywhere` | The blocks that stand on every page: live chat, analytics, the editing of content, the choice of the language, and wishes about the whole site, such as "Responsive design", "Cookie banner" or "No animations" |
 | `site.forms` | Each form with its `purpose` and its fields, so the client approves what is asked of a visitor |
 
@@ -426,13 +426,13 @@ later one wins. Every file in these folders goes into every project, so a test c
 A change of a template, or of a package in one, needs a new `version` of each scaffold that uses it; `common/` belongs to all
 three. `tests/scaffolds.test.ts` keeps a digest of the templates of each version and says what to do. The same test renders every example
 plan without installing it. `npm run check:projects` (`tests/example-projects.ts`; CI job `generated-projects`) makes the
-projects for real: of every example brief and of two briefs of its own for the variants no example selects (Next.js static,
-SvelteKit with a server; `tests/example-briefs.ts`). `--framework` and `--runtime` choose a variant, and CI has a part for each of the six. It wants the install and every check passed, one commit, a clean Git status and no path of the
+projects for real: of every example brief and of three briefs of its own: for the variants no example selects (Next.js static,
+SvelteKit with a server), and an intranet, which is closed as a whole (Astro with a server; `tests/example-briefs.ts`). `--framework` and `--runtime` choose a variant, and CI has a part for each of the six. It wants the install and every check passed, one commit, a clean Git status and no path of the
 engine in the project, and it installs and checks a clone of one project per variant. In the clone it then plants the mistakes
 of `tests/planted/`, four of them in looks of components that no page uses, builds once more, and wants the check `design` to
 report each of them once and nothing else. It also puts the pages of a brief of its own into the clone, once as they are and once with the defects
 of `tests/planted/pages/`: a page is missing in the site, and another one also in `nexora.project.json`; an address is another one; a block, a form, a connection, a language
-and, with a server, the route for requests are missing; the titles of two pages and of two blocks are changed over, nothing leads to a page, and three blocks are hidden, empty or hidden by the styles. The checks `pages` and `responsive` and the comparison with the plan have to report each one exactly once, and nothing of the whole site. Outside CI the browser of the clone shows text in `system-ui` in
+and, with a server, the route for requests are missing; the titles of two pages and of two blocks are changed over, nothing leads to a page, three blocks are hidden, empty or hidden by the styles, a public page has `noindex` and, with a server, a closed one has none. The checks `pages` and `responsive` and the comparison with the plan have to report each one exactly once, and nothing of the whole site. Then it builds a site that search engines may not list, with a server one whose start page is closed (`tests/planted/closed.ts`). Outside CI the browser of the clone shows text in `system-ui` in
 a wide font (DejaVu Sans, on Linux where it is installed), as the machines of GitHub do, so that what does not fit there shows
 before the push. Text with other fonts, such as all text of the character `editorial`, keeps them.
 
@@ -492,7 +492,7 @@ SvelteKit and Next.js what a form with every kind of field that has a first valu
 values or options.
 
 **The pages** are data ([ADR-0009](adr/0009-pages-of-a-generated-project.md), decision 3). `structureFile` (`src/generator/structure.ts`) writes the `site` of
-the plan into `src/structure/pages.ts` as JSON in a TypeScript file, with the runtime and whether it is a site of one page. The titles in it can be the client's text; nothing
+the plan into `src/structure/pages.ts` as JSON in a TypeScript file, with the runtime, whether it is a site of one page and whether search engines may list it. The titles in it can be the client's text; nothing
 else of the brief is there. Tailwind makes a rule of every word that could be a class, such as "border-3", the address of a page called "Border 3", so `design.css`
 tells it to leave out `src/structure/` and `src/site.ts`, and a test wants that of every file with words of the client. What reads it stands beside it and is the same for every framework:
 
@@ -500,9 +500,9 @@ tells it to leave out `src/structure/` and `src/site.ts`, and a test wants that 
 | --- | --- |
 | `types.ts` | The type of the data; `tests/project-structure.test.ts` here holds its closed lists to those of the plan |
 | `addresses.ts` | The address of each page and entry, the same page in other languages, which pages the server makes for each request. `placesOf` stops at two pages with one address, and `requestedAddress` reads the path of a request, in which letters can be encoded |
-| `navigation.ts` | Header (seven entries at most, and the languages: up to three by name, for more of them one entry that leads to the list in the footer), footer, choice of the language, the pages above and below. The way up to the start page (`trail`) stands above the heading of each page below another one |
+| `navigation.ts` | Header (seven entries at most, and the languages: up to three by name, for more of them one entry that leads to the list in the footer), footer, choice of the language, the pages above and below. The way up to the start page (`trail`) stands above the heading of each page below another one. A public page names of a closed one only the title, so there the header leaves out the parts of a closed start page |
 | `words.ts` | The words of the interface in Polish, English and German; every other language gets the English ones with their `lang` and `dir` |
-| `view.ts` | Everything that a page shows, as plain data: title, frame, and for each block its title and the notice in its place. `blockStates` says of each closed kind of block whether it is built, and a test names those that are not |
+| `view.ts` | Everything that a page shows, as plain data: title, frame, whether search engines have to leave it out (`head.noindex`), and for each block its title and the notice in its place. `blockStates` says of each closed kind of block whether it is built, and a test names those that are not |
 
 A framework adds its routes, its layout and one renderer (`src/blocks/`, in SvelteKit `src/lib/blocks/`), which take such a view and know no plan. One catch-all route
 builds the pages in advance. With a server a second one makes those for each request that are not public or show what became of a payment, and no cache keeps them; it protects nothing by itself. An unknown address on a server gets
@@ -512,7 +512,7 @@ be named there.
 
 A block that is not built, or has no content yet, is a section with the id of the block and a `Notice` with `data-unfinished`: `no-content`, `not-built` or `unsupported`, with the id of its form in `data-form`. `data-needs` names what a block does not work without, by the ids of the plan.
 `nexora.project.json` (version 2) holds the pages by their ids, types, access, addresses and blocks, each block with its form and its needs, and says whether a link
-has to lead to the page, all without a title. It is written from the plan and read by no route: the check `pages` of the project holds the built site to it.
+has to lead to the page and whether search engines may list the site, all without a title. It is written from the plan and read by no route: the check `pages` of the project holds the built site to it.
 
 **The header** (`Header`) takes the name with the way home, a logo, the entries, one action and the languages. The entry of the page itself has `aria-current="page"`, the one above it
 `aria-current="true"`. Text in another language than the page has its own `lang` and `dir`. On a small screen a `<details>` opens the list and the languages together, without a script; the action is always seen. No page

@@ -164,13 +164,16 @@ function checkFiles(plan: ProjectPlan, scaffold: Scaffold): RenderedFile[] {
   expect(importOf("src/site.ts")).toEqual({ name, locales: plan.profile.locales });
   // Everything of the plan's site but where it comes from.
   const withoutOrigin = JSON.parse(JSON.stringify(plan.site), (key, value: unknown) => (["sources", "capability"].includes(key) ? undefined : value)) as object;
-  expect(importOf(STRUCTURE_FILE)).toEqual({ structure: { ...withoutOrigin, runtime: plan.stack.runtime, onePage: plan.profile.type === "landing-page" } });
+  expect(importOf(STRUCTURE_FILE)).toEqual({ structure: { ...withoutOrigin, runtime: plan.stack.runtime, onePage: plan.profile.type === "landing-page", indexing: plan.profile.indexing } });
   expect(read("README.md").split("\n")[0]).toBe(`# ${inline(name)}`);
   expect(read("README.md")).toContain(`Project id: ${slug}\n`);
   for (const [path, content] of text) {
     expect(content, path).not.toMatch(/\{\{\w+\}\}/);
     expect(content.includes("example-site") || (content.includes("Example site") && name !== "Example site"), path).toBe(false);
   }
+
+  // A robots.txt that forbids would hide the mark of a page that search engines may not list, and a sitemap would name such a page.
+  expect(files.map(({ path }) => path).filter((path) => /robots|sitemap/i.test(path))).toEqual([]);
 
   const metadata = projectMetadata(plan, scaffold, { planDigest: digestPlan(plan), frameworkVersion, generatedAt: "2026-12-23T10:00:00.000Z" });
   expect(metadata).toMatchObject({ slug, name, framework: { id: plan.stack.frameworkId, version: frameworkVersion }, runtime: plan.stack.runtime, scaffold: { id: scaffold.id, version: scaffold.version } });

@@ -20,6 +20,11 @@ export function shown(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
+/** Holds what the head of a page says to search engines to its view. */
+export function checkRobots(head: string, { head: { noindex } }: View): void {
+  expect(elements(head, "meta").filter(({ name }) => name === "robots").map(({ content }) => content)).toEqual(noindex ? ["noindex"] : []);
+}
+
 /** The milliseconds for a test that renders this many pages. A site can have 500, and the five seconds that Vitest gives end far below that. */
 export const timeFor = (pages: number): number => 5_000 + pages * 200;
 

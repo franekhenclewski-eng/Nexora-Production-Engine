@@ -30,6 +30,7 @@ import { completenessOf, FoundPagesSchema } from "../src/plan/completeness.js";
 import { DESIGN_CHARACTERS, SITE_RUNTIMES } from "../src/types.js";
 import type { ProjectPlan } from "../src/types.js";
 import { exampleBriefs, isChosen, isIn, VARIANTS } from "./example-briefs.js";
+import { closedPlan, openFiles, runClosed } from "./planted/closed.js";
 import { checkHeader } from "./planted/header.js";
 import { expectedPages } from "./planted/pages/expected.js";
 import { defectsBrief, plantPages, RUN_PAGES } from "./planted/pages/plant.js";
@@ -965,6 +966,36 @@ function checkPlantedPages(project: string, framework: string, runtime: string):
   }
 }
 
+/**
+ * Builds a site that search engines may not list, with a server one that is closed to everybody but its guests, and holds it to what
+ * tests/planted/closed.ts says. Leaves the project as it was, and the last build.
+ */
+function checkClosedSite(project: string, framework: string, runtime: string): string[] {
+  const scaffold = SCAFFOLDS.find(({ id }) => id === framework);
+  if (scaffold === undefined) throw new Error(`There is no scaffold ${framework}`);
+  const plan = closedPlan(scaffold.name, framework, runtime);
+  const { files, frameworkVersion } = renderScaffold(scaffold, plan);
+  const metadata = projectMetadata(plan, scaffold, { planDigest: digestPlan(plan), frameworkVersion, generatedAt: new Date().toISOString() });
+  const own = [...files.filter(({ path }) => ["src/site.ts", STRUCTURE_FILE].includes(path)), { path: METADATA_FILE, content: `${JSON.stringify(metadata, null, 2)}\n` }];
+  const before = own.map(({ path }) => [join(project, path), readFileSync(join(project, path))] as const);
+  try {
+    for (const { path, content } of own) writeFileSync(join(project, path), content);
+    // The tests that each project has render every page, those of the server too.
+    const tested = run(process.execPath, ["node_modules/vitest/vitest.mjs", "run", "tests/pages.test", "tests/on-request.test", "tests/not-found.test"], project);
+    if (tested.status !== 0) return [`the tests of the pages do not pass on a site that is not to be listed:\n${lastLines(tested.output)}`];
+    const built = run("npm", ["run", "build"], project);
+    if (built.status !== 0) return [`the site that is not to be listed cannot be built:\n${lastLines(built.output)}`];
+    const { status, stdout, output } = run(process.execPath, ["--input-type=module", "--eval", runClosed(runtime)], project);
+    if (status !== 0) return [`the check of the site that is not to be listed ended with ${status}:\n${lastLines(output)}`];
+    const { found, wrong } = JSON.parse(stdout.trim().split("\n").at(-1) ?? "") as { found: unknown; wrong: string[] };
+    const { problems, unplanned } = completenessOf(plan, FoundPagesSchema.parse(found));
+    const all = [...wrong, ...problems, ...unplanned, ...(runtime === "server" ? openFiles(project, framework, plan).map((file) => `${file} holds a part of the closed page, and everybody can open it`) : [])];
+    return all.length === 0 ? [] : [`the site that is not to be listed is not as planned:\n${all.join("\n")}`];
+  } finally {
+    for (const [file, content] of before) writeFileSync(file, content);
+  }
+}
+
 /** Whether the test that renders every page of the site ends in its time on a large one. Leaves the project as it was. */
 function checkLargeSite(project: string, framework: string): string[] {
   const plan = buildPlan(LARGE_BRIEF);
@@ -1596,7 +1627,7 @@ function checkClone(project: string, clone: string, variant: string): string[] {
   if (wrong.length > 0) return wrong.map((problem) => `in a clone, ${problem}`);
   // Of each framework once: the runtime changes nothing in that test.
   const large = variant.endsWith(" static") ? checkLargeSite(clone, framework) : [];
-  const misbehaving = [...large, ...checkPlantedPages(clone, framework, runtime), ...checkTypes(clone, framework), ...checkInBrowser(clone, framework), ...checkHeader(clone, framework, runtime, run)];
+  const misbehaving = [...large, ...checkPlantedPages(clone, framework, runtime), ...checkClosedSite(clone, framework, runtime), ...checkTypes(clone, framework), ...checkInBrowser(clone, framework), ...checkHeader(clone, framework, runtime, run)];
   if (misbehaving.length > 0) return misbehaving.map((problem) => `in a clone, ${problem}`);
   if (variant === "astro static") {
     mkdirSync(join(clone, "dist/client"));
@@ -1666,6 +1697,8 @@ for (const { name, planPath, plan } of planned) {
     row.status = result.status;
     row.frameworkVersion = result.stack?.frameworkVersion ?? null;
     row.checks = Object.fromEntries(result.checks.map(({ id, status, durationMs }) => [id, status === "passed" ? durationMs : status]));
+    // Its protection is not built, so nobody may take such a site for a finished one.
+    if (result.status === "generated" && plan.profile.access !== "public") row.problems.push("a site with pages that are not for everybody is called generated, without a warning");
     if (result.warnings.length > 0) console.log(result.warnings.map((warning) => `  warning: ${warning}`).join("\n"));
     if (row.problems.length === 0 && !blocked) {
       row.problems.push(...checkProject(project, result));

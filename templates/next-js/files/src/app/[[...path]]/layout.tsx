@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { metadataOf } from "../../layouts/metadata.ts";
 import { SiteDocument } from "../../layouts/site-document.tsx";
 import { partsOf } from "../../structure/addresses.ts";
 import { places, viewAt } from "./view.ts";
@@ -11,7 +12,7 @@ export function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: LayoutProps<"/[[...path]]">): Promise<Metadata> {
-  return { title: (await viewAt(params)).title, icons: "/favicon.svg" };
+  return metadataOf(await viewAt(params));
 }
 
 /** The root layout stands in this folder and not above it, because only here the address, and so the language, is known. */

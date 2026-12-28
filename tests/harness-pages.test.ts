@@ -15,11 +15,13 @@ interface Block {
 interface Page {
   id: string;
   type: string;
+  access: string;
   linked: boolean;
   versions: { locale: string; address: string }[];
   blocks: Block[];
 }
 interface Expected {
+  indexing: string;
   pages: Page[];
   everywhere: Block[];
 }
@@ -76,6 +78,7 @@ const html = ({ lang = ` lang="pl"`, head = "<title>x</title>", heading = "<h1>Z
 const TEAM: Page = {
   id: "team",
   type: "content",
+  access: "public",
   linked: true,
   versions: [{ locale: "pl", address: "/zespol/" }],
   blocks: [
@@ -85,13 +88,13 @@ const TEAM: Page = {
 };
 const LANGUAGES: Block = { id: "languages", form: null, needs: [] };
 
-/** Checks a site of these pages, on which links lead to all of them; any other address is answered with 404. */
-async function check(site: Record<string, string>, pages: Page[] = [TEAM], { all = Object.keys(site), linked = all as string[] | null } = {}): Promise<Outcome> {
+/** Checks a site of these pages, on which links lead to all of them; any other address is answered with 404 and the page `unknown`. */
+async function check(site: Record<string, string>, pages: Page[] = [TEAM], { all = Object.keys(site), linked = all as string[] | null, indexing = "allowed", unknown = undefined as string | undefined } = {}): Promise<Outcome> {
   const origin = await serve(({ url = "/" }, response) => {
     const page = site[url];
-    response.writeHead(page === undefined ? 404 : 200, { "content-type": "text/html" }).end(page);
+    response.writeHead(page === undefined ? 404 : 200, { "content-type": "text/html" }).end(page ?? unknown);
   });
-  return checkPlanned(origin, { pages, everywhere: [LANGUAGES] }, { all, linked });
+  return checkPlanned(origin, { indexing, pages, everywhere: [LANGUAGES] }, { all, linked });
 }
 const where = "team@pl /zespol/";
 
@@ -199,7 +202,7 @@ describe("the check of the planned pages", () => {
       else request.destroy();
     });
     const page = { ...TEAM, versions: [...TEAM.versions, { locale: "en", address: "/en/team/" }] };
-    const { found, problems } = await checkPlanned(origin, { pages: [page], everywhere: [] }, { all: [], linked: null });
+    const { found, problems } = await checkPlanned(origin, { indexing: "allowed", pages: [page], everywhere: [] }, { all: [], linked: null });
     expect(problems).toEqual([`${where}: answered with status 308, not 200`, expect.stringMatching(/^team@en \/en\/team\/: no answer \(.*(?:closed|ECONNRESET)/)]);
     expect(found.versions.map(({ status, blocks }) => [status, blocks])).toEqual([[308, []], [null, []]]);
   });
@@ -232,7 +235,7 @@ describe("the check of the planned pages", () => {
 
   it("reads the heading as one line, whether search engines may list the page, and its description", async () => {
     const parts = { head: `<title>x</title><meta name="Robots" content="nofollow,NoIndex"><meta name="description" content="x">`, heading: `<h1>\n  <bdi>Nasz <!-- -->zespół</bdi>\n  <style>b {}</style> ${"x".repeat(300)}</h1>` };
-    const { found, problems } = await check({ "/zespol/": html(parts) });
+    const { found, problems } = await check({ "/zespol/": html(parts) }, [{ ...TEAM, access: "guests" }]);
     expect(problems).toEqual([]);
     expect(found.versions[0]).toMatchObject({ noindex: true, description: true, heading: `Nasz zespół ${"x".repeat(188)}` });
     for (const [content, noindex] of [["none", true], ["NONE", true], ["max-snippet:20, none", true], ["nonesuch", false], ["max-image-preview:none", false], ["max-image-preview: none", false], ["all", false]] as const) {
@@ -241,6 +244,31 @@ describe("the check of the planned pages", () => {
     }
     const without = { head: `<title>x</title><meta name="robots" content="index, max-snippet:20"><meta name="description" content=" ">` };
     expect((await check({ "/zespol/": html(without) })).found.versions[0]).toMatchObject({ noindex: false, description: false });
+  });
+
+  it("wants a page out of search engines where not everybody may open it or the site is not to be found, and only there", async () => {
+    const [open, marked] = [html(), html({ head: `<title>x</title><meta name="robots" content="noindex">` })];
+    const say = async (page: string, access: string, indexing: string) => (await check({ "/zespol/": page }, [{ ...TEAM, access }], { indexing, unknown: marked })).problems;
+    for (const [access, indexing] of [["guests", "allowed"], ["accounts", "allowed"], ["public", "refused"], ["guests", "refused"]] as const) {
+      expect(await say(marked, access, indexing), `${access} ${indexing}`).toEqual([]);
+      expect(await say(open, access, indexing), `${access} ${indexing}`).toEqual([`${where}: search engines may list it, because it has no noindex`]);
+    }
+    expect(await say(open, "public", "allowed")).toEqual([]);
+    expect(await say(marked, "public", "allowed")).toEqual([`${where}: search engines may not list it, because it has noindex`]);
+  });
+
+  it("wants the page for unknown addresses out of search engines too where the site is not to be found, and says so once", async () => {
+    const marked = html({ head: `<title>x</title><meta name="robots" content="noindex">` });
+    const home = { ...TEAM, id: "home", type: "home", versions: [{ locale: "pl", address: "/" }, { locale: "en", address: "/en/" }] };
+    const site = { "/": marked, "/en/": marked.replace(`lang="pl"`, `lang="en"`) };
+    const say = async (unknown: string | undefined, more: Record<string, string> = {}, indexing = "refused") => (await check({ ...site, ...more }, [indexing === "refused" ? home : { ...home, access: "guests" }], { indexing, unknown, all: ["/", "/en/"] })).problems;
+    expect(await say(marked)).toEqual([]);
+    const reason = "search engines may list the page for unknown addresses, because it has no noindex";
+    expect(await say(html())).toEqual([`/no-such-folder/no-such-page.html: ${reason}`]);
+    expect(await say(undefined)).toEqual([`/no-such-folder/no-such-page.html: ${reason}`]);
+    // A server can make another one in each language.
+    expect(await say(marked, { "/en/no-such-page/": html() })).toEqual([`/en/no-such-page/: ${reason}`]);
+    expect(await say(html(), {}, "allowed")).toEqual([]);
   });
 
   it("lists pages and forms that nobody has planned, which is no mistake", async () => {
@@ -272,7 +300,7 @@ describe("the check of the planned pages", () => {
 });
 
 describe("the page of an entry", () => {
-  const POST: Page = { id: "post", type: "entry", linked: true, versions: [{ locale: "pl", address: "/blog/:entry/" }], blocks: [{ id: "post", form: null, needs: [] }] };
+  const POST: Page = { id: "post", type: "entry", access: "public", linked: true, versions: [{ locale: "pl", address: "/blog/:entry/" }], blocks: [{ id: "post", form: null, needs: [] }] };
   const post = (state = "") => html({ main: `<p id="post"${state && ` data-unfinished="${state}"`}>x</p>` });
 
   it("is not missing while there is no entry", async () => {
@@ -322,7 +350,7 @@ describe("the page of an entry", () => {
 });
 
 describe("the list of the pages in nexora.project.json", () => {
-  const read = (change: object) => readExpected(JSON.stringify({ schemaVersion: 2, pages: [TEAM], everywhere: [], ...change }));
+  const read = (change: object) => readExpected(JSON.stringify({ schemaVersion: 2, indexing: "allowed", pages: [TEAM], everywhere: [], ...change }));
 
   it("is read, with the start pages of every language", () => {
     const home = { ...TEAM, id: "home", type: "home", versions: [{ locale: "pl", address: "/" }, { locale: "en", address: "/en/" }] };
@@ -341,7 +369,10 @@ describe("the list of the pages in nexora.project.json", () => {
     ["no pages", { pages: [] }, 'no list of "pages"'],
     ["a page of the version before", { pages: [TEAM, { id: "old", type: "content", versions: TEAM.versions, blocks: ["old"], forms: [] }] }, 'the page "old" needs'],
     ["a page that is none", { pages: [null] }, "the page number 1 needs"],
-    ["a page in no language", { pages: [TEAM, { ...TEAM, id: "prices", versions: [] }] }, 'the page "prices" needs id, type, linked (true or false), versions (at least one,'],
+    ["a page in no language", { pages: [TEAM, { ...TEAM, id: "prices", versions: [] }] }, 'the page "prices" needs id, type, access (public, guests or accounts), linked (true or false), versions (at least one,'],
+    ["a page of which nobody knows who may open it", { pages: [TEAM, { ...TEAM, id: "prices", access: "members" }] }, 'the page "prices" needs'],
+    ["no word on search engines", { indexing: undefined }, '"indexing"'],
+    ["an unknown word on search engines", { indexing: "none" }, '"indexing"'],
     ["an address without its slashes", { pages: [{ ...TEAM, versions: [{ locale: "pl", address: "zespol" }] }] }, 'the page "team" needs'],
     ["no blocks of every page", { everywhere: undefined }, '"everywhere"'],
     ["blocks of every page as ids", { everywhere: ["languages"] }, '"everywhere"'],

@@ -25,7 +25,7 @@ const page = (id: string, more: Partial<Page> = {}, languages: readonly string[]
 const home = page("home", { type: "home", navigation: "none" }, ALL, "");
 const blog = page("blog", { type: "collection" });
 const post = page("blog-entry", { type: "entry", parent: "blog", navigation: "none", versions: ALL.map((locale) => ({ locale, path: "blog/:entry", title: null })) });
-const structureOf = (pages: readonly Page[], more: Partial<Structure> = {}): Structure => ({ runtime: "static", onePage: false, pages, everywhere: [], forms: [], ...more });
+const structureOf = (pages: readonly Page[], more: Partial<Structure> = {}): Structure => ({ runtime: "static", onePage: false, indexing: "allowed", pages, everywhere: [], forms: [], ...more });
 const placeIn = (one: Page, locale: string, entry: string | null = null) => placeOf(one, locale, entry) ?? expect.fail(`${one.id} has no place in ${locale}`);
 const hrefs = (entries: readonly { href: string }[]): string[] => entries.map(({ href }) => href);
 
@@ -165,6 +165,15 @@ describe("the navigation", () => {
     expect(header(privacy, "en")).toEqual(["/en/#offer", "/en/#contact", "/en/blog/"]);
     expect(header(start, "ar")).toEqual(["/ar/blog/"]);
     expect(header(start, "pl", false)).toEqual(["/blog/"]);
+  });
+
+  it("names on a public page no part of a closed start page, only the titles of other pages", () => {
+    const start = { ...home, access: "guests" as const, blocks: [block("offer", { titles: ALL.map((locale) => ({ locale, title: `offer ${locale}` })) })] };
+    const closed = { ...blog, access: "guests" as const };
+    const structure = structureOf([start, closed, privacy], { runtime: "server", onePage: true, indexing: "refused" });
+    const header = (place: Page | null) => navigationOf(structure, place && placeIn(place, "pl"), "pl").header.map(({ href, label }) => [href, label.text]);
+    for (const inside of [start, closed]) expect(header(inside)).toEqual([["/#offer", "offer pl"], ["/blog/", "blog pl"]]);
+    for (const outside of [privacy, null]) expect(header(outside)).toEqual([["/blog/", "blog pl"]]);
   });
 
   describe("of a site in one language", () => {

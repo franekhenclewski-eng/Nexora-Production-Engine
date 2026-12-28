@@ -303,6 +303,7 @@ describe("the metadata of a project", () => {
       cmsId: "sanity",
       commerceId: null,
       locales: ["pl"],
+      indexing: "allowed",
       pages: [
         { id: "home", type: "home", access: "public", linked: true, versions: [{ locale: "pl", address: "/" }], blocks: [{ id: "introduction", form: null, needs: [] }] },
         { id: "contact", type: "content", access: "public", linked: true, versions: [{ locale: "pl", address: "/kontakt/" }], blocks: [{ id: "contact-form", form: "contact-form", needs: ["form-email-delivery"] }] },
@@ -337,7 +338,7 @@ describe("the metadata of a project", () => {
   it("is refused by its schema when a part is missing or of another kind", () => {
     const good = projectMetadata(planOf(), astro, made);
     expect(ProjectMetadataSchema.safeParse(good).success).toBe(true);
-    for (const change of [{ schemaVersion: 1 }, { slug: "../x" }, { locales: [] }, { runtime: "edge" }, { plan: { schemaVersion: 1, digest: "0" } }, { generatedAt: "today" }, { cmsId: undefined }, { pages: [] }, { pages: good.pages.map((page) => ({ ...page, access: "secret" })) }, { everywhere: undefined }]) {
+    for (const change of [{ schemaVersion: 1 }, { slug: "../x" }, { locales: [] }, { runtime: "edge" }, { plan: { schemaVersion: 1, digest: "0" } }, { generatedAt: "today" }, { cmsId: undefined }, { indexing: "perhaps" }, { indexing: undefined }, { pages: [] }, { pages: good.pages.map((page) => ({ ...page, access: "secret" })) }, { everywhere: undefined }]) {
       expect(ProjectMetadataSchema.safeParse({ ...good, ...change }).success, JSON.stringify(change)).toBe(false);
     }
   });

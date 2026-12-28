@@ -8,8 +8,12 @@
   import type { LayoutProps } from "./$types";
 
   const { data, children }: LayoutProps = $props();
-  const { header, footer, languages, languagesId, languagesNeeds, words, wordsLang } = $derived(data.view);
+  const { head, header, footer, languages, languagesId, languagesNeeds, words, wordsLang } = $derived(data.view);
 </script>
+
+<svelte:head>
+  {#if head.noindex}<meta name="robots" content="noindex" />{/if}
+</svelte:head>
 
 <Header {...header} />
 <main id="main" class="grow">

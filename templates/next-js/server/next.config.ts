@@ -15,13 +15,14 @@ const nextConfig: NextConfig = {
     beforeFiles: [
       // The address of that folder is that of no page.
       { source: "/on-request/:path*", destination: "/on-request/on-request/:path*/" },
-      // Next.js itself takes this one for the start page. No page has it either.
-      { source: "/index", destination: "/on-request/index/" },
+      // Next.js itself takes this one for the start page. No page has it either, nor the address that it gets here.
+      { source: "/index", destination: "/on-request/on-request/index/" },
       // With the last rule alone these pages would open, but not when a link of the site asks for them without a new document. The
       // address goes on as it was asked for, because a source also matches it in capital letters.
       ...placesOf(structure)
         .filter(({ page }) => isMadeOnRequest(structure, page))
-        .map(({ address }) => ({ source: `/:path(${partsOf(address).join("/")})`, destination: "/on-request/:path/" })),
+        // The start page is one of them where the whole site is closed. Its address has no part that a rule could take over.
+        .map(({ address }) => (address === "/" ? { source: "/", destination: "/on-request/" } : { source: `/:path(${partsOf(address).join("/")})`, destination: "/on-request/:path/" })),
     ],
     afterFiles: [],
     // Not an address with a dot: that is a file. Nor one below /_next/, where the files of Next.js are. src/proxy.ts sees neither, so

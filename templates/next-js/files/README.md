@@ -44,6 +44,8 @@ the built site:
   from a start page where `linked` is `true`. A block that has the attribute `hidden`, or nothing in it, is an error, and so is
   a page that sends its visitors on at once. A notice in the place of something that is not finished is no error when
   `data-unfinished` says so, and neither is a page that the list does not name: `.harness/result.json` holds both under `pages`.
+  A page that search engines may not list has to say so (`noindex`), and no other page of the list may; on a site that is
+  not to be listed at all the page for unknown addresses has to say it too.
 - It opens every page at 360, 768, 1024 and 1440 px, and at 320 px with text of twice its size, as a visitor with weak eyes
   sets it in the browser (WCAG 2.2, 1.4.4 and 1.4.10). Nothing may be wider than the window, also where `overflow-x` hides
   it, and every page needs a viewport declaration, a title and a language. Each page is measured as it loads, and again
@@ -113,9 +115,15 @@ and its blocks. Header, footer, language switch, titles and the page for unknown
   for unknown addresses. On a site with a server `src/app/on-request/` makes the pages for each request that are not the same
   for everybody, such as the result of a payment, and shows the page for every address without one; `next.config.ts` leads
   there, and `src/proxy.ts` gives the status 404.
+- **Pages that are not for everybody** have `access` `guests` or `accounts`, in `src/structure/pages.ts` as in
+  `nexora.project.json`. Every page of the list that has it is made for each request and tells search engines to leave it out;
+  so does the whole site when `indexing` is `refused` in both files. **Nobody is kept out yet:** such a page opens for
+  whoever knows its address, until its protection is built. A public page names only its title. The project has no
+  `robots.txt` and no sitemap: a `robots.txt` that forbids a page would keep a search engine from reading this mark.
 - **A page with a file of its own** stands in a folder of its own in `src/app/`, with a `layout.tsx` that returns
   `SiteDocument` with the frame of its address: `view={frameOf(structure, "/prices/", "Prices")}`. Its title stands in the same
-  file: `export const metadata = { title: "Prices", icons: "/favicon.svg" };`. No navigation leads to it by itself, and on a
+  file: `export const metadata = { title: "Prices", icons: "/favicon.svg" };`, with `robots: { index: false }` too where search
+  engines may not list it. No navigation leads to it by itself, and on a
   site with a server its address has to stand in the list `otherPages` of `src/proxy.ts`, or it gets the status 404.
 
 ## The look

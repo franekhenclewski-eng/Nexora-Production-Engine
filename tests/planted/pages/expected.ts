@@ -21,11 +21,15 @@ const BOTH: readonly Line[] = [
   ["faq@en /en/faq/", "answered with status 404"],
   ["history@pl /historia/", "no link leads to it"],
   ["history@en /en/history/", "no link leads to it"],
+  ["privacy@pl /polityka-prywatnosci/", "search engines may not list it"],
+  ["privacy@en /en/privacy-policy/", "search engines may not list it"],
 ];
-/** What the server makes at each request, without the route that does it. */
+/** What the server makes at each request, without the route that does it, and a closed page that the project takes for a public one. */
 const WITH_SERVER: readonly Line[] = [
   ["payment-result@pl /wynik-platnosci/", "answered with status 404"],
   ["payment-result@en /en/payment-result/", "answered with status 404"],
+  ["password-protected-client-gallery@pl /password-protected-client-gallery/", "search engines may list it"],
+  ["password-protected-client-gallery@en /en/password-protected-client-gallery/", "search engines may list it"],
 ];
 /** The block is there, and says itself that it is not finished; that nobody sees it is found only here. */
 const CHECK_ONLY: readonly Line[] = [

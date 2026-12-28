@@ -1,7 +1,7 @@
 /**
  * The check "pages": asks for every page that nexora.project.json names, in every language, and looks for what has to stand on it.
- * It knows a page only by its HTML: the ids of the blocks and the attributes data-unfinished, data-form and data-needs. It judges
- * neither texts nor titles.
+ * It knows a page only by its HTML: the ids of the blocks, the attributes data-unfinished, data-form and data-needs, and what the
+ * page says to search engines. It judges neither texts nor titles.
  */
 import { type DefaultTreeAdapterTypes, parse } from "parse5";
 import { readPage, reasonOf, TIMEOUT_S, UNKNOWN } from "./links.ts";
@@ -17,6 +17,8 @@ export interface ExpectedBlock {
 export interface ExpectedPage {
   id: string;
   type: string;
+  /** Who may open it. Search engines may list a page only when everybody may. */
+  access: string;
   /** Whether a link has to lead to it from a start page. */
   linked: boolean;
   /** ":entry" in an address stands for the id of an entry. */
@@ -26,6 +28,8 @@ export interface ExpectedPage {
 
 /** The parts of nexora.project.json that the check needs. */
 export interface Expected {
+  /** "refused": search engines may list no page of the site. */
+  indexing: string;
   pages: readonly ExpectedPage[];
   /** What stands on every page. */
   everywhere: readonly ExpectedBlock[];
@@ -117,6 +121,10 @@ const ENTRY_PART = /^(?!\d+\/$)[a-z0-9]+(?:-[a-z0-9]+)*\/$/;
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** Pages for unknown addresses that a build writes under an address of their own. */
 const FOR_UNKNOWN: readonly string[] = [UNKNOWN, "/404/", "/_not-found/"];
+/** Below a start page: an address that no page has, and without a dot, which would be that of a file. */
+const NO_PAGE = "no-such-page/";
+const ACCESS: readonly unknown[] = ["public", "guests", "accounts"];
+const INDEXING: readonly unknown[] = ["allowed", "refused"];
 const HTML = "http://www.w3.org/1999/xhtml";
 /** What a visitor sees or uses without a text in it: pictures, films, frames and fields. */
 const CONTENTS: ReadonlySet<string> = new Set(["img", "svg", "canvas", "video", "audio", "iframe", "embed", "object", "input", "select", "textarea", "button", "meter", "progress"]);
@@ -141,6 +149,7 @@ const isVersion = isWith({ locale: isText, address: (address) => typeof address 
 const isPage = isWith({
   id: isText,
   type: isText,
+  access: (access) => ACCESS.includes(access),
   linked: (linked) => typeof linked === "boolean",
   // Without one the page would be asked for in no language, and nobody would hear of it.
   versions: (versions) => isListOf(isVersion)(versions) && (versions as unknown[]).length > 0,
@@ -149,18 +158,20 @@ const isPage = isWith({
 
 /** Reads nexora.project.json, which a person may have changed: a page without one of its fields must not be passed over. */
 export function readExpected(text: string): Expected {
-  const { pages, everywhere } = JSON.parse(text) as Partial<Expected>;
+  const { indexing, pages, everywhere } = JSON.parse(text) as Partial<Expected>;
   if (!Array.isArray(pages) || pages.length === 0) throw new Error('nexora.project.json has no list of "pages".');
   const wrong = pages.findIndex((page) => !isPage(page));
   if (wrong !== -1) {
     const { id } = (pages[wrong] ?? {}) as Partial<ExpectedPage>;
     throw new Error(
-      `nexora.project.json: the page ${id === undefined ? `number ${wrong + 1}` : `"${id}"`} needs id, type, linked (true or false), versions ` +
+      `nexora.project.json: the page ${id === undefined ? `number ${wrong + 1}` : `"${id}"`} needs id, type, access (public, guests or accounts), linked (true or false), versions ` +
         `(at least one, each with locale, and address with "/" at both ends) and blocks (each with id, form, which may be null, and the list needs).`,
     );
   }
   if (!isListOf(isBlock)(everywhere)) throw new Error('nexora.project.json needs the list "everywhere", in which each block has id, form, which may be null, and the list needs.');
-  return { pages, everywhere: everywhere ?? [] };
+  // Without it nobody would hear that search engines may list a site that is not meant for them.
+  if (indexing === undefined || !INDEXING.includes(indexing)) throw new Error('nexora.project.json needs "indexing", which is "allowed" or "refused".');
+  return { indexing, pages, everywhere: everywhere ?? [] };
 }
 
 /** The addresses of the start page, one for each language. */
@@ -184,7 +195,7 @@ export function blocksOf({ pages, everywhere }: Expected, all: readonly string[]
  * gives one line for each page and language: a page that does not answer, or sends its visitors on, has no further one.
  */
 export async function checkPlanned(origin: string, expected: Expected, reached: Reached, load = fetchPage): Promise<{ found: FoundPages; problems: string[] }> {
-  const { pages, everywhere } = expected;
+  const { indexing, pages, everywhere } = expected;
   /** The lines of each version. */
   const problems: string[][] = [];
   const all = new Set(reached.all.map(pathOf));
@@ -196,7 +207,7 @@ export async function checkPlanned(origin: string, expected: Expected, reached: 
   const known = new Set(jobs.filter(({ entriesOf }) => entriesOf === null).map(({ address }) => pathOf(address)));
 
   /** One address of one page. */
-  const lookAt = async (address: string, { blocks, linked: hasToBeLinked }: ExpectedPage, locale: string, report: (problem: string) => void): Promise<Look> => {
+  const lookAt = async (address: string, { access, blocks, linked: hasToBeLinked }: ExpectedPage, locale: string, report: (problem: string) => void): Promise<Look> => {
     const isLinked = linked && linked.has(pathOf(address));
     const nothing: Look = { status: null, lang: null, heading: null, linked: isLinked, noindex: false, description: false, blocks: [] };
     const answer = await load(origin + address).catch(reasonOf);
@@ -219,6 +230,8 @@ export async function checkPlanned(origin: string, expected: Expected, reached: 
     if (lang?.toLowerCase() !== locale.toLowerCase()) report(`its language is "${cut(lang ?? "")}"`);
     if (title === "") report("has no title");
     if (headings.length !== 1) report(`has ${headings.length} headings of the first level, not 1`);
+    const isUnlisted = access !== "public" || indexing === "refused";
+    if (noindex !== isUnlisted) report(isUnlisted ? "search engines may list it, because it has no noindex" : "search engines may not list it, because it has noindex");
     const found = [
       ...blocks.flatMap((block) => findBlock(block, elements, true, report) ?? []),
       ...everywhere.flatMap((block) => findBlock(block, elements, false, report) ?? []),
@@ -254,6 +267,16 @@ export async function checkPlanned(origin: string, expected: Expected, reached: 
     }),
   );
 
+  // The page for unknown addresses. With a server each language has its own, and one for the address of a file that is missing.
+  const ofUnknown: string[] = [];
+  for (const address of indexing === "refused" ? [UNKNOWN, ...startsOf(expected).map((start) => start + NO_PAGE)] : []) {
+    const answer = await load(origin + address).catch(reasonOf);
+    if (typeof answer !== "string" && readPlannedPage(answer.html).noindex) continue;
+    // It is the same one everywhere, or made in the same way, so one line is enough.
+    ofUnknown.push(`${address}: ${typeof answer === "string" ? answer : "search engines may list the page for unknown addresses, because it has no noindex"}`);
+    break;
+  }
+
   const lists = jobs.flatMap(({ entriesOf }) => entriesOf ?? []);
   const ofEntries = new Set(lists.flatMap((list) => findEntries(all, list, known)));
   const isFurtherPage = (address: string): boolean => lists.some((list) => address.startsWith(list) && /^\d+\/$/.test(address.slice(list.length)));
@@ -268,7 +291,7 @@ export async function checkPlanned(origin: string, expected: Expected, reached: 
   }
   return {
     found: { versions, unplanned: { pages: unplanned, forms: unplannedForms } },
-    problems: problems.flat(),
+    problems: [...problems.flat(), ...ofUnknown],
   };
 }
 
@@ -392,7 +415,8 @@ async function fetchPage(address: string): Promise<Answer> {
   const signal = AbortSignal.timeout(TIMEOUT_S * 1000);
   const response = await fetch(address, { redirect: "manual", headers: { accept: "text/html" }, signal });
   const { status } = response;
-  if (status === 200) return { status, html: await response.text() };
+  // The page for unknown addresses has the status 404.
+  if (status === 200 || status === 404) return { status, html: await response.text() };
   await response.body?.cancel();
   return { status, html: "" };
 }

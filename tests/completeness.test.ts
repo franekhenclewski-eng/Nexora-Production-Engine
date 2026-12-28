@@ -48,7 +48,7 @@ function foundFor({ site, project, profile }: ProjectPlan, state: BlockState = "
       return own === heading ? null : own;
     };
     return {
-      page: page.id, locale, address: addressOf(locale, path, profile.locales), status: 200, lang: locale, heading, linked: true, noindex: false, description: false,
+      page: page.id, locale, address: addressOf(locale, path, profile.locales), status: 200, lang: locale, heading, linked: true, noindex: page.access !== "public" || profile.indexing === "refused", description: false,
       blocks: [...page.blocks, ...site.everywhere].map(({ id, form, needs, titles }) => ({ id, state, form: form === null ? null : { id: form, place: "form" }, needs: [...needs], heading: headingOf(titles) })),
       entries: page.type === "entry" ? { found: 2, looked: [] } : null,
     };
@@ -101,6 +101,20 @@ describe("the problems of a site", () => {
     ["two mistakes of one page", (found) => void Object.assign(at(found, "team"), { heading: "x", linked: false }), ["team@en /team/: no link leads to it", "team@en /team/: its heading is not the title in the plan"]],
   ])("name %s", (_name, change, expected) => {
     expect(compare(plan, change).problems).toEqual(expected);
+  });
+
+  it("name a page that search engines may list although not everybody may open it, and one that they may not although everybody may", () => {
+    const portal = planOf(["Client login", "Team"], { constraints: { hosting: "VPS" } });
+    const turn = (found: FoundPages): void => found.versions.forEach((version) => void (version.noindex = !version.noindex));
+    const { problems, completeness } = compare(portal, turn);
+    expect(problems.filter((line) => line.endsWith(": search engines may list it"))).toEqual(["account@en /my-account/: search engines may list it"]);
+    expect(problems.filter((line) => line.endsWith(": search engines may not list it"))).toHaveLength(portal.site.pages.length - 1);
+    // Such a page is there all the same.
+    expect(completeness.pages.missing).toBe(0);
+    // On a site that is not to be found it is every page, the public ones too.
+    const hidden = planOf(["Team", "Not to be found by search engines"]);
+    expect(hidden.site.pages.every(({ access }) => access === "public")).toBe(true);
+    expect(compare(hidden, turn).problems).toEqual(hidden.site.pages.map(({ id }) => expect.stringMatching(new RegExp(`^${id}@en /.*: search engines may list it$`)) as string));
   });
 
   it("compare the language without regard to capital letters, as a page may write it in both ways", () => {
@@ -406,9 +420,9 @@ describe("the limitations", () => {
 describe("the planted defects", () => {
   const variants = SCAFFOLDS.flatMap((scaffold) => scaffold.runtimes.map((runtime) => [`${scaffold.id} ${runtime}`, scaffold, runtime] as const));
 
-  /** What a check finds that asks the site of these two files as the harness does; `isServed` leaves out a page without a route. */
-  function foundIn(structure: string, metadata: string, isServed: (id: string) => boolean): FoundPages {
-    const { pages, everywhere } = JSON.parse(structure.slice(structure.indexOf(" = {") + 3, structure.lastIndexOf(";"))) as ProjectPlan["site"];
+  /** What a check finds that asks the site of these two files as the harness does; `isServed` leaves out a page without a route, and `isMarked` says which one has a mark for search engines that it should not have. */
+  function foundIn(structure: string, metadata: string, isServed: (id: string) => boolean, isMarked: (id: string) => boolean): FoundPages {
+    const { pages, everywhere, indexing } = JSON.parse(structure.slice(structure.indexOf(" = {") + 3, structure.lastIndexOf(";"))) as ProjectPlan["site"] & { indexing: string };
     const expected = JSON.parse(metadata) as ReturnType<typeof projectMetadata>;
     const shown = new Map(pages.filter(({ id }) => isServed(id)).flatMap((page) => page.versions.map((version) => [addressOf(version.locale, version.path, expected.locales), { page, version }] as const)));
     const versions = expected.pages.flatMap((page) => page.versions.map(({ locale, address }): Found => {
@@ -423,6 +437,7 @@ describe("the planted defects", () => {
       const wanted = new Set([...page.blocks, ...expected.everywhere].map(({ id }) => id));
       return {
         ...none, status: 200, lang: locale, heading, linked: page.type === "home" || own.page.navigation !== "none" || !page.linked,
+        noindex: own.page.access !== "public" || indexing === "refused" || isMarked(page.id),
         blocks: [...own.page.blocks, ...everywhere].filter(({ id }) => wanted.has(id)).map(({ id, form, needs, titles }) => ({ id, state: "no-content", form: form === null ? null : { id: form, place: "notice" }, needs, heading: headingOf(titles) })),
       };
     }));
@@ -436,10 +451,10 @@ describe("the planted defects", () => {
     const { files, frameworkVersion } = renderScaffold(scaffold, plan);
     const structure = String(files.find(({ path }) => path === STRUCTURE_FILE)?.content);
     const metadata = `${JSON.stringify(projectMetadata(plan, scaffold, { planDigest: "a".repeat(64), frameworkVersion, generatedAt: "2026-12-23T10:00:00.000Z" }), null, 2)}\n`;
-    const good = completenessOf(plan, foundIn(structure, metadata, () => true));
+    const good = completenessOf(plan, foundIn(structure, metadata, () => true, () => false));
     expect(good).toMatchObject({ problems: [], unplanned: [] });
 
-    const { problems, unplanned } = completenessOf(plan, foundIn(plantInStructure(structure), plantInMetadata(metadata), (id) => id !== "payment-result"));
+    const { problems, unplanned } = completenessOf(plan, foundIn(plantInStructure(structure), plantInMetadata(metadata), (id) => id !== "payment-result", (id) => id === "privacy"));
     const expected = expectedPages(runtime);
     expect(misreported(problems.map((line) => line.replace(": ", " :: ")), expected.comparison)).toEqual([]);
     expect(unplanned).toEqual(expected.unplanned);

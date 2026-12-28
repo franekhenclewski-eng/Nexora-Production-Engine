@@ -45,6 +45,8 @@ the built site:
   from a start page where `linked` is `true`. A block that has the attribute `hidden`, or nothing in it, is an error, and so is
   a page that sends its visitors on at once. A notice in the place of something that is not finished is no error when
   `data-unfinished` says so, and neither is a page that the list does not name: `.harness/result.json` holds both under `pages`.
+  A page that search engines may not list has to say so (`noindex`), and no other page of the list may; on a site that is
+  not to be listed at all the page for unknown addresses has to say it too.
 - It opens every page at 360, 768, 1024 and 1440 px, and at 320 px with text of twice its size, as a visitor with weak eyes
   sets it in the browser (WCAG 2.2, 1.4.4 and 1.4.10). Nothing may be wider than the window, also where `overflow-x` hides
   it, and every page needs a viewport declaration, a title and a language. Each page is measured as it loads, and again
@@ -117,6 +119,11 @@ and its blocks. Header, footer, language switch, titles and the page for unknown
 - **Which route shows a page:** `src/pages/[...path].astro` builds every page in advance, and `404.astro` is the page for
   unknown addresses. On a site with a server `[...request].astro` makes the pages for each request that are not the same for
   everybody, such as the result of a payment, and answers every address without a page with the status 404.
+- **Pages that are not for everybody** have `access` `guests` or `accounts`, in `src/structure/pages.ts` as in
+  `nexora.project.json`. Every page of the list that has it is made for each request and tells search engines to leave it out;
+  so does the whole site when `indexing` is `refused` in both files. **Nobody is kept out yet:** such a page opens for
+  whoever knows its address, until its protection is built. A public page names only its title. The project has no
+  `robots.txt` and no sitemap: a `robots.txt` that forbids a page would keep a search engine from reading this mark.
 - **A page with a file of its own** stands in `src/pages/` and gives `Layout` the frame of its address: `frameOf(structure,
   "/prices/", "Prices")`. No navigation leads to it by itself.
 

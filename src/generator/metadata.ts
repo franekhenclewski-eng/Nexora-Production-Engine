@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { KEBAB_CASE_ID, MAX_SLUG_LENGTH } from "../knowledge/identifiers.js";
 import { ENGINE_VERSION } from "../plan/identity.js";
-import { PAGE_ACCESS, PAGE_TYPES, SITE_RUNTIMES } from "../types.js";
+import { PAGE_ACCESS, PAGE_TYPES, SITE_INDEXING, SITE_RUNTIMES } from "../types.js";
 import type { ProjectPlan } from "../types.js";
 import type { Scaffold } from "./scaffold.js";
 import { projectPages } from "./structure.js";
@@ -28,6 +28,8 @@ export const ProjectMetadataSchema = z.object({
   cmsId: Id.nullable(),
   commerceId: Id.nullable(),
   locales: z.array(z.string().min(1)).min(1),
+  /** Whether search engines may list the site. A page that is not public has `noindex` in any case. */
+  indexing: z.enum(SITE_INDEXING),
   pages: z.array(z.object({
     id: Id,
     type: z.enum(PAGE_TYPES),

@@ -3,7 +3,7 @@ import { defaultLocale, languageName, localePath, textDirection } from "../local
 import { locales, name } from "../site.ts";
 import { localeAt, type Place } from "./addresses.ts";
 import { type Label, labelOf, type LanguageEntry, MAX_HEADER_LANGUAGES, type NavigationEntry, navigationOf } from "./navigation.ts";
-import type { Block, BlockKind, Structure } from "./types.ts";
+import type { Block, BlockKind, Page, Structure } from "./types.ts";
 import { type Words, wordsFor } from "./words.ts";
 
 /** Why a notice stands in place of a part: its text is not there yet, its function is not built yet, or nobody can build it from a plan alone. */
@@ -54,6 +54,8 @@ export interface Frame {
   dir: "ltr" | "rtl";
   /** For the tab of the browser and a list of search results. */
   title: string;
+  /** What a page says to search engines: with `noindex` none may list it. */
+  head: { noindex: boolean };
   header: HeaderProps;
   footer: NavigationEntry[];
   /** Empty on a site in one language. */
@@ -101,6 +103,15 @@ const told = (own: string, around: string, page: string): { lang?: string; dir?:
   ...(textDirection(own) !== textDirection(page) && { dir: textDirection(own) }),
 });
 
+/**
+ * Whether search engines have to leave a page out. A page for unknown addresses, or with a file of its own, is none of pages.ts and
+ * goes with the start page. No robots.txt forbids anything: a search engine that may not read a page never sees this mark.
+ */
+function isUnlisted({ pages, indexing }: Structure, page: Page | undefined): boolean {
+  const own = page ? [page] : pages.filter(({ type }) => type === "home");
+  return indexing === "refused" || own.some(({ access }) => access !== "public");
+}
+
 /** The frame of a page. One that has a file of its own, and is not in pages.ts, gets it by its address, and nothing is marked in it. */
 export function frameOf(structure: Structure, at: Place | string, title: string): Frame {
   const place = typeof at === "string" ? null : at;
@@ -115,6 +126,7 @@ export function frameOf(structure: Structure, at: Place | string, title: string)
     locale,
     dir: textDirection(locale),
     title,
+    head: { noindex: isUnlisted(structure, place?.page) },
     header: {
       name,
       home: localePath(locale),

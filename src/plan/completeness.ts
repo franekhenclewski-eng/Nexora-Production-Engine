@@ -283,12 +283,12 @@ function lookAt({ project, site, profile }: ProjectPlan, page: PlannedPage, plan
   if (one.status !== 200) return missing(one.status === null ? "there was no answer" : `answered with status ${one.status}`);
 
   const problems: string[] = [];
-  /** Another heading than in the plan: that part of the site is there all the same. */
-  const headings: string[] = [];
+  /** Another heading than in the plan, or another word to search engines: that part of the site is there all the same. */
+  const others: string[] = [];
   const isAnother = (shown: string | null, expected: string): boolean => comparable(shown ?? "") !== comparable(expected);
   // The title of an entry is that of the entry, and an unknown one is an open point, not another page.
   const heading = page.type === "home" ? project.name : page.type === "entry" ? null : title;
-  if (heading !== null && isAnother(one.heading, heading)) headings.push("its heading is not the title in the plan");
+  if (heading !== null && isAnother(one.heading, heading)) others.push("its heading is not the title in the plan");
   const missingBlocks: string[] = [];
   const missingForms: string[] = [];
   const blocks = own.map((block): Look["blocks"][number] => {
@@ -307,15 +307,17 @@ function lookAt({ project, site, profile }: ProjectPlan, page: PlannedPage, plan
     const ownTitle = block.titles.find((given) => given.locale === locale)?.title ?? null;
     // A page does not repeat its heading above a block of the same title, so the first heading there is one of the content.
     const isLeftOut = ownTitle !== null && [heading, one.heading].some((of) => of !== null && !isAnother(of, ownTitle));
-    if (ownTitle !== null && !isLeftOut && isAnother(shown.heading, ownTitle)) headings.push(`the heading of the block "${block.id}" is not its title in the plan`);
+    if (ownTitle !== null && !isLeftOut && isAnother(shown.heading, ownTitle)) others.push(`the heading of the block "${block.id}" is not its title in the plan`);
     // The two marks of a notice and of a finished block contradict each other, and the worse one counts.
     const isOnlyNotice = block.form !== null && shown.form?.place === "notice" && shown.state === "complete";
     return { block, state: isOnlyNotice ? "not-built" : shown.state };
   });
   if (isLinked && one.linked === false) problems.push("no link leads to it");
   if (one.lang?.toLowerCase() !== locale.toLowerCase()) problems.push("its language is another one");
+  const isUnlisted = page.access !== "public" || profile.indexing === "refused";
+  if (one.noindex !== isUnlisted) others.push(isUnlisted ? "search engines may list it" : "search engines may not list it");
   const isMissing = problems.length > 0;
-  problems.push(...headings);
+  problems.push(...others);
 
   const lacksTitle = [...(["home", "entry"].includes(page.type) ? [] : [title]), ...own.flatMap(({ titles }) => titles.filter((given) => given.locale === locale).map((given) => given.title))].includes(null);
   const state = worst([...blocks.map((block) => block.state), ...(lacksTitle ? (["no-content"] as const) : [])]);

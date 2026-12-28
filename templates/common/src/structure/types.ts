@@ -2,6 +2,8 @@
 export type PageType = "home" | "content" | "collection" | "entry" | "function" | "legal";
 /** Who may open a page: everybody, guests with one password, or people with an account. */
 export type PageAccess = "public" | "guests" | "accounts";
+/** Whether search engines may list the site. */
+export type SiteIndexing = "allowed" | "refused";
 /** "none": it is reached by the name of the site, a list or a control such as the basket. */
 export type NavigationPlace = "primary" | "footer" | "none";
 export type BlockKind =
@@ -79,6 +81,8 @@ export interface Structure {
   runtime: "static" | "server";
   /** A site of one page: its parts are blocks of the start page, and the menu leads to them. */
   onePage: boolean;
+  /** A page that is not public is never for search engines; "refused" is for every page, also the one for unknown addresses. */
+  indexing: SiteIndexing;
   /** In the order of the navigation. */
   pages: readonly Page[];
   /** Blocks that stand on every page. */

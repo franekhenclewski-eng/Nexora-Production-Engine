@@ -5,13 +5,14 @@ import Page, { getStaticPaths } from "../src/pages/[...path].astro";
 import { addressFrom, isMadeOnRequest, partsOf, placesOf } from "../src/structure/addresses.ts";
 import { structure } from "../src/structure/pages.ts";
 import { notFoundView, type View, viewOf } from "../src/structure/view.ts";
-import { checkPage, elements, shown, timeFor } from "./html.ts";
+import { checkPage, checkRobots, elements, shown, timeFor } from "./html.ts";
 
 const container = await AstroContainer.create();
 
 function check(html: string, view: View): void {
   expect(elements(html, "html")).toMatchObject([{ lang: view.locale, dir: view.dir }]);
   expect(elements(html, "title")).toMatchObject([{ text: shown(view.title) }]);
+  checkRobots(html, view);
   checkPage(html, view);
 }
 
@@ -24,7 +25,7 @@ describe("the pages that are built in advance", () => {
     expect(built.length).toBeGreaterThan(0);
   });
 
-  it("show their title, blocks and links, in their language", async () => {
+  it("show their title, blocks and links, in their language, and say whether search engines may list them", async () => {
     for (const { props } of built) check(await container.renderToString(Page, { props, partial: false }), viewOf(structure, props.place));
   }, timeFor(built.length));
 });

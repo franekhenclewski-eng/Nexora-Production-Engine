@@ -63,6 +63,7 @@ function above(pages: readonly Page[], page: Page): Page[] {
 /**
  * Where the links of a page lead, in its language: a page that does not exist there is left out. `place` is null on the page for
  * unknown addresses, where nothing is current and the languages lead to their start pages. An entry has its title in the content.
+ * Of a page that is not public a public one names the title and no more, so the header leaves out the parts of a closed start page.
  */
 export function navigationOf(
   structure: Structure,
@@ -80,11 +81,13 @@ export function navigationOf(
     return [{ href: target.address, label, ...(own ? { current: "page" as const } : way.includes(page) ? { current: "true" as const } : {}) }];
   };
   const start = pages.filter(({ type }) => type === "home");
+  const isInside = place !== null && place.page.access !== "public";
+  const withParts = onePage ? start.filter(({ access }) => access === "public" || isInside) : [];
   const top = pages.filter(({ parent, navigation }) => parent === null && navigation !== "none");
   const children = (id: string): Page[] => pages.filter(({ parent, type }) => parent === id && type !== "entry");
   const under = place ? children(place.page.id) : [];
   return {
-    header: [...(onePage ? start.flatMap((page) => partsOfPage(page, locale)) : []), ...top.filter(({ navigation }) => navigation === "primary").flatMap(entry)].slice(0, MAX_HEADER_ENTRIES),
+    header: [...withParts.flatMap((page) => partsOfPage(page, locale)), ...top.filter(({ navigation }) => navigation === "primary").flatMap(entry)].slice(0, MAX_HEADER_ENTRIES),
     footer: top.flatMap(entry),
     trail: place && way.length > 0 ? [...start, ...way, place.page].flatMap(entry) : [],
     below: (under.length > 0 || !place?.page.parent ? under : children(place.page.parent)).flatMap(entry),

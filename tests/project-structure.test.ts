@@ -23,7 +23,7 @@ const COMMON = join(ROOT, "templates/common/src");
 const TYPES = join(COMMON, "structure/types.ts");
 
 interface Place { page: PlannedPage; locale: string; address: string; entry: string | null }
-type Structure = PlannedSite & { runtime: string; onePage: boolean };
+type Structure = PlannedSite & { runtime: string; onePage: boolean; indexing: string };
 type Links = readonly { href: string }[];
 interface Functions {
   MAX_HEADER_ENTRIES: number;
@@ -50,20 +50,20 @@ const briefs: [string, ProjectBrief][] = [
   }),
   ...DRAFT_BRIEFS.map(({ id, brief }): [string, ProjectBrief] => [id, brief]),
 ];
-const structureOf = ({ site, stack, profile }: ProjectPlan): Structure => ({ ...site, runtime: stack.runtime, onePage: profile.type === "landing-page" });
+const structureOf = ({ site, stack, profile }: ProjectPlan): Structure => ({ ...site, runtime: stack.runtime, onePage: profile.type === "landing-page", indexing: profile.indexing });
 
 describe("the pages of a plan in a project", () => {
   it("have the types of the plan, and its closed lists word for word", () => {
     const folder = mkdtempSync(join(tmpdir(), "structure-"));
     try {
       const file = join(folder, "lists.ts");
-      const lists = ["PageType", "PageAccess", "NavigationPlace", "BlockKind", "FormPurpose", "FieldType"];
+      const lists = ["PageType", "PageAccess", "SiteIndexing", "NavigationPlace", "BlockKind", "FormPurpose", "FieldType"];
       writeFileSync(file, [
         `import type * as Project from ${JSON.stringify(TYPES)};`,
         `import type * as Plan from ${JSON.stringify(join(ROOT, "src/types.ts"))};`,
         "type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;",
         ...lists.map((list) => `export const same${list}: Same<Project.${list}, Plan.${list}> = true;`),
-        "export const data = (site: Plan.PlannedSite, runtime: Plan.SiteRuntime): Project.Structure => ({ ...site, runtime, onePage: false });",
+        "export const data = (site: Plan.PlannedSite, runtime: Plan.SiteRuntime): Project.Structure => ({ ...site, runtime, onePage: false, indexing: 'allowed' });",
         // This one is wrong on purpose: without it a test that compares nothing would pass.
         "export const planted: Same<Project.PageType, Plan.PageAccess> = true;",
       ].join("\n"));

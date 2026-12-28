@@ -2,8 +2,8 @@ import { error } from "@sveltejs/kit";
 import type { PageServerLoad } from "./$types";
 
 /**
- * The pages that the server makes for each request; src/params.ts says which. This protects nothing: a page that is not for
- * everybody has to check that here.
+ * The pages that the server makes for each request, the start page too where the whole site is closed; src/params.ts says which.
+ * This protects nothing: a page that is not for everybody has to check that here.
  */
 export const prerender = false;
 

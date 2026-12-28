@@ -152,10 +152,10 @@ after the closing corrections of Part II (on `main` since d7013cc, #43): nothing
 drafts of new example briefs stand in `tests/draft-briefs.ts`. Since engine 0.3.0 a plan lists the pages of its site with their addresses,
 blocks and forms, the report shows them, and a plan whose pages do not agree with its features is refused.
 Since engine 0.4.0 a plan also says who may see each page (everybody, guests with one password, people with an account) and whether
-search engines may list the site (the planning half of P8): an intranet, a wedding for guests, galleries of clients or a price list for
-dealers get a server, the dependency and the question that belong to them. A generated project does not follow this yet: its pages stand open,
-and the result of the run says so in a warning and in a limitation of high severity. They have no `noindex`, and in Next.js a closed start page
-has no route, until the second half of P8. Nothing protects such pages before P23a and P23b.
+search engines may list the site (P8): an intranet, a wedding for guests, galleries of clients or a price list for
+dealers get a server, the dependency and the question that belong to them. In a generated project such a page has `noindex`, as every page of a site that is not to be
+listed, and the check `pages` holds the site to it; a site can be closed as a whole, start page included, in the three frameworks. Nothing protects such pages before
+P23a and P23b: they stand open, the result of the run says so in a warning and in a limitation of high severity, and its status is never `generated`.
 A project now has these pages in the three frameworks (P6a and P6b), except for the page of a single entry of a list, such as a product or an article, which comes with the entries: the generator writes them as data, one route builds them in advance and, with a server, a
 second one makes the pages that belong to one request. Each page has its title, the header and footer, the choice of the language and a section for
 each of its blocks; an unknown address gets a page in the words of its language. The interface speaks Polish, English and German, and English for every other language.

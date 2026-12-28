@@ -18,13 +18,34 @@ const page = (id: string, blocks: readonly Block[], more: Partial<Page> = {}): P
 const home = page("home", [block("introduction", "text", { titles: ALL.map((locale) => ({ locale, title: null })) })], { type: "home", navigation: "none" });
 const contact = page("contact", [block("contact", "contact"), block("enquiry", "form", { form: "enquiry-form" }), block("introduction", "custom")]);
 const everywhere = [block("languages", "languages", { titles: [] }), block("analytics", "analytics", { titles: [] })];
-const structure: Structure = { runtime: "server", onePage: false, pages: [home, contact], everywhere, forms: [] };
+const structure: Structure = { runtime: "server", onePage: false, indexing: "allowed", pages: [home, contact], everywhere, forms: [] };
 const at = (one: Page, locale: string): PageView => viewOf(structure, placeOf(one, locale) ?? expect.fail(`${one.id} has no place in ${locale}`));
 
 describe("what a page shows", () => {
   it("has its own title and that of the site for the browser, and the name of the site alone on a start page", () => {
     expect([at(home, "pl").title, at(contact, "en").title, at(contact, "uk").title]).toEqual(["Example & Sons", "contact en – Example & Sons", "Title missing (contact) – Example & Sons"]);
     expect([at(home, "en").heading, at(contact, "uk").heading]).toEqual([{ text: "Example & Sons", lang: "en", missing: false }, { text: "Title missing (contact)", lang: "en", missing: true }]);
+  });
+
+  it("tells search engines to leave it out where not everybody may open it or the site is not to be found, and nowhere else", () => {
+    const [guests, account] = [page("guests", [], { access: "guests" }), page("account", [], { access: "accounts" })];
+    const markOf = (one: Page, more: Partial<Structure> = {}) => viewOf({ ...structure, pages: [home, contact, guests, account], ...more }, placeOf(one, "en") ?? expect.fail()).head.noindex;
+    expect([home, contact, guests, account].map((one) => markOf(one))).toEqual([false, false, true, true]);
+    expect([home, contact, guests, account].map((one) => markOf(one, { indexing: "refused" }))).toEqual([true, true, true, true]);
+    // The page for unknown addresses, and one with a file of its own, go with the start page.
+    const unknown = (more: Partial<Structure>) => [notFoundView({ ...structure, ...more }, "/en/nothing/"), notFoundView({ ...structure, ...more }, null), frameOf({ ...structure, ...more }, "/own/", "x")].map(({ head }) => head.noindex);
+    expect(unknown({ pages: [home, guests] })).toEqual([false, false, false]);
+    expect(unknown({ indexing: "refused" })).toEqual([true, true, true]);
+    expect(unknown({ pages: [{ ...home, access: "guests" }] })).toEqual([true, true, true]);
+  });
+
+  it("says on a public page no more of a closed one than its title and address", () => {
+    const secret = page("party", [block("secret-place", "form", { titles: titles("secret title"), form: "secret-form", needs: ["secret-need"] })], { access: "guests" });
+    const pages = [home, contact, secret];
+    for (const view of [viewOf({ ...structure, pages }, placeOf(contact, "en") ?? expect.fail()), notFoundView({ ...structure, pages }, "/en/nothing/")]) {
+      expect(JSON.stringify(view)).toContain("party en");
+      expect(JSON.stringify(view)).not.toContain("secret");
+    }
   });
 
   it("states its language and direction, and those of the words that it borrows", () => {

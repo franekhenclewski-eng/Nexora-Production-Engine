@@ -25,7 +25,7 @@ so it cannot make the list itself. And a check that compares the project's page 
 | `type` | Closed: `home`, `content`, `collection`, `entry`, `function`, `legal` | Layout, indexing |
 | `topic` | Open id such as `about` or `prices`, or `null` | Wording and components of known subjects. The order is the client's; only the contact page stands last in the menu, or seventh where the menu is longer than the header |
 | `parent`, `navigation` | Id of a page or `null`; `primary`, `footer` or `none` | Addresses, breadcrumbs, navigation, reachability |
-| `access` | Closed: `public`, `guests` (one password for all), `accounts` (each person signs in). An entry has that of its list; the sign-in and the legal pages are always `public`. `profile.access` is the strictest of all pages, and `profile.indexing` says whether search engines may list the site: `refused` when the client does not want it or the start page is not public. Without a server no page is anything but `public`. A generated project does not follow these values yet: a server makes such a page for each request and lets everybody in, and the result of the run says so (P8) | Route, protection, indexing |
+| `access` | Closed: `public`, `guests` (one password for all), `accounts` (each person signs in). An entry has that of its list; the sign-in and the legal pages are always `public`. `profile.access` is the strictest of all pages, and `profile.indexing` says whether search engines may list the site: `refused` when the client does not want it or the start page is not public. Without a server no page is anything but `public`. A project tells search engines to leave such pages out (decision 3). Nothing protects them yet: a server makes such a page for each request and lets everybody in, and the result of the run says so (P23a, P23b) | Route, protection, indexing |
 | `sources` | Why the page is there: the site itself, a feature, a capability without a feature, or a legal need, named by the id of its dependency | Completeness |
 | `blocks[]` | Id, closed kind, topic, `titles` (one for each language, or `null`; empty for a kind without a heading, such as an entry or the live chat), capability, sources, form (also of a `checkout`), ids of the dependencies it needs | Sections, functions, state of the integrations, the menu of a one-page site; the id is the mark that the check looks for |
 | `versions[]` | Language, address, title or `null` | Routes, language switch. `null` means that the engine does not know the title: the page shows a marked gap |
@@ -130,14 +130,20 @@ is that feature or capability.
 | | Astro 7.5 | Next.js 16.5 | SvelteKit 3.7 |
 | --- | --- | --- | --- |
 | Built in advance | `[...path].astro`, `prerender = true` | `[[...path]]`, `dynamicParams = false` | `[...path]` with `entries` |
-| For each request | `[...request].astro`, `prerender = false` | `on-request/[...path]`, reached through `rewrites` in `next.config.ts` | `[...path=onRequest]`, `prerender = false`; a matcher tells the two apart |
+| For each request | `[...request].astro`, `prerender = false` | `on-request/[[...path]]`, reached through `rewrites` in `next.config.ts` | `[...path=onRequest]`, `prerender = false`; a matcher tells the two apart |
 | Status of an unknown address on a server | 404 from the second route | 404 from `src/proxy.ts` | 404 from the first route |
 
   Two catch-all routes cannot stand at one place in Next.js, so the second has a folder of its own, and no page may have the address `on-request`.
+  The second route also makes the start page of a site that is closed as a whole. In Next.js its path is optional for that reason, and `/on-request/` itself leads to the page for unknown addresses.
   An unknown address on a server is answered in the language of its prefix. A static host has one 404 page for the whole site, so it says in every language of the site that no page is there and leads to each start page. In Astro and Next.js an
   address with a dot, such as that of a missing file, gets that page on a server, too. In Next.js the status comes from a list of addresses, so a page that somebody adds in a folder of its own has to be named in `src/proxy.ts`. A page of the list is also found where letters of its address are encoded (`/en/%63ontact/`); for a page in a folder of its own Next.js itself answers that with 500. Vercel, Netlify and
   Cloudflare were not tried. In Next.js an unknown address that the router in the browser asks for by itself gets 500; only a broken internal link does
   that, and the check `links` finds those.
+- **Search engines:** a page whose `access` is not `public` has `<meta name="robots" content="noindex">`, and where `profile.indexing` is `refused` every page has it. The page for
+  unknown addresses goes with the start page. No `robots.txt` forbids anything, because a search engine that may not read a page never sees the mark and can still list its address;
+  and there is no sitemap yet (P11), which would name such a page. The mark keeps a page out of the results and nobody out of the page.
+- **What a public page says of a closed one** is its title and address in the navigation, and nothing more. So on a site of one page whose start page is closed, the header of the sign-in, of the
+  legal pages and of the page for unknown addresses leaves out the parts of the start page.
 - **Text of the client is data.** It is written as a JSON string and never becomes code, a path, a class or a style. The one exception is an address
   made by `slugify`, which holds only `a` to `z`, digits and hyphens. Tailwind reads the sources for words that could be a class, so `design.css` leaves out the
   files with words of the client; without that the title "Border 3" made a rule.
@@ -158,7 +164,7 @@ is that feature or capability.
 - The harness gets a ninth check, `pages`. It asks the built and running site for each expected address and language, and looks for the blocks and
   forms of the page by their ids. The expected list is in `nexora.project.json`, written from the plan and not read by the router. The result of the
   harness holds what was found, and the engine compares that with the plan itself (`completenessOf`). The data file is never compared with itself: two titles
-  that changed places, and a page that both files of the project lack, are found only by the engine.
+  that changed places, and a page that both files of the project lack, are found only by the engine. Both also hold each page to its `noindex`: one that has to have it and does not, and one that has it and may not.
 - Each block names in `data-needs` what it does not work without, such as `newsletter-provider`: otherwise nobody could see in the built site that a
   connection was taken out. These are ids of the plan, never a name of the client or a key.
 - **A form without an address:** the page shows a marked notice with the id of the form. The check takes it as the place of the form, with the state
