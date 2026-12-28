@@ -117,7 +117,8 @@ and its blocks. Header, footer, language switch, titles and the page for unknown
   the pages of the site stand by their ids and addresses, with their blocks; `npm run verify` says what does not agree. Two pages with one address stop the build. A page or a title in a
   language that is new also needs that language in `src/site.ts`.
 - **Pages without a link:** a page such as the basket or the search is opened by a control. Until that control is built no link
-  leads to the page, and it opens by its address only. The page of a single entry of a list comes with the entries.
+  leads to the page, and one that is for everybody opens by its address only. The page of a single entry of a list comes with
+  the entries.
 - **Which route shows a page:** `src/pages/[...path].astro` builds every page in advance, and `404.astro` is the page for
   unknown addresses. On a site with a server `[...request].astro` makes the pages for each request that are not the same for
   everybody, such as the result of a payment, and answers every address without a page with the status 404.
@@ -129,8 +130,8 @@ and its blocks. Header, footer, language switch, titles and the page for unknown
   it for each request; a route that you add for such a page has to ask it, too. A public page names only its title. The
   project has no `robots.txt` and no sitemap: a `robots.txt` that forbids a page would keep a search engine from reading
   this mark.
-- **To look at closed pages on your own computer,** set `OPEN_CLOSED_PAGES=only-on-this-computer` in `.env` and start the
-  server again. No other value opens them, and the server says so in its log. **Never set it where others reach the site:**
+- **To look at closed pages on your own computer,** set `OPEN_CLOSED_PAGES=only-on-this-computer` in `.env` and start
+  `npm run dev` or `npm run preview` again. No other value opens them, and the server says so in its log. **Never set it where others reach the site:**
   everybody could read these pages. `npm run verify` sets it itself to look at them, and then asks a second server without it
   whether each one is closed. A site without such pages does not have this variable.
 - **A page with a file of its own** stands in `src/pages/` and gives `Layout` the frame of its address: `frameOf(structure,

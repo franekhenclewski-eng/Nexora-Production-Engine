@@ -27,8 +27,9 @@ it a second time. It also creates folders and runs programs, while the planning 
 - Beside ids and closed values the generator reads the titles of the pages and blocks in `site`. They are meant for visitors and can be the client's
   words, and they are written only as JSON into `src/structure/pages.ts`. Wishes, purpose, goals, audience, brand context and notes stay forbidden; a
   test holds every text of the example briefs to that (`tests/scaffolds.test.ts`).
-- A file that the generator writes and a template also holds is refused. The generator changes four template files and no other: `package.json`,
-  `package-lock.json`, `src/site.ts` and `README.md`.
+- A file that the generator writes and a template also holds is refused. The generator changes these template files and no other: `package.json`,
+  `package-lock.json`, `src/site.ts` and `README.md`, and since P8, in a project with pages that are not for everybody, `src/env.ts` and
+  `.env.example`, which get the name of one variable.
 
 ## Consequences
 + A new framework is its folders and an entry; the pipeline does not change.

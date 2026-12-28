@@ -6929,6 +6929,14 @@
         "test:tests/project-structure.test.ts › is closed until its protection is built, unless the variable for trials has its one value",
         "test:tests/harness-pages.test.ts › finds the page that is shown when the guard is removed",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697486"
+      ],
+      "history": [
+        {
+          "date": "2026-12-28",
+          "from": "false-positive",
+          "to": "reopened",
+          "reason": "Since P8 plans have pages that are not for everybody, so the refutation, that no plan has such a page, no longer holds."
+        }
       ]
     },
     {

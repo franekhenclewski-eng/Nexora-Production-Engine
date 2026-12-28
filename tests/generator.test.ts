@@ -304,7 +304,7 @@ describe("a project that is made", RUNS, () => {
     // The harness of the test finds every part and an entry of each list, so nothing is said of these; the start page lacks a title.
     expect(descriptionsOf(result)).toEqual([
       CONTENT,
-      "No link leads to these pages until the control that opens them is built, and until then they open by their address only: cart, checkout, payment-result, sign-in, account, search",
+      "No link leads to these pages until the control that opens them is built, and until then one that is for everybody opens by its address only: cart, checkout, payment-result, sign-in, account, search",
       "These pages are not for everybody, and they are closed to all until their protection is built: account",
       'The CMS "sanity" is not connected yet',
       'The shop platform "shopify" is not connected yet',

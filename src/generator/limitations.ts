@@ -57,7 +57,7 @@ export function limitationsOf(plan: ProjectPlan, hosting: HostingCheck, complete
     "functions-bespoke": custom.length > 0 ? { description: `Still to be built: ${custom.length} custom feature${custom.length === 1 ? "" : "s"}`, about: custom } : null,
     "entries-missing": withoutEntries.length > 0 ? { description: `The page of a single entry of a list (${withoutEntries.join(", ")}) is not there: such pages come with the entries`, about: withoutEntries } : null,
     "pages-without-link": unlinked.length > 0
-      ? { description: `No link leads to these pages until the control that opens them is built, and until then they open by their address only: ${unlinked.join(", ")}`, about: unlinked }
+      ? { description: `No link leads to these pages until the control that opens them is built, and until then one that is for everybody opens by its address only: ${unlinked.join(", ")}`, about: unlinked }
       : null,
     "pages-closed": restricted.length > 0
       ? { description: `These pages are not for everybody, and they are closed to all until their protection is built: ${restricted.join(", ")}`, about: restricted }

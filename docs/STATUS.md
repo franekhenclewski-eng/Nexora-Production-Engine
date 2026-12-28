@@ -160,7 +160,7 @@ A project now has these pages in the three frameworks (P6a and P6b), except for 
 second one makes the pages that belong to one request. Each page has its title, the header and footer, the choice of the language and a section for
 each of its blocks; an unknown address gets a page in the words of its language. The interface speaks Polish, English and German, and English for every other language.
 No block has content or a function yet, except for the choice of the language: a marked notice stands in the place of each. So no link leads to
-the pages that a control or a payment will open (search, basket, checkout, result of a payment, sign-in, account); they open by their address, and the result of a run names them.
+the pages that a control or a payment will open (search, basket, checkout, result of a payment, sign-in, account); those for everybody open by their address, the account is closed, and the result of a run names them all.
 Each run now compares the built site with its plan (P7). The new check `pages` of a project asks for every page in every language and looks for its blocks,
 forms and connections; the engine holds what it found to the plan itself. A page, a route or a block that is missing gives no project. What is there and still open gives
 `generated-with-warnings`, and the result (version 3) names it: the state of each page, function, connection, file, text and language, and each limitation with its effect,

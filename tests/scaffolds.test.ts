@@ -247,6 +247,22 @@ describe("the files of a project", { timeout: 60_000 }, () => {
 
   // The other tests, and the runs of whole projects, take the files of a runtime as the scaffold gives them; only this table
   // says what they must be. The packages count as well as the configuration, because a template can lose either.
+  it("start the development server for this computer alone: it opens closed pages to whoever reaches it, once a developer asks for that", () => {
+    const scripts = Object.fromEntries(variants.map(([name, scaffold, runtime]) => {
+      const { scripts: { dev } } = JSON.parse(textOf(renderScaffold(scaffold, planFor(scaffold, runtime)).files).get("package.json") ?? "") as { scripts: { dev: string } };
+      return [name, dev];
+    }));
+    // Astro and Vite listen on localhost unless --host says otherwise; Next.js listens on every address of the computer.
+    expect(scripts).toEqual({
+      "astro static": "astro dev",
+      "astro server": "astro dev",
+      "next-js static": "next dev -H 127.0.0.1",
+      "next-js server": "next dev -H 127.0.0.1",
+      "sveltekit static": "vite dev",
+      "sveltekit server": "vite dev",
+    });
+  });
+
   it("are those of the runtime: a server project has its server, a static one has none", () => {
     const madeWith = ([name, scaffold, runtime]: (typeof variants)[number]): [string, string[]] => {
       const text = textOf(renderScaffold(scaffold, planFor(scaffold, runtime)).files);

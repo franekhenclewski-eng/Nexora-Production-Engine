@@ -263,7 +263,7 @@ describe("renderScaffold", () => {
     for (const look of ["calm", "#00a19a"]) expect(files.filter(([, content]) => content.includes(look)).map(([path]) => path)).toEqual([BRAND_FILE]);
   });
 
-  it("NX-AUD-169 refuses a template file with the path of a file that it writes itself, and changes only the four that it may", () => {
+  it("NX-AUD-169 refuses a template file with the path of a file that it writes itself, and changes only those that it may, which the documents name", () => {
     for (const path of [BRAND_FILE, "public/favicon.svg", STRUCTURE_FILE]) {
       const scaffold = testScaffold(mkdtempSync(join(base, "own-file-")), { [path]: "own" });
       expect(() => renderScaffold(scaffold, planOf()), path).toThrow(`has a ${path}, which the generator writes itself`);
@@ -271,8 +271,24 @@ describe("renderScaffold", () => {
     const own = testScaffold(mkdtempSync(join(base, "changed-")), { "src/other.ts": "Example site {{name}}" });
     const asStored = new Map([["_gitignore", ".gitignore"], ["_npmrc", ".npmrc"], ["_eslint.config.js", "eslint.config.js"]]);
     const stored = new Map(own.templates("static").flatMap((folder) => templateFiles(folder).map((path) => [asStored.get(path) ?? path, readFileSync(join(folder, path))])));
-    const files = new Map(renderScaffold(own, planOf({ name: "Studio Nord" })).files.map(({ path, content }) => [path, Buffer.from(content)]));
-    expect([...stored].filter(([path, content]) => files.get(path)?.equals(content) !== true).map(([path]) => path).sort()).toEqual(["README.md", "package-lock.json", "package.json", "src/site.ts"]);
+    const changedBy = (plan: ProjectPlan): string[] => {
+      const files = new Map(renderScaffold(own, plan).files.map(({ path, content }) => [path, Buffer.from(content)]));
+      return [...stored].filter(([path, content]) => files.get(path)?.equals(content) !== true).map(([path]) => path).sort();
+    };
+    expect(changedBy(planOf({ name: "Studio Nord" }))).toEqual(["README.md", "package-lock.json", "package.json", "src/site.ts"]);
+    const withClosedPages = changedBy(planOf({ name: "Studio Nord", features: ["Member login"] }));
+    expect(withClosedPages).toEqual([".env.example", "README.md", "package-lock.json", "package.json", "src/env.ts", "src/site.ts"]);
+    for (const [document, start] of [
+      ["architecture/adr/0005-project-generator.md", "The generator changes "],
+      ["architecture/adr/0009-pages-of-a-generated-project.md", "The only exceptions stand in a closed list with a test"],
+      ["architecture/OVERVIEW.md", "The same few files change in every project"],
+    ] as const) {
+      const text = readFileSync(join(import.meta.dirname, "../docs", document), "utf8");
+      expect(text, document).toContain(start);
+      // To the end of the paragraph or of the point of a list.
+      const passage = text.slice(text.indexOf(start)).split(/\n(?:- |\n)/)[0] ?? "";
+      expect(withClosedPages.filter((path) => !passage.includes(`\`${path}\``)), document).toEqual([]);
+    }
   });
 
   it("finds no file in the template folders of the engine that Git does not track: each would go into every project", () => {

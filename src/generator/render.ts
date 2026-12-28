@@ -84,8 +84,8 @@ export const TRIAL = { variable: "OPEN_CLOSED_PAGES", value: "only-on-this-compu
 
 const TRIAL_EXAMPLE = `
 # Optional. The pages that are not for everybody are closed until their protection is built. To look at them on your own
-# computer, give this the value ${TRIAL.value}; no other one opens them. Never set it at the host of the site:
-# everybody could read these pages then.
+# computer, with \`npm run dev\` or \`npm run preview\`, give this the value ${TRIAL.value}; no other one opens them.
+# Never set it at the host of the site, or for a server that others reach: everybody could read these pages then.
 ${TRIAL.variable}=
 `;
 

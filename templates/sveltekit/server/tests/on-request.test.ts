@@ -44,9 +44,12 @@ it("such a page is closed where it is not for everybody, also where letters of i
   }
 });
 
-it("every such page is shown at its address on the computer of a developer who asks for it, and no cache keeps it", async () => {
-  env[TRIAL.variable] = TRIAL.value;
-  for (const place of requested) {
+it.each([
+  ["without the variable, each one that is for everybody", undefined, requested.filter(({ page }) => page.access === "public")],
+  ["on the computer of a developer who asks for it, every one", TRIAL.value, requested],
+])("such a page is shown at its address, and no cache keeps it: %s", async (_, trial, shown) => {
+  env[TRIAL.variable] = trial;
+  for (const place of shown) {
     for (const spelling of spellings(place.address)) {
       const { view, setHeaders } = await ask(spelling);
       expect(view, spelling).toEqual(viewOf(structure, place));

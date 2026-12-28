@@ -22,10 +22,10 @@ npm registry for its newest version; it has no option to turn that off.
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Development server |
+| `npm run dev` | Development server, for this computer alone |
 | `npm run build` | Builds the site into `.next/`; with `output: "export"` in `next.config.ts`, as plain files into `out/` |
 | `npm run preview` | Serves the last build on this computer and prints its address |
-| `npx next start` | With a server (no `output: "export"` in `next.config.ts`): starts the last build; `PORT` sets its port |
+| `npx next start` | With a server (no `output: "export"` in `next.config.ts`): starts the last build, also for others in your network; `-H 127.0.0.1` keeps it to this computer, and `PORT` sets its port |
 | `npm run verify` | All checks; the result is in `.harness/result.json` |
 | `npm run types`, `npm run lint`, `npm test` | One check on its own |
 | `npm run harness:browser` | Downloads the browser that opens the pages for `npm run verify` |
@@ -112,7 +112,8 @@ and its blocks. Header, footer, language switch, titles and the page for unknown
   the pages of the site stand by their ids and addresses, with their blocks; `npm run verify` says what does not agree. Two pages with one address stop the build. A page or a title in a
   language that is new also needs that language in `src/site.ts`.
 - **Pages without a link:** a page such as the basket or the search is opened by a control. Until that control is built no link
-  leads to the page, and it opens by its address only. The page of a single entry of a list comes with the entries.
+  leads to the page, and one that is for everybody opens by its address only. The page of a single entry of a list comes with
+  the entries.
 - **Which route shows a page:** `src/app/[[...path]]/` builds every page in advance, and `global-not-found.tsx` is the page
   for unknown addresses. On a site with a server `src/app/on-request/` makes the pages for each request that are not the same
   for everybody, such as the result of a payment, and shows the page for every address without one; `next.config.ts` leads
@@ -125,9 +126,9 @@ and its blocks. Header, footer, language switch, titles and the page for unknown
   it for each request; a route that you add for such a page has to ask it, too. A public page names only its title. The
   project has no `robots.txt` and no sitemap: a `robots.txt` that forbids a page would keep a search engine from reading
   this mark.
-- **To look at closed pages on your own computer,** set `OPEN_CLOSED_PAGES=only-on-this-computer` in `.env` and start the
-  server again. No other value opens them, and the server says so in its log. **Never set it where others reach the site:**
-  everybody could read these pages. `npm run verify` sets it itself to look at them, and then asks a second server without it
+- **To look at closed pages on your own computer,** set `OPEN_CLOSED_PAGES=only-on-this-computer` in `.env` and start
+  `npm run dev` or `npm run preview` again. No other value opens them, and the server says so in its log. **Never set it where others reach the site,** as
+  they do with `npx next start`: everybody could read these pages. `npm run verify` sets it itself to look at them, and then asks a second server without it
   whether each one is closed. A site without such pages does not have this variable.
 - **A page with a file of its own** stands in a folder of its own in `src/app/`, with a `layout.tsx` that returns
   `SiteDocument` with the frame of its address: `view={frameOf(structure, "/prices/", "Prices")}`. Its title stands in the same
