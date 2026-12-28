@@ -91,7 +91,8 @@ export function navigationOf(
     // The parts of the start page stand first, but take only the places that the other pages leave: they can be scrolled to as well.
     header: [...parts.slice(0, Math.max(0, MAX_HEADER_ENTRIES - main.length)), ...main].slice(0, MAX_HEADER_ENTRIES),
     footer: top.flatMap(entry),
-    trail: place && way.length > 0 ? [...start, ...way.filter((page) => !start.includes(page)), place.page].flatMap(entry) : [],
+    // Each page once, whatever somebody puts below what; the way begins at the start page, so none leads to it.
+    trail: place && way.length > 0 && !start.includes(place.page) ? [...new Set([...start, ...way, place.page])].flatMap(entry) : [],
     below: beside.some(({ current }) => current !== "page") ? beside : under,
     languages:
       locales.length === 1

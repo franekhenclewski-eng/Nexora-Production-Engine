@@ -7126,13 +7126,13 @@
       ],
       "firstSeenAt": "2026-12-28",
       "lastSeenAt": "2026-12-28",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "A page whose own pages do not exist in the language now leads to the pages beside it. The page stands in that list itself, marked as the current one, as decided in ADR-0009: the list is then the same on each of these pages. Where the page would be the only entry, there is no list.",
       "evidence": [
         "test:tests/project-structure.test.ts › lead to the pages beside one whose own pages its language does not have, and never to that one alone",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5073211555"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0243",
@@ -7155,13 +7155,13 @@
       ],
       "firstSeenAt": "2026-12-28",
       "lastSeenAt": "2026-12-28",
-      "rootCauseCategory": "reliability",
-      "severityLevel": "medium",
       "resolution": "No caller changes a brief after it was read, but nothing forbids it. The language is kept with what the brief said then, and read again when that has changed.",
       "evidence": [
         "test:tests/site-languages.test.ts › reads a brief again that was changed since",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5073211572"
-      ]
+      ],
+      "rootCauseCategory": "reliability",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0244",
@@ -7184,12 +7184,42 @@
       ],
       "firstSeenAt": "2026-12-28",
       "lastSeenAt": "2026-12-28",
-      "rootCauseCategory": "documentation",
-      "severityLevel": "low",
       "resolution": "The order is meant: the parts of the start page stand first and take only the places that the other pages leave; the footer names every page. The comment says both now, and the test asks for the order as well.",
       "evidence": [
         "test:tests/project-structure.test.ts › stand in the header of a site of one page before the parts of the start page that find no place there",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5073211586"
+      ],
+      "rootCauseCategory": "documentation",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0245",
+      "title": "A home page that also has a parent appears twice in the breadcrumb trail",
+      "aliases": [],
+      "graphifyKeys": [
+        "8018f0e9cffde083ef953537c79fb42ef0f04cb2d7fb9e57dfddb08b1dc64230"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5073646190"
+      ],
+      "file": "templates/common/src/structure/navigation.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "1028328058c6387ce8817bf60aabf3cae0a3017e3f6f7b2b576a8c8ee73a7211"
+      ],
+      "firstSeenAt": "2026-12-28",
+      "lastSeenAt": "2026-12-28",
+      "notes": "Possible duplicate of GF-0241 (title similarity 0.64): verify before merging.",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "No plan puts the start page below another page, but whoever changes the pages of a project may. No way leads to the start page now, and each page stands once in it, whatever lies below what: the test tries the pages of a site in every order of three.",
+      "evidence": [
+        "test:tests/project-structure.test.ts › stand once in each list of links, whatever somebody puts below what",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5073646190"
       ]
     }
   ]

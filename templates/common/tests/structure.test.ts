@@ -126,6 +126,8 @@ describe("the navigation", () => {
   it("names the start page once where a page lies below it", () => {
     const below = page("team", { parent: home.id });
     expect(hrefs(navigationOf(structureOf([home, below]), placeIn(below, "pl"), "pl").trail)).toEqual(["/", "/team/"]);
+    const start = page("home", { type: "home", navigation: "none", parent: "team" }, ALL, "");
+    expect(navigationOf(structureOf([start, page("team")]), placeIn(start, "pl"), "pl").trail).toEqual([]);
   });
 
   it("ends where the pages above a page lead round in a circle", () => {

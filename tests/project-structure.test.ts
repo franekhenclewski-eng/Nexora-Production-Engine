@@ -136,6 +136,31 @@ describe("the pages of a plan in a project", () => {
     expect(navigationOf({ ...structure, pages }, place, "en").trail.map(({ href }) => href)).toEqual(["/", "/team/"]);
   });
 
+  it("stand once in each list of links, whatever somebody puts below what", async () => {
+    const plan = buildPlan({ project: { name: "Fabrikam", purpose: "Company website", type: "marketing-site", locales: ["en"] }, goals: { primaryOutcome: "More enquiries" }, audience: { primary: "Clients" }, features: ["Team", "Blog", "About us"] });
+    const { placesOf, navigationOf } = await functionsFor(["en"]);
+    const structure = structureOf(plan);
+    const ids = structure.pages.map(({ id }) => id);
+    const twice: string[] = [];
+    for (const onePage of [false, true]) {
+      for (const [one, two] of ids.flatMap((id) => ids.map((other) => [id, other] as const))) {
+        for (const above of ids) {
+          // One page below another one, and that one below a third: the start page, a circle and a page below itself among them.
+          const pages = structure.pages.map((page) => ({ ...page, parent: page.id === one ? two : page.id === two ? above : page.parent }));
+          for (const place of placesOf({ ...structure, onePage, pages })) {
+            const { header, footer, trail, below } = navigationOf({ ...structure, onePage, pages }, place, "en");
+            for (const links of [header, footer, trail, below]) {
+              const hrefs = links.map(({ href }) => href);
+              if (new Set(hrefs).size < hrefs.length) twice.push(`${place.address} with ${one} below ${two} below ${above}: ${hrefs.join(" ")}`);
+            }
+            if (place.address === "/" && trail.length > 0) twice.push(`a way to the start page with ${one} below ${two} below ${above}`);
+          }
+        }
+      }
+    }
+    expect(twice).toEqual([]);
+  });
+
   it("lead to the pages beside one whose own pages its language does not have, and never to that one alone", async () => {
     const plan = buildPlan({ project: { name: "Fabrikam", purpose: "Company website", type: "marketing-site", locales: ["en", "pl"] }, goals: { primaryOutcome: "More enquiries" }, audience: { primary: "Clients" }, features: ["Team", "Blog", "Careers", "About us"] });
     const { placesOf, navigationOf } = await functionsFor(["en", "pl"]);
