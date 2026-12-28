@@ -110,4 +110,27 @@ describe("the pages of a plan in a project", () => {
       expect(plan.profile.locales.every((locale) => reached.has(localePath(locale)))).toBe(true);
     }
   });
+
+  it("stand in the header of a site of one page before the parts of the start page that find no place there", async () => {
+    const wishes = ["About us", "Pricing", "Photo gallery", "Testimonials", "Team", "FAQ", "Opening hours", "Contact form", "Blog"];
+    const plan = buildPlan({ project: { name: "Fabrikam", purpose: "Company website", type: "landing-page", locales: ["en"] }, goals: { primaryOutcome: "More enquiries" }, audience: { primary: "Clients" }, features: wishes });
+    const { placesOf, navigationOf } = await functionsFor(["en"]);
+    const structure = structureOf(plan);
+    const [start] = placesOf(structure);
+    if (!start) throw new Error("no start page");
+    expect(start.page.blocks.length).toBeGreaterThan(MAX_HEADER_ENTRIES);
+    const header = navigationOf(structure, start, "en").header.map(({ href }) => href);
+    expect(header).toHaveLength(MAX_HEADER_ENTRIES);
+    expect(header.filter((href) => !href.includes("#"))).toEqual(["/blog/"]);
+  });
+
+  it("name the start page once above a page that somebody puts below it", async () => {
+    const plan = buildPlan({ project: { name: "Fabrikam", purpose: "Company website", type: "marketing-site", locales: ["en"] }, goals: { primaryOutcome: "More enquiries" }, audience: { primary: "Clients" }, features: ["Team"] });
+    const { placesOf, navigationOf } = await functionsFor(["en"]);
+    const structure = structureOf(plan);
+    const pages = structure.pages.map((page) => (page.id === "team" ? { ...page, parent: "home" } : page));
+    const place = placesOf({ ...structure, pages }).find(({ page }) => page.id === "team");
+    if (!place) throw new Error("no page of the team");
+    expect(navigationOf({ ...structure, pages }, place, "en").trail.map(({ href }) => href)).toEqual(["/", "/team/"]);
+  });
 });

@@ -78,13 +78,16 @@ export function navigationOf(
     return [{ href: target.address, label, ...(own ? { current: "page" as const } : way.includes(page) ? { current: "true" as const } : {}) }];
   };
   const start = pages.filter(({ type }) => type === "home");
+  const parts = onePage ? start.flatMap((page) => partsOfPage(page, locale)) : [];
   const top = pages.filter(({ parent, navigation }) => parent === null && navigation !== "none");
+  const main = top.filter(({ navigation }) => navigation === "primary").flatMap(entry);
   const children = (id: string): Page[] => pages.filter(({ parent, type }) => parent === id && type !== "entry");
   const under = place ? children(place.page.id) : [];
   return {
-    header: [...(onePage ? start.flatMap((page) => partsOfPage(page, locale)) : []), ...top.filter(({ navigation }) => navigation === "primary").flatMap(entry)].slice(0, MAX_HEADER_ENTRIES),
+    // A part of the start page can be scrolled to as well, so the other pages have their places first.
+    header: [...parts.slice(0, Math.max(0, MAX_HEADER_ENTRIES - main.length)), ...main].slice(0, MAX_HEADER_ENTRIES),
     footer: top.flatMap(entry),
-    trail: place && way.length > 0 ? [...start, ...way, place.page].flatMap(entry) : [],
+    trail: place && way.length > 0 ? [...start, ...way.filter((page) => !start.includes(page)), place.page].flatMap(entry) : [],
     below: (under.length > 0 || !place?.page.parent ? under : children(place.page.parent)).flatMap(entry),
     languages:
       locales.length === 1

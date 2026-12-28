@@ -6893,12 +6893,216 @@
       ],
       "firstSeenAt": "2026-12-28",
       "lastSeenAt": "2026-12-28",
-      "rootCauseCategory": "test-infrastructure",
-      "severityLevel": "medium",
       "resolution": "The time of one run was held against two seconds. The test now takes the best of three runs in turns with twenty ordinary refusals and holds one against the other, as the tests beside it do. On the old rules the row of spaces takes about eleven seconds and fails it.",
       "evidence": [
         "test:tests/planning-time.test.ts › a refusal with a long row of spaces behind the word that gives it up is read at once",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/45#discussion_r5069465085"
+      ],
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0235",
+      "title": "Private pages render for visitors without checking access",
+      "aliases": [],
+      "graphifyKeys": [
+        "21e152d924cc9ec0a8be926ed803d2d2a5e4c6958792bf2feda02ead513b2e0a"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697486"
+      ],
+      "file": "templates/astro/server/src/pages/[...request].astro",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p1",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "c907e66df7da17d9424628ae209cc22b85ec539c88ab059988c82773d10e0a77"
+      ],
+      "firstSeenAt": "2026-12-28",
+      "lastSeenAt": "2026-12-28",
+      "rootCauseCategory": "security",
+      "severityLevel": "high",
+      "resolution": "No plan of this version has such a page: the planner gives every page the access `public`, and verifyPlan, which the generator asks before it makes a project, refuses a plan whose pages are not those that the engine plans. The route is the place where the protection will stand, and says that it protects nothing itself. Restricted pages come with P8 and their protection with P23a (PART-III.md); whatever makes a page restricted before that has to be looked at again there. Graphify's gate for this review (review_status for PR #46 at c907e66): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/site.test.ts › an access of 'public' everywhere, as no rule for restricted sites exists yet",
+        "doc:docs/architecture/adr/0009-pages-of-a-generated-project.md › without a session it has to be refused",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697486"
+      ]
+    },
+    {
+      "id": "GF-0236",
+      "title": "Brief's preferred stack no longer counts toward its language detection",
+      "aliases": [],
+      "graphifyKeys": [
+        "78a0c96777c88fa3a65fb755f8dd2cb0ae19376132b3b84ca27ddaa49e9ed1b2"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697499"
+      ],
+      "file": "src/analysis/locale.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "c907e66df7da17d9424628ae209cc22b85ec539c88ab059988c82773d10e0a77"
+      ],
+      "firstSeenAt": "2026-12-28",
+      "lastSeenAt": "2026-12-28",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "The rewrite of the language detection had left the field out. It is read again beside the other constraints. Names of products say nothing about a language, a sentence about them does.",
+      "evidence": [
+        "test:tests/site-languages.test.ts › reads what is said about the technology as well",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697499"
+      ]
+    },
+    {
+      "id": "GF-0237",
+      "title": "English words ending in `-tow`, such as `bestow` or `undertow`, count as Polish evidence",
+      "aliases": [],
+      "graphifyKeys": [
+        "7dec16059b2af7c453f415bb5534eb0fa2b898ae09437d055152b0ceda7bb8b7"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697540"
+      ],
+      "file": "src/knowledge/language-signs.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "c907e66df7da17d9424628ae209cc22b85ec539c88ab059988c82773d10e0a77"
+      ],
+      "firstSeenAt": "2026-12-28",
+      "lastSeenAt": "2026-12-28",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "These words stand in the table of English words, which is asked before the endings. The ending stays, because it carries Polish texts typed without marks (\"klientow\").",
+      "evidence": [
+        "test:tests/site-languages.test.ts › takes neither the pronoun I, a brand nor a loan word for a sign",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697540"
+      ]
+    },
+    {
+      "id": "GF-0238",
+      "title": "A page named by several wishes gets the union of their languages, not the languages every wish allows",
+      "aliases": [],
+      "graphifyKeys": [
+        "2dd9bcb6dd918e54e7d656ac55c4ec9886243d6647f19c71db805dcd670f4fd7"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697545"
+      ],
+      "file": "src/analysis/page-languages.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "c907e66df7da17d9424628ae209cc22b85ec539c88ab059988c82773d10e0a77"
+      ],
+      "firstSeenAt": "2026-12-28",
+      "lastSeenAt": "2026-12-28",
+      "rootCauseCategory": "documentation",
+      "severityLevel": "medium",
+      "resolution": "The rule was right and its comment was not: \"Careers only in Polish\" beside \"Careers only in German\" wants the page in both languages, and what all the limits share would be none. The comment says so now, and a test holds the rule.",
+      "evidence": [
+        "test:tests/site-languages.test.ts › has all of them together where each wish behind a page names another one",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697545"
+      ]
+    },
+    {
+      "id": "GF-0239",
+      "title": "Built languages block is shown with a \"not built\" notice on single-language sites",
+      "aliases": [],
+      "graphifyKeys": [
+        "242b9a6f935b7276dee8eeba8fd6f5ff45ccc1d1efa450e32ecaa37e9bf295a4"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697555"
+      ],
+      "file": "templates/common/src/structure/view.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "c907e66df7da17d9424628ae209cc22b85ec539c88ab059988c82773d10e0a77"
+      ],
+      "firstSeenAt": "2026-12-28",
+      "lastSeenAt": "2026-12-28",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "The block is drawn by the frame, as the choice of the language, wherever the site has several. It stays among the blocks only where the site has one language although a choice was planned, and there nothing of it is built: the notice is meant, and a test of each project asks for it. Graphify's gate for this review (review_status for PR #46 at c907e66): advisory, blocking_count 0.",
+      "evidence": [
+        "doc:templates/common/tests/view.test.ts › shows a notice where the choice of the language was planned",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697555"
+      ]
+    },
+    {
+      "id": "GF-0240",
+      "title": "On one-page sites, section anchors fill the header and push out the primary navigation links",
+      "aliases": [],
+      "graphifyKeys": [
+        "d748d8e86ae66edac48ad82802acc4a23241586f32f09b056366dbeb0665f06a"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697565"
+      ],
+      "file": "templates/common/src/structure/navigation.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "c907e66df7da17d9424628ae209cc22b85ec539c88ab059988c82773d10e0a77"
+      ],
+      "firstSeenAt": "2026-12-28",
+      "lastSeenAt": "2026-12-28",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "The other pages have their places in the header first, and the parts of the start page take those that are left: they can be scrolled to as well.",
+      "evidence": [
+        "test:tests/project-structure.test.ts › stand in the header of a site of one page before the parts of the start page that find no place there",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697565"
+      ]
+    },
+    {
+      "id": "GF-0241",
+      "title": "Home page appears twice in the breadcrumb trail when it is also an ancestor of the current page",
+      "aliases": [],
+      "graphifyKeys": [
+        "4ee232cc31a812dfc9e33edc0bd0dd053c396fecb8b73a5f04a1936b358d4e7b"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697585"
+      ],
+      "file": "templates/common/src/structure/navigation.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p3",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "c907e66df7da17d9424628ae209cc22b85ec539c88ab059988c82773d10e0a77"
+      ],
+      "firstSeenAt": "2026-12-28",
+      "lastSeenAt": "2026-12-28",
+      "rootCauseCategory": "functional",
+      "severityLevel": "low",
+      "resolution": "The plan never puts a page below the start page, but whoever changes the pages of a project may. The start page is named once now.",
+      "evidence": [
+        "test:tests/project-structure.test.ts › name the start page once above a page that somebody puts below it",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/46#discussion_r5072697585"
       ]
     }
   ]
