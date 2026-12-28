@@ -5,7 +5,7 @@
 import { containsTerm, normalizeText, removeTerms } from "../../knowledge/text.js";
 import { CAPABILITIES } from "../../types.js";
 import type { Capability } from "../../types.js";
-import { besidePeople, FURTHER_LANGUAGES, MULTILINGUAL_PEOPLE, namesSiteOfPeople, offersTranslation, POLISH_AND_OTHER_VERSION } from "../languages.js";
+import { besidePeople, FURTHER_LANGUAGES, givesSiteLanguages, MULTILINGUAL_PEOPLE, namesSiteOfPeople, offersTranslation, POLISH_AND_OTHER_VERSION } from "../languages.js";
 import {
   BOOKING_SIGN_UP_CONTEXT,
   booksImperatively,
@@ -343,7 +343,7 @@ export function matchCapabilities(feature: string, pricesBeside = false): Capabi
     matched.has("multilingual") &&
     feature.search(MULTILINGUAL_PEOPLE) >= 0 &&
     !namesSiteOfPeople(feature) &&
-    !besidePeople(feature).some((clause) => FURTHER_LANGUAGES.test(clause) || containsTerm(clause, CAPABILITY_KEYWORDS.multilingual))
+    !besidePeople(feature).some((clause) => FURTHER_LANGUAGES.test(clause) || givesSiteLanguages(clause) || containsTerm(clause, CAPABILITY_KEYWORDS.multilingual))
   ) {
     matched.delete("multilingual");
   }

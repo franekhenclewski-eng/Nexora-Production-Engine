@@ -6,7 +6,7 @@
 
   const { caption, shape = "wide", image, eager, missing, children, ...rest }: Native<"figure", FigureProps> = $props();
   const picture = $derived(image && pictureAttributes(image, eager));
-  const note = $derived(missing && !image && missingPicture(missing));
+  const note = $derived(missingPicture({ image, missing, caption }, Boolean(children)));
 </script>
 
 <figure {...rest} class={figure.root}>

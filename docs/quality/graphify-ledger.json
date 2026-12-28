@@ -6655,14 +6655,14 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "The result is wanted: a quote that is ordered in any clause keeps its form, also after a purchase (\"Kup części online. Zamów wycenę montażu\" needs the shop and the form). The function has one caller, which adds the contact form to a shop that was already found and takes nothing away, and it asks ordersQuote beside it. Only the comment promised the first item of the whole text; it now says what is read. Graphify's gate for this review (review_status for PR #44 at 22943cf): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/regressions-classification.test.ts › Kup części online. Zamów wycenę montażu -> contact-form+e-commerce+payments",
         "test:tests/regressions-classification.test.ts › Buy parts online. Order a quote -> contact-form+e-commerce+payments",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/44#discussion_r5068449776"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0227",
@@ -6685,15 +6685,15 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "Correct, and not only for this word: a comparison of all stems with a Polish and an English dictionary, and trials with the wording of many trades, found more of them (\"Błogi relaks\" was a blog, \"Checkout time\" a shop, \"Zbiórka harcerska\" payments). ORDINARY_USES, the table that already kept the ordinary words apart from the names of products, now also names the other words and phrases of a stem, so every rule that uses the keyword reads them the same way.",
       "evidence": [
         "test:tests/every-industry-features.test.ts › Drużyna koszykówki is no e-commerce",
         "test:tests/every-industry-features.test.ts › Treningi koszykarskie dla dzieci is no e-commerce",
         "test:tests/every-industry-features.test.ts › Dodawanie do koszyka stays e-commerce",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/44#discussion_r5068449786"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0228",
@@ -6716,13 +6716,44 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "low",
       "resolution": "No caller reads the order or counts the indexes: selling.ts takes the smallest one, the distance between any two, or whether there is one, and booking.ts asks whether any one or the index 0 is among them. A sort would change no result. The comment of the function now says that the indexes are not in the order of the text and may repeat. Graphify's gate for this review (review_status for PR #44 at 22943cf): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/regressions-classification.test.ts › Kup online lub zamów wycenę -> contact-form+e-commerce+payments",
         "doc:src/analysis/features/words.ts › so not in the order of the text, and an index may stand twice",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/44#discussion_r5068449791"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0229",
+      "title": "\"contact sports\" is excluded only at the end of the text, so \"contact sports today\" still matches",
+      "aliases": [],
+      "graphifyKeys": [
+        "29967cdc9cb2e0f06540f1dca17e09b6a9901981d2ff2ce9687958e5aa9bc4fa"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/44#discussion_r5068608217"
+      ],
+      "file": "src/knowledge/text.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "ea16460ccc4526b2cdb6d683024290978f7b1e867f5c6fc027fe105830c517f3"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "The pattern named only some words that may follow the sport. It now also names a lesson, a tournament, a competition, photos, \"today\" and those whom the sport is for. It stays a list on purpose and does not take every following word, because \"Contact sports department\" or \"Contact sports club\" asks whom to reach, and a lost contact form is seen by nobody (the principle above ORDINARY_USES).",
+      "evidence": [
+        "test:tests/every-industry-features.test.ts › Contact sports today is no contact-form",
+        "test:tests/every-industry-features.test.ts › Contact sports for kids is no contact-form",
+        "test:tests/every-industry-features.test.ts › Contact sports department stays contact-form",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/44#discussion_r5068608217"
       ]
     }
   ]

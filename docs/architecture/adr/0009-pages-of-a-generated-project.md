@@ -39,10 +39,33 @@ so it cannot make the list itself. And a check that compares the project's page 
   block. A wording that names something of its own is another one ("Contact form for dealers", "Table booking in the restaurant"). A payment stands
   where its thing is paid for: at the checkout of the shop, at the booking, at the donations, or on a page of its own for what is sold without a
   shop. A map that does not show the way to the client has a page of its own. A wish about the whole site ("Responsive design", a password for
-  everybody) is a block of `everywhere`. A refused page is not in the list, and the question does not offer it again.
+  everybody, "No animations") is a block of `everywhere`. Names of one subject are one block, in one language or in two ("O nas", "About us").
+  A wish that says what stands on the start page ("Homepage with contact form", "Reviews on the home page") belongs to that page. Of the things that
+  a comma, "and" or "or" parts, each known subject, the contact form, a map, a gallery, downloads and a newsletter are blocks there, and so is a bespoke
+  function where none that the catalogue delivers stands in the same wish. What "and" adds to an unknown thing with a complement stays with it ("Logos
+  of clients and partners"). A function with pages of its own, such as a shop, a booking or a blog, keeps them. What the plan
+  then has neither a block nor a page for stands in a question in the client's words (`start-page-parts`): an unknown thing ("Logos of clients"), a
+  bespoke function beside a planned one ("calculator and latest news"), a shop beside a payment ("shop and donation button"), or a thing that a
+  colon, a dash, "with", "above" and the like join to a planned one ("news with a calculator"). Behind any other word a known page or function is
+  noticed too, and the question quotes the whole part ("news under our team"), which is then no title. Not asked about are a name that belongs to the
+  thing ("team photo gallery", "gallery of our projects"), pictures and films beside a planned thing, and an unknown thing behind a word that no rule
+  knows ("news linking to our archive"). The question is important when it names a function. Two galleries for different things keep the client's words as their names also
+  where one stands on the start page and one on a page of its own.
+  Two pages can show one form: "Homepage with contact form" beside "Contact" is one form in two places.
+- **Refusals:** a refused page is not in the list, and the question does not offer it again. A refusal that the Polish
+  and English rules know is never a title, and neither is a sentence of what is not wanted: "We don't want the contact form to be spammed" belongs to
+  the usual form, else to the forms that the other wishes name, and only without any it is a wish for the usual one. Where a later clause asks for a
+  function ("We don't want phone calls, we want a complaint form"), it is one of its own. "We don't want a complicated shop" refuses no shop and is asked about, with an open title. What stands in place of the
+  refused thing is planned where it names a known page, a function, or pictures and films ("No FAQ, only a phone number" gives the contact page,
+  "Prices instead of a contact form" the prices); otherwise a question repeats the wish ("No online payments, cash only", "No app, only by phone").
+  What is wanted beside a refusal keeps its page ("Offer, no FAQ"). A refusal for one page ("No prices on the services page") leaves the others alone. Where the contact page is
+  refused and no contact form is wanted, opening hours, the address and the map stand on the start page. "Contact without a form" gives the contact
+  page without one. A wording that only sounds like a refusal ("No win no fee", "Meals without meat", "Menu, no gluten") keeps the client's words.
 - **Titles:** the client's own name of a known subject is the title ("Projects", not "Our work") where it is in the language of the page and all wishes
-  agree on it; the other languages take the known name. Each wish is read for its language by its own words. Where that is not sure, the title stays
-  `null`, because an open title is seen and a wrong one is not.
+  agree on it; the other languages take the known name. "Our projects" keeps its "our", "Strona O nas" is called "O nas", "O nas / About us"
+  gives each language its side, and a title begins with a capital letter unless the name itself does not ("eBike rental"). Each wish is read for its language by its own words. Where that is not sure, the title stays
+  `null`, because an open title is seen and a wrong one is not. So it does where a wish has the thing in another form than its name ("Strona
+  główna z przyciskiem wpłaty") and the table of such forms does not know the word; the address then comes from the client's words as they stand.
 - **Languages:** a page has every language of the site, unless the brief says that it exists only in some. Then it has fewer `versions`, and a
   question names the page. The start page and the legal pages always have all. The language switch and `hreflang` leave out what does not exist.
   Such a wish names the language beside the page ("Careers, only in Polish", "Kariera (tylko po polsku)") or refuses its translation ("Blog without
@@ -77,7 +100,7 @@ so it cannot make the list itself. And a check that compares the project's page 
   version and the advice to plan again, and not with a missing field.
 - **In the plan it is checked** that each wanted feature and capability is delivered and no refused one is; that ids and addresses are unique and none
   is reserved; that each page has the languages it must have; that there is one start page; that parents, forms and needs exist; and that no page is
-  left without a way to it.
+  left without a way to it: only the functions that a control on other pages leads to, such as the basket or the sign-in, may stand in no menu.
 
 ### 2. No page is guessed
 A usual page that the plan does not have is offered in one question and is not in the list. The question is optional, and important when the plan has

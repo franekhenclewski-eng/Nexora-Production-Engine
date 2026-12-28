@@ -1302,7 +1302,7 @@ export function analyzeGaps(
   const ofSite = features.filter((feature) => pageWish(feature) === undefined);
   if (secondLanguageOpen) {
     const spoken = languagesOfAudience(brief, profile.locales);
-    const why = [...(spoken.length === 0 ? [] : [`The audience is where people speak ${nameLanguages(spoken)}`]), ...languagesAside(brief, features, ofSite, profile.locales)];
+    const why = [...(spoken.length === 0 ? [] : [`The audience is where people speak ${nameLanguages(spoken)}`]), ...languagesAside(brief, features, ofSite, profile.locales), ...languagesGuessed(brief, features, profile.locales)];
     gaps.push({
       id: "locales",
       field: "project.locales",

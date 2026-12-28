@@ -126,10 +126,16 @@ that the page does not jump while it loads:
 ```
 
 One that only decorates says so with `decorative: true` instead of `alt`. The types refuse one that has neither, and the
-build, or a page that a server writes, stops at an empty address or text and at a missing size. The first large picture of a
-page gets `eager`; every other one loads when the visitor comes near. Where a picture is not there yet,
-`missing={{ id: "oven", text: "Picture of the oven" }}` keeps its place with a box that nobody takes for a picture. It
-stands in place of a picture between the tags of the `Figure`, too, so take it out when that one is there.
+build, or a page that a server writes, stops at an empty address or text, at a missing size and at a `Figure` that was
+given nothing. The first large picture of a page gets `eager`; every other one loads when the visitor comes near. Where
+a picture is not there yet, `missing={{ id: "oven", text: "Picture of the oven" }}` keeps its place with a box that
+nobody takes for a picture. It stands in place of a picture between the tags of the `Figure`, too, so take it out when
+that one is there.
+
+Svelte cannot say whether what stands between the tags will show anything: `<Figure>{#if photo}<img … />{/if}</Figure>` is
+an empty box without a `photo`, and nothing stops it. For a picture that may not be there, write
+`<Figure image={photo ?? undefined} missing={{ … }} />`: it shows the picture when there is one, and the box with its text
+when there is none.
 
 `npm run verify` draws every component in every look into `.harness/catalogue/`, one picture for each language and width,
 such as `en-360.png`, and `en-360-open.png` with the menu and every closed answer open. The pictures are for people, for example a

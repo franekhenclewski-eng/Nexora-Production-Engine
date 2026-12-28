@@ -22,7 +22,7 @@ export const PERSONAL_DATA_CAPABILITIES: readonly Capability[] = [
 /** Words of a function in which visitors hand something in: a form under any name. */
 const COLLECTING_TERMS = [
   ...["submit*", "submission*", "send", "sending", "upload*", "apply", "applying", "application form*", "intake form*"],
-  ...["sign up*", "signup*", "signing", "sign the", "sign a", "enrol*", "registration*", "register for", "rsvp*"],
+  ...["sign up*", "signup*", "signing", "sign the", "sign a", "enrol*", "registration*", "register for", "register a", "rsvp*"],
   ...["order", "ordering", "request", "requesting", "waiting list*", "waitlist*", "call back", "callback*", "leave a message"],
   ...["condolence*", "petition*", "guest book*", "guestbook*", "survey*", "questionnaire*"],
   // Not a bare "cv": an artist shows one.

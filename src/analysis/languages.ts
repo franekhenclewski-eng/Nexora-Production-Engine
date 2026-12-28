@@ -1,7 +1,8 @@
 /**
- * Language names and the plain statements of a site's language. A leaf module: it imports nothing. All texts are
- * normalized (see normalizeText).
+ * Language names and the plain statements of a site's language. It imports nothing but the reading of text. All
+ * texts are normalized (see normalizeText) where nothing else is said.
  */
+import { normalizeText } from "../knowledge/text.js";
 
 /** Language names (EN + PL, normalized stems) mapped to their BCP 47 tag. */
 export const LANGUAGE_NAMES: ReadonlyArray<readonly [string, readonly string[]]> = [
@@ -173,13 +174,19 @@ export const COUNTRY_CODES: Readonly<Record<string, string>> = { ua: "uk", cz: "
 /** Between two codes, in a text whose runs of white space are single spaces. */
 const CODE_SEPARATOR = / ?[/,;|+&] ?(?:(?:and|i|oraz) )?| (?:and|i|oraz) /;
 
+/** Clauses before and behind the rest that begin with a refusal. */
+const REFUSED_CLAUSE = "(?:(?:and|but|i|ale|lecz|a) )?(?:no|not|without|bez|brak|nie|we (?:do not|don['’]?t) (?:want|need)) [^,;()]*";
+const REFUSED_BEFORE = new RegExp(`^(?:${REFUSED_CLAUSE}[,;] ?)+`, "iu");
+const REFUSED_BEHIND = new RegExp(`(?:(?: ?[,;(] ?| [-–—] | (?=(?:and|i) (?:no|bez) ))${REFUSED_CLAUSE}\\)?)+$`, "iu");
+const besideRefusals = (source: string): string => source.replace(/\s+/g, " ").trim().replace(REFUSED_BEFORE, "").replace(REFUSED_BEHIND, "");
+
 /**
  * The languages of a feature that is nothing but a list of at least two language codes ("PL / EN / DE", "Languages:
  * EN, DE"), in its order; undefined for anything else. Without a heading the codes must be capitals, and "UK", "UA" or
- * "CZ" next to no "EN" may be the country.
+ * "CZ" next to no "EN" may be the country. What the wish refuses beside them ("PL/EN, bez sklepu") is left out.
  */
 export function languageCodes(source: string): string[] | undefined {
-  const text = source.replace(/\s+/g, " ").trim().replace(/[.!]$/, "").replace(/^\((.*)\)$/, "$1");
+  const text = besideRefusals(source).replace(/[.!]$/, "").replace(/^\((.*)\)$/, "$1");
   const list = text.replace(CODES_HEADING, "");
   const headed = list !== text;
   const codes = (headed ? list.replace(/\)$/, "") : list).split(CODE_SEPARATOR);
@@ -197,7 +204,7 @@ export function languageCodes(source: string): string[] | undefined {
 const ONE_VERSION = /^(?:(?:oraz|also|plus|dodatkow[aoy]|dodatkowa) )?(?:(?:[Ww]ersj[aei]|[Vv]ersion)(?: (?:j[eę]zykow[ae]|strony|witryny|serwisu))?(?: ?[:(–—-])? ?(?<after>[A-Z]{2})\)?|(?<before>[A-Z]{2})[ -](?:[Vv]ersion|[Ww]ersja))[.!]?$/;
 /** The language of such a wish; undefined for anything else, and for "Wersja PL", which a Polish text says of its own language. */
 export function versionCode(source: string): string | undefined {
-  const found = ONE_VERSION.exec(source.replace(/\s+/g, " ").trim())?.groups;
+  const found = ONE_VERSION.exec(besideRefusals(source))?.groups;
   const code = (found?.after ?? found?.before)?.toLowerCase();
   if (code === undefined || code === "uk" || (code === "pl" && /wersj/i.test(source))) return undefined;
   const tag = COUNTRY_CODES[code] ?? code;
@@ -248,8 +255,10 @@ const OWN_LANGUAGE = anyOf([
 /** A refused version that the keywords do not take away ("Bez wersji polskiej", "Bez angielskiej wersji"). */
 const NO_VERSION = `(?:bez|brak) (?:wersji polskiej|(?:${POLISH_STEMS.join("|")})iej wersji)${PL_VERSION_OF}`;
 export const REFUSED_VERSION = anyOf([NO_VERSION]);
+/** Another language refused beside the statement ("No Polish, only English", "Tylko po polsku, bez angielskiego"). */
+const NO_LANGUAGE = `(?:no|not in|without) ${EN_LANGUAGE}|(?:bez|nie) (?:${PL_LANGUAGE}iego|po ${PL_LANGUAGE}u|w jezyku ${PL_LANGUAGE}im)`;
 /** What may stand beside the statement: the site or shop, or a refusal of translations the keywords do not take away. */
-const BESIDE_LANGUAGE = anyOf([EN_SITE, PL_SITE, "bez tlumaczen", NO_VERSION]);
+const BESIDE_LANGUAGE = anyOf([EN_SITE, PL_SITE, "bez tlumaczen", NO_VERSION, NO_LANGUAGE]);
 /** "For now" beside the statement: the site starts in that one language ("Na razie tylko po polsku"). */
 const FOR_NOW = /^(?:na razie|na poczatek|na start) | (?:for now|at first|at launch|initially|na razie|na poczatek|na start)$/;
 
@@ -271,7 +280,7 @@ const PL_IN = `(?:po ${PL_LANGUAGE}u|w (?:jezyku|jezykach) ${PL_LANGUAGE}im|w we
  * The end of a wish for a page that says in which languages it is ("Careers page only in English", "Cennik w wersji polskiej i
  * angielskiej"), or that it is not translated. Over its normalized words, joined by single spaces.
  */
-export const PAGE_LANGUAGES = new RegExp(
+const PAGE_LANGUAGES = new RegExp(
   ` (?:${[
     `(?:${EN_ONLY} )?(?:available )?(?:${EN_ONLY} )?in (?:both )?(?:the )?${EN_LANGUAGE_LIST}(?: versions?)?(?: ${EN_ONLY})?`,
     `${EN_ONLY} (?:the )?${EN_LANGUAGE_LIST}(?: versions?)?`,
@@ -289,7 +298,7 @@ export const PAGE_LANGUAGES = new RegExp(
 /** Whether the words of PAGE_LANGUAGES hold "only". */
 export const saysOnly = (phrase: string): boolean => new RegExp(`(?<![a-z])(?:${EN_ONLY}|${PL_ONLY})(?![a-z])`).test(phrase);
 /** A time beside them: the page starts in those languages, and the plan is about the start ("Kariera na razie tylko po polsku"). */
-export const TIME_BESIDE = / (?:for now|at first|at launch|initially|na razie|na poczatek|na start|poki co)$/;
+const TIME_BESIDE = / (?:for now|at first|at launch|initially|na razie|na poczatek|na start|poki co)$/;
 /**
  * Anywhere in a wish: words that limit something to a language or refuse its translation ("English-only careers page", "Bez
  * tłumaczeń bloga"). "Only Polish cuisine" does not: there the name of the language belongs to what follows.
@@ -319,6 +328,122 @@ export function limitedSubject(text: string): string | undefined {
   return phrase !== undefined && saysOnly(phrase) ? plain.slice(0, -phrase.length).replace(TIME_BESIDE, "") : undefined;
 }
 
+/** What the end of a wish says about the languages of its page. */
+export interface LanguagesOfWish {
+  /** The wish without the words about the language: they are no part of its subject and of its title. */
+  wording: string;
+  /** The languages named; "first": none but the first one of the site ("Blog without translations"). */
+  languages: readonly string[] | "first";
+  /** Whether the wish says that there are no others, by "only" or by a list of several. */
+  only: boolean;
+  /** The languages are not the whole of it ("Blog not only in Polish"), or are those that the page is not to have ("Blog, but not in English"). */
+  negated?: "more" | "refused";
+  /** Whether the wish refuses any translation, or a certain one: only what has words of its own is translated. */
+  untranslated: boolean;
+}
+
+const CODE_LIST = "(?<codes>[A-Z]{2}(?: ?[/,+&] ?[A-Z]{2})*)";
+const ONLY = "(?<only>[Oo]nly|[Jj]ust|[Tt]ylko|[Ww]yłącznie|[Jj]edynie)";
+/** Codes at the end, in brackets ("Careers (PL)") or beside "only" ("Cennik tylko PL"); "UK" and "UA" may be the country. */
+const CODES = [
+  new RegExp(`\\s*[([] ?(?:(?<not>[Nn]ot|[Nn]ie) )?(?:${ONLY} )?${CODE_LIST} ?[)\\]]$`),
+  new RegExp(`\\s*[([] ?${CODE_LIST} ${ONLY} ?[)\\]]$`),
+  new RegExp(`[\\s,;:\u2013\u2014-]+(?:(?<not>[Nn]ot|[Nn]ie) )?${ONLY} ${CODE_LIST}$`),
+  new RegExp(`[\\s,;:\u2013\u2014-]+${CODE_LIST} ${ONLY}$`),
+];
+const NEGATION = /^(?:not|nie)$/;
+/** Another language refused at the end by its name alone ("Prices only in English, no Polish"). */
+const NO_LANGUAGE_BEHIND = /[\s,;:(\u2013\u2014-](?:(?:and|but|i|a|ale) )?(?:no|without|bez) (\p{L}+)\)?$/iu;
+function beforeRefusedLanguage(said: string): string | undefined {
+  const found = NO_LANGUAGE_BEHIND.exec(said);
+  return found === null || tagOf(normalizeText(found[1] ?? "")) === undefined ? undefined : said.slice(0, found.index).replace(/[\s,;:(\u2013\u2014-]+$/u, "");
+}
+/** Words that lead to the negation: "Blog, but not only in Polish". */
+const BEFORE_NEGATION = /^(?:but|and|ale|lecz|a|i)$/;
+
+/** A wish cut into its subject and what its end says about languages; undefined when it says nothing there. In the written form, as a title needs it. */
+export function splitLanguages(said: string): LanguagesOfWish | undefined {
+  const sides = said.split(/\s*[/|]\s*/).map(cutLanguages);
+  // One page by its name in each language: "O nas (PL) / About us (EN)".
+  if (sides.length > 1 && sides.every((side) => side !== undefined && side.negated === undefined && !side.untranslated && side.languages.length === 1)) {
+    const each = sides.filter((side) => side !== undefined);
+    return { wording: each.map(({ wording }) => wording).join(" / "), languages: [...new Set(each.flatMap(({ languages }) => languages))], only: true, untranslated: false };
+  }
+  const last = cutLanguages(said);
+  // "Blog only in English, not in Polish", "Blog, not in Polish, only in English": the refusal of the others says "only" once more.
+  const beforeRefusal = last?.negated === "refused" ? last.wording : last === undefined ? beforeRefusedLanguage(said) : undefined;
+  const wanted = beforeRefusal === undefined ? undefined : cutLanguages(beforeRefusal);
+  if (wanted !== undefined && wanted.negated === undefined && !wanted.untranslated) return { ...wanted, only: true };
+  const refused = last === undefined || last.negated !== undefined || last.untranslated ? undefined : cutLanguages(last.wording);
+  return last !== undefined && refused?.negated === "refused" ? { ...last, wording: refused.wording, only: true } : last;
+}
+/** Where one clause of a wish ends: at a mark, or before the "and" of a refusal. */
+const CLAUSE_ENDS = /\s*[,;:(\n]|\s+[-–—]\s|\s+(?=(?:and|but|i|a|ale|lecz)\s+(?:no|not|bez|nie)\s)/giu;
+/** More refusals than these behind one page are no list that a client writes, and a long text would take long to read. */
+const MAX_CLAUSES_BEHIND = 10;
+const REFUSES_BEHIND = /^[^\p{L}]*(?:[^,;:()\n]*\s)?(?:no|not|without|bez|brak|nie|unnecessary|niepotrzebn\p{L}*|zbędn\p{L}*|(?:do|does)n['’]?t)(?!\p{L})/iu;
+/**
+ * The same where a refusal stands behind the words about the language ("Prices (Polish only), no FAQ"). `behind`: all that follows
+ * them, with the mark before it.
+ */
+export function splitLanguagesInside(said: string): (LanguagesOfWish & { behind: string }) | undefined {
+  const whole = splitLanguages(said);
+  if (whole !== undefined) return { ...whole, behind: "" };
+  for (const { index } of [...said.matchAll(CLAUSE_ENDS)].slice(-MAX_CLAUSES_BEHIND).reverse()) {
+    const behind = said.slice(index);
+    const split = REFUSES_BEHIND.test(behind) ? splitLanguages(said.slice(0, index)) : undefined;
+    if (split !== undefined) return { ...split, behind };
+  }
+  return undefined;
+}
+/**
+ * "No prices in Polish, only in English": what is refused in one language and wanted in another one. `wording` still holds the
+ * refusal, `stated` is the end that names the wanted languages, and `refused` are the other ones.
+ */
+export function wantedInAnother(said: string): (LanguagesOfWish & { stated: string; refused: readonly string[] }) | undefined {
+  const plain = said.replace(/\s+/g, " ").trim();
+  const wanted = cutLanguages(plain);
+  if (wanted === undefined || !wanted.only || wanted.untranslated) return undefined;
+  const refused = cutLanguages(wanted.wording);
+  if (refused === undefined || refused.negated !== undefined || refused.untranslated) return undefined;
+  if (wanted.languages === "first" || refused.languages === "first") return undefined;
+  if (refused.languages.some((language) => wanted.languages.includes(language))) return undefined;
+  return { ...wanted, wording: refused.wording, stated: plain.slice(wanted.wording.length), refused: refused.languages };
+}
+function cutLanguages(said: string): LanguagesOfWish | undefined {
+  const plainSaid = said.replace(/\s+/g, " ");
+  const codes = CODES.map((pattern) => pattern.exec(plainSaid)).find((match) => match !== null);
+  if (codes !== undefined) {
+    const written: string[] = codes.groups?.["codes"]?.toLowerCase().match(/[a-z]{2}/g) ?? [];
+    const more = codes.groups?.["not"] !== undefined && codes.groups["only"] !== undefined;
+    const only = codes.groups?.["only"] !== undefined || written.length > 1;
+    if (!written.every((code) => LANGUAGE_NAMES.some(([tag]) => tag === code)) || (written.includes("uk") && !only)) return undefined;
+    if (codes.groups?.["not"] !== undefined && !more) return { wording: plainSaid.slice(0, codes.index).trim(), languages: written, only: false, negated: "refused", untranslated: false };
+    return { wording: plainSaid.slice(0, codes.index).trim(), languages: written, only: only && !more, ...(more && { negated: "more" }), untranslated: false };
+  }
+  // The words are compared in their normalized form and cut off in the written one.
+  const words = [...said.matchAll(/[\p{L}\p{M}\p{N}]+/gu)];
+  const plain = words.map(([word]) => normalizeText(word));
+  const text = plain.join(" ").replace(TIME_BESIDE, "");
+  const found = PAGE_LANGUAGES.exec(text);
+  if (found === null || found.index === 0) return undefined;
+  const phrase = found[0].trim();
+  const before = text.slice(0, found.index).replace(TIME_BESIDE, "").split(" ");
+  const not = NEGATION.test(before.at(-1) ?? "");
+  if (not) {
+    before.pop();
+    if (BEFORE_NEGATION.test(before.at(-1) ?? "")) before.pop();
+  }
+  if (before.length === 0) return undefined;
+  const wording = said.slice(0, words[before.length]?.index ?? 0).replace(/[\s,;:(\u2013\u2014-]+$/u, "");
+  const languages = [...new Set(phrase.split(" ").flatMap((word) => tagOf(word) ?? []))];
+  const untranslated = languages.length === 0;
+  const refuses = !untranslated && (/^(?:without|no|bez|brak) /.test(phrase) || (not && !saysOnly(phrase)));
+  if (not && untranslated) return undefined;
+  if (not || refuses) return { wording, languages, only: false, negated: refuses ? "refused" : "more", untranslated };
+  return { wording, languages: untranslated ? "first" : languages, only: untranslated || languages.length > 1 || saysOnly(phrase), untranslated };
+}
+
 // --- translators ----------------------------------------------------------------------------------------------------------
 
 const TRANSLATING =
@@ -338,12 +463,65 @@ const TRANSLATORS_WORK = new RegExp(
 );
 /** The offer of a translator ("Legal translations into English and French", "Tłumaczenia z angielskiego"), and nothing beside it. */
 export const offersTranslation = (text: string): boolean => ONLY_TRANSLATING.test(text) && NAMES_TRANSLATING.test(text) && TRANSLATORS_WORK.test(text);
-/** People and their help in several languages ("Multilingual staff", "Obsługa wielojęzyczna"): no version of the site by itself (see speaksOfPeople). */
-export const MULTILINGUAL_PEOPLE =
-  /(?<![a-z])(?:(?:multilingual|bilingual) (?:staff|team|guides?|doctors?|nurses?|teachers?|reception|receptionists?|assistants?|customer (?:service|care|support)|call cent(?:re|er)|speakers?|translat[a-z]*|interpret[a-z]*|kindergartens?|schools?|classes)|(?:wieloj|dwuj)ezyczn[a-z]* (?:obslug|personel|zespol|kadr|przewodni|lekarz|recepcj|konsultant|tlumacz|przedszkol|szkol|zlob|klas)[a-z]*|(?:obslug|personel|zespol|kadr|przewodni|recepcj|przedszkol|szkol|zlob|klas)[a-z]* (?:wieloj|dwuj)ezyczn[a-z]*)(?![a-z])/g;
+const EN_PEOPLE =
+  "(?:staff|team|guides?|doctors?|nurses?|teachers?|reception|receptionists?|assistants?|customer (?:service|care|support)|call cent(?:re|er)|speakers?|translat[a-z]*|interpret[a-z]*|kindergartens?|schools?|classes)";
+/** The nouns of a school and a class only: "szkolny portal", "szkolenia" and "klasyczne menu" are none. */
+const PL_PEOPLE = "(?:(?:obslug|personel|zespol|kadr|przewodni|lekarz|recepcj|konsultant|tlumacz|przedszkol|zlob)[a-z]*|(?:szkol|klas)(?:a|y|e|ie|om|ach|ami)?)";
+/** People and their help in several languages ("Multilingual staff", "Obsługa wielojęzyczna"): no version of the site by itself (see namesSiteOfPeople). */
+export const MULTILINGUAL_PEOPLE = new RegExp(
+  `(?<![a-z])(?:(?:multilingual|bilingual) ${EN_PEOPLE}|(?:wieloj|dwuj)ezyczn[a-z]* ${PL_PEOPLE}|${PL_PEOPLE} (?:wieloj|dwuj)ezyczn[a-z]*)(?![a-z])`,
+  "g",
+);
 const SITE_OF_PEOPLE = /(?<![a-z])(?:web ?sites?|sites?|homepage|stron[aey]|witryn[aey]|serwis)(?![a-z])/;
-/** Whether the site itself, or the languages of it, stand in a clause beside such people ("Bilingual school website", "Strona szkoły dwujęzycznej"). */
-export const namesSiteOfPeople = (text: string): boolean => text.search(MULTILINGUAL_PEOPLE) >= 0 && text.split(" | ").some((clause) => clause.search(MULTILINGUAL_PEOPLE) >= 0 && SITE_OF_PEOPLE.test(clause));
+/** Behind the people: where, when and for whom they are there, and no other thing. */
+const ABOUT_PEOPLE = /^(?:at|in|on|for|of|with|from|to|by|who|that|available|speaking|every|w|we|na|dla|do|z|ze|przy|od|przez|klient[a-z]*|gosc[a-z]*|pacjent[a-z]*|\d+)(?![a-z])/;
+/** Before the people: a word that belongs to them, or that leads to them ("Hotel z wielojęzyczną obsługą"). */
+const LEADS_TO_PEOPLE = /(?<![a-z])(?:nasz[a-z]*|z|ze|w|we|dla|do|od|przez|przy|o)$/;
+/**
+ * Whether another thing stands beside such people, so that it may be the one in several languages: behind them in English
+ * ("Bilingual school portal"), and in Polish where the adjective may belong to the noun before it ("Formularz dwujęzyczny
+ * szkoły") or behind it ("Szkoła / dwujęzyczne formularze").
+ */
+const standsBesideThing = (part: string): boolean =>
+  [...part.matchAll(MULTILINGUAL_PEOPLE)].some((people) => {
+    const before = part.slice(0, people.index).trim();
+    const after = part.slice(people.index + people[0].length).trim();
+    const english = /^(?:multi|bi)lingual/.test(people[0]);
+    const adjectiveFirst = /^(?:wieloj|dwuj)ezyczn/.test(people[0]);
+    return (!adjectiveFirst && after !== "" && !ABOUT_PEOPLE.test(after)) || (!english && before !== "" && !LEADS_TO_PEOPLE.test(before));
+  });
+/**
+ * Whether the site itself, or another thing on it, stands beside such people, so that it may be what has the languages
+ * ("Bilingual school website", "Strona szkoły dwujęzycznej", "Multilingual staff profiles"). The plan then asks (languagesGuessed).
+ */
+export const namesSiteOfPeople = (text: string): boolean =>
+  text.split(" | ").some((clause) => clause.search(MULTILINGUAL_PEOPLE) >= 0 && (SITE_OF_PEOPLE.test(clause) || clause.split(/ (?:and|i|oraz) /).some(standsBesideThing)));
+const NAMES_LANGUAGE = new RegExp(`(?<![a-z])(?:${LANGUAGE_WORDS})(?![a-z])`);
+const IN_LANGUAGES = /(?<![a-z])(?:in (?:both|two|three|several|many|\d+) languages|w (?:obu|dwoch|trzech|kilku|wielu|\d+) jezykach)(?![a-z])/;
+/** Whether a clause beside the people gives the site or its texts languages ("strona po polsku", "informacje w obu językach"). */
+export const givesSiteLanguages = (clause: string): boolean => (SITE_OF_PEOPLE.test(clause) && NAMES_LANGUAGE.test(clause)) || IN_LANGUAGES.test(clause);
+const SEVERAL_LANGUAGES =
+  /(?<!\p{L})(?:(?:multi|bi)[ -]?lingual|multi[ -]language|(?:wielo|dwu)j[eę]zyczn\p{L}*|(?:in|w) (?:both|two|three|several|many|multiple|obu|dw[oó]ch|trzech|kilku|wielu|\d+) (?:languages|j[eę]zykach))(?!\p{L})/giu;
+const MARKS_BETWEEN = /\s*[,;:()\n]\s*|\s[-–—]\s/;
+const tidied = (text: string): string => text.replace(/\s+/g, " ").replace(/\s+(?=[,;:)])/g, "").trim();
+/** A version of the site, or its texts, switch and controls as a whole ("Multilingual content for foreign patients"). */
+const OF_WHOLE_SITE =
+  /(?<![a-z])(?:versions?|wersj[a-z]*|languages?|jezyk[a-z]*)(?![a-z])|^(?:content|texts?|information|navigation|interface|tresc|tresci|teksty?|informacje|nawigacja|interfejs)(?= (?:for|of|on|about|dla|na|w|o|strony|witryny)(?![a-z])|$)/;
+/**
+ * What a wish names as being in several languages, without the words that say so: "price list" of "Bilingual price list", "Cennik
+ * przedszkola" of "Cennik dwujęzycznego przedszkola". Neither the site itself nor a version of it is such a thing; `isPage`: it is
+ * a page all the same ("Dwujęzyczna strona kariery").
+ */
+export const namedInSeveralLanguages = (source: string, isPage: (thing: string) => boolean): string[] =>
+  source.split(MARKS_BETWEEN).flatMap((clause) => {
+    const thing = tidied(clause.replace(SEVERAL_LANGUAGES, " "));
+    const plain = normalizeText(thing);
+    const isSite = SITE_OF_PEOPLE.test(plain) || OF_WHOLE_SITE.test(plain) || ONLY_SITE.test(plain);
+    return thing === tidied(clause) || !/\p{L}/u.test(thing) || (isSite && !isPage(thing)) ? [] : [thing];
+  });
+/** A wording without the words that say so; they stay where they belong to people ("Cennik dwujęzycznego przedszkola"). */
+export const withoutSeveralLanguages = (wording: string): string =>
+  normalizeText(wording).search(MULTILINGUAL_PEOPLE) >= 0 ? wording : tidied(wording.replace(SEVERAL_LANGUAGES, " "));
 /** The clauses of a feature without those people, as far as something is left. */
 export const besidePeople = (text: string): string[] =>
   text

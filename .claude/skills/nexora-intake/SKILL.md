@@ -51,6 +51,10 @@ step.
    subfolder of the Microsoft 365 "Nexora documents" folder (`Clients/<project>/`, `nexora-client-documents` Skill;
    location, access and retention: docs/integrations/MICROSOFT-365.md §6).
 5. Summarize for the user: project type, key assumptions, stack, what they must provide (accounts, paid
-   services, content), which client documents from "Nexora documents" will be used. Then continue with the
-   workflows in plan order without waiting for confirmation of non-blocking assumptions. The project's
+   services, content), which client documents from "Nexora documents" will be used, and the section "Pages" of
+   `PLAN.md` for approval: each page with its address and its place in the menu, the titles that are still open, and each
+   form with its fields. The client changes a page, a title or a form through the brief: the change goes into `features[]`,
+   and both plan files are written again (step 4). Then continue with the
+   workflows in plan order without waiting for confirmation of non-blocking assumptions or of the list of pages; a change
+   of the list has to be in the plan before `nexora generate` makes the project. The project's
    repository is made after the architect's hand-back (docs/architecture/OVERVIEW.md §7).

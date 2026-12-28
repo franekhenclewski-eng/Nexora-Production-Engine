@@ -7,6 +7,7 @@ import { normalizeFeatures } from "../src/analysis/features.js";
 import { briefLanguage } from "../src/analysis/locale.js";
 import { validateBrief, type ProjectBrief } from "../src/brief/schema.js";
 import { languageSigns } from "../src/knowledge/language-signs.js";
+import { topicTitle, type TopicId } from "../src/knowledge/pages.js";
 import { regionLanguages } from "../src/knowledge/regions.js";
 import { buildPlan } from "../src/plan/build.js";
 import { readPlan } from "../src/plan/read.js";
@@ -379,6 +380,76 @@ describe("what a translator offers (156)", () => {
     expect(kindOf("Bilingual school")).not.toBe("multilingual");
     for (const feature of ["Multilingual staff", "Obsługa wielojęzyczna", "Bilingual guides"]) expect([feature, kindOf(feature)]).toEqual([feature, "page"]);
     expect(kindOf("Multilingual site and multilingual staff")).toBe("multilingual");
+    for (const feature of ["Multilingual staff at the reception", "Multilingual staff and free parking"]) expect([feature, kindOf(feature)]).toEqual([feature, "page"]);
+    // Another thing beside them may be the one in several languages: it is kept, and the plan asks.
+    for (const feature of ["Bilingual school portal", "Multilingual staff profiles", "Formularz dwujęzyczny szkoły", "Szkoła / dwujęzyczne formularze"]) {
+      // A form beside the people is planned as one, whatever becomes of the languages.
+      expect([feature, kindOf(feature)]).toEqual([feature, feature.includes("ormularz") ? "contact-form,multilingual" : "multilingual"]);
+      expect([feature, gap(planned([feature]), "locales")?.severity]).toEqual([feature, "important"]);
+    }
+    for (const feature of ["Dwujęzyczna szkoła – informacje w obu językach", "Dwujęzyczne szkolenia", "Dwujęzyczne klasyczne menu"]) expect([feature, kindOf(feature)]).toEqual([feature, "multilingual"]);
+  });
+});
+
+describe("a thing in several languages, where the brief gives them", () => {
+  const two = { locales: ["en", "pl"] };
+  const pagesOf = (plan: ProjectPlan): string[] => plan.site.pages.map(({ id }) => id).filter((id) => !["home", "privacy"].includes(id));
+
+  it.each([
+    ["Cennik dwujęzycznego przedszkola", "cennik-dwujezycznego-przedszkola"],
+    ["Bilingual staff profiles", "bilingual-staff-profiles"],
+    ["Bilingual classes timetable", "bilingual-classes-timetable"],
+    ["Regulamin dwujęzycznego żłobka", "regulamin-dwujezycznego-zlobka"],
+    ["Lista dwujęzycznych lekarzy", "lista-dwujezycznych-lekarzy"],
+    ["Dwujęzyczna strona kariery", "strona-kariery"],
+  ])("%s is a page of its own, which the plan names", (feature, id) => {
+    const plan = planned([feature], two);
+    expect(plan.profile.capabilities).toEqual(["multilingual"]);
+    expect(pagesOf(plan)).toEqual([id]);
+    expect(languagesOf(plan, id)).toEqual(["en", "pl"]);
+    expect(gap(plan, "content-pages")?.question).toContain(`"${feature}"`);
+    expect(plan.workflows.some(({ notes }) => notes.some((note) => note.includes(`Standard pages: "${feature}"`)))).toBe(true);
+  });
+
+  it.each([
+    ["Bilingual price list", "prices"],
+    ["Dwujęzyczny cennik", "prices"],
+    ["Menu w kilku językach", "menu"],
+    ["Bilingual price list, no FAQ", "prices"],
+  ])("%s is the usual page, without the words about the languages in its name", (feature, id) => {
+    const plan = planned([feature], two);
+    expect(pagesOf(plan)).toEqual([id]);
+    expect(gap(plan, "content-pages")).toBeUndefined();
+  });
+
+  it.each(["Bilingual kindergarten enrolment form", "Multilingual customer support form", "Formularz dwujęzyczny szkoły", "Dwujęzyczny formularz zapisów"])("%s has its form", (feature) => {
+    const plan = planned([feature], two);
+    expect(plan.profile.capabilities).toEqual(["contact-form", "multilingual"]);
+    expect(plan.site.forms).toHaveLength(1);
+    expect(pagesOf(plan)).toHaveLength(1);
+    // With one language given, the second one stays open, and the wish is quoted there too.
+    const one = planned([feature], { locales: ["en"] });
+    expect(one.site.forms).toHaveLength(1);
+    expect(gap(one, "locales")?.severity).toBe("important");
+  });
+
+  it.each([
+    ["Bilingual teachers directory", "teachers directory"],
+    ["Kalendarz szkoły dwujęzycznej", "Kalendarz szkoły"],
+    ["Prywatna dwujęzyczna szkoła", "Prywatna szkoła"],
+    ["Bilingual school admissions calculator", "Bilingual school admissions calculator"],
+    ["Bilingual wedding ceremony", "wedding ceremony"],
+    ["Multilingual text messages", "text messages"],
+    ["Bilingual price list, gallery", "price list"],
+  ])("%s: what the plan has no place for is asked about", (feature, part) => {
+    expect(gap(planned([feature], two), "feature-parts-unplanned")).toMatchObject({ severity: "important", question: expect.stringContaining(`"${feature}" also names "${part}"`) as string });
+  });
+
+  it("the site itself, a version of it and its texts are no such thing", () => {
+    for (const feature of ["Multilingual website", "Bilingual school website", "Strona szkoły dwujęzycznej", "Dwujęzyczna strona internetowa", "Wersja wielojęzyczna", "Multilingual content", "Multilingual content for foreign patients", "Wielojęzyczne treści dla turystów", "Multilingual interface", "Multilingual", "Wielojęzyczność", "Strona w dwóch językach"]) {
+      const plan = planned([feature], two);
+      expect([feature, plan.profile.capabilities, pagesOf(plan), gap(plan, "feature-parts-unplanned"), gap(plan, "content-pages")]).toEqual([feature, ["multilingual"], [], undefined, undefined]);
+    }
   });
 });
 
@@ -543,6 +614,211 @@ describe("a page that exists only in some of the languages", () => {
     const plan = planned(["Careers page only in English", "Blog in English"], { locales: ["en"] });
     expect(gap(plan, "page-languages")).toBeUndefined();
     expect(page(plan, "careers").versions).toEqual([{ locale: "en", path: "careers", title: "Careers" }]);
+  });
+
+  // The languages of a wish beside what the rules of the pages read in it: a refusal, a start page, two names of one page, a trade phrase.
+  describe("beside the other parts of a wish", () => {
+    const gaps = (plan: ProjectPlan): string[] => plan.gaps.map(({ id }) => id).filter((id) => ["page-languages", "content-pages", "custom-features", "refused-features", "start-page-parts"].includes(id));
+    const pagesOf = (plan: ProjectPlan): string[] => plan.site.pages.map(({ id }) => id);
+
+    it.each([
+      ["Cennik, bez FAQ, tylko po polsku", "prices", "Cennik"],
+      ["Cennik tylko po polsku, bez FAQ", "prices", "Cennik"],
+      ["No calculator, but a price list only in Polish", "prices", "Cennik"],
+      ["Contact without a form, only in Polish", "contact", "Kontakt"],
+      ["Contact, only in Polish, no form", "contact", "Kontakt"],
+    ])("%s: the refusal names no page, and the page has the language", (feature, id, title) => {
+      const plan = planned([feature], two);
+      expect(pagesOf(plan)).toEqual(["home", id]);
+      expect(page(plan, id).versions).toEqual([{ locale: "pl", path: title.toLowerCase(), title }]);
+      expect(gaps(plan)).toEqual(["page-languages"]);
+      expect(plan.site.forms).toEqual([]);
+    });
+
+    it.each([
+      ["No prices page in English", "prices", "Prices"],
+      ["Bez cennika po angielsku", "prices", "Prices"],
+      ["Nie chcemy cennika po angielsku", "prices", "Prices"],
+      ["We don't want the blog in English", "blog", "Blog"],
+    ])("%s refuses a language and not the page, which is asked about", (feature, id, title) => {
+      const plan = planned([feature], two);
+      expect(languagesOf(plan, id)).toEqual(["pl", "en"]);
+      expect(page(plan, id).versions[1]?.title).toBe(title);
+      expect(gap(plan, "page-languages")).toMatchObject({ severity: "important", question: expect.stringContaining(`"${feature}" refuses English`) as string });
+    });
+
+    it.each([
+      ["Homepage with reviews and a map, only in Polish", ["introduction", "map", "reviews"]],
+      ["Strona główna z opiniami, tylko po polsku", ["introduction", "reviews"]],
+      ["Homepage with about us, English version", ["introduction", "about"]],
+    ])("%s: the start page keeps its parts and every language", (feature, blocks) => {
+      const plan = planned([feature], two);
+      expect(pagesOf(plan)).toEqual(["home"]);
+      expect(languagesOf(plan, "home")).toEqual(["pl", "en"]);
+      expect(page(plan, "home").blocks.map(({ id }) => id)).toEqual(blocks);
+      expect(gaps(plan)).toEqual(feature.includes("version") ? [] : ["page-languages"]);
+    });
+    it("a page beside the start page takes the language", () => {
+      const plan = planned(["Homepage and contact, only in Polish"], two);
+      expect([languagesOf(plan, "home"), languagesOf(plan, "contact")]).toEqual([["pl", "en"], ["pl"]]);
+    });
+
+    it.each([
+      ["O nas / About us", ["pl", "en"]],
+      ["O nas / About us, tylko po polsku", ["pl"]],
+      ["O nas (PL) / About us (EN)", ["pl", "en"]],
+      ["O nas (PL) | About us (EN)", ["pl", "en"]],
+    ])("%s is one page by its two names", (feature, languages) => {
+      const plan = planned([feature], two);
+      expect(pagesOf(plan)).toEqual(["home", "about"]);
+      expect(page(plan, "about").versions).toEqual([{ locale: "pl", path: "o-nas", title: "O nas" }, { locale: "en", path: "about-us", title: "About us" }].filter(({ locale }) => languages.includes(locale)));
+    });
+
+    it.each(["Articles of association", "Articles of association, only in English", "Articles of association in English and Polish"])("%s: the trade phrase stays one, and is no blog", (feature) => {
+      const plan = planned([feature], two);
+      expect(plan.profile.capabilities).toEqual([]);
+      expect(plan.site.pages).toHaveLength(2);
+      expect(gap(plan, "custom-features")?.question).toContain(feature);
+      expect(gap(plan, "page-languages") !== undefined).toBe(feature.includes("only"));
+    });
+
+    it.each(["No Polish, only English", "Bez polskiego, tylko po angielsku", "Only English, no Polish"])("%s gives the site its language, and is asked about where the brief gives others", (feature) => {
+      const alone = planned([feature, "Cennik"], { purpose: "Strona firmy" });
+      expect([alone.profile.locales, pagesOf(alone)]).toEqual([["en"], ["home", "prices"]]);
+      const given = planned([feature], two);
+      expect([given.profile.locales, gaps(given)]).toEqual([["pl", "en"], ["page-languages"]]);
+    });
+
+    it.each([
+      ["Blog only in English, not in Polish", "blog", "en"],
+      ["Blog, not in Polish, only in English", "blog", "en"],
+      ["Prices in English, not in Polish", "prices", "en"],
+      ["Prices only in English, no Polish", "prices", "en"],
+      ["Cennik tylko po polsku, bez angielskiego", "prices", "pl"],
+      ["Blog tylko po polsku, nie po angielsku", "blog", "pl"],
+      // The refusal of one language and the wish for the other one speak of the same page.
+      ["No prices in Polish, only in English", "prices", "en"],
+      ["No blog in Polish, only in English", "blog", "en"],
+      ["We don't want a blog in Polish, only in English", "blog", "en"],
+      ["Bez cennika po angielsku, tylko po polsku", "prices", "pl"],
+      ["Bez bloga po angielsku, tylko po polsku", "blog", "pl"],
+      ["No FAQ, careers only in Polish", "careers", "pl"],
+    ])("%s limits the page to the wanted language", (feature, id, language) => {
+      const plan = planned([feature], two);
+      expect([pagesOf(plan).filter((page) => !page.endsWith("-entry")), languagesOf(plan, id)]).toEqual([["home", id], [language]]);
+      expect(gaps(plan)).toEqual(["page-languages"]);
+    });
+    it("a language refused with nothing said of another one limits no page", () => {
+      expect(gap(planned(["Site only in English, not in Polish", "Blog"], two), "page-languages")?.question).toContain("is about the whole site");
+      expect(languagesOf(planned(["Careers, no Polish required"], two), "careers-no-polish-required")).toEqual(["pl", "en"]);
+      expect(gap(planned(["Client portal only in English, not in Polish"], two), "page-languages")?.question).toContain("may take a language");
+    });
+
+    // The same words about the language alone, before a refusal and behind one.
+    const wordings: [string, string][] = [
+      ...["in Polish only", "(Polish only)", ", Polish only", "(PL only)", "only in Polish", ": Polish only"].map((words): [string, string] => ["Careers", words]),
+      ...["po polsku tylko", "(tylko PL)", ", tylko po polsku", "- tylko po polsku", "tylko w wersji polskiej"].map((words): [string, string] => ["Kariera", words]),
+    ];
+    it.each(wordings)("%s %s is read alone, before a refusal and behind one", (name, words) => {
+      const said = `${name}${/^[,:]/.test(words) ? "" : " "}${words}`;
+      for (const feature of name === "Careers" ? [said, `${said}, no FAQ`, `${said} and no FAQ`, `No gallery, ${said}`] : [said, `${said}, bez FAQ`, `${said} i bez FAQ`, `Bez galerii, ${said}`]) {
+        const plan = planned([feature], two);
+        expect([feature, pagesOf(plan), page(plan, "careers").versions]).toEqual([feature, ["home", "careers"], [{ locale: "pl", path: "kariera", title: "Kariera" }]]);
+      }
+    });
+    it.each(["Prices (EN), no FAQ", "Cennik (PL), bez FAQ", "Prices (EN)", "Services (EN)"])("%s: a code alone limits nothing, is no part of the title and is asked about", (feature) => {
+      const plan = planned([feature], two);
+      const id = feature.startsWith("Services") ? "services" : "prices";
+      expect([pagesOf(plan), languagesOf(plan, id)]).toEqual([["home", id], ["pl", "en"]]);
+      expect(gap(plan, "page-languages")?.question).toContain(`"${feature}"`);
+    });
+
+    it.each([
+      ["No blog, only our team in English", "team"],
+      ["No FAQ, only services in English", "services"],
+      ["No shop, services only in English", "services"],
+      ["Bez bloga, tylko wydarzenia po polsku", "events"],
+      ["Bez bloga, tylko oferta tylko po polsku", "offer"],
+      ["Bez cennika, oferta tylko po polsku", "offer"],
+    ])("%s keeps the page, and asks whose language it is", (feature, id) => {
+      const plan = planned([feature], two);
+      expect([pagesOf(plan), languagesOf(plan, id)]).toEqual([["home", id], ["pl", "en"]]);
+      expect(gap(plan, "page-languages")?.question).toContain(`"${feature}" may mean the language of the page or of what the page is about`);
+    });
+
+    it("the case of a Polish name says whether it is refused too", () => {
+      expect(pagesOf(planned(["Bez cennika, oferta"], two))).toEqual(["home", "offer"]);
+      expect(pagesOf(planned(["Bez cennika, oferty"], two))).toEqual(["home"]);
+    });
+
+    it.each([
+      ["No careers page in Polish and no blog", "careers", "Polish"],
+      ["No careers page in Polish and no FAQ", "careers", "Polish"],
+      ["No FAQ in Polish, no blog", "faq", "Polish"],
+      ["No blog, no FAQ in Polish", "faq", "Polish"],
+      ["Bez regulaminu po angielsku", "terms", "English"],
+    ])("%s: the page has its usual name, and one question asks about it", (feature, id, language) => {
+      const plan = planned([feature], two);
+      expect(pagesOf(plan)).toEqual(["home", id]);
+      expect(page(plan, id).versions.map(({ title }) => title)).toEqual(["pl", "en"].map((locale) => topicTitle(id as TopicId, locale)));
+      expect(gaps(plan)).toEqual(["page-languages"]);
+      expect(gap(plan, "page-languages")?.question).toContain(`"${feature}" refuses ${language}`);
+    });
+    it("two pages refused in one language are no title, and the plan says that it has none of them", () => {
+      for (const feature of ["No FAQ or reviews in Polish", "Bez cennika i opinii po polsku"]) {
+        const plan = planned([feature], two);
+        expect([pagesOf(plan), gap(plan, "page-languages")?.question.includes(`"${feature}" refuses several pages in Polish only`)]).toEqual([["home"], true]);
+      }
+    });
+    it("a page that is more than its usual name is still told of", () => {
+      expect(gap(planned(["Prices for our partners, not in English"], two), "content-pages")?.question).toContain("Prices for our partners");
+    });
+
+    it("a function that a page is named beside keeps being one with a language behind it", () => {
+      for (const feature of ["Delivery without contact", "Dostawa bez kontaktu", "Delivery without minimum order"]) {
+        for (const said of [feature, `${feature}, only in English`, `${feature}, tylko po polsku`]) expect([said, normalizeFeatures([said])[0]?.custom]).toEqual([said, true]);
+      }
+      for (const feature of ["Delivery, only in English", "Dostawa, tylko po polsku", "Cennik tylko po polsku, bez FAQ"]) expect([feature, normalizeFeatures([feature])[0]?.standardPage]).toEqual([feature, true]);
+    });
+
+    it.each([
+      ["Wersja EN, bez bloga", ["pl", "en"]],
+      ["PL/EN, bez sklepu", ["pl", "en"]],
+      ["Bez bloga, wersja EN", ["pl", "en"]],
+      ["PL/EN (bez sklepu)", ["pl", "en"]],
+      ["Wersja EN i bez bloga", ["pl", "en"]],
+      ["Języki: PL, EN, bez DE", ["pl", "en"]],
+      ["Bez sklepu", ["pl"]],
+      ["Bez wersji EN", ["pl"]],
+    ])("%s: codes beside a refusal are languages of the site", (feature, languages) => {
+      const plan = planned([feature], { purpose: "Strona firmy" });
+      expect(plan.profile.locales).toEqual(languages);
+      if (languages.length > 1) expect([plan.profile.capabilities, pagesOf(plan)]).toEqual([["multilingual"], ["home"]]);
+    });
+
+    it.each([
+      ["Contact form not required, but nice to have", "contact", "contact-form"],
+      ["Formularz kontaktowy niepotrzebny, ale mile widziany", "contact", "contact-form"],
+      ["Bez formularza kontaktowego, ale mile widziany", "contact", "contact-form"],
+      ["Map not needed, but welcome", "contact", "maps"],
+      ["FAQ not needed, but nice to have", "faq", undefined],
+      ["FAQ (optional)", "faq", undefined],
+    ])("%s: how much it is wanted is no thing and no title", (feature, id, capability) => {
+      const plan = planned([feature], two);
+      // A form brings the privacy page.
+      expect([pagesOf(plan), plan.profile.capabilities]).toEqual([["home", id, ...(capability === "contact-form" ? ["privacy"] : [])], capability === undefined ? [] : [capability]]);
+      expect(page(plan, id).versions[0]?.title).toBe(topicTitle(id as TopicId, "pl"));
+    });
+    it("a refusal without such a remark stays one, and who is welcome is no remark", () => {
+      expect(pagesOf(planned(["Contact form not required", "FAQ"], two))).toEqual(["home", "faq"]);
+      expect(normalizeFeatures(["Dogs welcome"])[0]).toMatchObject({ source: "Dogs welcome", custom: true });
+      expect(planned(["Dogs welcome"], two).site.pages.map(({ id }) => id)).toContain("dogs-welcome");
+    });
+
+    it("a name of a page before a refusal, and a start page with a thing on it, are kept as they are", () => {
+      for (const feature of ["Delivery without contact", "Home with slider", "Strona startowa z dużym zdjęciem", "Startseite mit Slider"]) expect([feature, normalizeFeatures([feature])[0]?.custom]).toEqual([feature, true]);
+      for (const feature of ["Startseite", "Delivery", "Öffnungszeiten"]) expect([feature, normalizeFeatures([feature])[0]?.standardPage]).toEqual([feature, true]);
+    });
   });
 
   describe("readPlan", () => {

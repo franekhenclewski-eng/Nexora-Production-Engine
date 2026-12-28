@@ -1,5 +1,5 @@
 import { isRefused, statesLanguage } from "../analysis/pages.js";
-import { pageOfVersion } from "../analysis/page-languages.js";
+import { isPageOfVersion } from "../analysis/page-languages.js";
 import { slugify } from "../knowledge/identifiers.js";
 import { WORKFLOW_PHASES } from "../types.js";
 import type { NormalizedFeature, PlannedWorkflow, ProjectProfile, WorkflowDefinition } from "../types.js";
@@ -238,7 +238,7 @@ function addStandardPages(core: PlannedWorkflow, features: NormalizedFeature[]):
 /** The brief's standard pages, quoted, in brief order; neither a refused one ("No FAQ") nor a statement of the site's language ("English only") is a page to build, but one beside a language version is ("Kariera, wersja angielska"). */
 function standardPages(features: NormalizedFeature[]): string[] {
   return features
-    .filter((feature) => (feature.standardPage && !isRefused(feature) && !statesLanguage(feature)) || pageOfVersion(feature) !== undefined)
+    .filter((feature) => (feature.standardPage && !isRefused(feature) && !statesLanguage(feature)) || isPageOfVersion(feature))
     .map((feature) => `"${feature.source}"`);
 }
 

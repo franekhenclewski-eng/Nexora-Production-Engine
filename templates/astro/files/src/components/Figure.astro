@@ -6,7 +6,9 @@ import type { Native } from "./native.ts";
 
 type Props = Native<"figure", FigureProps>;
 const { caption, shape = "wide", image, eager, missing, ...rest } = Astro.props;
-const note = missing && !image && missingPicture(missing);
+// Written here and not at its place: a condition such as {photo && <img … />} can leave nothing, and only its markup shows that.
+const content = image || missing ? undefined : await Astro.slots.render("default");
+const note = missingPicture({ image, missing, caption }, Boolean(content?.trim()));
 ---
 
 <figure {...rest} class={figure.root}>
@@ -14,7 +16,7 @@ const note = missing && !image && missingPicture(missing);
     note ? (
       <div class={figure.missing[shape]} data-missing-asset={note.id}>{note.text}</div>
     ) : (
-      <div class={figure[shape]}>{image ? <img {...pictureAttributes(image, eager)} /> : <slot />}</div>
+      <div class={figure[shape]}>{image ? <img {...pictureAttributes(image, eager)} /> : <Fragment set:html={content} />}</div>
     )
   }
   {caption && <figcaption class={figure.caption}>{caption}</figcaption>}
