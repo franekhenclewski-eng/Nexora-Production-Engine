@@ -97,7 +97,7 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
   // Only now is it known which constraints.mustUse entries the plan took up.
   const unplanned = mustUseGap(brief, { gaps: requirementGaps, stack, dependencies, workflows });
   // Last: these only offer or ask, so mustUseGap must not take their words for something planned.
-  const gaps = sortGaps([...requirementGaps, ...(unplanned ? [unplanned] : []), ...sitePageGaps(site, profile, features)]);
+  const gaps = sortGaps([...requirementGaps, ...(unplanned ? [unplanned] : []), ...sitePageGaps(site, profile, features, isTranslator(brief))]);
   const clientDocuments = documentsForWorkflows(options.registry ?? loadDocumentsRegistry(), workflows);
 
   return {
