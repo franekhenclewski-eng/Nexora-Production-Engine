@@ -1,11 +1,11 @@
 import type { ProjectBrief } from "../brief/schema.js";
 import type { Capability, NormalizedFeature } from "../types.js";
-import { isLoan, isRare, languageSigns, likelihood, unknownWords, type LanguageSign } from "../knowledge/language-signs.js";
+import { hasWords, isLoan, isRare, languageSigns, likelihood, unknownWords, type LanguageSign } from "../knowledge/language-signs.js";
 import { isBorrowedEnglish, isCommonEnglish } from "../knowledge/english-words.js";
 import { regionLanguages } from "../knowledge/regions.js";
 import { containsTerm, normalizeText } from "../knowledge/text.js";
 import { clausesOf, languageClauses, normalizeFeatures, siteLanguages } from "./features.js";
-import { openLanguageWishes, REFUSES_LANGUAGE, wantedLanguages, withoutReplaced } from "./language-wishes.js";
+import { openLanguageSentences, openLanguageWishes, REFUSES_LANGUAGE, wantedLanguages, withoutReplaced } from "./language-wishes.js";
 import { COUNTRY_CODES, isTranslatingTrade, LANGUAGE_NAMES, languageCodes, listsWorkingLanguages, namesSiteOfPeople, NUMBERED_LANGUAGE, saysTranslator, tagOf, versionCode } from "./languages.js";
 
 /**
@@ -39,6 +39,10 @@ const LEAST_WISHED = 2;
 const UNKNOWN_FOR_EACH = 2;
 /** A word that more languages than this have tells hardly anything of any of them. */
 const SHARED_BY_FEW = 4;
+/** Letters of a word before it speaks for a language that hardly any brief is in: shorter ones stand in too many. */
+const LEAST_OWN = 4;
+/** A script that more languages than this have proves none of them. */
+const SHARED_BY_SCRIPT = 2;
 /** So many words tell a language from one that shares most of its words. */
 const LEAST_APART = 2;
 
@@ -127,6 +131,19 @@ function restsOnPurpose(texts: readonly string[], settled: boolean, inOrder: boo
   const shared = new Set(english.filter((word) => word.languages.length > 1 && !isLoan(word.word)).map(({ word }) => word)).size;
   return others > 0 || english.length === 0 || (!inOrder && shared > SHARED_AT_MOST);
 }
+/**
+ * Whether the goal and the audience are in another language than English: they have words that are not English (`least` of them, as a
+ * single one may be missing in the tables) and none that is English alone. Clients of every country call their pages "About us" and
+ * "New arrivals", so the wishes do not make up for it.
+ */
+function isToldElsewhere({ goals, audience }: ProjectBrief, least: number): boolean {
+  const told = [goals.primaryOutcome, ...(goals.kpis ?? []), audience.primary];
+  const known = evidenceOf(told, undefined, false);
+  const unknown = [...new Set(told.flatMap(unknownWords))].filter((word) => !isBorrowedEnglish(normalizeText(word)));
+  const isEnglish = (word: string): boolean => isCommonEnglish(normalizeText(word)) && !isBorrowedEnglish(word);
+  if (unknown.some(isEnglish) || known.some((word) => (isEnglishAlone(word) && !word.shape && !isBorrowedEnglish(word.word)) || (isEnglish(word.word) && word.languages.includes("en")))) return false;
+  return unknown.length + known.filter(({ word, languages }) => !languages.includes("en") && !isLoan(word)).length >= least;
+}
 /** Whether the `texts` beside the purpose have several words of plain English that only the longer list knows, and no more that nobody knows. */
 function isPlainEnglish(texts: readonly string[]): boolean {
   const unknown = [...new Set(texts.flatMap(unknownWords))];
@@ -137,7 +154,7 @@ function isPlainEnglish(texts: readonly string[]): boolean {
 const ENGLISH_ORDER = /(?<![a-z])(?:local (?:clients|contacts|patients|services|associations)|(?:it|photo|video) (?:services|clients))(?![a-z])/;
 
 /** Languages that share so many words that a short brief in one of them may as well be in another. */
-const SIBLINGS: readonly (readonly string[])[] = [["es", "pt"], ["pl", "cs", "sk", "hr", "sr"], ["hr", "sr", "sl"], ["sv", "da", "no"]];
+const SIBLINGS: readonly (readonly string[])[] = [["es", "pt", "gl"], ["pl", "cs", "sk", "hr", "sr"], ["hr", "sr", "sl"], ["sv", "da", "no"]];
 
 interface BriefLanguage {
   language: string | undefined;
@@ -185,11 +202,20 @@ export function briefLanguage(brief: ProjectBrief): BriefLanguage {
   // A language next to it, too, unless a word that only this one has tells them apart, or two others: "Reservas" and "Casas" are both.
   if (!near.includes(language)) {
     const besideIt = SIBLINGS.filter((group) => group.includes(language)).flat();
+    const hasOwn = (one: string): boolean => speak(one).some(({ languages, shape }) => languages.length === 1 && !shape);
     const isApart = (other: string): boolean => {
       const apart = speak(language).filter(({ languages }) => !languages.includes(other));
-      return apart.length >= LEAST_APART || apart.some(({ languages, shape }) => languages.length === 1 && !shape);
+      // Where each has a word that the other lacks, the brief may be in a third one between them ("Escola de música", "Alumnos").
+      return (apart.length >= LEAST_APART || hasOwn(language)) && !(isThird(language) && isThird(other) && hasOwn(language) && hasOwn(other));
     };
     instead.push(...others.filter(([other]) => besideIt.includes(other) && !isApart(other)).slice(0, 1).map(([other]) => other));
+  }
+  // A whole word that only languages of few briefs have is no slip, whatever region is named: "Servizos" beside "Clínica dental".
+  instead.push(...words.filter(({ word, languages, shape }) => !shape && word.length >= LEAST_OWN && !languages.includes(language) && languages.length > 0 && languages.every(isRare)).flatMap(({ languages }) => languages.slice(0, 1)));
+  // Words of a script that several languages have, and none that the tables know: they tell nothing of which of them it is.
+  const script = speak(language);
+  if (hasWords(language) && language !== "zh" && !near.includes(language) && script.every(({ word, languages, shape }) => !shape && languages.length > SHARED_BY_SCRIPT && !isPlainWord(word) && languages.some(isRare))) {
+    instead.push(...(script[0]?.languages ?? []).filter((other) => other !== language && hasWords(other) && script.every(({ languages }) => languages.includes(other))));
   }
   // The same the other way round, also where the region decides: a brief in English for the Netherlands may have such words alone.
   if (language !== "en" && speak(language).every(({ languages }) => languages.includes("en"))) instead.push("en");
@@ -211,9 +237,12 @@ export function briefLanguage(brief: ProjectBrief): BriefLanguage {
   const [sign, ...more] = telling.length > 0 ? telling : speak(language);
   // A script of one language proves it, and there a whole sentence may be one "word".
   const thin = sign !== undefined && more.length === 0 && !near.includes(language) && !plainEnglish && /\p{Script=Latin}|\p{Script=Cyrillic}/u.test(sign.word);
-  const purposeAlone = language === "en" && restsOnPurpose(own, near.includes("en") || JOINS_ENGLISH.test(normalizeText(purpose)), inOrder);
+  const settled = near.includes("en") || JOINS_ENGLISH.test(normalizeText(purpose));
+  const purposeAlone = language === "en" && (restsOnPurpose(own, settled, inOrder) || isToldElsewhere(brief, settled ? LEAST_WISHED : 1));
   const unknown = new Set([purpose, ...own].flatMap(unknownWords)).size;
-  const mostUnknown = language !== "en" && !near.includes(language) && unknown > UNKNOWN_FOR_EACH * telling.length;
+  // A language that is like this one may be spoken in the same region (Catalan in Spain), so the region only makes the doubt smaller.
+  const forEach = near.includes(language) || !isThird(language) ? UNKNOWN_FOR_EACH : 1;
+  const mostUnknown = language !== "en" && !(language === "pl" && near.includes(language)) && unknown > forEach * telling.length;
   return { language, rivals, ...(thin && { only: sign.word }), ...(purposeAlone && { purposeAlone }), ...(mostUnknown && { mostUnknown }) };
 }
 
@@ -492,7 +521,9 @@ function languagesOfWork(brief: ProjectBrief, features: readonly NormalizedFeatu
 export function languagesAside(brief: ProjectBrief, features: readonly NormalizedFeature[], ofSite: readonly NormalizedFeature[], locales: readonly string[]): string[] {
   const planned = new Set(locales.map(languageOf));
   const work = languagesOfWork(brief, features, planned);
-  const open = isTranslator(brief) ? [] : openLanguageWishes(ofSite, planned, briefLanguage(brief).language).map(({ source, languages }) =>
+  const { language } = briefLanguage(brief);
+  const prose = [brief.project.purpose, brief.goals.primaryOutcome, brief.audience.primary, ...(brief.notes === undefined ? [] : [brief.notes])];
+  const open = isTranslator(brief) ? [] : [...openLanguageWishes(ofSite, planned, language), ...openLanguageSentences(prose, planned, language)].map(({ source, languages }) =>
     languages.length > 0 ? `${quoted(source)} may ask for ${nameLanguages(languages)}, which the site does not have` : `${quoted(source)} may ask for a site in several languages`,
   );
   const all = [...work, ...open];

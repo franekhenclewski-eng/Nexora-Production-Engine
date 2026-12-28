@@ -43,7 +43,7 @@ export const asksForFunction = (wording: string): boolean => namesFunction(norma
 export { CAPABILITY_KEYWORDS } from "./features/keywords.js";
 export { namesPageFunction, STANDARD_PAGE_TERMS } from "./features/pages.js";
 export { MARKETPLACE_TERMS, SOCIAL_NETWORKS } from "./features/capabilities.js";
-export { refusedGenitive, restated, withoutHowMuch } from "./features/refusals.js";
+export { refusedGenitive, restated, welcomeThings, withoutHowMuch, withoutNotRequired } from "./features/refusals.js";
 
 /** The language a prepared feature text plainly states for the whole site (see siteLanguage in languages.ts). */
 const statedLanguage = (prepared: PreparedFeature): SiteLanguage | undefined =>
