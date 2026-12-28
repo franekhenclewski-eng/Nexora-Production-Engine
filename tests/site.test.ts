@@ -27,6 +27,7 @@ import { isAboutWholeSite, isWayThere, legalTopics, onlyRefuses, refusedTopics, 
 import { verifyPlan } from "../src/plan/verify.js";
 import type { PlannedBlock, PlannedPage, ProjectPlan } from "../src/types.js";
 import { DRAFT_BRIEFS } from "./draft-briefs.js";
+import { worked } from "./worked.js";
 
 const DIR = fileURLToPath(new URL("../examples/briefs/", import.meta.url));
 const examples: [string, ProjectBrief][] = readdirSync(DIR).map((file) => {
@@ -147,6 +148,16 @@ describe("ids and addresses", () => {
   it("the id of a known subject, and of the page of its entries, is kept from titles", () => {
     for (const id of TOPIC_IDS) expect([id, isTakenWord(id, ["en"])]).toEqual([id, true]);
     for (const list of ["blog", "news", "shop"]) expect([list, isTakenWord(entryId(list), ["en"])]).toEqual([list, true]);
+  });
+
+  it("a wish that is called like the main part of every page, or like a folder of the routes, gets an id and an address of its own (NX-AUD-200)", () => {
+    const plan = planned(brief(["Main", "On request"]));
+    expect(problems(plan)).toBe("");
+    const [, main, request] = plan.site.pages;
+    for (const made of [main?.blocks[0]?.id, main?.versions[0]?.path]) expect(made).toMatch(/^main-[0-9a-f]{8}$/);
+    expect(request?.versions[0]?.path).toMatch(/^on-request-[0-9a-f]{8}$/);
+    const landing = planned(brief(["Main"], { type: "landing-page" }));
+    expect(block(landing, "home", 1).id).toMatch(/^main-[0-9a-f]{8}$/);
   });
 
   it("each known subject has an address of its own in every language, and none is reserved", () => {
@@ -596,7 +607,8 @@ describe("what a feature is about", () => {
     expect(page(plan, "doctor-profiles-and-services-list").versions.map(({ title }) => title)).toEqual([null, "Doctor profiles and services list", null]);
     expect(page(plan, "prices").versions).toEqual([
       { locale: "pl", path: "cennik", title: "Cennik" },
-      { locale: "en-GB", path: "prices", title: "Prices" },
+      // The client's own name for it: beside a third language, too, "Pricing" is an English word (P5).
+      { locale: "en-GB", path: "prices", title: "Pricing" },
       { locale: "uk", path: "prices", title: null },
     ]);
     const long = planned(brief([`Price comparison of ${"many ".repeat(12)}products`]));
@@ -610,17 +622,22 @@ describe("what a feature is about", () => {
     // Nothing shows the language: that of a site in one language, and else none.
     expect(wordingLanguages(["Galeria"], ["pl"])).toEqual(["pl"]);
     expect(wordingLanguages(["Galeria"], ["pl", "en"])).toEqual([undefined]);
-    // Loan words and the words that neighbours share are no evidence beside a third language.
-    for (const [wishes, locales] of [
-      [["Rechner für Baukosten online", "Karte der Baustellen"], ["de", "en"]],
-      [["Neuigkeiten", "Stellenangebote", "Online-Buchung", "Website"], ["en", "de"]],
-      [["Calculadora online de presupuestos"], ["es", "en"]],
-      [["Kalkulačka na hypotéky", "Ceník", "Okolí", "Mapa na web"], ["cs", "pl"]],
-      [["Contact of afspraak", "Priser for bedrifter"], ["nl", "nb", "en"]],
-      [["قائمة الطعام", "من نحن"], ["ar", "en"]],
-      [["Rechner für Baukosten", "Stellenangebote"], ["en"]],
-    ] as [string[], string[]][]) {
-      expect([wishes, wordingLanguages(wishes, locales).filter(Boolean)]).toEqual([wishes, []]);
+    // Each language of the site has its evidence (P5); before, only Polish and English had, and these had no title.
+    for (const [wishes, locales, languages] of [
+      [["Rechner für Baukosten online", "Karte der Baustellen"], ["de", "en"], ["de", "de"]],
+      [["Neuigkeiten", "Stellenangebote", "Online-Buchung", "Website"], ["en", "de"], ["de", "de", "de", "de"]],
+      [["Calculadora online de presupuestos"], ["es", "en"], ["es"]],
+      [["Kalkulačka na hypotéky", "Ceník", "Okolí", "Mapa na web"], ["cs", "pl"], ["cs", "cs", "cs", "cs"]],
+      [["Contact of afspraak", "Priser for bedrifter"], ["nl", "nb", "en"], ["nl", "nb"]],
+      [["قائمة الطعام", "من نحن"], ["ar", "en"], ["ar", "ar"]],
+      [["Послуги та ціни", "Калькулятор"], ["uk", "ru"], ["uk", "uk"]],
+      // None of the site's languages, or words that both of them have.
+      [["Rechner für Baukosten", "Stellenangebote"], ["en"], [undefined, undefined]],
+      [["Kontakt", "Galeria"], ["pl", "de"], [undefined, undefined]],
+      [["Café"], ["de", "en"], [undefined]],
+      [["Галерея"], ["uk", "ru"], [undefined]],
+    ] as [string[], string[], (string | undefined)[]][]) {
+      expect([wishes, wordingLanguages(wishes, locales)]).toEqual([wishes, languages]);
     }
     // "of" is Dutch, and no word of German; a word that every object has is an ordinary word.
     expect(wordingLanguages(["Price of a trip"], ["en", "de"])).toEqual(["en"]);
@@ -988,9 +1005,14 @@ describe("one wish, one place", () => {
   });
 
   it("what the whole site goes without is no page", () => {
-    for (const wish of ["No animations", "No stock photos", "No cookies", "No animations or pop-ups", "Bez animacji", "Bez zdjęć stockowych", "Bez reklam", "No app, only a website", "No Polish, only English", "Tylko po polsku, bez angielskiego"]) {
+    for (const wish of ["No animations", "No stock photos", "No cookies", "No animations or pop-ups", "Bez animacji", "Bez zdjęć stockowych", "Bez reklam", "No app, only a website"]) {
       const plan = planned(brief([wish, "Services"]));
       expect([wish, ids(plan), plan.site.everywhere.length]).toEqual([wish, ["home", "services"], 1]);
+    }
+    // The one language of the site is no thing on its pages: the site has that language, as with "English only".
+    for (const [wish, language] of [["No Polish, only English", "en"], ["Tylko po polsku, bez angielskiego", "pl"], ["Bez polskiego, tylko po angielsku", "en"], ["Only English, no Polish", "en"]]) {
+      const plan = planned(brief([wish!, "Services"], { locales: undefined }));
+      expect([wish, ids(plan), plan.site.everywhere, plan.profile.locales]).toEqual([wish, ["home", "services"], [], [language]]);
     }
     // A language school offers them.
     expect(ids(planned(brief(["English", "German for beginners"])))).toEqual(["home", "english", "german-for-beginners"]);
@@ -1015,8 +1037,16 @@ describe("the order and the places", () => {
     expect(plan.site.pages[0]?.blocks.map(({ id }) => id)).toEqual(["introduction", "about", "prices", "gallery", "contact-form", "ai-cost-calculator", "donations"]);
   });
 
-  it("an access of 'public' everywhere, as no rule for restricted sites exists yet", () => {
-    for (const [, of] of ALL) expect(new Set(buildPlan(of).site.pages.map(({ access }) => access))).toEqual(new Set(["public"]));
+  it("an access of 'public' everywhere but on the account page and what the brief closes", () => {
+    const closed = ALL.flatMap(([id, of]) => buildPlan(of).site.pages.filter(({ access }) => access !== "public").map((page) => `${id.replace(/\.\w+$/, "")} ${page.id} ${page.access}`));
+    expect(closed).toEqual([
+      "en-outdoor-shop account accounts",
+      "member-portal account accounts",
+      "en-community-forum account accounts",
+      ...["home", "plan-of-the-day", "rsvp-form-with-meal-choice", "travel-and-accommodation-tips", "gift-list"].map((page) => `en-wedding-guests ${page} guests`),
+      "pl-fotograf-slubny galerie-klientow-chronione-haslem guests",
+      "pl-kursy-online account accounts",
+    ]);
   });
 });
 
@@ -1100,6 +1130,7 @@ describe("readPlan refuses a site", () => {
     ["with an address twice", "en-outdoor", (p) => move(p, "booking", "de", "kasse"), /have the same address "kasse" \(de\)/],
     ["with the address of a further language", "en-outdoor", (p) => move(p, "booking", "en", "de"), /"de" \(en\) is reserved/],
     ["with a reserved address", "en-outdoor", (p) => move(p, "booking", "de", "404"), /"404" \(de\) is reserved/],
+    ["with a block that has the id of the main part of every page", "en-outdoor", (p) => void (block(p, "booking").id = "main"), /block "main" on page "booking" has an id that every page uses/],
     ["with a page at the address of the start page", "pl-bakery", (p) => move(p, "gallery", "pl", ""), /is that of the start page/],
     ["with a start page elsewhere", "pl-bakery", (p) => move(p, "home", "pl", "start"), /is not that of a start page/],
     ["with an entry at a fixed address", "en-outdoor", (p) => move(p, "blog-entry", "en", "blog/one"), /only an entry page ends in ":entry"/],
@@ -1175,9 +1206,9 @@ describe("readPlan refuses a site", () => {
     const plan = example("pl-bakery");
     const model = page(plan, "gallery");
     for (let at = 0; at < 20_000; at += 1) plan.site.pages.push({ ...model, id: `p${at}`, parent: `p${(at + 1) % 20_000}`, navigation: "none" });
-    const start = performance.now();
+    const start = worked();
     expect(problems(plan)).toMatch(/page "p0" lies below itself/);
-    expect(performance.now() - start).toBeLessThan(10_000);
+    expect(worked() - start).toBeLessThan(10_000);
   });
 });
 

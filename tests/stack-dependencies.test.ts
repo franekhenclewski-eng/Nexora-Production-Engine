@@ -9,6 +9,7 @@ import {
   detectDependencies,
   orderByPlannedWorkflows,
 } from "../src/dependencies/detect.js";
+import { worked } from "./worked.js";
 
 function brief(overrides: Partial<ProjectBrief> = {}): ProjectBrief {
   return {
@@ -34,6 +35,8 @@ function profile(
     locales: ["en"],
     budgetTier: "medium",
     contentReadiness: "ready",
+    access: "public",
+    indexing: "allowed",
     ...overrides,
   };
 }
@@ -877,8 +880,8 @@ describe("sweep: systems and services the features name", () => {
   });
 
   it("many features that name a service are planned in linear time", () => {
-    const started = performance.now();
+    const started = worked();
     planned(Array.from({ length: 200 }, (_, index) => `Newsletter ${index} via Mailchimp`));
-    expect(performance.now() - started).toBeLessThan(3000);
+    expect(worked() - started).toBeLessThan(3000);
   });
 });

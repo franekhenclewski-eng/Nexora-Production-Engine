@@ -1,13 +1,15 @@
 /**
  * Planning time of large briefs (docs/architecture/OVERVIEW.md, "Planning time"). The time must grow with the length of
  * the brief, not with its square: a refusal used to read the rest of its feature again. So the same amount of text is
- * planned in short and in long features, on the machine that runs the test: a slow runner does not fail it. The bounds in
- * seconds are far above what is measured.
+ * planned in short and in long features, on the machine that runs the test: a slow runner does not fail it. Nor does a busy one:
+ * what counts is the time of the processor, without that spent waiting for it. The bounds in seconds are far above what is measured.
  */
-import { performance } from "node:perf_hooks";
 import { describe, expect, it } from "vitest";
+import { welcomeThings, withoutHowMuch } from "../src/analysis/features/refusals.js";
+import { namedInSeveralLanguages, splitLanguages, splitLanguagesInside, wantedInAnother } from "../src/analysis/languages.js";
 import { buildPlan } from "../src/index.js";
 import type { ProjectBrief } from "../src/index.js";
+import { worked } from "./worked.js";
 
 const WANTED = ["blog", "shop", "chat", "newsletter", "booking", "gallery", "map", "forum", "login", "payments", "search", "reviews"];
 const REFUSED = WANTED.map((name) => `no ${name}`);
@@ -38,12 +40,12 @@ const features = (words: readonly string[], separator: string, count: number, le
   brief(Array.from({ length: count }, (_, index) => `F${index} ${text(words, separator, length - 6, index)}`));
 
 const planningTime = (of: ProjectBrief): number => {
-  const start = performance.now();
+  const start = worked();
   buildPlan(of);
-  return performance.now() - start;
+  return worked() - start;
 };
 
-/** The best of three runs of each, in turns, so that neither a pause nor a load that starts in between counts for one of them. */
+/** The best of three runs of each, in turns, so that nothing that starts in between counts for one of them. */
 function bestTimes(first: ProjectBrief, second: ProjectBrief): [number, number] {
   const runs = [1, 2, 3].map(() => [planningTime(first), planningTime(second)] as const);
   return [Math.min(...runs.map((run) => run[0])), Math.min(...runs.map((run) => run[1]))];
@@ -107,16 +109,52 @@ describe("planning time", () => {
   });
 
   it.each([
-    ["a place", `No prices${" on website".repeat(170)} x`],
-    ["spaces behind the word that gives it up", `Zamiast${" ".repeat(1900)}x`],
-  ])("a refusal with a long row of %s is read at once", { timeout: 20_000 }, (_, feature) => {
+    ["a refusal", "a place", `No prices${" on website".repeat(170)} x`],
+    ["a refusal", "spaces behind the word that gives it up", `Zamiast${" ".repeat(1900)}x`],
+    ["a wish", "words of a translator", `Translations${" to document".repeat(24)} 7x`],
+    ["a wish", "language codes", `Prices${",AA ".repeat(490)}x`],
+    ["a wish", "commas before a language", `Prices${",".repeat(1900)}only x`],
+    ["a wish", "refusals behind the languages", `PL/EN${" (we don't need".repeat(130)}x`],
+    ["a wish", "refusals behind dashes", `PL / EN${" - no x".repeat(100)}, y`],
+    ["a wish", "refusals in brackets", `PL / EN${" (no x".repeat(100)} ()`],
+    ["a wish", "refusals behind and", `PL / EN${" and no x".repeat(100)}, y`],
+    ["a wish", "refusals behind i", `PL / EN${" bez x i bez y".repeat(60)}, z`],
+    ["a wish", "refusals behind a sentence", `We sell bread${" - no ads".repeat(100)}, please`],
+    ["a wish", "words that say how much", `Blog${" but optional".repeat(150)}x`],
+  ])("%s with a long row of %s is read at once", { timeout: 20_000 }, (_kind, _row, feature) => {
     const twenty = (text: string): ProjectBrief => brief(Array.from({ length: 20 }, (_, index) => `${text}${index}`));
     const [ordinary, long] = bestTimes(twenty("No prices on the website "), twenty(feature));
-    // Each further " on website" doubled the time: 30 of them took half a minute, and the row of spaces eleven seconds.
+    // Each further " on website" or " to document" doubled the time: 30 of them took half a minute, and the row of spaces eleven seconds.
     expect(long).toBeLessThan(20 * ordinary + 500);
   });
 
-  it("the largest list of ordinary features is planned within five seconds", () => {
+  it.each<[string, (text: string) => unknown]>([
+    ["splitLanguages", splitLanguages],
+    ["splitLanguagesInside", splitLanguagesInside],
+    ["wantedInAnother", wantedInAnother],
+    ["namedInSeveralLanguages", (text) => namedInSeveralLanguages(text, () => false)],
+    ["withoutHowMuch", withoutHowMuch],
+    ["welcomeThings", welcomeThings],
+  ])("%s reads a long row of the same mark once", { timeout: 60_000 }, (_, read) => {
+    const best = (text: string): number =>
+      Math.min(...[1, 2, 3].map(() => {
+        const start = worked();
+        read(text);
+        return worked() - start;
+      }));
+    const slow = [" ", "\t", "–", "-", ".", "1", ", ", " - ", ". ", ": ", "( ", ") ", " / ", " and", "\n", " i"].flatMap((mark) =>
+      [["Prices", "x"], ["Prices", "only in English"], ["PL/EN", "no x"], ["Prices,", "x"], ["Prices (", "x"], ["Prices", "blog( not required, but nice to have"]].flatMap(([before = "", behind = ""]) => {
+        const text = (length: number): string => `${before}${mark.repeat(length / mark.length)}${behind}`;
+        // Four times the text. Where the row was read again from each of its marks, it took sixteen times as long.
+        const [short, long] = [best(text(10_000)), best(text(40_000))];
+        return long < 8 * short + 60 ? [] : [`${JSON.stringify(mark)} before "${behind}": ${Math.round(short)} and ${Math.round(long)} ms`];
+      }),
+    );
+    expect(slow).toEqual([]);
+  });
+
+  // The five seconds are the processor's; by the clock of a busy machine the same work takes longer.
+  it("the largest list of ordinary features is planned within five seconds", { timeout: 60_000 }, () => {
     expect(planningTime(features(PLAIN, " ", 200, 2000))).toBeLessThan(5000);
   });
 

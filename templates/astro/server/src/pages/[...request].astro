@@ -1,0 +1,24 @@
+---
+import Content from "../blocks/Content.astro";
+import Layout from "../layouts/Layout.astro";
+import { readOptionalEnv } from "../env.ts";
+import { TRIAL } from "../structure/access.ts";
+import { addressFrom, isMadeOnRequest, partsOf, placesOf } from "../structure/addresses.ts";
+import { structure } from "../structure/pages.ts";
+import { notFoundView, viewFor } from "../structure/view.ts";
+
+/**
+ * The pages that the server makes for each request, the start page too where the whole site is closed, and the answer to an address
+ * that no page has. A page that was built in advance is found before this one. viewFor decides whether a page may be shown: one that is
+ * not for everybody is closed until its protection is built.
+ */
+export const prerender = false;
+
+const address = addressFrom(partsOf(Astro.url.pathname));
+const place = placesOf(structure).find((one) => one.address === address && isMadeOnRequest(structure, one.page));
+Astro.response.headers.set("cache-control", "private, no-store");
+const view = place ? viewFor(structure, place, readOptionalEnv(TRIAL.variable)) : notFoundView(structure, address);
+if (view.type !== "page") Astro.response.status = view.type === "closed" ? 403 : 404;
+---
+
+<Layout view={view}><Content view={view} /></Layout>

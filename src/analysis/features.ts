@@ -6,6 +6,7 @@
  */
 import { isTradePhrase } from "../knowledge/other-uses.js";
 import { containsTerm, NEGATORS, normalizeText, remembered, removeTerms } from "../knowledge/text.js";
+import { refusedTopics, startPageWish, topicNamed } from "../knowledge/page-wording.js";
 import type { Capability, NormalizedFeature } from "../types.js";
 import { matchCapabilities } from "./features/capabilities.js";
 import { CAPABILITY_KEYWORDS, CAPABILITY_PARTS } from "./features/keywords.js";
@@ -33,7 +34,7 @@ import { prepareFeature, REFUSED_LOYALTY, TRAILING_WORDS } from "./features/refu
 import type { PreparedFeature } from "./features/refusals.js";
 import { namesObject } from "./features/selling.js";
 import { canonicalOrder, COLLECT_TERMS } from "./features/words.js";
-import { LANGUAGE_SHOP, languageCodes, LISTED_LANGUAGE, ONE_LANGUAGE, REFUSED_VERSION, siteLanguage } from "./languages.js";
+import { isTranslatorsWork, LANGUAGE_SHOP, languageCodes, limitedSubject, LISTED_LANGUAGE, MULTILINGUAL_PEOPLE, namedInSeveralLanguages, offersTranslation, ONE_LANGUAGE, REFUSED_VERSION, siteLanguage, splitLanguages, splitLanguagesInside, versionCode } from "./languages.js";
 import type { SiteLanguage } from "./languages.js";
 
 /** Whether a wording asks for a bespoke function ("Loan calculator", "Members can post offers"). */
@@ -42,11 +43,14 @@ export const asksForFunction = (wording: string): boolean => namesFunction(norma
 export { CAPABILITY_KEYWORDS } from "./features/keywords.js";
 export { namesPageFunction, STANDARD_PAGE_TERMS } from "./features/pages.js";
 export { MARKETPLACE_TERMS, SOCIAL_NETWORKS } from "./features/capabilities.js";
-export { refusedGenitive, restated } from "./features/refusals.js";
+export { refusedGenitive, restated, saysNotRequired, welcomeThings, withoutHowMuch } from "./features/refusals.js";
 
 /** The language a prepared feature text plainly states for the whole site (see siteLanguage in languages.ts). */
 const statedLanguage = (prepared: PreparedFeature): SiteLanguage | undefined =>
   siteLanguage(prepared.text.split(" | "));
+
+/** The normalized text of a feature, its clauses joined by " | ". */
+export const clausesOf = (source: string): string => prepareFeature(source).text;
 
 /** The clauses of a multilingual feature that may name languages of the site: none that is refused, nor the shop's goods. */
 export function languageClauses(source: string): string[] {
@@ -61,9 +65,18 @@ export function languageClauses(source: string): string[] {
     });
 }
 
+/** What siteLanguages read in a feature: a dozen rules ask it about each of them. */
+const statedBy = new WeakMap<Pick<NormalizedFeature, "source">, { source: string; stated: SiteLanguage[] }>();
 /** The languages the features plainly state for the whole site ("English only", "Wersja polska"), in brief order. */
 export function siteLanguages(features: readonly Pick<NormalizedFeature, "source">[]): SiteLanguage[] {
-  return features.flatMap((feature) => statedLanguage(prepareFeature(feature.source)) ?? []);
+  return features.flatMap((feature) => {
+    const known = statedBy.get(feature);
+    if (known !== undefined && known.source === feature.source) return known.stated;
+    const language = statedLanguage(prepareFeature(feature.source));
+    const stated = language === undefined ? [] : [language];
+    statedBy.set(feature, { source: feature.source, stated });
+    return stated;
+  });
 }
 
 /**
@@ -79,6 +92,12 @@ function dedupeKey(feature: string): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+/** Whether a wording is the name of a known page. A start page that lists what is on it may name a function of its own ("Homepage with a members' lounge"). */
+const namesKnownPage = (wording: string): boolean => topicNamed(wording) !== undefined && (startPageWish(wording)?.list ?? "") === "";
+/** Whether a normalized wording names a bespoke function, or a known page that no rule of the functions calls an ordinary one ("Delivery"). */
+const namesOwnThing = (text: string): boolean =>
+  normalizeFeatures([text]).some((feature) => feature.custom || (feature.standardPage && !isStandardPage(text) && namesKnownPage(text)));
 
 /** A thing named beside a payment on site that says no more than how, how not or when to pay. */
 const HOW_PAID = new RegExp(
@@ -96,7 +115,7 @@ const namesBesidePayment = (beside: readonly string[]): boolean =>
       named.includes(" ") &&
       !HOW_PAID.test(named) &&
       !containsTerm(named, [...DELIVERY_TERMS, ...COLLECT_TERMS]) &&
-      normalizeFeatures([named]).some((feature) => feature.custom)
+      namesOwnThing(named)
     );
   });
 
@@ -111,7 +130,7 @@ function namedBeforeRefusal(source: string): boolean {
   if (at < 1 || (words[at - 1] !== "|" && words[at] !== "without" && words[at] !== "bez")) return false;
   const before = words.slice(0, at).join(" ").replace(/ \|$/, "");
   if (!namesObject(before) || TRAILING_WORDS.test(before) || /(?<![a-z])(?:(?:web)?sites?|landing|witryn[a-z]*|stron[a-z]*)(?![a-z])/.test(before)) return false;
-  return normalizeFeatures([before]).some((feature) => feature.custom);
+  return namesOwnThing(before);
 }
 
 /**
@@ -127,18 +146,39 @@ function namedBeforeRefusal(source: string): boolean {
  * marked `excluded: true`: no capabilities and neither a standard page nor custom (unless what
  * remains is one). So is a feature without capabilities or a standard page whose every clause is
  * negated ("No AI configurator", "Bez kalkulatora", "Without a dashboard"; see negatesWholeClause).
+ * What a translator offers is a page about it, and not a site in those languages. `translator`: the client is one (see
+ * isTranslator), so that also "Translations" and "Languages: English, German" are about the work.
  * Duplicates (same text after normalization: case, diacritics, whitespace and punctuation, see
  * dedupeKey) are dropped, keeping the first occurrence.
  */
-export function normalizeFeatures(features: string[]): NormalizedFeature[] {
-  return readFeatures(features, isTradePhrase);
+export function normalizeFeatures(features: string[], reader: Reader = {}): NormalizedFeature[] {
+  return readFeatures(features, saysTradePhrase, reader);
+}
+/** Who reads the features: `translator` is a client who translates for others. */
+interface Reader {
+  translator?: boolean;
+}
+/** A trade phrase stays one with the languages of its page behind it ("Articles of association, only in English"). */
+const saysTradePhrase = (source: string): boolean => isTradePhrase(splitLanguages(source)?.wording ?? source);
+
+/**
+ * What a multilingual wish names beside its languages, each thing read as a wish of its own: the capability alone builds no price
+ * list, form or timetable. Without any for all other wishes.
+ */
+export const thingsInLanguages = ({ source, capabilities }: Pick<NormalizedFeature, "source" | "capabilities">): NormalizedFeature[] =>
+  capabilities.includes("multilingual") ? normalizeFeatures(namedInSeveralLanguages(source, (thing) => ![undefined, "home"].includes(topicNamed(thing) ?? refusedTopics(`bez ${thing}`)[0]))).filter(({ excluded }) => excluded !== true) : [];
+
+/** Whether a wish is still an ordinary page without the words about its languages: "Delivery without contact, only in English" is none. */
+function isPageWithoutLanguages(source: string): boolean {
+  const split = splitLanguagesInside(source);
+  return split === undefined || normalizeFeatures([`${split.wording}${split.behind}`]).some(({ standardPage }) => standardPage);
 }
 
 /** The capabilities that a piece of prose names. A piece was cut out of a sentence, so it is never a trade phrase and nothing else. */
 export const capabilitiesOfProse = (text: string): Capability[] =>
   readFeatures([text], () => false).flatMap(({ capabilities }) => capabilities);
 
-function readFeatures(features: readonly string[], namesNoFunction: (source: string) => boolean): NormalizedFeature[] {
+function readFeatures(features: readonly string[], namesNoFunction: (source: string) => boolean, { translator = false }: Reader = {}): NormalizedFeature[] {
   const seen = new Set<string>();
   const result: NormalizedFeature[] = [];
   for (const raw of features) {
@@ -148,14 +188,21 @@ function readFeatures(features: readonly string[], namesNoFunction: (source: str
     seen.add(key);
     const prepared = prepareFeature(source);
     const language = statedLanguage(prepared);
+    const translates =
+      !prepared.negated &&
+      (offersTranslation(prepared.text) || (translator && isTranslatorsWork(prepared.text)) || (prepared.text !== "" && prepared.text.replace(MULTILINGUAL_PEOPLE, "") === ""));
+    // "Kariera tylko w polskiej wersji językowej" takes a language from one page and gives the site none.
+    const limited = limitedSubject(prepared.text);
+    const ofOnePage = limited !== undefined && topicNamed(limited) !== undefined;
     const matched: Capability[] =
-      languageCodes(source) !== undefined
+      languageCodes(source) !== undefined || versionCode(source) !== undefined
         ? ["multilingual"]
         : namesNoFunction(source)
           ? []
-          : matchCapabilities(prepared.text, PRICES_BESIDE.test(source)).filter((capability) => !language || capability !== "multilingual");
+          : matchCapabilities(prepared.text, PRICES_BESIDE.test(source)).filter((capability) => (!language && !translates && !ofOnePage) || capability !== "multilingual");
     const formless = matched.includes("contact-form") && refusesForm(prepared.said);
-    const capabilities = formless ? matched.filter((capability) => capability !== "contact-form") : matched;
+    const ofWish = formless ? matched.filter((capability) => capability !== "contact-form") : matched;
+    const capabilities = canonicalOrder([...ofWish, ...thingsInLanguages({ source, capabilities: ofWish }).flatMap((thing) => thing.capabilities)]);
     const refusedOnly = !prepared.onSitePayment && (prepared.negatedOnly || REFUSED_LOYALTY.test(prepared.text));
     const besidePayment = capabilities.length === 0 && prepared.onSitePayment && namesBesidePayment(prepared.besidePayment);
     const standardPage =
@@ -165,8 +212,12 @@ function readFeatures(features: readonly string[], namesNoFunction: (source: str
       ((formless && !namesFunction(prepared.text)) ||
         (prepared.onSitePayment && !namesFunction(prepared.text)) ||
         isStandardPage(prepared.text) ||
+        // Names of pages are known in more languages than those of functions ("Über uns").
+        (!prepared.negated && !namesFunction(prepared.text) && namesKnownPage(source)) ||
         (!prepared.negated &&
-          (language !== undefined || HOME_PAGE_NAMES.has(prepared.text))));
+          (language !== undefined || HOME_PAGE_NAMES.has(prepared.text))) ||
+        (limited !== undefined && namesKnownPage(limited) && (!prepared.negated || isPageWithoutLanguages(source))) ||
+        (translates && !namesFunction(prepared.text)));
     const custom =
       capabilities.length === 0 &&
       !standardPage &&

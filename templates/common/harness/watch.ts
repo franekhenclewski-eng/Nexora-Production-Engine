@@ -30,6 +30,7 @@ setInterval(() => {
     process.kill(process.pid, "SIGKILL");
   }
 }, 1000);
+parentPort?.postMessage("ready");
 
 /** npm starts a script through a shell. Where that is bash, it replaces itself by the script: then npm is the parent. */
 function findNpm(): number {

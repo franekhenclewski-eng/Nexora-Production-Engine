@@ -1,9 +1,23 @@
 /* The look of the site. Its values stand in tokens.css and brand.css only; components and pages use the classes that Tailwind makes of them. */
 /* The folder is named: without it, Tailwind also reads files outside src/, depending on the .gitignore of parent folders. */
 @import "tailwindcss" source("..");
+/* These files hold words of the client, such as the title "Border 3", and none of those is a class. */
+@source not "../structure";
+@source not "../site.ts";
 /* In this order: tokens.css removes every value that comes before it. */
 @import "./tokens.css";
 @import "./brand.css";
+
+/* A part that is written from right to left, and not one from left to right inside it, but again a part of that one from right to left.
+   Tailwind's own "rtl" also holds for the one from left to right. ":dir(rtl)" would say it all, but for older browsers a build makes a
+   list of languages of it, which leaves out what the page says itself with "dir". */
+@custom-variant rtl {
+  [dir="rtl"] &:not([dir="ltr"], [dir="rtl"] [dir="ltr"] *),
+  [dir="rtl"] [dir="ltr"] [dir="rtl"] &:not([dir="ltr"]),
+  &[dir="rtl"] {
+    @slot;
+  }
+}
 
 @layer base {
   html {
@@ -30,6 +44,8 @@
     -webkit-hyphenate-limit-before: 7;
     -webkit-hyphenate-limit-after: 7;
     hyphenate-limit-chars: 15 5 5;
+    /* On paper it goes to the next sheet with what stands below it, such as a card that has no room there. */
+    break-after: avoid;
   }
 
   /* Two rings, a light and a dark one, so that one of them shows on every ground. */
@@ -78,10 +94,7 @@
       display: revert;
     }
   }
-  /* Not for a part of such a page that is written from left to right, but again for a part of that one. */
-  [dir="rtl"] &:not([dir="ltr"], [dir="rtl"] [dir="ltr"] *),
-  [dir="rtl"] [dir="ltr"] [dir="rtl"] &:not([dir="ltr"]),
-  &[dir="rtl"] {
+  @variant rtl {
     background-position:
       left var(--spacing-4) center,
       left calc(var(--spacing-4) + var(--spacing-chevron)) center;
@@ -133,6 +146,27 @@
   }
 }
 
+/* A radio button with a dot in the colour of its text, drawn for the same reasons and in the same way. */
+@utility dot {
+  appearance: none;
+  print-color-adjust: exact;
+
+  &:checked::before {
+    content: "";
+    display: block;
+    height: 100%;
+    background-color: currentcolor;
+    clip-path: circle(25%);
+  }
+  @media (forced-colors: active) {
+    appearance: auto;
+
+    &:checked::before {
+      content: none;
+    }
+  }
+}
+
 /* A picture in the form of its box, also in a <picture> or a link, and one that is placed over its box, as next/image does with
    "fill". The box holds nothing but that picture. It cuts nothing off itself, or the ring of a link with the focus would not be
    seen. In a column, such as that of a figure, it would grow with a tall picture if it had no least height of its own. */
@@ -170,6 +204,179 @@
   }
   iframe {
     aspect-ratio: var(--aspect-film);
+  }
+}
+
+/* The figures of a compact grid. Each goes by the width of its own place, and not by that of its cell, which can have more room than the
+   figure: by the box that it stands in itself, in a card by the card without its padding (tokens.css), and in a Cluster by the Cluster,
+   where a Stack stays as wide as its content. Never by the box around the text of a card: in an older browser the link of the card would
+   then cover that box alone, and not the picture. */
+@utility figures-by-place {
+  /* A box that is asked for its width no longer gets one from its content, so where it would be as wide as that, such as in a cell of a
+     table, it needs one of its own, with which seven digits have room. */
+  :has(> .text-figure):not(article > *, .flex-wrap > :is(li, .flex-col), .flex-wrap > li > .flex-col),
+  .flex-wrap:has(> :is(li, .flex-col) > .text-figure, > li > .flex-col > .text-figure),
+  article:has(> * > .text-figure) {
+    container-type: inline-size;
+    contain-intrinsic-inline-size: var(--container-column);
+  }
+  article:has(> .p-6 > .text-figure) {
+    contain-intrinsic-inline-size: calc(var(--container-column) + var(--spacing-12));
+  }
+  article:has(> .p-2 > .text-figure) {
+    contain-intrinsic-inline-size: calc(var(--container-column) + var(--spacing-4));
+  }
+  article > .p-6 > .text-figure {
+    font-size: var(--text-figure-in-card);
+  }
+  article > .p-2 > .text-figure {
+    font-size: var(--text-figure-in-compact-card);
+  }
+  /* In a row that does not wrap, the box and the grid give way to the others, but never by more than leaves them this width or half of
+     the row. One that wraps gives each of them a line of its own first. */
+  &:has(.text-figure),
+  :has(> .text-figure) {
+    min-width: min(50%, var(--container-column));
+  }
+  .flex-wrap > :has(.text-figure) {
+    min-width: 0;
+  }
+  /* The padding of a normal card takes so much of a narrow column that its figure would be smaller than the note below it. */
+  &:has(.p-6 .text-figure) {
+    grid-template-columns: var(--grid-template-columns-compact-figures);
+  }
+}
+
+/* A table in the box that it scrolls in, and its caption, which stays where it is meanwhile, as wide as the box. */
+@utility table-box {
+  container-type: inline-size;
+
+  @media screen {
+    overflow-x: auto;
+  }
+}
+@utility table-caption-in-view {
+  position: sticky;
+  inset-inline-start: 0;
+  display: block;
+  width: 100cqi;
+}
+
+/* A table that becomes the box that it scrolls in, because nothing stands around it.
+   The height that an editor wrote into a table is a least height, but a box would hide the last rows below it. */
+@utility table-scrolls {
+  display: block;
+  height: auto !important;
+  overflow-x: auto;
+
+  :is(th, td) {
+    /* The box would cut off the ring around a link that has the focus. */
+    padding-inline-start: var(--spacing-1);
+  }
+  /* An empty caption as wide as the box: with it a small table fills the box too, and each column still gets the room that its
+     text needs. In a place that is as wide as its content, such a box needs a width of its own. */
+  &:not(table table) {
+    container-type: inline-size;
+    contain-intrinsic-inline-size: var(--container-cells);
+
+    &::before {
+      content: "";
+      display: table-caption;
+      width: 100cqi;
+    }
+  }
+}
+
+/* Each column of a table is at least as wide as its longest word. Chinese, Japanese and Korean may break between any two letters, so
+   there it has room for three of them, which is a name such as that of a weekday. */
+@utility columns-by-word {
+  :is(th, td) {
+    min-width: 0;
+    overflow-wrap: break-word;
+
+    &:lang(zh, ja, ko) {
+      min-width: calc(var(--spacing-12) + var(--spacing-6));
+    }
+  }
+}
+
+/* The same in a table of three columns or more, in a box that is a container. A number needs less room than a name, and nothing here
+   tells the two apart. So with up to eight columns none asks for more than a share of the box that leaves room for the others, and the
+   first one, which often holds names, has the largest. A table with more of them gets only the room that its text asks for. */
+@utility columns-by-share {
+  :is(th, td):lang(zh, ja, ko) {
+    min-width: 0;
+  }
+  &:not(:has(tr > :nth-child(9))) :is(th, td):lang(zh, ja, ko) {
+    min-width: min(var(--spacing-12) + var(--spacing-6), 100cqi / 10);
+
+    &:first-child {
+      min-width: min(var(--spacing-12) + var(--spacing-6), 100cqi / 7);
+    }
+  }
+  &:not(:has(tr > :nth-child(7))) :is(th, td):lang(zh, ja, ko) {
+    min-width: min(var(--spacing-12) + var(--spacing-6), 100cqi / 8);
+
+    &:first-child {
+      min-width: min(var(--spacing-12) + var(--spacing-6), 100cqi / 6);
+    }
+  }
+  /* Up to four always have room for two letters, also in a text of twice its size. */
+  &:not(:has(tr > :nth-child(5))) :is(th, td):lang(zh, ja, ko) {
+    &,
+    &:first-child {
+      min-width: clamp(var(--spacing-8) + var(--spacing-2), 100cqi / 5, var(--spacing-12) + var(--spacing-6));
+    }
+  }
+}
+
+/* The widths of a table on paper, in a box that is a container. */
+@utility table-on-paper {
+  /* Nothing scrolls on paper. There up to eight columns keep room for a short word and up to thirteen for a number, but never more
+     than their share of the text, so that no table runs under what stands beside it. Below a cell that stands over several rows,
+     the first cell of a row is in another column. */
+  @media print {
+    :is(th, td):not(:first-child) {
+      min-width: 0;
+    }
+    &:not(:has(tr > :nth-child(14)), :has(table), table table) {
+      :is(th, td) {
+        min-width: min(var(--spacing-8) + var(--spacing-2), 100cqi / 14);
+      }
+      &:not(:has(tr > [rowspan]:not([rowspan="1"]):first-child)) tr > :first-child {
+        min-width: min(var(--spacing-12) + var(--spacing-8), 100cqi * 2 / 14);
+      }
+    }
+    &:not(:has(tr > :nth-child(11)), :has(table), table table) {
+      :is(th, td) {
+        min-width: min(var(--spacing-8) + var(--spacing-2), 100cqi / 12);
+      }
+      &:not(:has(tr > [rowspan]:not([rowspan="1"]):first-child)) tr > :first-child {
+        min-width: min(var(--spacing-12) + var(--spacing-8), 100cqi * 2 / 12);
+      }
+    }
+    &:not(:has(tr > :nth-child(9)), :has(table), table table) {
+      :is(th, td) {
+        min-width: min(var(--spacing-12), 100cqi / 11);
+      }
+      &:not(:has(tr > [rowspan]:not([rowspan="1"]):first-child)) tr > :first-child {
+        min-width: min(var(--container-cell), 100cqi * 3 / 11);
+      }
+      tr > [rowspan]:not([rowspan="1"]):first-child {
+        min-width: min(var(--container-cell), 100cqi * 2 / 11);
+      }
+    }
+    &:not(:has(tr > :nth-child(6), [colspan]:not([colspan="1"])), :has(table), table table) {
+      :is(th, td) {
+        min-width: min(var(--spacing-12), 100cqi / 8);
+      }
+      &:not(:has(tr > [rowspan]:not([rowspan="1"]):first-child)) tr > :first-child {
+        min-width: min(var(--container-cell), 100cqi * 3 / 8);
+      }
+      tr > [rowspan]:not([rowspan="1"]):first-child {
+        min-width: min(var(--container-cell), 100cqi * 2 / 8);
+      }
+    }
   }
 }
 
@@ -287,7 +494,7 @@
     min-width: 0 !important;
     max-width: 100%;
   }
-  /* Two columns always fit a phone: each has room for a usual word, and a longer one, such as an address, breaks. */
+  /* Two columns fit a phone: each has room for a usual word, and a longer one, such as an address, breaks. */
   th,
   td {
     min-width: var(--container-cell);
@@ -297,9 +504,52 @@
     text-align: start;
     vertical-align: top;
   }
-  /* More of them do not, counted with the cells that stand over several. There a column is never narrower than its longest word, and
-     what has no room is scrolled in the box that the table becomes, at every width, because a text can stand in half of a wide page.
-     The height that an editor wrote into a table is a least height, but a box would hide the last rows below it. */
+  /* An editor can also forbid a line to break. That holds only in a table that scrolls at every width, and not on paper. In one of two
+     columns a field is no wider than its cell either. What a visitor only presses or ticks keeps its size: a field for a colour has no
+     content that could give it one. */
+  table:not(:has(tr > :nth-child(3))) {
+    :is(th, td, nobr, [style*="nowrap"]) {
+      white-space: normal !important;
+    }
+    :is(input:not([type="color" i], [type="checkbox" i], [type="radio" i]), select, textarea) {
+      width: 100%;
+      max-width: max-content;
+    }
+  }
+  @media print {
+    table :is(th, td, nobr, [style*="nowrap"]) {
+      white-space: normal !important;
+    }
+  }
+  /* A narrower place has no room for them: a phone whose text is twice as large, or a small card. There a column is as wide as its
+     longest word, and what is still too wide is scrolled in the box that the table becomes. On paper the two share the place. */
+  table:not(table table) {
+    @container (width < theme(--container-cells)) {
+      @media screen {
+        @apply table-scrolls columns-by-word;
+      }
+      @media print {
+        :is(th, td) {
+          min-width: 40cqi;
+        }
+      }
+    }
+  }
+  /* A table in a cell beside another one needs the room of three columns or more. */
+  table:has(> * > tr > :nth-child(2)):has(table):not(table table) {
+    @container (width < theme(--container-prose)) {
+      @media screen {
+        @apply table-scrolls;
+      }
+      @media print {
+        :is(th, td) {
+          min-width: min(var(--container-cell), 100cqi / 6);
+        }
+      }
+    }
+  }
+  /* More columns do not fit a phone, counted with the cells that stand over several. There a column is never narrower than its longest
+     word, and what has no room is scrolled at every width, because a text can stand in half of a wide page. */
   table:has(
     tr > :nth-child(3),
     tr > [colspan]:not([colspan="1"], [colspan="2"]),
@@ -307,28 +557,7 @@
     tr > * + [colspan="2"]
   ) {
     @media screen {
-      display: block;
-      height: auto !important;
-      overflow-x: auto;
-
-      :is(th, td) {
-        min-width: 0;
-        /* The box would cut off the ring around a link that has the focus. */
-        padding-inline-start: var(--spacing-1);
-        overflow-wrap: break-word;
-      }
-      /* An empty caption as wide as the box: with it a small table fills the box too, and each column still gets the room that its
-         text needs. In a place that is as wide as its content, such a box needs a width of its own. */
-      &:not(table table) {
-        container-type: inline-size;
-        contain-intrinsic-inline-size: calc(var(--container-cell) + var(--container-cell));
-
-        &::before {
-          content: "";
-          display: table-caption;
-          width: 100cqi;
-        }
-      }
+      @apply table-scrolls columns-by-word columns-by-share;
     }
     @media print, (width < theme(--breakpoint-md)) {
       font-size: var(--text-sm);
@@ -338,60 +567,48 @@
         padding-inline-end: var(--spacing-2);
       }
     }
-    /* Nothing scrolls on paper. There up to eight columns keep room for a short word and up to thirteen for a number, but never more
-       than their share of the text, so that no table runs under what stands beside it. Below a cell that stands over several rows,
-       the first cell of a row is in another column. */
-    @media print {
-      :is(th, td):not(:first-child) {
-        min-width: 0;
-      }
-      &:not(:has(tr > :nth-child(14)), :has(table), table table) {
-        :is(th, td) {
-          min-width: min(var(--spacing-8) + var(--spacing-2), 100cqi / 14);
-        }
-        &:not(:has(tr > [rowspan]:not([rowspan="1"]):first-child)) tr > :first-child {
-          min-width: min(var(--spacing-12) + var(--spacing-8), 100cqi * 2 / 14);
-        }
-      }
-      &:not(:has(tr > :nth-child(11)), :has(table), table table) {
-        :is(th, td) {
-          min-width: min(var(--spacing-8) + var(--spacing-2), 100cqi / 12);
-        }
-        &:not(:has(tr > [rowspan]:not([rowspan="1"]):first-child)) tr > :first-child {
-          min-width: min(var(--spacing-12) + var(--spacing-8), 100cqi * 2 / 12);
-        }
-      }
-      &:not(:has(tr > :nth-child(9)), :has(table), table table) {
-        :is(th, td) {
-          min-width: min(var(--spacing-12), 100cqi / 11);
-        }
-        &:not(:has(tr > [rowspan]:not([rowspan="1"]):first-child)) tr > :first-child {
-          min-width: min(var(--container-cell), 100cqi * 3 / 11);
-        }
-        tr > [rowspan]:not([rowspan="1"]):first-child {
-          min-width: min(var(--container-cell), 100cqi * 2 / 11);
-        }
-      }
-      &:not(:has(tr > :nth-child(6), [colspan]:not([colspan="1"])), :has(table), table table) {
-        :is(th, td) {
-          min-width: min(var(--spacing-12), 100cqi / 8);
-        }
-        &:not(:has(tr > [rowspan]:not([rowspan="1"]):first-child)) tr > :first-child {
-          min-width: min(var(--container-cell), 100cqi * 3 / 8);
-        }
-        tr > [rowspan]:not([rowspan="1"]):first-child {
-          min-width: min(var(--container-cell), 100cqi * 2 / 8);
-        }
+    @apply table-on-paper;
+  }
+  /* A table asks how wide the text is, or the item of a list, the quote or the explanation in it that the table stands in, which is
+     narrower. For that, a text with one is in a row of things as wide as it can be and not as its content, and gives way there. */
+  &:has(table),
+  :is(li, blockquote, dd):has(table):not(table *) {
+    container-type: inline-size;
+    contain-intrinsic-inline-size: var(--container-cells);
+  }
+  &:has(table) {
+    width: 100%;
+    min-width: 0;
+  }
+  /* Beside other things in a Cluster, a table of two columns has room on a wide page, and the text stays as wide as its content. */
+  .flex-wrap > &:not(:has(tr > :nth-child(3), tr > [colspan]:not([colspan="1"]))) {
+    @media print, (width >= theme(--breakpoint-md)) {
+      width: auto;
+
+      &,
+      :is(li, blockquote, dd) {
+        container-type: normal;
       }
     }
   }
-  /* In a row of things, such a text is as wide as it can be and not as its content. */
-  &:has(tr > :nth-child(3), tr > [colspan]:not([colspan="1"])) {
-    width: 100%;
+}
 
-    @media print {
-      container-type: inline-size;
-      contain-intrinsic-inline-size: calc(var(--container-cell) + var(--container-cell));
-    }
+/* Chrome can put a syllable of Burmese into a line that has no room for it. On a phone with large text, where a line of a title holds
+   hardly more than one, that would make the page wider than the window. Outside the layers, so that it counts more than the classes. */
+@media (width < theme(--container-cells)) {
+  :is(.text-3xl, .text-2xl, .prose :is(h1, h2)):lang(my) {
+    font-size: var(--text-xl);
+    line-height: var(--text-xl--line-height);
+  }
+
+  /* Room for a digit that is as wide as it is high. */
+  .text-figure {
+    font-size: var(--text-figure-wide);
+  }
+  .figures-by-place article > .p-6 > .text-figure {
+    font-size: var(--text-figure-wide-in-card);
+  }
+  .figures-by-place article > .p-2 > .text-figure {
+    font-size: var(--text-figure-wide-in-compact-card);
   }
 }

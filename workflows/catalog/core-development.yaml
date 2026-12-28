@@ -53,3 +53,8 @@ adaptation:
       note: >-
         File downloads — build the download list with file type and size, and keep the files
         replaceable without a code change.
+    - when:
+        restricted: true
+      note: >-
+        Restricted pages — check the access on the server for each request of a page and of its files; a
+        hidden link or a check in the browser protects nothing.

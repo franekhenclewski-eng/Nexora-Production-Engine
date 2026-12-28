@@ -80,18 +80,18 @@ against the order of the feature rules or around their door. It also holds the r
 
 | Module | Responsibility |
 | --- | --- |
-| `src/types.ts` | Shared domain contract (the domain types modules exchange; option and helper-result types stay in their own modules; see also Shared predicates below) and, re-exported from `src/knowledge/vocabulary.ts`, the value lists the schemas share (`PROJECT_TYPES`, `CAPABILITIES`, `WORKFLOW_PHASES`, `BUDGET_TIERS`, `CONTENT_READINESS`, `SITE_RUNTIMES`, `DESIGN_CHARACTERS`, and those of the pages: `PAGE_TYPES`, `PAGE_ACCESS`, `NAVIGATION_PLACES`, `BLOCK_KINDS`, `FORM_PURPOSES`, `FIELD_TYPES`) |
-| `src/knowledge/` | What more than one step knows; imports nothing of the engine outside itself: the closed value lists (`vocabulary.ts`), the form, length and derivation of ids and slugs (`identifiers.ts`: `KEBAB_CASE_ID`, `MAX_SLUG_LENGTH`, `slugify`, `titleIds`), keyword matching over normalized text and the negators (`text.ts`), the trade phrases that name no function of a website when they are the whole feature (`other-uses.ts`: `isTradePhrase`), which one known name a text settles on (`names.ts`: `nameReader`), known platforms and their ids (`platforms.ts`: `platformId`), known hosts, their ids and what they run (`hosting.ts`: `KNOWN_HOSTS`, `hostId`, `hostRuns`, `OWN_PLATFORM_HOSTS`), payment and booking providers and the ids of all providers (`providers.ts`), other known services (`services.ts`), what the trade of a client means (`industries.ts`: the character of the design, the topics that the plan asks the client to confirm in the gap `industry-requirements`, and the health note of `privacy-compliance`), the known subjects of pages with their names, addresses and terms, the blocks of each capability, the usual pages of each project type and the limits of a site (`pages.ts`), how a wish is read for the list of pages: the subject it names, what it refuses, whether it says more than its function (`page-wording.ts`), and what capabilities mean for the whole engine (`capabilities.ts`) |
+| `src/types.ts` | Shared domain contract (the domain types modules exchange; option and helper-result types stay in their own modules; see also Shared predicates below) and, re-exported from `src/knowledge/vocabulary.ts`, the value lists the schemas share (`PROJECT_TYPES`, `CAPABILITIES`, `WORKFLOW_PHASES`, `BUDGET_TIERS`, `CONTENT_READINESS`, `SITE_RUNTIMES`, `SITE_INDEXING`, `DESIGN_CHARACTERS`, and those of the pages: `PAGE_TYPES`, `PAGE_ACCESS`, `NAVIGATION_PLACES`, `BLOCK_KINDS`, `FORM_PURPOSES`, `FIELD_TYPES`) |
+| `src/knowledge/` | What more than one step knows; imports nothing of the engine outside itself: the closed value lists (`vocabulary.ts`), the form, length and derivation of ids and slugs (`identifiers.ts`: `KEBAB_CASE_ID`, `MAX_SLUG_LENGTH`, `slugify`, `titleIds`), keyword matching over normalized text and the negators (`text.ts`), the trade phrases that name no function of a website when they are the whole feature (`other-uses.ts`: `isTradePhrase`), which one known name a text settles on (`names.ts`: `nameReader`), by which words, letters and scripts a text shows its language (`language-signs.ts`: `languageSigns`), which languages are spoken in the countries that the regions of an audience name (`regions.ts`: `regionLanguages`; a country with several has none, and what a region leaves out counts for nothing), known platforms and their ids (`platforms.ts`: `platformId`), known hosts, their ids and what they run (`hosting.ts`: `KNOWN_HOSTS`, `hostId`, `hostRuns`, `OWN_PLATFORM_HOSTS`), payment and booking providers and the ids of all providers (`providers.ts`), other known services (`services.ts`), what the trade of a client means (`industries.ts`: the character of the design, the topics that the plan asks the client to confirm in the gap `industry-requirements`, and the health note of `privacy-compliance`), the known subjects of pages with their names, addresses and terms, the blocks of each capability, the usual pages of each project type and the limits of a site (`pages.ts`), how a wish is read for the list of pages: the subject it names, what it refuses, whether it says more than its function (`page-wording.ts`), and what capabilities mean for the whole engine (`capabilities.ts`) |
 | `src/input/` | Reading a text file that a user names (`text-file.ts`): a regular file only, a size limit, strict UTF-8, and the place of a JSON error without the text around it. The brief and the plan loader share it |
 | `src/brief/` | Brief schema (`schema.ts`: text rules and size limits) and file loading (`load.ts`: the 1 MiB file cap, empty-file and load-failure messages) and the recognition of credentials (`credentials.ts`, see Credentials and private data below; the generator takes its known key formats out of the logs); the limits are listed in the [README](../../README.md) |
-| `src/analysis/` | Feature normalization (EN/PL; `features.ts`, with its rules in the folder of the next row), classification, locale inference, profile, gap analysis (`gaps.ts`; `server-need` asks about a feature that a site without a server cannot offer), what the design starts from (`design.ts`), the list of pages (`pages.ts`: `settleRefusals`, `planSite`, `sitePageGaps`), what a wish refuses and what is left of it (`refused-wishes.ts`) and the language that the wishes are written in (`wordingLanguages` in `locale.ts`) |
+| `src/analysis/` | Feature normalization (EN/PL; `features.ts`, with its rules in the folder of the next row), classification, locale inference, profile, gap analysis (`gaps.ts`; `server-need` asks about a feature that a site without a server cannot offer), what the design starts from (`design.ts`), the list of pages (`pages.ts`: `settleRefusals`, `planSite`, `sitePageGaps`), a wish without the words that only say that it is one (`plain-wording.ts`), what a wish refuses and what is left of it (`refused-wishes.ts`: `readWish`; without the words about the languages of its page: `wishOf` in `page-languages.ts`), the languages of a single page (`page-languages.ts`: `pageLocales`), wishes that may ask for a language of the site and that no rule reads (`language-wishes.ts`: `openLanguageWishes`, for the question `locales`), who may see the site or a part of it and whether search engines may list it (`access.ts`: `readAccess`, `siteAccessGap`; the wordings in `access-wording.ts`, the password that a wish gives away in `password-value.ts`), the sentences of the notes and how a text is quoted (`prose.ts`) and, in `locale.ts`, the language of the brief (`briefLanguage`), what makes it doubtful (`languageDoubt`) and that of each wish (`wordingLanguages`) |
 | `src/analysis/features/` | The rules that read a feature, by family: shared words and helpers (`words.ts`), the keywords of each capability (`keywords.ts`), booking (`booking.ts`), donations, vouchers, paid access and subscriptions (`payments.ts`), payment that needs no online provider (`payment-on-site.ts`), shops and orders (`selling.ts`), ordinary pages and bespoke functions (`pages.ts`), which capabilities a text names (`capabilities.ts`), how far a negation reaches (`negation.ts`) and plain refusals (`refusals.ts`) |
 | `src/stack/` | Rule-based stack recommendation with rationale, alternatives and ids (`select.ts`); the hosting a client gives, read by the table of known hosts (`hosting.ts`) |
 | `src/dependencies/` | Early detection of accounts, access, credentials, decisions and content needed |
 | `src/workflows/` | Catalog schema + loader/validator, condition matcher, adaptive planner, lifecycle order (`lifecycle.ts`) |
 | `src/integrations/` | Microsoft 365 client-document registry |
-| `src/plan/` | Orchestration into a `ProjectPlan` and readiness verdict (`build.ts`); the plan's runtime schema `ProjectPlanSchema` (`schema.ts`) and its readers `readPlan` (`read.ts`, with the agreement of the pages in `site.ts`) and `verifyPlan` (`verify.ts`; all under Plan contract below); the loader of a plan file (`load.ts`); the file `plan --out` writes (`file.ts`); project slug, digests of a brief and of a plan, and engine version (`identity.ts`) |
-| `src/generator/` | The project generator (Generator below): the run from a plan to a project (`generate.ts`), the three scaffolds and what is known of their frameworks (`scaffold.ts`), the choice of a scaffold or the refusal (`stack.ts`), the files of a project from templates (`render.ts`), its colours and characters (`design/palette.ts`, `design/characters.ts`), `nexora.project.json` (`metadata.ts`), the formats of the harness result and of a run's result (`result.ts`) and the report (`report.ts`) |
+| `src/plan/` | Orchestration into a `ProjectPlan` and readiness verdict (`build.ts`); the plan's runtime schema `ProjectPlanSchema` (`schema.ts`) and its readers `readPlan` (`read.ts`, with the agreement of the pages in `site.ts`) and `verifyPlan` (`verify.ts`; all under Plan contract below); what a built site has of its plan (`completeness.ts`: `completenessOf`, under Generator below); the loader of a plan file (`load.ts`); the file `plan --out` writes (`file.ts`); project slug, digests of a brief and of a plan, and engine version (`identity.ts`) |
+| `src/generator/` | The project generator (Generator below): the run from a plan to a project (`generate.ts`), the three scaffolds and what is known of their frameworks (`scaffold.ts`), the choice of a scaffold or the refusal (`stack.ts`), the files of a project from templates (`render.ts`), its colours and characters (`design/palette.ts`, `design/characters.ts`), `nexora.project.json` (`metadata.ts`), the formats of the harness result and of a run's result (`result.ts`), the closed list of limitations (`limitations.ts`) and the report (`report.ts`) |
 | `src/generator/project/` | The isolated workspace of a generated project ([ADR-0006](adr/0006-project-isolation.md)): the projects folder and the place of a project (`root.ts`), a run that writes, checks, publishes and cleans up (`workspace.ts`), the programs of a project with their environment and redacted output (`child.ts`), and its Git repository (`git.ts`) |
 | `src/report/` | Markdown rendering of a plan, and the escaping that every report uses |
 | `src/cli.ts` | `nexora plan | generate | validate | workflows | documents` |
@@ -209,7 +209,8 @@ The brief is also read for what the plan leaves out (`src/analysis/unplanned.ts`
 to the plan: `unlisted-capabilities` (a shop, payments, user accounts or booking named only in the purpose or goal),
 `notes-requirements` (notes that name a capability or a language of the site the plan lacks, or refuse a capability it
 has or, in the bare form "No German version", a language; notes that ask for several languages in general are asked
-about even when `project.locales` lists them) and `must-use-unplanned` (`constraints.mustUse` entries the plan does not
+about even when `project.locales` lists them), `wishes-language` (wishes in a language other than Polish and English, whose
+functions are hardly recognized) and `must-use-unplanned` (`constraints.mustUse` entries the plan does not
 settle on: named nowhere, only as one of several options, or only in a feature that a question repeats). So that a misread
 feature never passes in silence,
 `content-pages` names every standard page that has more than a usual page name and says that it is built as content alone;
@@ -223,6 +224,49 @@ named), `product-catalog` and `account-access`. `server-need` asks about a featu
 site, also where a gallery, a blog, a map, downloads or a search is planned for it. The report of a plan also lists the
 topics of trades with rules of their own that the plan asks nothing about, which is no gap: a plan can be ready to start
 with it.
+
+`site-access` asks who may see the site as soon as a wish, the purpose or the notes close something, and names what is closed and how. One
+password for all (`guests`) is planned unless the words speak of accounts, a login, staff, members and the like (`accounts`); it also stands in
+place of accounts that the brief refuses ("Members only, no accounts"). What only may close something ("Parking for hotel guests only", "Portal
+for dealers", "On a password until we open") closes nothing: it is planned open and asked about, and so is what the audience or the goal says. A
+door that the client refuses ("The website must not be password protected") closes nothing either. "Everything except the home page for members
+only" closes everything and asks which pages stay open. A wording that keeps the search engines away with two refusals in it may mean the
+opposite, so it is followed and asked about. "We don't want the site to be hidden from Google" and "Do not block search engines" leave the site listed,
+and no page, search or function is planned for them. One that may only say how it is today ("Our website is invisible on Google") leaves the site listed
+and is asked about, in whatever field it stands.
+
+**In doubt a page, a part or a site is closed and asked about.** So an offer beside the password ("Free coffee with the password …") spares nothing,
+and "Private prices" (as against those of the public health service) or "Hidden pages of the town" are closed as well, although they are harmless:
+P25 looks at such names again. One wording alone is read the other way: a wish that limits nothing but the entry to a place ("Wstęp tylko dla
+członków", "Members-only club") leaves the site open and is asked about, as long as it names neither a site nor anything that a site holds, nor the people of a site: users,
+subscribers and whoever is registered, authorised or logged in. "Website of a club for members only", "Film club for members only" and "Entry for
+registered users only" close something.
+
+A site or a thing on it that is locked, hidden or closed until the password is entered is closed, and so it is where the client refuses the login and
+wants a password in its place. With two such words ("Hidden gallery locked until …") the gallery is closed and not the site. A code from an SMS, an
+e-mail or a picture closes nothing, and no such rule closes what visitors do: booking, contact, order, search, newsletter, quiz, vote. "Nie mogą być widoczne
+dla obcych" closes what its own clause names or directly follows ("Zdjęcia dzieci …"). Beside a shop or anything that visitors do it is a sentence about
+privacy ("Sklep internetowy, dane klientów …"): the page stays open and is asked about, also where such a function stands in the same wish as photos
+("Galeria zdjęć dzieci nie może być widoczna dla obcych, zapisy na zajęcia"). So does "Galeria sali, która nie jest dostępna …", which may speak of the hall.
+
+A forum, a discussion board, a poll, a vote, a quiz or an order portal for some people stays a bespoke function beside their account, also when only
+writing in it needs the login. Where nothing closes its page, that page is open to everybody: `site-access` says so and asks who it is for, and
+`account-access` names the wish as well. A message board, a knowledge base or file sharing behind the password stays a function on the closed page.
+
+A chat stands on a page of its own only where its own clause limits it to a group ("Live chat for logged in clients only") and nothing else is named
+beside it. With a time, a day, a language or a number behind "only", or beside a booking, a contact form, a map, a shop, a site or a closed
+gallery, it stays on every page, and the question names it.
+
+The value of a password that a wish gives away becomes no title, address or id of a page where it is quoted or has digits. One or two plain words
+behind the password count as one only on a page that a password closes, where the thing was named before it and the words name no group, thing, place
+or time ("Gallery with the password …"); the usual documents, events and trips stay, and so does a word in small letters behind "a password". The question
+then says that the name was shortened. Behind a colon ("Dokumenty za hasłem: Kalina") or in
+brackets a plain word may be the thing, so it stays in the title. "Pod hasłem" brings in a motto or a password: its words stay in the title, and
+such photos or documents are closed only where nothing follows or the wish says for which group they are. Behind a colon or a comma it is a motto
+("Album pod hasłem: Polska na rowerze"), which closes nothing and is asked about. "Na hasło" closes the thing directly before it, and photos, films, documents,
+files, results and lists of people also from further away ("Zdjęcia dzieci z przedszkola na hasło"); beside a shop, an offer, an advertisement, a print, a photo studio
+or a contest ("Sesje zdjęciowe na hasło LATO") it is asked about. Two wishes that only such a value tells
+apart are numbered. Where the question names a feature, `accounts-unplanned`, `refused-features` and `content-pages` do not name it again.
 
 Two more gaps of `src/analysis/gaps.ts` ask about what the engine only assumes: `industry-requirements` (the topics that the
 client has to confirm because of the trade, without saying what a law asks) and `design-character` (which character was
@@ -245,7 +289,9 @@ that is not planned; `readPlan` refuses that plan). `readPlan`
 - each feature in exactly one class, its capabilities in the profile, and one generated workflow per custom feature;
 - the project type and the existing site, which the classification and the profile both give;
 - the pages (`src/plan/site.ts`): each wanted feature and each capability is delivered and no refused feature is, each page has
-  every language and an address of its own that is not reserved, and parents, forms, needs and sources exist;
+  every language, or only those that its wishes give it while the question `page-languages` names it, and an address of its own that is not reserved, and parents, forms, needs and sources exist;
+- who may see the pages (also `site.ts`): `profile.access` is the strictest of all pages, a page that is not public needs a server and a public
+  page that lets people in, legal pages are public, an entry has the access of its list, and `indexing` is `refused` when the start page is not public;
 - that no text of the brief is recognized as a credential.
 
 It compares nothing else, so it accepts an edit that keeps the parts in agreement: another stack, another title of a page, an
@@ -320,12 +366,13 @@ The design has two closed values ([ADR-0008](adr/0008-design-system-of-a-project
 | `design.primaryColor` | The main colour of the brand as `#rrggbb` in lower case, from the brief's `design.primaryColor`; `null` when the brief gives none: the gap `brand-colors` then asks for it (`important` when the client has brand guidelines), and the design starts from the default colours of its character |
 
 The pages stand in `site` ([ADR-0009](adr/0009-pages-of-a-generated-project.md)). The report shows them in the section "Pages", so the
-client approves them with the plan. The generator does not build them yet: that comes with P6b of
-[Stage II Part III](../roadmap/stage-2/PART-III.md#pull-request-sequence), and until then the result of a run says so.
+client approves them with the plan. The generator writes them into the project as data; what stands on them comes with the further steps of
+[Stage II Part III](../roadmap/stage-2/PART-III.md#pull-request-sequence), and until then a notice stands in its place and the result of a run says so.
 
 | Field | Content |
 | --- | --- |
-| `site.pages` | In the order of the navigation. Each has an id, a closed `type`, an open `topic` or `null`, its `parent`, its place in the `navigation`, its `access` (`public` until the rules of P8), its `sources`, its `blocks` and one entry in `versions` for each language: address and title. A `null` title is one that the engine does not know |
+| `site.pages` | In the order of the navigation. Each has an id, a closed `type`, an open `topic` or `null`, its `parent`, its place in the `navigation`, its `access` (`public`, `guests` or `accounts`), its `sources`, its `blocks` and one entry in `versions` for each language that it exists in: address and title. These are all languages of the site, unless the client's wish gives the page only some; the start page and the legal pages always have all. A `null` title is one that the engine does not know |
+| `profile.access`, `profile.indexing` | The strictest `access` of all pages, and `refused` when search engines are not to list the site: by the client's wish, or because the start page is not public. The workflow conditions `restricted` and `indexed` read them. A project tells search engines to leave such pages out (`noindex`). Until their protection is built (P23a and P23b in the Part document), a page that is not public is closed to everybody: its server answers with the status 403, and the result of the run names such pages in a warning and a limitation |
 | `site.everywhere` | The blocks that stand on every page: live chat, analytics, the editing of content, the choice of the language, and wishes about the whole site, such as "Responsive design", "Cookie banner" or "No animations" |
 | `site.forms` | Each form with its `purpose` and its fields, so the client approves what is asked of a visitor |
 
@@ -369,7 +416,9 @@ that the plan has decided ([ADR-0005](adr/0005-project-generator.md)).
    in memory, and their paths are checked as the workspace checks them. **A dry run ends here; nothing was written.**
 4. In a temporary folder: write the files, `git init` with the hooks, `git add`, check that Git ignores `.env` and none of the
    files, `npm ci`.
-5. `npm run verify`, without network settings, and its result in `.harness/result.json`.
+5. `npm run verify`, without network settings, and its result in `.harness/result.json`. The checks have 10 minutes, and 1.5 seconds more for each
+   page in each language and 10 seconds for each language (`harnessLimit`).
+   Then `completenessOf` holds what the check `pages` found to the plan. Where something of the plan is missing, the run ends here (`pages-incomplete`).
 6. Remove `.git`, which the checks could write to, and compare the generated files with what they were: their size, their
    executable bit and their bytes, whose line ends Git may even out. Only then make and stage the repository again and compare
    the ids of the two trees: Git would wait for a pipe in the place of a file it reads. Commit, check that no file is left
@@ -412,17 +461,22 @@ later one wins. Every file in these folders goes into every project, so a test c
 A change of a template, or of a package in one, needs a new `version` of each scaffold that uses it; `common/` belongs to all
 three. `tests/scaffolds.test.ts` keeps a digest of the templates of each version and says what to do. The same test renders every example
 plan without installing it. `npm run check:projects` (`tests/example-projects.ts`; CI job `generated-projects`) makes the
-projects for real: of every example brief and of two briefs of its own for the variants no example selects (Next.js static,
-SvelteKit with a server). It wants the install and every check passed, one commit, a clean Git status and no path of the
+projects for real: of every example brief and of three briefs of its own: for the variants no example selects (Next.js static,
+SvelteKit with a server), and an intranet, which is closed as a whole (Astro with a server; `tests/example-briefs.ts`). `--framework` and `--runtime` choose a variant, and CI has a part for each of the six. It wants the install and every check passed, one commit, a clean Git status and no path of the
 engine in the project, and it installs and checks a clone of one project per variant. In the clone it then plants the mistakes
 of `tests/planted/`, four of them in looks of components that no page uses, builds once more, and wants the check `design` to
-report each of them once and nothing else. Outside CI the browser of the clone shows text in `system-ui` in
+report each of them once and nothing else. It also puts the pages of a brief of its own into the clone, once as they are and once with the defects
+of `tests/planted/pages/`: a page is missing in the site, and another one also in `nexora.project.json`; an address is another one; a block, a form, a connection, a language
+and, with a server, the route for requests are missing; the titles of two pages and of two blocks are changed over, nothing leads to a page, three blocks are hidden, empty or hidden by the styles, a public page has `noindex` and, with a server, a closed one has none. The checks `pages` and `responsive` and the comparison with the plan have to report each one exactly once, and nothing of the whole site. Then it builds a site that search engines may not list, with a server one whose start page is closed (`tests/planted/closed.ts`). That one is looked at opened and closed, in every way in which the framework asks for a page, and once more without the guard in `view.ts`: the harness has to find that. Outside CI the browser of the clone shows text in `system-ui` in
 a wide font (DejaVu Sans, on Linux where it is installed), as the machines of GitHub do, so that what does not fit there shows
 before the push. Text with other fonts, such as all text of the character `editorial`, keeps them.
 
 The same few files change in every project (`src/generator/render.ts`): the name in `package.json` and `package-lock.json`, the
-name and languages in `src/site.ts`, `{{name}}` and `{{slug}}` in `README.md`. The name is the client's text, so it reaches
-code only as a JSON string and the README only escaped. Three files have another name in the templates: `_gitignore`, `_npmrc`
+name and languages in `src/site.ts`, `{{name}}` and `{{slug}}` in `README.md`, and in `.github/workflows/ci.yml` the minutes that the install and the checks
+of so many pages may take (`ciMinutes`); and only with pages that are not for everybody, the name of the variable for a
+trial (below) in `src/env.ts` and `.env.example`. The name is the client's text, so it reaches
+code only as a JSON string and the README only escaped. Every other file that the generator writes is new (`brand.css`, the favicon,
+`src/structure/pages.ts`, `nexora.project.json`), and a template with the path of one is refused. Three files have another name in the templates: `_gitignore`, `_npmrc`
 and `_eslint.config.js`.
 
 **The look** of a project stands in `src/design/`, the same way for every framework. `tokens.css` (spacing, widths, line
@@ -447,26 +501,69 @@ as much as one colour can have on both. The digest of a scaffold covers `brand.c
 the palette or of a character needs a new `version` of all three. A template folder is not a project by itself: only the
 generator adds `brand.css`, which `design.css` imports.
 
-**The components** stand in `src/components/` of a project (SvelteKit: `src/lib/components/`): 20 of them, with the same
-names, properties and HTML in each framework, and `Field`, the inner frame of `Input`, `Textarea` and `Select`. What they share is in
+**The components** stand in `src/components/` of a project (SvelteKit: `src/lib/components/`): 25 of them, with the same
+names, properties and HTML in each framework, and `Field`, the inner frame of `Input`, `Textarea`, `Select` and `FileField`. What they share is in
 `common/`: classes (`src/design/classes.ts`), properties (`props.ts`), what the fields have in common (`field.ts`) and the
 attributes of a picture (`picture.ts`), which stops the build at a picture without an address or a size, or without a text
 that does not say that it is decoration. A picture that the page does not have yet is a box with a text and `data-missing-asset`,
-never an `<img>`; one without an id or a text stops the build, too.
+never an `<img>`; one without an id or a text stops the build, too. `table.ts` stops it at a table without a caption, a name of a column
+or row, a text for its empty cells or the address of a link, `pagination.ts` at a page that the list does not have, and `field.ts` at a field for files that does not
+say what it takes and at a free choice that has the value of another one, or a field with the name or id of the group.
 `tests/components.test.ts` gives the expected HTML of each one, with the names of its looks, and holds the components on
 disk, in this contract and in `tests/catalogue.ts` to the same set; only `tests/render.ts` differs per framework. The
 test writes the catalogue, every component in every look, to `.harness/catalogue/`. There the check `responsive` shows
 it in the styles of the built site (`harness/catalogue.ts`), measures it like a page, wants everything in it to be
 visible and no text or field to be cut off by its box, and keeps the pictures; no built file holds it.
+It opens every page at the four widths of the workflow `responsive-implementation` and, with text of twice its size, at 320 px
+(WCAG 2.2, 1.4.4 and 1.4.10): the browser's own text size is set there, so the breakpoints change with it, as for a visitor. Of that view
+there is no picture.
 Every page gets a tab of its own at each width, which is closed after it. The check `design` reads the catalogue, too,
-so a look that no page uses is held to the design system as well. The frame, the start pages and the 404 pages are built
+so a look that no page uses is held to the design system as well. The frame, the pages and the page for unknown addresses are built
 from the components. `npm run check:projects` plants mistakes in the components of a clone of each variant and wants
 exactly those reported, and the types have to refuse a class, a style, the browser's names of a first value and a picture
-without a text. It also builds pages of its own and tries in a browser what no unit test runs: in every framework that without scripts the
+without a text, a group of checkboxes that has to be answered and a file that the page chooses. It also builds pages of its own and tries in a browser what no unit test runs: in every framework that without scripts the
 header, the labels and the heading of the page show their texts, the menu opens, a link leads on and the start page of
-the project shows its heading, that a link of the menu closes it, also one to a part of the same page, and for
-SvelteKit and Next.js what a form with every kind of field holds when it is filled in early, sent or reset, or gets other
+the project shows its heading, that a link of the menu closes it, also one to a part of the same page, that the header with everything it can
+hold works with the keyboard and on a phone (`tests/planted/header.ts`), that the way up to the start page is right on a site with pages below others, also
+from right to left (`tests/planted/trail.ts`), and for
+SvelteKit and Next.js what a form with every kind of field that has a first value holds when it is filled in early, sent or reset, or gets other
 values or options.
+
+**The pages** are data ([ADR-0009](adr/0009-pages-of-a-generated-project.md), decision 3). `structureFile` (`src/generator/structure.ts`) writes the `site` of
+the plan into `src/structure/pages.ts` as JSON in a TypeScript file, with the runtime, whether it is a site of one page and whether search engines may list it. The titles in it can be the client's text; nothing
+else of the brief is there. Tailwind makes a rule of every word that could be a class, such as "border-3", the address of a page called "Border 3", so `design.css`
+tells it to leave out `src/structure/` and `src/site.ts`, and a test wants that of every file with words of the client. What reads it stands beside it and is the same for every framework:
+
+| File | Content |
+| --- | --- |
+| `types.ts` | The type of the data; `tests/project-structure.test.ts` here holds its closed lists to those of the plan |
+| `addresses.ts` | The address of each page and entry, the same page in other languages, which pages the server makes for each request. `placesOf` stops at two pages with one address, and `requestedAddress` reads the path of a request, in which letters can be encoded |
+| `navigation.ts` | Header (seven entries at most, and the languages: up to three by name, for more of them one entry that leads to the list in the footer), footer, choice of the language, the pages above and below. The way up to the start page (`trail`) stands above the heading of each page below another one. A public page names of a closed one only the title, so there the header leaves out the parts of a closed start page |
+| `words.ts` | The words of the interface in Polish, English and German; every other language gets the English ones with their `lang` and `dir` |
+| `access.ts` | `mayBeShown`: whether the server may show a page. Everything but `public` is closed, as nothing lets single visitors in yet |
+| `view.ts` | Everything that a page shows, as plain data: title, frame, whether search engines have to leave it out (`head.noindex`), and for each block its title and the notice in its place. `blockStates` says of each closed kind of block whether it is built, and a test names those that are not |
+
+A framework adds its routes, its layout and one renderer (`src/blocks/`, in SvelteKit `src/lib/blocks/`), which take such a view and know no plan. One catch-all route
+builds the pages in advance. With a server a second one makes those for each request that are not public or show what became of a payment, and no cache keeps them. An unknown address on a server gets
+the status 404 and the page in the language of its first part. A static host has one file for all of them, so that page speaks every language of the site; with Astro
+and Next.js the address of a missing file gets it on a server, too. In Next.js `src/proxy.ts` gives the status, so a page that somebody adds in a folder of its own has to
+be named there.
+
+**A page that is not public is closed until its protection is built** (P23a, P23b). `viewFor` (`view.ts`) asks `mayBeShown` at the one place where a server makes a view, so it counts for every way in which the framework asks
+for a page: also for the data that a link gets in place of a document, and for an address with encoded letters. A closed page has the status 403, `private, no-store` and `noindex`, and says in the language of its address that it is not open
+yet. It names no block, form or part of the page; its title stands only in the navigation, as on every other page. In Next.js `src/proxy.ts` gives the status and asks the same function. In SvelteKit the
+answer to `__data.json` has the status 200, as the framework gives it for every error, and holds the status 403 and the closed view. Only the variable `OPEN_CLOSED_PAGES` with the one value `only-on-this-computer` opens these pages,
+for a look on the computer of a developer, and the server says so once in its log. The generator writes its name into `src/env.ts` and `.env.example` of a project with such pages, and of no other. The harness sets it
+to look at the pages as planned; then the check `pages` starts a second server without it (`harness/closed.ts`), asks for each of them again, and fails when one has another status than 403, may be kept or listed, or names a block or shows the title of one.
+
+A block that is not built, or has no content yet, is a section with the id of the block and a `Notice` with `data-unfinished`: `no-content`, `not-built` or `unsupported`, with the id of its form in `data-form`. `data-needs` names what a block does not work without, by the ids of the plan.
+`nexora.project.json` (version 2) holds the pages by their ids, types, access, addresses and blocks, each block with its form and its needs, and says whether a link
+has to lead to the page and whether search engines may list the site, all without a title. It is written from the plan and read by no route: the check `pages` of the project holds the built site to it.
+
+**The header** (`Header`) takes the name with the way home, a logo, the entries, one action and the languages. The entry of the page itself has `aria-current="page"`, the one above it
+`aria-current="true"`. Text in another language than the page has its own `lang` and `dir`. On a small screen a `<details>` opens the list and the languages together, without a script; the action is always seen. No page
+fills the logo and the action yet: they come with the client's files (P14) and with the way to the main outcome (P17).
+`tests/structure.test.ts`, `tests/view.test.ts` and `tests/pages.test.*` of a project try the functions with languages of their own, and every page of the site in its frame.
 
 **No other server** is needed for the checks `responsive` and `design`: the browser refuses what a page asks one for. A
 WebSocket of a page is closed at once. Only a redirect from the site itself is followed, and what a Worker asks for can
@@ -483,29 +580,44 @@ once, also one that only the `<head>` or the styles of the start page bring. The
 before they are asked for, so a foreign script is not reported. That policy does not reach into a frame with a page of
 the site: there a foreign script is refused only when it is asked for, and goes unreported, as does what loads late.
 
+**What nobody sees is not there.** The check `pages` reports a block or a form with the attribute `hidden` on it or around it, a block without a text, picture, field or frame, and a notice in place of a form
+whose block does not say that it is unfinished; none of them counts as complete. A link in an element with the attribute `hidden` is no way to a page, unless a button, a tab, a menu item or a link with `aria-expanded` that can be seen and used opens that
+element (`aria-controls`, `popovertarget`) or React moves it into the page while it loads (`id="S:0"`). The content of a `<template>` counts only as a shadow root (`shadowrootmode`). Where only such a hidden link leads to a page, the line says so. What only the styles hide is seen in a browser: `responsive` gets the ids of the blocks of each planned page and reports one of
+which nothing is drawn at a width, also after everything was opened that a visitor can open. A static site has no status for a redirect, so a page with a refresh of 0 seconds counts as one.
+
+**The comparison with the plan** (`completenessOf`, `src/plan/completeness.ts`) is pure and imports only the plan's types and `src/knowledge/`. It reads what the check
+`pages` found and the plan, and no file of the project. A page in a language, a block, a form or a connection of the plan that is not there, a page in another language, another heading of a page or of a block than the title of the
+plan, and a page that has to be linked and is not, are problems and end the run. A page does not repeat its own heading above a block of the same title, so such a block is not asked for one. A form that is
+only a notice counts as not built, also in a block that seems to be complete. A page or form that the plan does not have is a warning. What is there and open (`openIn`) keeps the
+status at `generated-with-warnings`. The title of the start page's introduction is a sentence of the client that no plan holds, so **no plan reaches `generated` yet**; P11 has to say where the
+comparison takes that sentence from.
+
 **A project counts as made** only when the install passed, the harness wrote a result with each of its checks exactly once,
-all of them passed, the exit code agrees, and no file was changed or left over (`files-changed`). A missing or malformed
+all of them passed, the site has what the plan asks for, the exit code agrees, and no file was changed or left over (`files-changed`). A missing or malformed
 result is a failure; the problem then says how the checks ended and has the last lines of their output. The details of a
 failed check are the last lines of its redacted log, or what the harness says where the check has no log or its last lines are
 longer than what is kept of it. They are redacted as one text, as a private key covers several lines. The engine follows no
-link in what the checks wrote, refuses a result of more than 256 KiB and keeps at most the last 256 KiB of each log. A result
-does not contradict itself: its schema ties the status to the other fields.
+link in what the checks wrote, refuses a result of more than 16 MiB (that of a site with 492 page versions had 324 kB) and keeps at most the last 256 KiB of each log. A result
+does not contradict itself: its schema ties the status to the other fields, the findings to the check `project`, and the passed tests to all of them.
 
 **The result** (`GenerationResultSchema`; `--format json`, and `result.json` next to the logs) holds a status, the plan's
 digest, the stack with the judgement of the hosting, the scaffold, the design, the place, the files, the commit, each check with
-its time, details and log, the names of the development secrets, the problem, warnings and limitations. `design` holds the
+its time, details and log, the number of unit tests, the findings of the check `project` by kind, the names of the development secrets, the problem, warnings and limitations.
+Six places say what the site has of its plan, each `null` until the comparison has run: `pages`, `capabilities` (with the kind of evidence for each), `integrations`, `assets`, `content` and `locales`.
+A limitation has an id of a closed list, what it means for the site, a severity, what becomes of it, the Part or Stage that builds it, and the ids of the plan that it is about. `design` holds the
 character, the client's main colour or `null`, and at most two notes on what became of that colour; without one the report says
 that the client has to approve the default colours. Its `schemaVersion` follows the policy of the plan contract (§2): a field added
 within a version does not raise it, and an older result without that field is refused with its path. The ids of the checks are a
-closed list, so a new check raises it, in this result and in that of the harness (`HarnessResultSchema`): both have version 2
-since the check `design`. The engine reads only the result of its own run. The statuses:
+closed list, so a new check raises it, in this result and in that of the harness (`HarnessResultSchema`): both have version 3
+since the check `pages`. The engine reads only the result of its own run. The statuses:
 
 | Status | Meaning | Exit code |
 | --- | --- | --- |
-| `generated`, `generated-with-warnings` | The project is in its place and every check passed | 0 |
+| `generated` | The project is in its place, every check passed, and nothing of the plan is open | 0 |
+| `generated-with-warnings` | The same, but something of the plan is there and still open, or there is a warning. The report names it | 0 |
 | `would-generate` | A dry run met nothing that stops it. No check has run | 0 |
 | `blocked` | The plan is blocked or its stack is refused. Nothing was written | 2 |
-| `failed` | Anything else: an invalid plan, a place that is taken, a failed check, a stop. No project was made | 1 |
+| `failed` | Anything else: an invalid plan, a place that is taken, a failed check, a page or block of the plan that is missing, a stop. No project was made | 1 |
 
 `nexora.project.json` (`ProjectMetadataSchema`) stands in the project and is committed: its name, languages, framework and
 scaffold with their versions, the ids of the stack, the digest of the plan and the engine version. Neither file holds the
@@ -551,7 +663,11 @@ its fields, and both are kept and passed on, so replacing it in one output would
 - after "pass:", alone or with a usual system ("FTP pass:"), next to a line such as "Login: jan" or "FTP user: jan": any
   single value of four or more characters that is no description and no plain number; after "PIN", "door code", "gate code",
   "alarm code", "entry code", "kod do drzwi", "kod do domofonu" and the like: a number of four or more digits. After another
-  word ("Shop pass:") only a value that looks like a password counts, and "code for the door" is not read.
+  word ("Shop pass:") only a value that looks like a password counts, and "code for the door" is not read;
+- directly behind a word for a password, without a colon ("protected by the password …", "chronione hasłem …", "with access code …"): letters mixed
+  with digits, or four to eight digits that are no year, but only where the sentence names something that a site holds and the line names no price, discount, offer or goods
+  and nothing that is free; a photo session, a workshop and the "pin code" of a delivery are nothing that a site holds. Beside an offer ("Free gallery behind the password …") the brief is accepted, and such a value stands in no title or address
+  of the site; a plain word stands in none where the page is closed by it.
 
 **What is not promised:** a pattern cannot recognize every secret. A password that nothing introduces ("swordfish" alone
 in a line) looks like any other word and is accepted, and so is a plain word after "login", "API key", an unusual label
@@ -616,12 +732,13 @@ functions of the project, each once: 19 of other modules and 7 local ones. Two m
 dependents, against 21 at the earlier review. That number of callees is the orchestration itself, one call per step of
 the planning process, so it is not split: the steps are modules of their own already, and a layer between them would
 only move the calls. The list of pages (Stage II Part III) added five calls: `settleRefusals`, `wordingLanguages`,
-`externalSystems`, `planSite` and `sitePageGaps`.
+`externalSystems`, `planSite` and `sitePageGaps`. The languages of the site added one: `isTranslator`. Who may see the site added two:
+`readAccess` and `needsAccounts`.
 
 The other two functions with many callers are the same kind of thing. `loadBriefFile` (`src/brief/load.ts`) is the one
 way to read a brief from a file: only `src/cli.ts` calls it, and tests. `normalizeFeatures` (`src/analysis/features.ts`)
 is the one reading of a feature: `buildPlan` calls it for the list, `src/analysis/gaps.ts`, `src/analysis/unplanned.ts`,
-`src/analysis/refused-wishes.ts` and `src/analysis/pages.ts` for single texts, so that a gap and the plan never read the same words differently. Neither keeps any state between
+`src/analysis/refused-wishes.ts`, `src/analysis/locale.ts` and `src/analysis/pages.ts` for single texts, so that a gap and the plan never read the same words differently. Neither keeps any state between
 calls. The debt here was the size of the rule files, not the calls (NX-AUD-078). The feature rules are split since
 Stage II Part III (§1); `gaps.ts` and `unplanned.ts` are still large.
 
@@ -657,7 +774,8 @@ A refusal now reads no more of its context than it needs, a keyword list is one 
 not normalized again, and a name is examined once per feature. Results are kept for one call only; what lives longer are the
 compiled patterns of the keyword lists. More than 11,000 random briefs gave the same plans byte for byte before and after, and
 no golden plan changed. `tests/planning-time.test.ts` compares the time of the same amount of text in short and in long features, and
-of short and long notes, so a slow machine does not fail it, and holds the largest briefs to a bound.
+of short and long notes. It counts the time that the processor works, so neither a slow nor a busy machine fails it, and holds the
+largest briefs to a bound.
 
 An alert of CodeQL then led to the notes: with 20,000 characters that repeat one mark, "i", a word of buying or "login no"
 they took up to 1.5 s, as each of them had the row read again. Now each of the about 4,650 words in the rules, repeated in the
@@ -756,7 +874,7 @@ A known limit: a file of more than the 16 MiB (16.8 MB) that `loadPlanFile` read
 | [0006](adr/0006-project-isolation.md) | Each generated project lives outside this checkout, with its own repository, environment and guard rails |
 | [0007](adr/0007-minimal-quality-harness.md) | One minimal quality harness, the same for all scaffolds, with a result a program can read |
 | [0008](adr/0008-design-system-of-a-project.md) | A design system in every generated project, made from two closed values of the plan, and components that take every visual value from it |
-| [0009](adr/0009-pages-of-a-generated-project.md) | The list of pages stands in the plan, enters a project as data, and is compared with the built site; what the engine cannot build is said (the list in the plan is built; the rest comes with later pull requests of Stage II Part III) |
+| [0009](adr/0009-pages-of-a-generated-project.md) | The list of pages stands in the plan, enters a project as data, and is compared with the built site; what the engine cannot build is said (built: the list, the pages in a project and the comparison; contents and functions come with later pull requests of Stage II Part III) |
 
 ## 4. Readiness model
 
@@ -778,8 +896,8 @@ A known limit: a file of more than the 16 MiB (16.8 MB) that `loadPlanFile` read
   after the development phase (`responsive-implementation` in the bundled catalog) wait for the generated
   `custom-feature-*` and `standard-pages` workflows.
 - New framework for generated projects → its folders in `templates/<id>/` (`files/`, and `static/` or `server/` or both), an
-  entry in `SCAFFOLDS` (`src/generator/scaffold.ts`), its part in the CI job `generated-projects` and its entry in
-  `.github/dependabot.yml`; tests ask for the last two. An example brief, or one in `tests/example-projects.ts`, for each variant.
+  entry in `SCAFFOLDS` (`src/generator/scaffold.ts`), its two parts in the CI job `generated-projects` and its entry in
+  `.github/dependabot.yml`; tests ask for the last two. An example brief, or one in `tests/example-briefs.ts`, for each variant.
 - Change of a template, of a package in it, or of `src/generator/design/` → a new `version` of each scaffold that uses it (`tests/scaffolds.test.ts` says how).
 - New client document → registry entry + reference from a workflow's `clientDocuments`.
 

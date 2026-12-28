@@ -114,13 +114,19 @@ const SlugSchema = z
     error: 'must be another name: OneDrive and Windows reserve this one, so no folder can have it; add a word, e.g. "-project"',
   });
 
+/** Names that only a computer itself or a private network knows. */
+const PRIVATE_NAME = /(?:^|\.)(?:localhost|localdomain|local|internal|intranet|private|corp|home|lan|home\.arpa)$/;
+
 /**
  * Website address of the client's current site. People usually write it without a scheme
  * ("www.example.com", "//www.example.com"), so "https://" is added when no "scheme://" is present; the
  * length limit applies to the address with its scheme, so the value kept is itself valid. Afterwards only
- * http(s) URLs with a dotted host name (or localhost) and no credentials are accepted — never javascript:,
- * mailto:, file: or similar values. Whitespace, a backslash and more than two slashes after the scheme
- * are refused: the URL parser repairs them, so it would check another address than the one kept.
+ * http(s) URLs with a public host name and no credentials are accepted — never javascript:,
+ * mailto:, file: or similar values. An IP address in any spelling, "localhost" and the names of a private network are
+ * refused (NX-AUD-186): nobody else can open such a site, and an agent sent to audit it would look around inside a network.
+ * A public name that leads to a private address shows only in a lookup, which planning never does. Whitespace, a backslash
+ * and more than two slashes after the scheme are refused: the URL parser repairs them, so it would check another address
+ * than the one kept.
  */
 const WebsiteUrlSchema = safeString(z.string().trim(), MAX_STRING_LENGTH)
   .transform((value) => (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value.replace(/^\/\//, "")}`))
@@ -136,12 +142,14 @@ const WebsiteUrlSchema = safeString(z.string().trim(), MAX_STRING_LENGTH)
         (url.protocol === "http:" || url.protocol === "https:") &&
         url.username === "" &&
         url.password === "" &&
-        (url.hostname === "localhost" || /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(url.hostname))
+        // The parser has already made one spelling of all of them: "2130706433" and "0x7f.1" are "127.0.0.1", which ends in a digit.
+        /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:[a-z]+|xn--[a-z0-9-]+)$/.test(url.hostname) &&
+        !PRIVATE_NAME.test(url.hostname)
       );
     } catch {
       return false;
     }
-  }, "must be a website address (http or https), e.g. https://example.com or www.example.com");
+  }, "must be the public address of a website (http or https), e.g. https://example.com or www.example.com, and no IP address or name inside a network");
 
 /**
  * A host name made of labels that start and end with a letter or digit, under an alphabetic (or

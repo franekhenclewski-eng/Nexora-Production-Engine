@@ -5,6 +5,7 @@ import { handlesHealthData, isGoods, requirementTopics, TOPIC_ORDER, topicText, 
 import { nameReader } from "../knowledge/names.js";
 import { KNOWN_PLATFORMS, platformId, platformsIn, type KnownPlatform } from "../knowledge/platforms.js";
 import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS, providerTermId } from "../knowledge/providers.js";
+import { namesServerFeature, SHOWING_CAPABILITIES } from "../knowledge/server-features.js";
 import { SERVICES, SUITES } from "../knowledge/services.js";
 import { containsTerm, escapeRegExp, normalizeText, removeTerms, withoutRefusals } from "../knowledge/text.js";
 import { DESIGN_CHARACTERS } from "../knowledge/vocabulary.js";
@@ -38,7 +39,9 @@ import {
   unsettledNeeds,
 } from "../stack/select.js";
 import { clientHosting, siteHostOf } from "../stack/hosting.js";
-import { canonicalLocale, furtherLanguageFeatures, unplannedLanguages } from "./locale.js";
+import { canonicalLocale, furtherLanguageFeatures, languageDoubt, languageName, languagesAside, languagesGuessed, languagesOfAudience, nameLanguages, unplannedLanguages, wishesLanguage } from "./locale.js";
+import { pageWish } from "./page-languages.js";
+import { siteAccessGap, type SiteAccess } from "./access.js";
 import { featurePartsGap, notesGap, silentReadingGaps, unlistedCapabilitiesGap } from "./unplanned.js";
 
 /**
@@ -562,48 +565,14 @@ export function statedProductCount(brief: ProjectBrief): number | undefined {
   return undefined;
 }
 
-/** Where visitors meet or vote: no capability brings it, whichever stands beside it ("Contact form and a forum"). */
-const MEETING_TERMS = ["forum*", "message board*", "voting", "glosowan*"];
-/** Wording of a feature that keeps data of many visitors, sends them news of it or shows it live: no static page does. */
-const SERVER_FEATURE_TERMS = [
-  ...MEETING_TERMS,
-  ...["dashboard*", "admin panel*", "api", "real time*", "role based*", "audit log*", "saved search*", "user generated*"],
-  ...["upload*", "posting", "post ad*", "post job*", "post listing*", "post offer*", "post comment*", "post question*", "post a", "post their", "post your"],
-  ...["add a", "add an", "add their", "add your", "list their", "alert*", "notification*", "private messag*", "direct messag*"],
-  ...["comments", "commenting", "realtime"],
-  ...["kokpit*", "panel klient*", "panel uzytkownik*", "panel pracodawc*", "panel administr*", "panel zarzadz*", "czasie rzeczywistym"],
-  ...["wgrywan*", "wgrani*", "wgraj*", "przesylan* plik*", "przeslani* plik*", "przeslij plik*", "dodaj", "dodawan*", "dodani*", "publikowan* ogloszen*", "powiadom*"],
-  ...["od czytelnik*", "od mieszkanc*", "od uzytkownik*", "komentarz*", "komentowan*", "prywatn* wiadomosc*", "wiadomosc* prywatn*", "dziennik* zdarzen*", "zapisane wyszukiwan*"],
-];
-
 /**
- * The same words in what the client writes, such as the documentation of an API or a comment on a law, and in what it
- * sells or does elsewhere ("Dashboard cameras", "Fire alert service", "Posting workers abroad"). Only wordings that visitors
- * hardly mean: a question too many costs less than a static site for "Job alert service" or "Comments by our members".
- */
-const NO_SERVER_FEATURE = [
-  ...["api doc*", "api reference*", "api guide*", "dokumentacj* api", "dokumentacj* rest api"],
-  ...["customer comments", "client comments", "expert comments", "comments from customers", "komentarz* klient*", "komentarz* ekspert*"],
-  ...["bible comments", "comments on the law", "comments on the act", "comments on the gospel", "comments by the coach*", "comments by the editor*"],
-  ...["ewangel*", "biblii", "czytan*", "ustaw*", "kodeks*", "orzecz*", "wyrok*"].map((text) => `komentarz* do ${text}`),
-  ...["api development", "api integration service*", "programowan* api", "tworzen* api", "dashboard camera*", "dashboard repair*", "dashboard design*", "dashboard installation*", "car dashboard*", "installation of dashboard*", "kokpit* samochod*"],
-  ...["fire alert*", "alert system* installation*", "installation of alert system*", "posting worker*", "posting of worker*", "real time pcr", "dodawan* rusztowan*", "upload speed*"],
-  ...["voting location*", "voting station*", "voting result*", "wyniki glosowan*", "forum romanum", "role based training*"],
-];
-
-/** Capabilities that show content only. Of the others a form or a newsletter sends notifications, and a CMS has a panel. */
-const SHOWING_CAPABILITIES: readonly Capability[] = ["blog", "gallery", "maps", "file-downloads", "search"];
-
-/**
- * Gap for a static site with a feature that sounds like an application (SERVER_FEATURE_TERMS), custom or beside a capability
+ * Gap for a static site with a feature that sounds like an application (namesServerFeature), custom or beside a capability
  * that only shows content ("Gallery where guests upload photos"): no rule plans a server for it, and a plan that is silent
  * about it would be taken for settled.
  */
 function serverNeedGap(brief: ProjectBrief, profile: ProjectProfile, features: readonly NormalizedFeature[]): RequirementGap | undefined {
   const asking = features.filter(({ source, custom, standardPage, excluded, capabilities }) => {
-    if (standardPage || excluded) return false;
-    const terms = custom || capabilities.some((capability) => SHOWING_CAPABILITIES.includes(capability)) ? SERVER_FEATURE_TERMS : MEETING_TERMS;
-    return containsTerm(removeTerms(withoutRefusals(source), NO_SERVER_FEATURE), terms);
+    return !standardPage && !excluded && namesServerFeature(withoutRefusals(source), custom || capabilities.some((capability) => SHOWING_CAPABILITIES.includes(capability)));
   });
   if (asking.length === 0 || selectStack(brief, profile).runtime !== "static") return undefined;
   const list = asking.map((feature) => `"${feature.source}"`).join(", ");
@@ -689,6 +658,8 @@ export interface AnalyzeGapsOptions {
    * deadline-feasibility gap is produced, so the analysis stays deterministic.
    */
   today?: string;
+  /** What the brief says about who may see the site (readAccess); without it nothing is asked about it. */
+  access?: SiteAccess;
 }
 
 /** Shortest lead time (days) NEXORA plans a website launch in; a closer deadline is flagged. */
@@ -1235,7 +1206,7 @@ const START_PAGE_PATH = /^\/(?:[a-z]{2}(?:-[a-z]{2})?(?:\/|$))?(?:(?:index|defau
 
 /**
  * The client's own domain from a website address validated by the brief schema, or undefined
- * when the address is not plausibly one: no domain name ("http://localhost", "http://192.168.0.1"), a page
+ * when the address is not plausibly one: a host name that no registry gives ("https://-bad.example"), a page
  * below the start page ("https://www.facebook.com/fabrikam") or a host under a shared platform (SHARED_HOSTS:
  * "fabrikam.wixsite.com").
  */
@@ -1266,7 +1237,9 @@ export function analyzeGaps(
   features: readonly NormalizedFeature[],
   options: AnalyzeGapsOptions = {},
 ): RequirementGap[] {
-  const gaps: RequirementGap[] = conflictGaps(brief, profile, features);
+  // A function that keeps an account beside it asks for the account as well.
+  const asking = features.map((feature) => (options.access?.accountsFor.includes(feature.source) ? { ...feature, capabilities: [...feature.capabilities, "user-accounts" as const] } : feature));
+  const gaps: RequirementGap[] = conflictGaps(brief, profile, asking);
   const has = (capability: Capability): boolean => profile.capabilities.includes(capability);
 
   // Project type inferred rather than given.
@@ -1284,21 +1257,38 @@ export function analyzeGaps(
   const unlisted = unlistedCapabilitiesGap(brief, profile, features);
   if (unlisted) gaps.push(unlisted.gap);
 
+  // The rules of the functions know hardly any words but Polish and English ones, so a shop in another language looks like a page of its own.
+  const wishes = wishesLanguage(brief, features);
+  if (wishes !== undefined) {
+    const language = languageName(wishes);
+    gaps.push({
+      id: "wishes-language",
+      field: "features",
+      severity: "important",
+      question: `The wishes are in ${language}, and functions such as a form, a booking or a shop are recognized mainly by Polish and English words. Which of the wishes planned as bespoke are such functions, and which are ordinary pages?`,
+      assumption: `Each wish in ${language} that is not recognized is planned as a bespoke part under the client's own words; said in English or Polish it is read again.`,
+    });
+  }
+
   const secondLanguageOpen = has("multilingual") && profile.locales.length === 1;
+  const ofSite = features.filter((feature) => pageWish(feature) === undefined);
   if (secondLanguageOpen) {
+    const spoken = languagesOfAudience(brief, profile.locales);
+    const why = [...(spoken.length === 0 ? [] : [`The audience is where people speak ${nameLanguages(spoken)}`]), ...languagesAside(brief, features, ofSite, profile.locales), ...languagesGuessed(brief, features, profile.locales)];
     gaps.push({
       id: "locales",
       field: "project.locales",
       severity: "important",
-      question: "The site should be multilingual: which languages besides the primary one?",
+      question: `The site should be multilingual: which languages besides the primary one?${why.map((point) => ` ${point}.`).join("")}`,
       assumption: `Primary language ${profile.locales.join(", ")}; the additional language(s) are not named in the brief and are confirmed before the translation work starts (i18n routing is prepared from the start).`,
     });
   } else if (!brief.project.locales || brief.project.locales.length === 0) {
+    const doubt = languageDoubt(brief, features, profile.locales, ofSite);
     gaps.push({
       id: "locales",
       field: "project.locales",
-      severity: "optional",
-      question: "Which language versions should the website have?",
+      severity: doubt === undefined ? "optional" : "important",
+      question: `Which language versions should the website have?${doubt === undefined ? "" : ` It is not certain: ${doubt}.`}`,
       assumption: `Website language(s): ${profile.locales.join(", ")} (first is primary), inferred from the brief.`,
     });
   } else {
@@ -1306,6 +1296,7 @@ export function analyzeGaps(
     const given = new Set(brief.project.locales.map(canonicalLocale));
     const added = profile.locales.filter((locale) => !given.has(locale));
     const missing = unplannedLanguages(features, profile.locales);
+    const aside = [...languagesAside(brief, features, ofSite, profile.locales), ...languagesGuessed(brief, features, profile.locales)];
     const planned =
       `Website language(s): ${profile.locales.join(", ")} (first is primary)` +
       (added.length > 0
@@ -1316,8 +1307,16 @@ export function analyzeGaps(
         id: "locales",
         field: "project.locales",
         severity: "important",
-        question: `The features name a language that project.locales leaves out (${missing.join(", ")}). Should the website have it?`,
+        question: `The features name a language that project.locales leaves out (${missing.join(", ")}). Should the website have it?${aside.map((point) => ` Also: ${point}.`).join("")}`,
         assumption: `${planned}; ${missing.join(", ")} is not planned until the client confirms it.`,
+      });
+    } else if (aside.length > 0) {
+      gaps.push({
+        id: "locales",
+        field: "project.locales",
+        severity: "important",
+        question: `Which language versions should the website have? It is not certain: ${aside.join("; ")}.`,
+        assumption: `${planned}.`,
       });
     } else if (added.length > 0) {
       gaps.push({
@@ -1454,6 +1453,9 @@ export function analyzeGaps(
     });
   }
 
+  const siteAccess = options.access && siteAccessGap(options.access);
+  if (siteAccess) gaps.push(siteAccess);
+
   if (has("user-accounts")) {
     gaps.push({
       id: "account-access",
@@ -1461,7 +1463,7 @@ export function analyzeGaps(
       severity: "important",
       question:
         "Where the brief does not say it: who gets an account on the website, and do people register themselves or does the client add or approve them?" +
-        plannedFor(features, "user-accounts", "User accounts are", "nobody logs in on the website itself"),
+        plannedFor(asking, "user-accounts", "User accounts are", "nobody logs in on the website itself"),
       // The closed door is the safe one, also in a shop: trade prices or an administration must not be open to whoever registers.
       assumption:
         "Accounts are opened the way the brief says. Where it does not say who may open one, nobody can register alone until the client confirms it: until then the client adds or approves each account.",

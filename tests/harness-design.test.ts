@@ -159,7 +159,7 @@ describe("the check of the design", { timeout: 60_000 }, () => {
 
 describe("the planted mistakes", () => {
   const styles = () => join(folder, "src/design/design.css");
-  beforeEach(() => cpSync("templates/common/src/design", join(folder, "src/design"), { recursive: true }));
+  beforeEach(() => cpSync("templates/common/src", join(folder, "src"), { recursive: true }));
 
   it.each(SCAFFOLDS.map(({ id }) => id))("have a place in a project of %s", (framework) => {
     plant(folder, framework);

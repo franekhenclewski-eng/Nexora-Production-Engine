@@ -14,11 +14,15 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { EXIT_BLOCKED, EXIT_ERROR, EXIT_OK, main } from "../src/cli.js";
 import type * as Generate from "../src/generator/generate.js";
 import type * as Child from "../src/generator/project/child.js";
-import { HARNESS_CHECKS, MAX_DETAILS, PROJECT_CHECKS } from "../src/generator/result.js";
-import type { GenerateOptions, GenerationResult, ProjectPlan } from "../src/index.js";
+import type * as Verify from "../src/plan/verify.js";
+import { ciMinutes, harnessLimit } from "../src/generator/limits.js";
+import { completenessIn, HARNESS_CHECKS, MAX_DETAILS, PROJECT_CHECKS } from "../src/generator/result.js";
+import type { HarnessResult } from "../src/generator/result.js";
+import type { FoundPages, GenerateOptions, GenerationResult, ProjectPlan } from "../src/index.js";
 import { buildPlan, digestPlan, ENGINE_VERSION, generateProject, GenerationResultSchema, loadBriefFile, METADATA_FILE, ProjectMetadataSchema } from "../src/index.js";
+import { openIn } from "../src/plan/completeness.js";
 import type { Behaviour } from "./generator-scaffold.js";
-import { behaving, COMMON_FILES, testScaffold } from "./generator-scaffold.js";
+import { behaving, COMMON_FILES, foundIn, testScaffold } from "./generator-scaffold.js";
 
 /** What the command cannot be given: the scaffold and the Node.js version of the tests; not the projects folder, which it hands on. */
 const injected = vi.hoisted((): { options: GenerateOptions } => ({ options: {} }));
@@ -81,17 +85,33 @@ vi.mock("node:os", async (original) => {
   return { ...os, homedir };
 });
 
+/**
+ * What a test gives a plan beyond what the engine makes of a brief, such as titles that nobody has given yet. After verifyPlan, which
+ * refuses such a plan.
+ */
+const planned = vi.hoisted((): { change?: (plan: ProjectPlan) => void } => ({}));
+vi.mock("../src/plan/verify.js", async (original) => {
+  const real = await original<typeof Verify>();
+  const verifyPlan: typeof real.verifyPlan = (value) => {
+    const read = real.verifyPlan(value);
+    if (read.ok) planned.change?.(read.plan);
+    return read;
+  };
+  return { ...real, verifyPlan };
+});
+
 /** A harness that leaves this text as its result. */
 const raw = (text: string, exitCode: number): Program => (folder) => {
   mkdirSync(join(folder, ".harness"));
   writeFileSync(join(folder, ".harness/result.json"), text);
   return { exitCode };
 };
-/** A harness of which every check passed but those in `failed`, with their details. */
-const harness = (failed: Partial<Record<(typeof HARNESS_CHECKS)[number], string[]>> = {}, more: (folder: string) => void = () => undefined): Program => (folder) => {
+/** A harness of which every check passed but those in `failed`, with their details. It finds the whole site, unless `change` says something else. */
+const harness = (failed: Partial<Record<(typeof HARNESS_CHECKS)[number], string[]>> = {}, more: (folder: string) => void = () => undefined, change: (found: FoundPages) => Partial<HarnessResult> | void = () => undefined): Program => (folder) => {
   const checks = HARNESS_CHECKS.map((id) => ({ id, status: failed[id] === undefined ? "passed" : "failed", durationMs: 1, details: failed[id] ?? [] }));
   const good = Object.keys(failed).length === 0;
-  const end = raw(JSON.stringify({ schemaVersion: 2, status: good ? "passed" : "failed", startedAt: new Date().toISOString(), node: "v24.22.3", checks }), good ? 0 : 1)(folder);
+  const pages = foundIn(folder);
+  const end = raw(JSON.stringify({ schemaVersion: 3, status: good ? "passed" : "failed", startedAt: new Date().toISOString(), node: "v24.22.3", checks, pages, findings: [], tests: null, open: null, ...change(pages) }), good ? 0 : 1)(folder);
   more(folder);
   return end;
 };
@@ -132,6 +152,7 @@ afterEach(() => {
   programs.started = [];
   delete programs.ci;
   delete programs.run;
+  delete planned.change;
   Object.assign(system, { stuck: "", homeless: false, gitless: false });
   system.before.clear();
   vi.useRealTimers();
@@ -154,6 +175,14 @@ async function generate(input: string | ProjectPlan, more: GenerateOptions = {},
   expect(GenerationResultSchema.parse(result)).toEqual(result);
   return result;
 }
+/** The warnings but the one about a file of this machine above the projects. */
+const ownWarnings = ({ warnings }: GenerationResult): string[] => warnings.filter((warning) => !/ is above the projects: /.test(warning));
+const descriptionsOf = ({ limitations }: GenerationResult): string[] => limitations.map(({ description }) => description);
+/** What is open of the plan; null as long as no built site was compared with it. */
+const openOf = (result: GenerationResult): string[] | null => {
+  const completeness = completenessIn(result);
+  return completeness === null ? null : openIn(completeness);
+};
 const statusOf = (result: GenerationResult): Record<string, string> => Object.fromEntries(result.checks.map(({ id, status }) => [id, status]));
 
 /** Every file below a folder, with links listed and not followed. */
@@ -176,17 +205,24 @@ async function refused(input: string | ProjectPlan, more: GenerateOptions = {}):
 }
 
 describe("a project that is made", RUNS, () => {
+  /** Of a dry run: nothing is there yet. */
+  const CONTENT = "The plan gives the pages no content: a notice will stand in the place of each part";
   const UNSETTLED = "The brief requires something that the plan has not settled (constraints.mustUse): see the open questions of the plan";
-const NOTES = "The plan has notes on what the brief requires or prefers (stack.constraintNotes): read them before the work goes on";
+  const NOTES = "The plan has notes on what the brief requires or prefers (stack.constraintNotes): read them before the work goes on";
   const git = (...args: string[]): string => execFileSync("git", ["-C", join(root, SLUG), ...args], { encoding: "utf8", env: { PATH: process.env["PATH"], GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } }).trim();
 
   it("is installed, checked and committed, and says what it was made from", async () => {
     const steps: string[] = [];
     const result = await generate(bakery, { onProgress: (step) => steps.push(step) }, { print: `SOME_TOKEN=${PLANTED}` });
     expect(result.problem).toBeNull();
-    expect(result.warnings.filter((warning) => !/ is above the projects: /.test(warning))).toEqual([]);
+    expect(ownWarnings(result)).toEqual([]);
+    // Nobody has given the heading of its first text and the pictures of its gallery.
+    expect(openOf(result)).toEqual(["page home@pl", "1 files", "title home#introduction@pl", "language pl"]);
     expect(result).toMatchObject({
-      status: result.warnings.length > 0 ? "generated-with-warnings" : "generated",
+      status: "generated-with-warnings",
+      planned: { pages: bakery.site.pages.length, versions: bakery.site.pages.length, forms: 1 },
+      tests: { total: 3, passed: 3 },
+      findings: [],
       project: { slug: SLUG, name: "Piekarnia Pod Kłosem" },
       plan: { digest: digestPlan(bakery), planningDate: "2026-12-23" },
       stack: { frameworkId: "astro", frameworkVersion: "1.2.3", hosting: { status: "not-chosen" } },
@@ -204,7 +240,7 @@ const NOTES = "The plan has notes on what the brief requires or prefers (stack.c
     // Only the install gets the network, and it runs no script and looks for no workspace above the project.
     const [install, verify] = programs.started;
     expect(programs.started.map(({ args }) => args)).toEqual([["ci", "--ignore-scripts", "--no-workspaces"], ["run", "verify"]]);
-    expect(programs.started.map(({ timeoutMs }) => timeoutMs)).toEqual([600_000, 600_000]);
+    expect(programs.started.map(({ timeoutMs }) => timeoutMs)).toEqual([600_000, harnessLimit(bakery)]);
     expect(install?.env).toMatchObject({ HTTPS_PROXY: "http://127.0.0.1:9", npm_config_cache: join(base, "home/.npm") });
     for (const name of ["HTTPS_PROXY", "npm_config_cache"]) expect(verify?.env).not.toHaveProperty(name);
 
@@ -266,8 +302,11 @@ const NOTES = "The plan has notes on what the brief requires or prefers (stack.c
       stack: { runtime: "server", cmsId: "sanity", commerceId: "shopify", hosting: { status: "unconfirmed" } },
     });
     expect(result.warnings).toEqual(expect.arrayContaining([expect.stringMatching(/^It is not certain that the client's hosting runs the site/), "The deadline of the brief, 2026-01-02, has passed"]));
-    expect(result.limitations).toEqual([
-      expect.stringMatching(/^The project is a start without content/),
+    // The harness of the test finds every part and an entry of each list, so nothing is said of these; the start page lacks a title.
+    expect(descriptionsOf(result)).toEqual([
+      "These pages are there, but without all of their content: where a part has none, a notice stands in its place",
+      "No link leads to these pages until the control that opens them is built, and until then one that is for everybody opens by its address only: cart, checkout, payment-result, sign-in, account, search",
+      "These pages are not for everybody, and they are closed to all until their protection is built: account",
       'The CMS "sanity" is not connected yet',
       'The shop platform "shopify" is not connected yet',
       UNSETTLED,
@@ -298,14 +337,15 @@ const NOTES = "The plan has notes on what the brief requires or prefers (stack.c
   });
 
   it.each<[string, string, (brief: ProjectPlan["brief"]) => void, string[]]>([
-    ["no hosting", "pl-bakery-website.yaml", () => undefined, ["No hosting is chosen yet; the site needs a host for static files", "The project is a start without content: its pages and features (contact-form, gallery, maps) are still to be built"]],
+    ["no hosting", "pl-bakery-website.yaml", () => undefined, ["No hosting is chosen yet; the site needs a host for static files", CONTENT, "Still to be built: features (contact-form, gallery, maps)"]],
     ["custom features, only counted, and a hosting it does not know", "pl-bakery-website.yaml", (brief) => (brief.features.push("Drone racing league table", "Sourdough starter diary"), void (brief.constraints = { hosting: "home.pl" })), [
-      "The brief settles on no hosting that the engine knows; the site needs a host for static files", "The project is a start without content: its pages, features (contact-form, gallery, maps) and 2 custom features are still to be built",
+      "The brief settles on no hosting that the engine knows; the site needs a host for static files", CONTENT, "Still to be built: features (contact-form, gallery, maps)", "Still to be built: 2 custom features",
     ]],
     ["one custom feature and another adapter", "member-portal.yaml", (brief) => void (brief.constraints = { hosting: "Cloudflare", preferredStack: "Astro" }), [
-      'The hosting "cloudflare" can run the site, but not the Node.js server that the project builds: exchange the adapter of Test before the deployment', "The project is a start without content: its pages, features (user-accounts) and 1 custom feature are still to be built",
+      'The hosting "cloudflare" can run the site, but not the Node.js server that the project builds: exchange the adapter of Test before the deployment', CONTENT, "Still to be built: features (user-accounts)", "Still to be built: 1 custom feature",
     ]],
-    ["only pages, when every feature is one", "pl-bakery-website.yaml", (brief) => void (brief.features = ["About us", "FAQ"]), ["The project is a start without content: its pages are still to be built"]],
+    ["only pages, when every feature is one", "pl-bakery-website.yaml", (brief) => void (brief.features = ["About us", "FAQ"]), [CONTENT]],
+    ["no word about the languages, which are there", "clinic-modernization.yaml", (brief) => void (brief.constraints = { preferredStack: "Astro" }), [CONTENT, "Still to be built: features (booking)"]],
     ["a CMS", "pl-bakery-website.yaml", (brief) => void (brief.constraints = { mustUse: ["Sanity"], hosting: "Vercel" }), ['The CMS "sanity" is not connected yet']],
     ["a site builder", "pl-bakery-website.yaml", (brief) => void (brief.constraints = { mustUse: ["Wix"], hosting: "Vercel" }), [
       'The CMS "wix" is not connected yet, and it is still open whether the site is built in it instead of this project',
@@ -317,10 +357,12 @@ const NOTES = "The plan has notes on what the brief requires or prefers (stack.c
     ["a shop platform that is required without a shop", "pl-bakery-website.yaml", (brief) => void (brief.constraints = { mustUse: ["Shopify"] }), [NOTES]],
     ["another product that is required", "pl-bakery-website.yaml", (brief) => void (brief.constraints = { mustUse: ["HubSpot"] }), [UNSETTLED]],
   ])("lists as limitations: %s", async (_name, file, change, expected) => {
-    const { status, limitations } = await generate(examplePlan(file, change), { dryRun: true });
-    expect(status).toBe("would-generate");
+    const result = await generate(examplePlan(file, change), { dryRun: true });
+    const limitations = descriptionsOf(result);
+    expect(result.status).toBe("would-generate");
+    expect(new Set(result.limitations.map(({ id }) => id)).size).toBe(limitations.length);
     expect(limitations).toEqual(expect.arrayContaining(expected));
-    if (file.startsWith("pl-")) expect(limitations.join("\n")).not.toMatch(/The (?:CMS|shop platform) is not settled/);
+    if (file.startsWith("pl-")) expect(limitations.join("\n")).not.toMatch(/The (?:CMS|shop platform) is not settled|single entry of a list|No link leads to/);
     expect(limitations.includes(UNSETTLED)).toBe(expected.includes(UNSETTLED));
     // Such an entry is the client's text.
     expect(limitations.join("\n")).not.toMatch(/Craft|HubSpot/);
@@ -335,12 +377,159 @@ const NOTES = "The plan has notes on what the brief requires or prefers (stack.c
   });
 });
 
+describe("what a made project has of its plan", RUNS, () => {
+  const titled = ({ site, project }: ProjectPlan): void => {
+    for (const { titles } of [...site.pages.flatMap(({ blocks }) => blocks), ...site.everywhere]) for (const one of titles) one.title ??= project.name;
+  };
+  beforeEach(() => void (planned.change = titled));
+  const plain = (change: (brief: ProjectPlan["brief"]) => void = () => undefined): ProjectPlan =>
+    examplePlan("pl-bakery-website.yaml", (brief) => {
+      brief.features = ["About us", "FAQ", "Contact form"];
+      brief.constraints = { hosting: "Vercel" };
+      change(brief);
+    });
+  const run = async (plan: ProjectPlan, change?: (found: FoundPages) => Partial<HarnessResult> | void): Promise<GenerationResult> => {
+    programs.ci = () => ({});
+    programs.run = harness({}, undefined, change);
+    return generate(plan);
+  };
+  const blockOf = (found: FoundPages, id: string): FoundPages["versions"][number]["blocks"][number] => {
+    const block = found.versions.flatMap(({ blocks }) => blocks).find((one) => one.id === id);
+    if (block === undefined) throw new Error(`no block ${id}`);
+    return block;
+  };
+
+  it.each<[string, (brief: ProjectPlan["brief"]) => void, string[]]>([
+    ["a known hosting", () => undefined, []],
+    ["a hosting that is not chosen, which is a limitation and no lack of the site", (brief) => void (brief.constraints = {}), ["hosting"]],
+  ])("is all of it: generated, with %s", async (_name, change, limitations) => {
+    const result = await run(plain(change));
+    expect(openOf(result)).toEqual([]);
+    expect(ownWarnings(result)).toEqual([]);
+    expect(result.limitations.map(({ id }) => id)).toEqual(limitations);
+    // A file above the projects is a warning that belongs to this machine.
+    expect(result.status).toBe(result.warnings.length > 0 ? "generated-with-warnings" : "generated");
+  });
+
+  it.each<[string, (brief: ProjectPlan["brief"]) => void, (found: FoundPages) => void, string[], string[]]>([
+    ["a page", () => undefined, (found) => void (blockOf(found, "faq").state = "not-built"), ["page faq@pl"], []],
+    ["a function, with its page and its connection", () => undefined, (found) => void (blockOf(found, "contact-form").state = "not-built"), ["page contact@pl", "function contact-form", "connection form-email-delivery"], []],
+    ["the settings of a connection", () => undefined, (found) => void (blockOf(found, "contact-form").state = "needs-configuration"), ["page contact@pl", "function contact-form", "connection form-email-delivery"], []],
+    ["the files", (brief) => void brief.features.push("Photo gallery"), () => undefined, ["1 files"], []],
+    ["a draft", () => undefined, (found) => void (blockOf(found, "faq").state = "draft"), ["page faq@pl", "draft faq#faq@pl", "language pl"], []],
+    ["a text", () => undefined, (found) => void (blockOf(found, "faq").state = "no-content"), ["page faq@pl", "text faq#faq@pl", "language pl"], []],
+    ["a page that is not in the plan", () => undefined, (found) => void found.unplanned.pages.push("/nowhere/"), [], ["The site has pages or forms that are not in the plan: /nowhere/"]],
+    ["a deadline that has passed", (brief) => void (brief.constraints = { hosting: "Vercel", deadline: "2026-01-02" }), () => undefined, [], ["The deadline of the brief, 2026-01-02, has passed"]],
+  ])("is not all of it: generated with warnings, for %s", async (_name, change, find, open, warnings) => {
+    const result = await run(plain(change), (found) => void find(found));
+    expect(result).toMatchObject({ status: "generated-with-warnings", problem: null });
+    expect(openOf(result)).toEqual(open);
+    expect(ownWarnings(result)).toEqual(warnings);
+  });
+
+  it("counts a language without words of the interface, whose titles nobody knows either", async () => {
+    planned.change = ({ site }) => {
+      for (const { blocks } of site.pages) for (const { titles } of blocks) for (const one of titles) if (one.locale === "pl") one.title ??= "Tytuł";
+    };
+    const result = await run(plain((brief) => void (brief.project.locales = ["pl", "is"])));
+    expect(result.status).toBe("generated-with-warnings");
+    expect(openOf(result)).toContain("language is");
+    expect(openOf(result)).not.toContain("language pl");
+    expect(result.limitations).toContainEqual(expect.objectContaining({ id: "interface-words", about: ["is"] }));
+  });
+
+  it("warns that a page for some people only is closed to all", async () => {
+    planned.change = titled;
+    const plan = examplePlan("member-portal.yaml", (brief) => void (brief.constraints = { hosting: "VPS", preferredStack: "Astro" }));
+    const result = await run(plan);
+    expect(result.status).toBe("generated-with-warnings");
+    expect(ownWarnings(result)).toContain("These pages are closed to everybody until their protection is built: account");
+    expect(result.limitations).toContainEqual(expect.objectContaining({ id: "pages-closed", severity: "high", disposition: "later-part", planned: "Stage II, Part III", about: ["account"] }));
+  });
+
+  it("is never all of it where a page is not open to everybody, whatever is built: a whole site or a part of it, also in a dry run", async () => {
+    planned.change = titled;
+    const closed = (...features: string[]): ProjectPlan => plain((brief) => {
+      brief.features = ["About us", "FAQ", ...features];
+      brief.constraints = { hosting: "VPS", preferredStack: "Astro" };
+    });
+    const whole = closed("Strona na hasło");
+    expect([whole.profile.access, whole.profile.indexing, whole.site.pages.find(({ type }) => type === "home")?.access]).toEqual(["guests", "refused", "guests"]);
+    const part = closed("Password protected gallery of client photos");
+    expect([part.profile.access, part.profile.indexing, part.site.pages.find(({ type }) => type === "home")?.access]).toEqual(["guests", "allowed", "public"]);
+    for (const plan of [whole, part]) {
+      const names = plan.site.pages.filter(({ access }) => access !== "public").map(({ id }) => id);
+      const warning = `These pages are closed to everybody until their protection is built: ${names.join(", ")}`;
+      const limitation: unknown = expect.objectContaining({ id: "pages-closed", severity: "high", about: names });
+      const dry = await generate(plan, { dryRun: true });
+      expect([dry.status, dry.warnings.includes(warning)]).toEqual(["would-generate", true]);
+      expect(dry.limitations).toContainEqual(limitation);
+      const result = await run(plan);
+      expect(result).toMatchObject({ status: "generated-with-warnings", problem: null, pages: { missing: 0 } });
+      expect(ownWarnings(result)).toEqual([warning]);
+      expect(result.limitations).toContainEqual(limitation);
+      rmSync(join(root, SLUG), { recursive: true });
+    }
+    const open = await run(plain((brief) => void (brief.features = ["FAQ", "Strona niewidoczna dla wyszukiwarek"])));
+    expect([ownWarnings(open), open.limitations.map(({ id }) => id)]).toEqual([[], []]);
+  });
+
+  it("fails where search engines may list a page that is not open to everybody", async () => {
+    const plan = examplePlan("member-portal.yaml", (brief) => void (brief.constraints = { hosting: "VPS", preferredStack: "Astro" }));
+    const result = await run(plan, (found) => found.versions.forEach((version) => void (version.noindex = false)));
+    expect(result).toMatchObject({ status: "failed", commit: null, problem: { code: "pages-incomplete" } });
+    expect(result.problem?.details).toEqual(result.pages?.versions.filter(({ page }) => page === "account").map(({ page, locale, address }) => `${page}@${locale} ${address}: search engines may list it`));
+  });
+
+  it("is judged by the plan, not by the list in the project: a page that both files of the project lack is missing", async () => {
+    const result = await run(plain(), (found) => void (found.versions = found.versions.filter(({ page }) => page !== "faq")));
+    expect(result).toMatchObject({ status: "failed", commit: null, problem: { code: "pages-incomplete", details: [expect.stringMatching(/^faq@pl \/\S+\/: the check did not look for it$/) as string] }, pages: { missing: 1 } });
+    expect(Object.values(statusOf(result))).toEqual(PROJECT_CHECKS.map(() => "passed"));
+    expect(openOf(result)).toEqual(["page faq@pl"]);
+    expectNoProject();
+  });
+
+  it("names at most forty of the pages that are missing, and how many more there are", async () => {
+    const result = await run(plain((brief) => void (brief.features = Array.from({ length: 50 }, (_, index) => `Room ${index + 1000} with a view`))), (found) => void (found.versions = []));
+    expect(result.problem?.code).toBe("pages-incomplete");
+    expect(result.problem?.details).toHaveLength(MAX_DETAILS + 1);
+    expect(result.problem?.details.at(-1)).toBe(`and ${result.pages!.missing - MAX_DETAILS} more`);
+  });
+
+  it("takes findings and addresses of the project over without a secret in them", async () => {
+    const secret = ["DB", "PASSWORD=Sommer-Regen"].join("_");
+    programs.ci = () => ({});
+    programs.run = harness({ project: ["x"] }, undefined, () => ({ findings: [{ kind: "guard-rail", message: `a hook prints ${secret}` }] }));
+    const failed = await generate(bakery);
+    expect(failed.findings).toEqual([{ kind: "guard-rail", message: "a hook prints DB_PASSWORD=[redacted]" }]);
+    const made = await run(plain(), (found) => void found.unplanned.pages.push(`/${secret}`));
+    expect(ownWarnings(made)).toEqual(["The site has pages or forms that are not in the plan: /DB_PASSWORD=[redacted]"]);
+    for (const result of [failed, made]) expect(JSON.stringify(result)).not.toContain("Sommer-Regen");
+  });
+
+  it("gives the checks more time for more pages and languages", () => {
+    const planWith = (pages: number, locales: string[]): ProjectPlan => plain((brief) => {
+      brief.features = Array.from({ length: pages }, (_, index) => `Room ${index + 1000} with a view`);
+      brief.project.locales = locales;
+    });
+    // 10 minutes, 1.5 seconds for each version of a page and 10 seconds for each language; the start page is one more.
+    expect(harnessLimit(planWith(4, ["en"]))).toBe(600_000 + 5 * 1500 + 10_000);
+    expect(harnessLimit(planWith(4, ["en", "pl", "de"]))).toBe(600_000 + 15 * 1500 + 30_000);
+    // The project's own CI installs the packages in the same job: 10 minutes more, in whole minutes.
+    expect(ciMinutes(planWith(4, ["en"]))).toBe(21);
+    expect(ciMinutes(planWith(150, ["en", "pl", "de"]))).toBe(Math.ceil(20 + (151 * 3 * 1.5 + 30) / 60));
+  });
+});
+
 describe("a project that is not good is not made", RUNS, () => {
   it("a failed build", async () => {
     const result = await generate(bakery, {}, { print: `value ${PLANTED}`, fail: ["build"] });
     expect(result).toMatchObject({ status: "failed", commit: null, destination: { created: false }, problem: { code: "checks-failed" } });
-    expect(statusOf(result)).toMatchObject({ install: "passed", test: "passed", build: "failed", links: "skipped", responsive: "skipped", design: "skipped" });
+    expect(statusOf(result)).toMatchObject({ install: "passed", test: "passed", build: "failed", links: "skipped", pages: "skipped", responsive: "skipped", design: "skipped" });
     expect(result.checks.find(({ id }) => id === "build")?.details).toEqual(["value [redacted]"]);
+    // Nothing was compared with the plan, and what the harness counted is known all the same.
+    expect(result).toMatchObject({ planned: { forms: 1 }, tests: { total: 3, passed: 3 }, findings: [] });
+    expect(openOf(result)).toBeNull();
     expectNoProject();
     expect(JSON.parse(readFileSync(join(result.results ?? "", "result.json"), "utf8"))).toEqual(result);
     expect(JSON.stringify(result)).not.toContain(PLANTED);
@@ -350,20 +539,23 @@ describe("a project that is not good is not made", RUNS, () => {
   it.each<[string, Program, string, RegExp]>([
     ["a check that fails after a good build", harness({ lint: ["bad"] }), "checks-failed", /Not every check passed: lint failed$/],
     ["a result that is no JSON", raw(`{ "status": "passed", ${PLANTED}`, 0), "harness-result-invalid", /no result that can be trusted \(exit code 0\)$/],
-    ["a result without its checks", raw('{"schemaVersion":2,"status":"passed"}', 0), "harness-result-invalid", /no result that can be trusted \(exit code 0\)$/],
-    ["a result that is too large", raw(`{"checks":[${"{},".repeat(87_380)}{}]}`, 0), "harness-result-invalid", /no result that can be trusted \(exit code 0\)$/],
+    ["a result without its checks", raw('{"schemaVersion":3,"status":"passed"}', 0), "harness-result-invalid", /no result that can be trusted \(exit code 0\)$/],
+    ["a result that is too large", raw(`{"checks":[${"{},".repeat(5_592_401)}{}]}`, 0), "harness-result-invalid", /no result that can be trusted \(exit code 0\)$/],
+    ["a check of the pages that passed and found nothing", harness({}, undefined, () => ({ pages: null })), "harness-result-invalid", /no result that can be trusted \(exit code 0\)$/],
+    ["a page that the harness misses", harness({ pages: ["team@pl /zespol/: answered with status 404, not 200"] }), "checks-failed", /Not every check passed: pages failed$/],
     ["a good result with another exit code", async (folder) => ({ ...(await harness()(folder)), exitCode: 3 }), "harness-result-invalid", /no result that can be trusted \(exit code 3\)$/],
   ])("%s", async (name, checks, code, message) => {
     programs.ci = () => ({});
     programs.run = checks;
     const result = await generate(bakery);
     expect(result).toMatchObject({ status: "failed", commit: null, problem: { code, message: expect.stringMatching(message) as string } });
+    expect(openOf(result)).toBeNull();
     // What an untrusted result says is not taken over.
     expect(Object.keys(statusOf(result))).toHaveLength(code === "checks-failed" ? PROJECT_CHECKS.length : 1);
     expect(JSON.stringify(result)).not.toContain(PLANTED);
     // The path of the run's own folder, which is gone, helps nobody.
     expect(JSON.stringify(result)).not.toContain(".nexora/tmp");
-    if (name === "a result that is too large") expect(result.problem?.details[0]).toBe("Harness result .harness/result.json is too large: 262155 bytes, the limit is 262144 bytes (0.25 MiB)");
+    if (name === "a result that is too large") expect(result.problem?.details[0]).toBe("Harness result .harness/result.json is too large: 16777218 bytes, the limit is 16777216 bytes (16 MiB)");
     expectNoProject();
   });
 
@@ -378,7 +570,7 @@ describe("a project that is not good is not made", RUNS, () => {
   it.each<[string, Partial<Child.ChildResult>, string, string]>([
     ["are killed", { exitCode: null, signal: "SIGKILL" }, "harness-result-invalid", "The checks left no result that can be trusted (ended by SIGKILL, perhaps for lack of memory)"],
     ["cannot be started", { exitCode: null, reason: "not-started" }, "checks-not-finished", "The checks did not finish (not-started)"],
-    ["take too long", { exitCode: 0, reason: "timeout" }, "checks-not-finished", "The checks did not finish (ended after 10 minutes: it was too slow, or npm hung after its work; a second run tells which)"],
+    ["take too long", { exitCode: 0, reason: "timeout" }, "checks-not-finished", "The checks did not finish (ended after 10 min 16 s: it was too slow, or npm hung after its work; a second run tells which)"],
   ])("checks that %s", async (_name, end, code, message) => {
     programs.ci = () => ({});
     programs.run = () => ({ ...end, output: `${"x".repeat(501)}\n\nout of memory\n` });
@@ -461,7 +653,7 @@ describe("a project that is not good is not made", RUNS, () => {
     programs.ci = () => ({});
     programs.run = (folder) => {
       const checks = HARNESS_CHECKS.map((id) => ({ id, status: id === "links" ? "skipped" : "passed", durationMs: 1, details: id === "links" ? ["there is no build"] : [] }));
-      const end = raw(JSON.stringify({ schemaVersion: 2, status: "failed", startedAt: new Date().toISOString(), node: NODE, checks }), 1)(folder);
+      const end = raw(JSON.stringify({ schemaVersion: 3, status: "failed", startedAt: new Date().toISOString(), node: NODE, checks, pages: foundIn(folder), findings: [], tests: null, open: null }), 1)(folder);
       writeFileSync(join(folder, ".harness/links.log"), "nothing to look at\n");
       return end;
     };
@@ -566,7 +758,8 @@ describe("refused before anything is written", () => {
   it("a blocked plan, with its questions", async () => {
     const plan = examplePlan("eshop-missing-payment.yaml");
     const result = await refused(plan);
-    expect(result).toMatchObject({ status: "blocked", problem: { code: "plan-blocked", details: plan.blockingQuestions } });
+    expect(result).toMatchObject({ status: "blocked", planned: { pages: plan.site.pages.length }, problem: { code: "plan-blocked", details: plan.blockingQuestions } });
+    expect(openOf(result)).toBeNull();
     expect(plan.blockingQuestions.length).toBeGreaterThan(0);
   });
 
@@ -605,7 +798,7 @@ describe("refused before anything is written", () => {
       [null, /./],
     ] as const) {
       const result = await refused(plan as unknown as ProjectPlan);
-      expect(result).toMatchObject({ status: "failed", project: null, plan: null, problem: { code: "plan-invalid" } });
+      expect(result).toMatchObject({ status: "failed", project: null, plan: null, planned: null, problem: { code: "plan-invalid" } });
       expect(result.problem?.details.join("\n")).toMatch(detail);
     }
   });
@@ -616,6 +809,16 @@ describe("refused before anything is written", () => {
     expect(problem?.details.join()).toMatch(/^Cannot read plan file .*\/\[redacted\]\/missing\.json: ENOENT/);
     expect(JSON.stringify(problem)).not.toContain(PLANTED);
     expect(await refused(fileURLToPath(new URL("../package.json", import.meta.url)))).toMatchObject({ status: "failed", problem: { code: "plan-invalid" } });
+  });
+
+  it("a project that is there already, also with the metadata of version 1, which had other lists of pages", async () => {
+    const place = join(root, SLUG);
+    mkdirSync(place);
+    for (const [digest, message] of [[digestPlan(bakery), /already generated from this plan/], ["d".repeat(64), /an earlier plan of this one/]] as const) {
+      const page = { id: "home", type: "home", access: "public", versions: [{ locale: "pl", address: "/" }], blocks: ["introduction"], forms: [] };
+      writeFileSync(join(place, METADATA_FILE), JSON.stringify({ schemaVersion: 1, slug: SLUG, pages: [page], everywhere: [], plan: { schemaVersion: 1, digest } }));
+      expect(await generate(bakery)).toMatchObject({ status: "failed", problem: { code: "project-exists", message: expect.stringMatching(message) as string } });
+    }
   });
 
   it("a place that is taken, and a projects folder that cannot be one", async () => {
@@ -657,7 +860,7 @@ describe("a dry run", () => {
       if (plan.readiness === "blocked") expect(result.status, file).toBe("blocked");
       else {
         expect(result, file).toMatchObject({ status: "would-generate", problem: null, destination: { path: join(base, "never-made", plan.project.slug), created: false }, secrets: null });
-        expect(result.files).toEqual(expect.arrayContaining(["package.json", "public/favicon.svg", "src/design/brand.css", "src/site.ts", METADATA_FILE]));
+        expect(result.files).toEqual(expect.arrayContaining(["package.json", "public/favicon.svg", "src/design/brand.css", "src/site.ts", "src/structure/pages.ts", METADATA_FILE]));
       }
       const { character, primaryColor } = plan.design;
       if (plan.readiness === "blocked") expect(result.design, file).toBeNull();
@@ -685,7 +888,7 @@ describe("nexora generate", RUNS, () => {
     expect(code).toBe(EXIT_OK);
     const result = GenerationResultSchema.parse(JSON.parse(stdout));
     expect(result.destination).toEqual({ path: join(root, SLUG), created: true });
-    expect(stderr).toMatch(/^Writing 16 files \.\.\.\nInstalling the packages \.\.\.\nChecking the project: .* \.\.\.\n$/);
+    expect(stderr).toMatch(/^Writing 19 files \.\.\.\nInstalling the packages \.\.\.\nChecking the project: .* \.\.\.\n$/);
     expect(listeners()).toBe(before);
   });
 

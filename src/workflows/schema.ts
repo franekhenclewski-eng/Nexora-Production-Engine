@@ -19,6 +19,8 @@ export const WorkflowConditionSchema = z.strictObject({
   budgetTiers: z.array(z.enum(BUDGET_TIERS)).min(1).optional(),
   contentReadiness: z.array(z.enum(CONTENT_READINESS)).min(1).optional(),
   dynamic: z.boolean().optional(),
+  restricted: z.boolean().optional(),
+  indexed: z.boolean().optional(),
 });
 
 export const AdaptationRuleSchema = z.strictObject({

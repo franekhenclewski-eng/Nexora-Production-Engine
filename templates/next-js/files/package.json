@@ -8,7 +8,7 @@
   },
   "scripts": {
     "setup": "git config core.hooksPath .githooks",
-    "dev": "next dev",
+    "dev": "next dev -H 127.0.0.1",
     "build": "next build",
     "preview": "node harness/preview.ts",
     "types": "next typegen && tsc",

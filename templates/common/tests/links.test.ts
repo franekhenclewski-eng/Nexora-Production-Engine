@@ -11,11 +11,12 @@ import { pagesIn, refuseBasePath, serveFolder } from "../harness/pages.ts";
 const origin = "http://site.test";
 
 /** Checks a site that consists of the given HTML and other answers; every other address answers with 404. */
-function check(site: Record<string, string | Resource>, pages = ["/"]) {
-  return checkLinks({ origin, pages }, async (address) => {
+function check(site: Record<string, string | Resource>, pages = ["/"], starts?: string[]) {
+  const load = async (address: string) => {
     const answer = site[address.slice(origin.length)] ?? { status: 404, references: [] };
     return typeof answer === "string" ? { status: 200, ...readPage(answer) } : answer;
-  });
+  };
+  return checkLinks({ origin, pages }, load, starts);
 }
 
 /** An answer that sends the visitor on. */
@@ -29,7 +30,7 @@ describe("checkLinks", () => {
       "/": `<a href="/de/#%C3%BCber">Über</a><a href="#top">Up</a><a href="/de/#:~:text=x">Text</a>`,
       "/de/": `<h2 id="über">Über</h2>`,
     });
-    expect(report).toEqual({ pages: ["/", "/de/"], external: [], problems: [] });
+    expect(report).toEqual({ pages: ["/", "/de/"], external: [], problems: [], linked: null });
   });
 
   it("finds a missing page, a missing file, a missing id and a malformed address", async () => {
@@ -179,6 +180,152 @@ describe("checkLinks", () => {
     const { external, problems } = await check({ "/": `<a href="${address}">x</a>` });
     expect(external).toEqual([]);
     expect(problems).toEqual([{ from: "/", to: address, problem: expect.stringMatching("an address of this computer") }]);
+  });
+});
+
+describe("what links lead to from the start pages", () => {
+  const linkedFrom = async (site: Record<string, string | Resource>, starts = ["/"]) => (await check(site, Object.keys(site), starts)).linked;
+
+  it("counts no link that no visitor sees as a way, but follows its address", async () => {
+    const site = {
+      "/": `<template><a href="/a/">x</a></template><nav hidden><p><a href="/b/">x</a></p></nav><a hidden="" href="/c/">x</a><form hidden action="/d/"><button formaction="/e/">x</button></form>
+        <div hidden="until-found"><a href="/f/">x</a></div><details><a href="/g/">x</a></details><noscript><a href="/h/">x</a></noscript><template><a href="/gone/">x</a></template>`,
+      ...Object.fromEntries(["a", "b", "c", "d", "e", "f", "g", "h"].map((name) => [`/${name}/`, ""])),
+    };
+    const { linked, problems, pages } = await check(site, ["/"], ["/"]);
+    expect(linked).toEqual(["/", "/f/", "/g/", "/h/"]);
+    expect(problems.map(({ to }) => to)).toEqual(["/gone/"]);
+    expect(pages).toEqual(expect.arrayContaining(["/a/", "/b/", "/c/", "/d/", "/e/"]));
+  });
+
+  it("counts a link that React moves into the page itself, and one in what a button or a tab opens", async () => {
+    const waysOf = (html: string) => readPage(html).ways;
+    const link = `<a href="/a/">x</a>`;
+    // As renderToPipeableStream writes it, with a script behind it that puts the content in the place of the template.
+    expect(waysOf(`<main><!--$?--><template id="B:0"></template><p>…</p><!--/$--></main><div hidden id="S:0"><ul><li>${link}</li></ul></div><script>$RC("B:0","S:0")</script>`)).toEqual(["/a/"]);
+    expect(waysOf(`<table hidden id="S:1f"><tbody><tr><td>${link}</td></tr></tbody></table>`)).toEqual(["/a/"]);
+    for (const opened of [
+      `<button aria-expanded="false" aria-controls="m">Menu</button><nav id="m" hidden>${link}</nav>`,
+      `<nav id="m" hidden>${link}</nav><button aria-controls="x m">Menu</button>`,
+      `<button popovertarget="m">Menu</button><nav id="m" popover hidden>${link}</nav>`,
+      `<input type="button" popovertarget="m" value="Menu"><nav id="m" popover hidden>${link}</nav>`,
+      `<a href="#m" role="tab" aria-controls="m">Menu</a><nav id="m" hidden>${link}</nav>`,
+      `<a href="#m" aria-expanded="false" aria-controls="m">Menu</a><nav id="m" hidden>${link}</nav>`,
+      `<ul role="menubar"><li role="menuitem" tabindex="0" aria-controls="m">Menu</li></ul><ul id="m" hidden><li>${link}</li></ul>`,
+      `<button role="combobox" aria-owns="m">Town</button><div id="m" hidden>${link}</div>`,
+      `<button style="display: flex; color: red" aria-controls="m">Menu</button><nav id="m" hidden>${link}</nav>`,
+      // A menu in a menu, whose button stands in what the first one opens.
+      `<div id="n" hidden><p hidden id="m">${link}</p></div><nav id="o" hidden><button aria-controls="m">More</button></nav><button aria-controls="n o">Menu</button>`,
+    ]) expect(waysOf(opened)).toContain("/a/");
+  });
+
+  it("counts no link in what nothing opens that a visitor can use", () => {
+    const link = `<a href="/a/">x</a>`;
+    for (const closed of [
+      `<nav id="m" hidden>${link}</nav><button>Menu</button><button aria-controls="other">Menu</button><div id="other"></div>`,
+      `<nav id="m" hidden>${link}</nav><p aria-controls="m">Menu</p>`,
+      `<nav id="m" hidden>${link}<button aria-controls="m">Close</button></nav>`,
+      `<nav id="m" hidden>${link}</nav><button hidden aria-controls="m">Menu</button>`,
+      `<nav id="m" hidden>${link}</nav><template><button aria-controls="m">Menu</button></template>`,
+      `<nav id="m" hidden><p hidden>${link}</p></nav><button aria-controls="m">Menu</button>`,
+      `<div hidden><div hidden id="S:0">${link}</div></div>`,
+      `<div hidden id="S:menu">${link}</div>`,
+      `<nav id="m" hidden>${link}</nav><a aria-controls="m">Menu</a>`,
+      `<nav id="m" hidden>${link}</nav><button aria-owns="m">Menu</button>`,
+      `<nav id="m" hidden>${link}</nav><button disabled aria-controls="m">Menu</button>`,
+      `<nav id="m" hidden>${link}</nav><button aria-disabled="true" aria-controls="m">Menu</button>`,
+      `<nav id="m" hidden>${link}</nav><button style="color: red; display:none" aria-controls="m">Menu</button>`,
+    ]) expect(readPage(closed)).toMatchObject({ ways: [], hiddenWays: ["/a/"], references: ["/a/"] });
+  });
+
+  it("counts a link in a shadow root that the page itself declares, where a browser makes one", () => {
+    const link = `<a href="/a/">x</a>`;
+    for (const drawn of [
+      `<x-menu><template shadowrootmode="open"><nav>${link}</nav></template></x-menu>`,
+      `<div><template shadowrootmode="closed">${link}</template></div>`,
+      `<x-menu><template shadowrootmode="open"><button aria-controls="m">Menu</button><nav id="m" hidden>${link}</nav></template></x-menu>`,
+    ]) expect(readPage(drawn)).toMatchObject({ ways: ["/a/"], hiddenWays: [] });
+    for (const kept of [
+      `<x-menu hidden><template shadowrootmode="open">${link}</template></x-menu>`,
+      `<x-menu><template shadowrootmode="open"></template><template shadowrootmode="open">${link}</template></x-menu>`,
+      `<x-menu><template shadowrootmode="none">${link}</template></x-menu>`,
+      `<ul><template shadowrootmode="open">${link}</template></ul>`,
+    ]) expect(readPage(kept)).toMatchObject({ ways: [], hiddenWays: ["/a/"], references: ["/a/"] });
+  });
+
+  it("names apart what a start page leads to only by way of a hidden link", async () => {
+    const site = { "/": `<a href="/a/">x</a><nav hidden><a href="/a/">x</a><a href="/b/">x</a></nav>`, "/a/": "", "/b/": `<a href="/c/">x</a>`, "/c/": "", "/d/": "" };
+    expect(await check(site, Object.keys(site), ["/"])).toMatchObject({ linked: ["/", "/a/"], onlyHidden: ["/b/", "/c/"] });
+  });
+
+  it("is each page that a visitor can come to, also over others, from the start page of any language", async () => {
+    const site = {
+      "/": `<a href="/a/">x</a>`,
+      "/a/": `<a href="b/#x">x</a><map><area href="/map/"></map>`,
+      "/a/b/": "",
+      "/map/": "",
+      "/en/": `<form action="/en/search/"></form><form method="post" action="/send/"></form>`,
+      "/en/search/": "",
+      "/send/": "",
+      "/alone/": `<a href="/also-alone/">x</a><a href="/">x</a>`,
+      "/also-alone/": "",
+    };
+    expect(await linkedFrom(site, ["/", "/en/"])).toEqual(["/", "/en/", "/a/", "/en/search/", "/a/b/", "/map/"]);
+    expect(await linkedFrom(site)).toEqual(["/", "/a/", "/a/b/", "/map/"]);
+  });
+
+  it("is not what only the browser asks for", async () => {
+    const head = `<link rel="alternate" href="/en/"><link rel="next" href="/2/"><meta property="og:url" content="/og/">`;
+    const html = `${head}<img src="/a.png" srcset="/b.png 2x"><iframe src="/frame/"></iframe><style>a { background: url(/c.png) }</style>`;
+    expect(await linkedFrom({ "/": html, "/en/": "", "/frame/": "" })).toEqual(["/"]);
+  });
+
+  it("goes on over a redirect and a page that sends its visitors on", async () => {
+    const site = {
+      "/": `<a href="/old">x</a><a href="/later/">x</a>`,
+      "/old": sendOn("/new/"),
+      "/new/": `<meta http-equiv="refresh" content="0;url=/newest/">`,
+      "/newest/": "",
+      "/later/": `<meta http-equiv="refresh" content="9;url=/last/">`,
+      "/last/": "",
+    };
+    expect(await linkedFrom(site)).toEqual(["/", "/old", "/later/", "/new/", "/last/", "/newest/"]);
+  });
+
+  it("is not known when the check has stopped at its limit", async () => {
+    const load = async (address: string) => ({ status: 200, references: [`/${Number(new URL(address).pathname.slice(1)) + 1}`], ids: new Set<string>() });
+    expect((await checkLinks({ origin, pages: ["/"] }, load, ["/"])).linked).toBeNull();
+  });
+});
+
+describe("the own server of the site", () => {
+  const canonical = (address: string) => `<link rel="canonical" href="${address}">`;
+
+  it("is checked like the site here, wherever a page names it", async () => {
+    const report = await check({
+      // Read before any page has named the server.
+      "/": `<a href="https://own.example/a/#x">x</a><a href="https://own.example/gone/">x</a><a href="/b/">x</a><a href="https://other.example/">x</a>`,
+      "/a/": `<p id="x"></p><a href="https://own.example/c/">x</a>`,
+      "/b/": canonical("https://own.example/b/"),
+      "/c/": "",
+    }, ["/"], ["/"]);
+    expect(report).toEqual({
+      pages: ["/", "/b/", "/a/", "/c/"],
+      external: ["https://other.example/"],
+      problems: [{ from: "/", to: "https://own.example/gone/", problem: "answered with status 404" }],
+      linked: ["/", "/a/", "/gone/", "/b/", "/c/"],
+    });
+  });
+
+  it("is not that of a page elsewhere from which a text comes, nor this computer", async () => {
+    const { external, problems } = await check({ "/": `${canonical("https://other.example/text/")}<a href="https://other.example/x/">x</a>`, "/a/": canonical("http://localhost:4321/a/") }, ["/", "/a/"]);
+    expect(external).toEqual(["https://other.example/text/", "https://other.example/x/"]);
+    expect(problems).toEqual([{ from: "/a/", to: "http://localhost:4321/a/", problem: expect.stringMatching("an address of this computer") }]);
+  });
+
+  it("does not lead to another server by an address with two slashes", async () => {
+    const { problems } = await check({ "/": `${canonical("https://own.example/")}<a href="https://own.example//other.example/">x</a>` });
+    expect(problems).toEqual([{ from: "/", to: "https://own.example//other.example/", problem: "answered with status 404" }]);
   });
 });
 

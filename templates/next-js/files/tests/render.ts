@@ -4,7 +4,7 @@ import type { Part } from "./catalogue.ts";
 
 const modules = import.meta.glob<Record<string, ComponentType<Record<string, unknown>>>>("../src/components/*.tsx", { eager: true });
 const components = new Map(Object.values(modules).flatMap((module) => Object.entries(module)));
-const REACT_NAMES: Record<string, string> = { autocomplete: "autoComplete", hreflang: "hrefLang", maxlength: "maxLength", srcdoc: "srcDoc" };
+const REACT_NAMES: Record<string, string> = { autocomplete: "autoComplete", hreflang: "hrefLang", maxlength: "maxLength", srcdoc: "srcDoc", tabindex: "tabIndex" };
 
 export const names = [...components.keys()];
 

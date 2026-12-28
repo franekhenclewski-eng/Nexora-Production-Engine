@@ -30,6 +30,9 @@ const FORMS: [name: RegExp, ...forms: RegExp[]][] = [
   [/^(?:font|default-(?:mono-)?font-family)/, /^(?:[\w-]+|'[^']+'|"[^"]+")(?:, *(?:[\w-]+|'[^']+'|"[^"]+"))*$/, /^var\(--font-\w+\)$/],
   [/--line-height$/, /^[12](?:\.\d+)?$/],
   [/^text-underline-offset-/, /^\d+(?:\.\d+)?em$/],
+  // That of a number, which has to fit its place.
+  [/^text-figure$/, /^max\(\d+(?:\.\d+)?rem, min\(var\(--text-xl\), 100cqi \/ \d+(?:\.\d+)?, \(100vw - 2 \* var\(--spacing-gutter\)\) \/ \d+(?:\.\d+)?\)\)$/, SIZE, FLUID],
+  [/^text-figure-(?:wide|in)/, /^max\(\d+(?:\.\d+)?rem, min\(var\(--text-figure\), (?:100cqi|\(100cqi - var\(--spacing-\d+\)\)) \/ \d+(?:\.\d+)?\)\)$/, SIZE, FLUID],
   [/^(?:text|spacing)-/, SIZE, FLUID],
   [/^(?:container|breakpoint|radius)-/, SIZE],
   [/^(?:border|outline)-width-/, /^\d+(?:\.\d+)?px$/, SIZE],

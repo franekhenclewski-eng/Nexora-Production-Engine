@@ -1,0 +1,45 @@
+---
+import { table } from "../design/classes.ts";
+import type { TableProps } from "../design/props.ts";
+import { tableParts } from "../design/table.ts";
+import Link from "./Link.astro";
+import type { Native } from "./native.ts";
+
+type Props = Native<"div", TableProps>;
+const { caption, columns, rows, empty, ...rest } = Astro.props;
+const parts = tableParts({ caption, columns, rows, empty });
+---
+
+{/* The box can be reached by the keyboard, because its content may have to be scrolled, and not every browser offers that by itself. */}
+{
+  rows.length > 0 && (
+    <div {...{ ...rest, role: "region", "aria-label": caption, tabindex: "0" }} class={table.root[parts.size]}>
+      <table class={table.grid}>
+        <caption class={table.caption}>
+          <span class={table.title}>{caption}</span>
+        </caption>
+        <thead>
+          <tr>{parts.columns.map(({ label, look }) => <th scope="col" class={table.head[look]}>{label}</th>)}</tr>
+        </thead>
+        <tbody>
+          {
+            parts.rows.map((cells) => (
+              <tr class={table.row}>
+                {
+                  cells.map(({ text, href, isEmpty, isName, look }) => {
+                    const Tag = isName ? "th" : "td";
+                    return (
+                      <Tag scope={isName ? "row" : undefined} class={table[isName ? "name" : "cell"][look]}>
+                        {isEmpty ? <span class={table.empty}>{text}</span> : href ? <Link {href}>{text}</Link> : text}
+                      </Tag>
+                    );
+                  })
+                }
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+  )
+}

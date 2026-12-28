@@ -1,5 +1,5 @@
 import { containsTerm, NEGATORS, normalizeText, removeTerms, withoutRefusals } from "./text.js";
-import type { Capability, ProjectType } from "./vocabulary.js";
+import type { Capability, PageAccess, ProjectType } from "./vocabulary.js";
 
 /** What a capability means for the whole engine: predicates and sets that more than one step reads. */
 
@@ -94,18 +94,21 @@ export const DYNAMIC_CAPABILITIES: readonly Capability[] = ["e-commerce", "user-
 interface DynamicProfile {
   type: ProjectType;
   capabilities: readonly Capability[];
+  access: PageAccess;
 }
 
 /**
  * True when the project needs a server/serverless runtime rather than static hosting: shop and
  * application types, and any project (a content site, a modernization) whose capabilities need
- * server endpoints — e-commerce, user accounts, or payments (checkout sessions and webhooks).
+ * server endpoints — e-commerce, user accounts, or payments (checkout sessions and webhooks) — or with a page that
+ * is not for everybody: only a server can keep somebody out.
  * Single source of truth for stack selection, the hosting gap and the `dynamic` workflow condition.
  */
 export function isDynamicProfile(profile: DynamicProfile): boolean {
   return (
     profile.type === "e-commerce" ||
     profile.type === "web-application" ||
+    profile.access !== "public" ||
     DYNAMIC_CAPABILITIES.some((capability) => profile.capabilities.includes(capability))
   );
 }
@@ -114,5 +117,6 @@ export function isDynamicProfile(profile: DynamicProfile): boolean {
 export function serverNeeds(profile: DynamicProfile): string[] {
   if (!isDynamicProfile(profile)) return [];
   const capabilities = DYNAMIC_CAPABILITIES.filter((capability) => profile.capabilities.includes(capability));
-  return capabilities.length > 0 ? capabilities : [`the project type "${profile.type}"`];
+  const needs = [...capabilities, ...(profile.access === "guests" ? ["the password for guests"] : [])];
+  return needs.length > 0 ? needs : [`the project type "${profile.type}"`];
 }

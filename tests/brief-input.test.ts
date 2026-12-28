@@ -133,7 +133,7 @@ describe("brief text content (finding 017)", () => {
     "rejects whitespace inside the website address, which the URL parser would drop or encode (%j)",
     (address) => {
       expect(errorsOf(withValue("business.existingWebsite", address))).toEqual([
-        "business.existingWebsite: must be a website address (http or https), e.g. https://example.com or www.example.com",
+        "business.existingWebsite: must be the public address of a website (http or https), e.g. https://example.com or www.example.com, and no IP address or name inside a network",
       ]);
     },
   );
@@ -141,7 +141,7 @@ describe("brief text content (finding 017)", () => {
   it("refuses a website address the URL parser would repair, and adds the scheme to one that starts with //", () => {
     for (const address of ["\\\\example.com", "https:\\\\example.com", "https:////example.com", "///example.com"])
       expect(errorsOf(withValue("business.existingWebsite", address)), address).toEqual([
-        "business.existingWebsite: must be a website address (http or https), e.g. https://example.com or www.example.com",
+        "business.existingWebsite: must be the public address of a website (http or https), e.g. https://example.com or www.example.com, and no IP address or name inside a network",
       ]);
     const relative = validateBrief(withValue("business.existingWebsite", "//example.com/a"));
     expect(relative.ok && relative.brief.business?.existingWebsite).toBe("https://example.com/a");

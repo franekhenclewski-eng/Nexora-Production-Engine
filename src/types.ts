@@ -13,10 +13,10 @@
  */
 
 import type { ProjectBrief } from "./brief/schema.js";
-import type { BlockKind, BudgetTier, Capability, ContentReadiness, DesignCharacter, FieldType, FormPurpose, NavigationPlace, PageAccess, PageType, ProjectType, SiteRuntime, WorkflowPhase } from "./knowledge/vocabulary.js";
+import type { BlockKind, BudgetTier, Capability, ContentReadiness, DesignCharacter, FieldType, FormPurpose, NavigationPlace, PageAccess, PageType, ProjectType, SiteIndexing, SiteRuntime, WorkflowPhase } from "./knowledge/vocabulary.js";
 
-export { BLOCK_KINDS, BUDGET_TIERS, CAPABILITIES, CONTENT_READINESS, DESIGN_CHARACTERS, FIELD_TYPES, FORM_PURPOSES, NAVIGATION_PLACES, PAGE_ACCESS, PAGE_TYPES, PROJECT_TYPES, SITE_RUNTIMES, WORKFLOW_PHASES } from "./knowledge/vocabulary.js";
-export type { BlockKind, BudgetTier, Capability, ContentReadiness, DesignCharacter, FieldType, FormPurpose, NavigationPlace, PageAccess, PageType, ProjectType, SiteRuntime, WorkflowPhase } from "./knowledge/vocabulary.js";
+export { BLOCK_KINDS, BUDGET_TIERS, CAPABILITIES, CONTENT_READINESS, DESIGN_CHARACTERS, FIELD_TYPES, FORM_PURPOSES, NAVIGATION_PLACES, PAGE_ACCESS, PAGE_TYPES, PROJECT_TYPES, SITE_INDEXING, SITE_RUNTIMES, WORKFLOW_PHASES } from "./knowledge/vocabulary.js";
+export type { BlockKind, BudgetTier, Capability, ContentReadiness, DesignCharacter, FieldType, FormPurpose, NavigationPlace, PageAccess, PageType, ProjectType, SiteIndexing, SiteRuntime, WorkflowPhase } from "./knowledge/vocabulary.js";
 
 /** A feature from the brief after normalization. */
 export interface NormalizedFeature {
@@ -235,6 +235,9 @@ export interface ProjectProfile {
   locales: string[];
   budgetTier: BudgetTier;
   contentReadiness: ContentReadiness;
+  /** The strictest `access` of any planned page: "accounts" before "guests" before "public". */
+  access: PageAccess;
+  indexing: SiteIndexing;
 }
 
 /** Condition DSL used by workflow definitions. All present keys must hold (AND). */
@@ -251,10 +254,14 @@ export interface WorkflowCondition {
   contentReadiness?: ContentReadiness[];
   /**
    * Compares against "served by a server/serverless runtime" (see isDynamicProfile in
-   * knowledge/capabilities): e-commerce or web-application type, or the e-commerce, user-accounts or
-   * payments capability. One predicate shared by stack selection, hosting gap and workflow rules.
+   * knowledge/capabilities): e-commerce or web-application type, the e-commerce, user-accounts or
+   * payments capability, or a page that is not public. One predicate shared by stack selection, hosting gap and workflow rules.
    */
   dynamic?: boolean;
+  /** Compares against "some page is not public". */
+  restricted?: boolean;
+  /** Compares against "search engines may list the site". */
+  indexed?: boolean;
 }
 
 export interface AdaptationRule {

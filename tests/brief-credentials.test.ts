@@ -224,6 +224,21 @@ const OTHERS: [string, string, string][] = [
   ["a signed address", `https://klon.example/a.pdf?X-Amz-Signature=${hex}`, hex],
   ["a code for a door", "PIN do domofonu: 4821", "4821"],
   ["a code for an alarm", "Kod do alarmu: 4821", "4821"],
+  // The words that open a closed page, given in the wish for it.
+  ["a gallery and its password", "Gallery protected by the password Rose77", "Rose77"],
+  ["a gallery behind its password", "Gallery behind the password Rose77", "Rose77"],
+  ["documents and their password", "Documents protected with the password Rose77, please", "Rose77"],
+  ["a gallery and its password in Polish", "Galeria chroniona hasłem Kalina77", "Kalina77"],
+  ["a page on a password", "Strona na hasło Kalina77 dla gości", "Kalina77"],
+  ["a gallery and its access code", "Gallery with access code 4711", "4711"],
+  // Labelled, or the network of the house: refused with an offer in the line too.
+  ["a password with a year", "Gallery, password Kalina2024", "Kalina2024"],
+  ["the network for the guests", "Free Wi-Fi with the password Kawa2024", "Kawa2024"],
+  ["an access code of six digits", "Private gallery, access code 110001", "110001"],
+  // What a site holds, and a value of letters and digits or of 4 to 8 digits directly behind a password word.
+  ["recordings and their password", "Nagrania dla chóru z hasłem Piesn24", "Piesn24"],
+  ["minutes and their access code", "Protokoły, kod dostępu 482913", "482913"],
+  ["a delivery that names a code", "Delivery to PIN code 560001", "560001"],
 ];
 
 const ALL = [...HISTORICAL, ...OTHERS];
@@ -414,6 +429,26 @@ describe("the report does not repeat the notes", () => {
   });
 });
 
+/** A price, a gift or an offer in the line: the value may be a code for everybody, so the brief is not refused. No title and no address shows it (access.test.ts). */
+describe("a password beside an offer, and a plain code, are no reason to refuse the brief", () => {
+  it.each([
+    ...["Free gallery behind the password Rose77", "Darmowe materiały na hasło Kalina77", "Free access with the password Kalina77", "Offer for dealers with the password Dealer24"],
+    ...["Offers for partners: archive with the password Rose77", "Free resources for teachers with the password Teach77", "Free sheet music for the choir with the password Choir77"],
+    ...["Bezpłatne wzory umów dla członków na hasło Umowy77", "Bezpłatne wykłady na hasło Wyklad24", "Gift registry with the password Rose77"],
+    ...["Free course materials with the password Kalina77", "Zdjęcia dzieci na hasło Kalina24, odbitki taniej", "Results for patients with the password Rose24, visits cheaper"],
+    ...["Darmowa dostawa i cennik hurtowy na hasło Kalina24", "Dostawa gratis i galeria na hasło Kalina24", "Lower prices for partners with the password Partner24"],
+    ...["Free lesson plans for teachers with the password Teach24", "Darmowy kurs online dla członków na hasło Nauka24", "Gallery with PIN code 560001, delivery by courier"],
+    ...["Kurs taniej na hasło WIOSNA25, nagrania na hasło Kalina77", "Zdjęcia z wesela 100% prywatne na hasło Kalina77"],
+    // What is made for the client, a year, and the code of a delivery.
+    ...["Photo session with the password SUMMER25", "Sesja zdjęciowa z hasłem LATO25", "Photo workshop with the password FOTO25", "Upominek i zdjęcie na hasło LATO25", "Zdjęcie z Mikołajem na hasło MIKOLAJ24"],
+    ...["Wydruk zdjęć na hasło LATO25", "Site for customers with pin code 110001", "Report by access code 2024"],
+    // "Kod" and "PIN" are no words for a password.
+    ...["Galeria na kod 4711", "Galeria z pinem 4711.", "Zdjęcia zabezpieczone kodem 4711 dla rodziny"],
+  ])("%s", (text) => {
+    expect(findCredential(text)).toBeUndefined();
+  });
+});
+
 describe("ordinary texts are no credentials", () => {
   it.each([
     "Reset hasła", "Reset hasła: kontakt@firma.pl", "Zmiana hasła: 2-etapowa", "Odzyskiwanie hasła: e-mail/SMS", "Logowanie: hasło + SMS", "Panel klienta: login i hasło",
@@ -466,6 +501,18 @@ describe("ordinary texts are no credentials", () => {
     "Konto Instagram: @piekarnia_klos2026", "Konto: @studio.ruch24", "Konto Allegro: MotoCzesci24", "Our account on Etsy: HandmadeByAnna85", "Rezerwacje:rezerwacje24@hotel.pl", "Kontakt: jan@klon.pl, Klon2026",
     "Hosting: OVH, plan Pro2026", "Hosting: Vercel, Next.js15", "Ski pass: Zakopane", "SkiPass: Zakopane", "MasterPass: płatności", "PIN badges 2026", "Brelok i klucz: 868.35MHz", "Access: 1000Mbps",
     ["secret", "garden_wedding_venue_2026_photos"].join("_"), "Authorization: OAuth2.0/OpenIDConnect", "Konto: pl61109010140000071219812874",
+    // A door without its key, and codes for a discount.
+    "Gallery protected by the password from the invitation", "Galeria na kod z zaproszenia", "Galeria chroniona hasłem dla rodziny", "Gallery with an access code for 1500 guests", "Access by PIN 1500 PLN", "Login with password SHA256",
+    "Pages protected with password OAuth2", "Rabat na hasło Lato26", "Konkurs pod hasłem Wiosna26", "Rabat 10% na kod 2026", "Zniżka z hasłem LATO2026", "Discount with the password SPRING26",
+    "Na hasło MAMA20 deser gratis", "10% taniej na hasło LATO25", "Free coffee with the password COFFEE1", "10% off with the password SUMMER25", "Darmowa dostawa na hasło DOSTAWA0", "Bon na hasło BON2025", "Get a gift with the password GIFT24",
+    // What is sold or given away, although its name speaks of photos, a course or an entry.
+    "Sesje zdjęciowe taniej na hasło LATO25", "Zdjęcia -20% na hasło LATO25", "Free photo shoot with the password SUMMER25", "Free delivery of photo prints with the password PRINT25",
+    "Kurs taniej na hasło WIOSNA25", "Free course with the password LEARN25", "Darmowa lekcja próbna na hasło START24", "Darmowy wstęp do muzeum na hasło NOC2025", "Tańsze bilety na hasło TEATR25",
+    "Darmowa dostawa dokumentów na hasło KURIER1", "20% off prints for members with the password PRINT25", "Kawa gratis dla gości na hasło KAWA24",
+    "Pierwsza wizyta gratis na hasło START24", "Gratis pamiątkowe zdjęcie na hasło FOTO25", "Wstęp wolny na hasło NOC2025", "Free entry with the password NIGHT25", "Dostawa w cenie na hasło DOM2025",
+    "Album ze zdjęciami 20% taniej na hasło ALBUM25", "First visit half price with the password START24", "Voucher na hasło Róża24",
+    "Delivery only to areas with pin code 110001", "Map with a pin 1200 m from the station", "Mapa z pinem 1200 m od dworca", "Zamki na kod 2024 rok", "Serwis zamków na kod 1000 modeli",
+    "Codes with 4 digits, access code 24/7",
   ])("%s", (text) => {
     expect(findCredential(text)).toBeUndefined();
   });

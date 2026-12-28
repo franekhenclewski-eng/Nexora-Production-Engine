@@ -47,9 +47,9 @@ const START_LISTS = [
   /^[-–—]\s+(?!.*\s[-–—]\s)(.+)$/u,
   /^\((?!(?:for|dla|für)\s)([^()]+)\)$/iu,
 ];
-/** "Reviews on the home page", "Slider na stronie głównej": group 1 is what stands there. */
+/** "Reviews on the home page", "Slider na stronie głównej": group 1 is what stands there. It ends before the marks, so that a row of them is read once. */
 const ON_START_PAGE = new RegExp(
-  `^(.+?)[\\s,:–—-]+(?:(?:on|at|for)\\s+(?:(?:the|our)\\s+)?(?:home[\\s-]?page|(?:start|front|main)[\\s-]?page)|na\\s+(?:naszej\\s+)?stron(?:ie|ę|e)\\s+(?:głównej|glownej|startowej|główną|glowna|startową|startowa)|auf\\s+(?:der|unserer)\\s+startseite)$`,
+  `^(.*?[^\\s,:–—-])[\\s,:–—-]+(?:(?:on|at|for)\\s+(?:(?:the|our)\\s+)?(?:home[\\s-]?page|(?:start|front|main)[\\s-]?page)|na\\s+(?:naszej\\s+)?stron(?:ie|ę|e)\\s+(?:głównej|glownej|startowej|główną|glowna|startową|startowa)|auf\\s+(?:der|unserer)\\s+startseite)$`,
   "iu",
 );
 /** Polish names behind "z" ("z opiniami i mapą"), as they are called alone. */
@@ -398,6 +398,9 @@ const REFUSED_NAMES: readonly [RegExp, TopicId][] = TOPIC_IDS.flatMap((id): [Reg
   const { terms = [], refused = [] } = topicOf(id);
   return terms.length === 0 ? [] : [[new RegExp(`^(?:${[...terms, ...refused].join("|")})(?: (?:page|section)s?)?$`), id]];
 });
+/** The names of the pages that Polish declines; "menu" is the same in each case. */
+const POLISH_NAMES = new Set(TOPIC_IDS.map(topicOf).filter(({ names }) => names["pl"] !== names["en"]).map(({ names }) => normalizeText(names["pl"] ?? "")));
+const isPolishName = (part: string): boolean => POLISH_NAMES.has(part);
 /** What a refusal of pages names, part by part ("No FAQ or careers page"); undefined for a part that is no known subject. */
 function refusedParts(wording: string): (TopicId | undefined)[] {
   const rest = refusedThing(wording);
@@ -407,7 +410,10 @@ function refusedParts(wording: string): (TopicId | undefined)[] {
     return REFUSED_NAMES.find(([pattern]) => pattern.test(part) || pattern.test(name))?.[1] ?? (/^kontaktow(?:a|ej)$/.test(name) ? "contact" : undefined);
   };
   const whole = topic(rest);
-  return whole === undefined ? rest.split(/,? (?:or|nor|and|ani|i|oraz|lub) |, /).map(topic) : [whole];
+  if (whole !== undefined) return [whole];
+  // A Polish refusal takes the genitive, so "Bez cennika, oferta" refuses the prices only.
+  const polish = /^(?:bez|brak|nie) /.test(normalizeText(wording));
+  return rest.split(/(,? (?:or|nor|and|ani|i|oraz|lub) |, )/).flatMap((part, at, parts) => (at % 2 === 1 ? [] : [polish && parts[at - 1] === ", " && isPolishName(part) ? undefined : topic(part)]));
 }
 /** Whether a wording refuses pages and names nothing else. */
 export const namesRefusedPages = (wording: string): boolean => {

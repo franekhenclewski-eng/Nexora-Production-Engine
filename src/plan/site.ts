@@ -1,3 +1,5 @@
+import { closesChat, statesIndexing } from "../analysis/access.js";
+import { calledPage, languagesOfPage } from "../analysis/page-languages.js";
 import { isRefused, statesLanguage } from "../analysis/pages.js";
 import {
   CAPABILITY_BLOCKS,
@@ -6,12 +8,14 @@ import {
   LEGAL_DEPENDENCY,
   MAX_PAGE_VERSIONS,
   pageVersions,
+  RESERVED_IDS,
   RESERVED_PATHS,
   TOPIC_IDS,
   topicPlace,
   UNTITLED_BLOCKS,
 } from "../knowledge/pages.js";
-import type { PlannedBlock, ProjectPlan, SiteSource } from "../types.js";
+import { PAGE_ACCESS } from "../types.js";
+import type { PlannedBlock, PlannedPage, ProjectPlan, SiteSource } from "../types.js";
 
 /** Pages that lie below themselves, and not those below them. Each page is walked once, so a long chain takes no longer than a flat list. */
 function circular(parents: ReadonlyMap<string, string | null>): string[] {
@@ -56,12 +60,19 @@ export function siteProblems(plan: ProjectPlan): string[] {
   const prefixes = new Set(languagePrefixes(locales));
   const taken = new Map<string, string>();
   const lists = pages.filter(({ type }) => type === "collection");
+  const parentOf = ({ type, parent }: PlannedPage): PlannedPage | undefined => (type === "entry" && parent !== null ? byId.get(parent) : undefined);
   for (const page of pages) {
     const said = `page "${page.id}"`;
-    if (page.versions.map(({ locale }) => locale).join() !== languages) {
-      problems.push(`${said} does not have one version in each language of the site (${locales.join(", ")})`);
-    }
     const parent = page.parent === null ? undefined : byId.get(page.parent);
+    // A page has all languages of the site, unless each wish behind it names only some.
+    const spoken = languagesOfPage(page, { pages, topicOf: ({ topic }) => topic, parentOf }, plan.features, locales);
+    if (page.versions.map(({ locale }) => locale).join() !== spoken.join()) {
+      const why = spoken.length === locales.length ? "each language of the site" : "each language that the brief gives it";
+      problems.push(`${said} does not have one version in ${why} (${spoken.join(", ")})`);
+    }
+    if (page.type !== "entry" && page.versions.length < locales.length && !plan.gaps.some(({ id, question }) => id === "page-languages" && question.includes(calledPage(page)))) {
+      problems.push(`${said} lacks a language of the site, and no question names it`);
+    }
     if (page.parent !== null && parent === undefined) problems.push(`${said} lies below "${page.parent}", which is not planned`);
     if (page.parent !== null && page.navigation !== "none") problems.push(`${said} lies below another page, so it cannot stand in the navigation`);
     const known = TOPIC_IDS.find((id) => id === page.topic);
@@ -73,7 +84,7 @@ export function siteProblems(plan: ProjectPlan): string[] {
     if (page.type === "entry" && parent?.type !== "collection") problems.push(`${said} is an entry, but no collection stands above it`);
     const own = entries.get(page.id) ?? 0;
     if (page.type === "collection" && own !== 1) problems.push(`the collection "${page.id}" has ${own} entry pages, not one`);
-    for (const [at, { locale, path, title }] of page.versions.entries()) {
+    for (const { locale, path, title } of page.versions) {
       const where = `${said}: the address "${path}" (${locale})`;
       const parts = path.split("/");
       const first = parts[0] ?? "";
@@ -84,9 +95,9 @@ export function siteProblems(plan: ProjectPlan): string[] {
       if (parent?.type === "collection" && /^\d+$/.test(last)) problems.push(`${where} is that of a further page of the list`);
       const list = lists.find((one) => one.id !== page.parent && one.versions.some((version) => version.locale === locale && path.startsWith(`${version.path}/`)));
       if (list !== undefined) problems.push(`${where} lies below the list "${list.id}", which is not above it: it would be that of an entry or of a further page`);
-      // Both pages have the languages in one order, or that is a problem of its own.
-      const above = parent?.versions[at];
-      if (above?.locale === locale && !path.startsWith(`${above.path}/`)) problems.push(`${where} does not lie below that of "${page.parent ?? ""}"`);
+      const above = parent?.versions.find((version) => version.locale === locale);
+      if (parent !== undefined && above === undefined) problems.push(`${where} is in a language that the page above it does not have`);
+      if (above !== undefined && !path.startsWith(`${above.path}/`)) problems.push(`${where} does not lie below that of "${page.parent ?? ""}"`);
       const key = `${locale} ${path}`;
       const other = taken.get(key);
       if (other !== undefined) problems.push(`pages "${other}" and "${page.id}" have the same address "${path}" (${locale})`);
@@ -100,6 +111,22 @@ export function siteProblems(plan: ProjectPlan): string[] {
     problems.push(`the site has ${versions} page versions (at most ${MAX_PAGE_VERSIONS}), which does not agree with the gap "site-size"`);
   }
 
+  // --- who may see the pages ---
+  const strictest = PAGE_ACCESS.findLast((access) => pages.some((page) => page.access === access)) ?? "public";
+  if (plan.profile.access !== strictest) problems.push(`the profile says that the strictest access is "${plan.profile.access}", but that of the pages is "${strictest}"`);
+  if (strictest !== "public") {
+    if (plan.stack.runtime !== "server") problems.push(`a page is not open to everybody (${strictest}), but only a server can keep somebody out`);
+    if (!pages.some((page) => page.access === "public" && page.topic === "sign-in" && page.blocks.some(({ kind }) => kind === "sign-in"))) {
+      problems.push(`a page is not open to everybody (${strictest}), but no public page lets people in`);
+    }
+  }
+  for (const page of pages) {
+    if (page.type === "home" && page.access !== "public" && plan.profile.indexing !== "refused") problems.push("the start page is not open to everybody, but search engines may list the site");
+    if (page.type === "legal" && page.access !== "public") problems.push(`page "${page.id}" is a legal text, which everybody has to be able to read`);
+    const list = page.type === "entry" && page.parent !== null ? byId.get(page.parent) : undefined;
+    if (list !== undefined && list.access !== page.access) problems.push(`page "${page.id}" is open to "${page.access}", but its list to "${list.access}"`);
+  }
+
   // --- blocks and forms ---
   const dependencies = new Set(plan.dependencies.map(({ id }) => id));
   const planned = new Set(forms.map(({ id }) => id));
@@ -107,6 +134,7 @@ export function siteProblems(plan: ProjectPlan): string[] {
   const common = new Set(everywhere.map(({ id }) => id));
   const checkBlock = (block: PlannedBlock, where: string, spoken: string): void => {
     const said = `block "${block.id}" ${where}`;
+    if (RESERVED_IDS.includes(block.id)) problems.push(`${said} has an id that every page uses`);
     if (FORM_BLOCKS.includes(block.kind) !== (block.form !== null)) problems.push(`${said} is of the kind "${block.kind}" and names ${block.form === null ? "no form" : "a form"}`);
     if (block.form !== null) {
       if (!planned.has(block.form)) problems.push(`${said} shows the form "${block.form}", which is not planned`);
@@ -121,7 +149,13 @@ export function siteProblems(plan: ProjectPlan): string[] {
     if (titled !== (UNTITLED_BLOCKS.includes(block.kind) ? "" : spoken)) problems.push(`${said} does not have the titles of its languages`);
   };
   twice("block for every page", everywhere.map(({ id }) => id));
-  for (const block of everywhere) checkBlock(block, "on every page", languages);
+  for (const block of everywhere) {
+    checkBlock(block, "on every page", languages);
+    const asking = block.sources.map((source) => (source.from === "feature" ? plan.features[source.feature] : undefined));
+    if (block.kind === "live-chat" && asking.length > 0 && asking.every((feature) => feature !== undefined && closesChat(feature))) {
+      problems.push(`block "${block.id}" stands on every page, but the brief asks for it only behind a door`);
+    }
+  }
   for (const page of pages) {
     const spoken = page.versions.map(({ locale }) => locale).join();
     twice(`page "${page.id}": block`, page.blocks.map(({ id }) => id));
@@ -154,7 +188,7 @@ export function siteProblems(plan: ProjectPlan): string[] {
       if (named.has(index)) problems.push(`features.${index} is refused in the brief, but the site delivers it`);
       continue;
     }
-    if (!(statesLanguage(feature) ? named : built).has(index)) problems.push(`features.${index} stands on no page`);
+    if (!(statesLanguage(feature) || statesIndexing(feature) ? named : built).has(index)) problems.push(`features.${index} stands on no page`);
     for (const capability of feature.capabilities) if (!byFeature.has(`${index} ${capability}`)) problems.push(`features.${index} asks for "${capability}", which no block delivers for it`);
     if (feature.custom && !byFeature.has(`${index} custom`)) problems.push(`features.${index} is bespoke, but no block of the kind "custom" is there for it`);
   }

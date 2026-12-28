@@ -13,6 +13,9 @@ import { stripVTControlCharacters } from "node:util";
 import { Worker } from "node:worker_threads";
 // Only types: a module that needs a package is loaded inside its check, so that a missing package fails that check.
 import type { Site } from "./links.ts";
+import type * as Planned from "./planned.ts";
+import type { ClosedPage, Expected, FoundPages, Reached } from "./planned.ts";
+import type { Finding } from "./project.ts";
 
 interface Outcome {
   passed: boolean;
@@ -27,6 +30,8 @@ interface CheckResult extends Omit<Outcome, "passed"> {
 }
 
 const FOLDER = ".harness";
+/** What the project is and which pages it has to have. */
+const METADATA = "nexora.project.json";
 const MAX_DETAILS = 40;
 const MAX_LINE = 500;
 /** How long a command that has to end may take to do so by itself. */
@@ -57,6 +62,8 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
 }
 // It reports the end of npm, and ends this process when a page blocks it.
 const watch = new Worker(new URL("./watch.ts", import.meta.url));
+// Nothing runs before it knows npm: an npm that ended earlier would leave the shell that it started, and nobody would stop.
+await once(watch, "message");
 watch.on("message", () => void stop("the program that started it has ended", 1));
 setInterval(() => watch.postMessage("alive"), 1000).unref();
 watch.unref();
@@ -75,18 +82,26 @@ await check("build", async () => {
 
 let site: Site | undefined;
 let pages: string[] = [];
+let reached: Reached = { all: [], linked: null };
 await check(
   "links",
   async () => {
+    // The pages that are not for everybody are looked at as they are planned; the check "pages" also asks for them without this.
+    if (await readPlanned(({ hasClosed }, expected) => hasClosed(expected))) {
+      const { TRIAL } = await import("../src/structure/access.ts");
+      process.env[TRIAL.variable] = TRIAL.value;
+    }
     const { startSite } = await import("./site.ts");
     // Code of the site can run then and wait without end, for example for a database that does not answer.
     const late = sleep(START_S * 1000, undefined, { ref: false }).then(() => Promise.reject(new Error(`The built site did not start within ${START_S} s.`)));
     site = await Promise.race([startSite(), late]);
     pages = site.pages;
+    reached = { all: pages, linked: null };
     if (pages.length === 0) throw new Error("The build has no page.");
     const { checkLinks } = await import("./links.ts");
-    const links = await checkLinks(site);
+    const links = await checkLinks(site, undefined, await readPlanned(({ startsOf }, expected) => startsOf(expected)));
     pages = links.pages;
+    reached = { all: pages, linked: links.linked, onlyHidden: links.onlyHidden };
     // An address can hold a whole page. The end of the line, which says what is wrong, has to stay.
     const short = (address: string): string => (address.length > 200 ? `${address.slice(0, 200)}…` : address);
     const problems = links.problems.map(({ from, to, problem }) => `${short(from)}: ${short(to)} (${problem})`);
@@ -94,11 +109,35 @@ await check(
   },
   ["build"],
 );
-await check("responsive", () => readPages(async (...built) => (await import("./responsive.ts")).checkPages(...built, true)), ["build"]);
+/** What the check "pages" has seen, also when something is missing. */
+let foundPages: FoundPages | null = null;
+await check(
+  "pages",
+  async () => {
+    if (!site) throw new Error("The built site did not start, so no page was asked for.");
+    const { checkPlanned, closedIn, readExpected } = await import("./planned.ts");
+    const expected = readExpected(readFileSync(METADATA, "utf8"));
+    const { found, problems } = await checkPlanned(site.origin, expected, reached);
+    foundPages = found;
+    problems.push(...(await askClosed(closedIn(expected, found))));
+    return { passed: problems.length === 0, details: problems };
+  },
+  ["build"],
+);
+await check(
+  "responsive",
+  () =>
+    readPages(async (origin, built) => {
+      const blocks = await readPlanned(({ blocksOf }, expected) => blocksOf(expected, built));
+      return (await import("./responsive.ts")).checkPages(origin, built, true, blocks);
+    }),
+  ["build"],
+);
 await check("design", () => readPages(async (...built) => (await import("./design.ts")).checkDesign(...built, true)), ["build"]);
 
 const status = results.every((result) => result.status === "passed") ? "passed" : "failed";
-const result = { schemaVersion: 2, status, startedAt, node: process.version, checks: results };
+// `open` stays empty until the content of the site is a file of its own.
+const result = { schemaVersion: 3, status, startedAt, node: process.version, checks: results, pages: foundPages, findings: readFindings(), tests: readTests(), open: null };
 writeFileSync(`${FOLDER}/result.json`, `${JSON.stringify(result, null, 2)}\n`);
 finished = true;
 // Said, not left to the event loop: the server of the site would keep the process alive.
@@ -115,9 +154,58 @@ async function check(id: string, run: () => Promise<Outcome>, needs: string[] = 
   // No further check: stop() is about to end the process.
   if (stopping) await new Promise(() => {});
   const durationMs = Math.round(performance.now() - start);
-  const listed = details.slice(0, MAX_DETAILS).map((line) => (line.length > MAX_LINE ? `${line.slice(0, MAX_LINE)}…` : line));
+  const listed = details.slice(0, MAX_DETAILS).map(shorten);
   if (details.length > MAX_DETAILS) listed[MAX_DETAILS - 1] = `and ${details.length - MAX_DETAILS + 1} more`;
   report({ id, status: passed ? "passed" : "failed", durationMs, details: listed, ...(log === undefined ? {} : { log }) });
+}
+
+function shorten(line: string): string {
+  return line.length > MAX_LINE ? `${line.slice(0, MAX_LINE)}…` : line;
+}
+
+/** An answer from the list of the planned pages; undefined where that cannot be read, which the check "pages" reports. */
+async function readPlanned<Answer>(ask: (planned: typeof Planned, expected: Expected) => Answer): Promise<Answer | undefined> {
+  try {
+    const planned = await import("./planned.ts");
+    return ask(planned, planned.readExpected(readFileSync(METADATA, "utf8")));
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether the pages that are not for everybody are closed on a server that has not been told to open them: a line for each mistake. */
+async function askClosed(asked: readonly ClosedPage[]): Promise<string[]> {
+  if (asked.length === 0) return [];
+  writeFileSync(`${FOLDER}/closed.json`, `${JSON.stringify({ asked }, null, 2)}\n`);
+  const { passed, details } = await command("closed", process.execPath, ["harness/closed.ts"]);
+  const { problems } = readOwn<{ problems: string[] }>("closed.json");
+  return passed && problems ? problems : ["Nobody can tell whether the pages that are not for everybody are closed:", ...details];
+}
+
+/** What the check "project" has written down, when it did not pass. */
+function readFindings(): Finding[] {
+  if (results.find(({ id }) => id === "project")?.status === "passed") return [];
+  const { findings = [] } = readOwn<{ findings: Finding[] }>("project.json");
+  return findings.slice(0, MAX_DETAILS).map(({ kind, message }) => ({ kind, message: shorten(message) }));
+}
+
+/** How many unit tests there are; null when Vitest has not written it down, for example because the script "test" runs something else, or the numbers cannot be true. */
+function readTests(): { total: number; passed: number } | null {
+  const { numTotalTests: total, numPassedTests: passed } = readOwn<{ numTotalTests: number; numPassedTests: number }>("tests.json");
+  return isCount(total) && isCount(passed) && passed <= total ? { total, passed } : null;
+}
+
+function isCount(value: unknown): value is number {
+  return Number.isSafeInteger(value) && Number(value) >= 0;
+}
+
+/** A file that a check has left; empty when there is none, or it cannot be read. */
+function readOwn<Content extends object>(file: string): Partial<Content> {
+  try {
+    return (JSON.parse(readFileSync(`${FOLDER}/${file}`, "utf8")) ?? {}) as Partial<Content>;
+  } catch {
+    return {};
+  }
 }
 
 /** A check that opens the pages of the built site in a browser and returns a line for each problem. */

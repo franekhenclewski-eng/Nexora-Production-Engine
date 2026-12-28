@@ -40,7 +40,7 @@ export const TOPICS = {
   partners: { names: { pl: "Partnerzy", en: "Partners", de: "Partner" }, terms: ["partners", "partnerzy", "partner"], refused: ["partnerow"] },
   sponsors: { names: { pl: "Sponsorzy", en: "Sponsors", de: "Sponsoren" }, terms: ["sponsors", "sponsorzy", "sponsoren"], refused: ["sponsorow"] },
   certificates: { names: { pl: "Certyfikaty", en: "Certificates", de: "Zertifikate" }, terms: ["certificates", "certifications", "certyfikaty", "zertifikate"], refused: ["certyfikatow"] },
-  careers: { names: { pl: "Kariera", en: "Careers", de: "Karriere" }, terms: ["careers", "career", "jobs", "kariera", "praca", "karriere"], refused: ["kariery"] },
+  careers: { names: { pl: "Kariera", en: "Careers", de: "Karriere" }, terms: ["careers", "career", "jobs", "job vacancies", "job offers", "oferty pracy", "kariera", "praca", "karriere"], refused: ["kariery"] },
   faq: { names: { pl: "Najczęstsze pytania", en: "Questions and answers", de: "Häufige Fragen" }, address: { en: "faq", de: "haeufige-fragen" }, terms: ["faq", "faqs", "frequently asked questions", "questions", "questions and answers", "najczestsze pytania", "czeste pytania", "pytania i odpowiedzi", "haufige fragen"], refused: ["najczestszych pytan", "czestych pytan", "pytan i odpowiedzi"] },
   events: { names: { pl: "Wydarzenia", en: "Events", de: "Veranstaltungen" }, terms: ["events", "events calendar", "event calendar", "wydarzenia", "kalendarz wydarzen", "veranstaltungen"], refused: ["wydarzen", "kalendarza wydarzen"] },
   programme: { names: { pl: "Program", en: "Programme", de: "Programm" }, terms: ["programme", "program", "agenda", "conference program", "event program", "program konferencji", "program wydarzenia", "programm"], refused: ["programu", "agendy"] },
@@ -85,6 +85,7 @@ export const TOPICS = {
   "contact-form": { names: { pl: "Formularz kontaktowy", en: "Contact form", de: "Kontaktformular" } },
   map: { names: { pl: "Jak dojechać", en: "How to find us", de: "Anfahrt" } },
   newsletter: { names: { pl: "Newsletter", en: "Newsletter", de: "Newsletter" } },
+  "guest-password": { names: { pl: "Hasło dla gości", en: "Password for guests", de: "Passwort für Gäste" } },
 } as const satisfies Readonly<Record<string, Topic>>;
 export type TopicId = keyof typeof TOPICS;
 
@@ -178,11 +179,14 @@ export const USUAL_PAGES: Readonly<Record<ProjectType, readonly (readonly [Topic
 };
 
 /** First words of an address that a framework, the harness or the host uses. */
-export const RESERVED_PATHS: readonly string[] = ["404", "500", "api", "assets", "favicon", "index", "robots", "sitemap"];
+export const RESERVED_PATHS: readonly string[] = ["404", "500", "api", "assets", "favicon", "index", "on-request", "robots", "sitemap"];
+/** Ids that the frame of every page uses, so no block may have them: the link past the navigation leads to "main". */
+export const RESERVED_IDS: readonly string[] = ["main"];
 /** The id of the page of one entry, from that of its list. */
 export const entryId = (list: string): string => `${list}-entry`;
 const TOPIC_WORDS = new Set<string>([
   ...RESERVED_PATHS,
+  ...RESERVED_IDS,
   ...TOPIC_IDS,
   ...TOPIC_IDS.flatMap((id) => NAMED_LANGUAGES.map((language) => addressIn(id, language))),
   ...TOPIC_IDS.filter((id) => topicPlace(id).type === "collection").map(entryId),

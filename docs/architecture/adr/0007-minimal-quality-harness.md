@@ -9,13 +9,14 @@ frameworks and readable by a program. The full quality automation is Stage III.
 ## Decision
 - One harness, the same code in every project, started with `npm run verify`. Only one file differs per framework: how the
   built site is started and which pages it has.
-- **Checks:** project (no secret, no `.env` in Git), types, lint, unit tests, build, links, responsive and design (added on
-  2026-12-24, [ADR-0008](0008-design-system-of-a-project.md)). The generator adds the clean install. Types and lint are
+- **Checks:** project (no secret, no `.env` in Git), types, lint, unit tests, build, links, pages (added on 2026-12-28,
+  see the last addition), responsive and design (added on 2026-12-24, [ADR-0008](0008-design-system-of-a-project.md)). The generator adds the clean install. Types and lint are
   included because a build can pass with type errors.
 - **Links:** every internal link, asset and `#` target of the built and running site is followed. Links to other sites are listed,
   never opened, so a foreign server cannot fail a project.
 - **Responsive:** the site must not be wider than the window at 360, 768, 1024 and 1440 px, the widths of the
-  `responsive-implementation` workflow, measured in a real browser through `playwright-core`. Each page also needs a viewport
+  `responsive-implementation` workflow, measured in a real browser through `playwright-core`, and (added on 2026-12-28) at
+  320 px with text of twice its size, the least room that WCAG 2.2 asks for (1.4.4 and 1.4.10). Each page also needs a viewport
   declaration, a title and a language.
 - **Design** (added on 2026-12-24): every visual value that the built pages and the catalogue of the components show has to
   come from `src/design/`, and every text in the HTML needs enough contrast on its ground, read in the same browser. The head
@@ -29,7 +30,7 @@ frameworks and readable by a program. The full quality automation is Stage III.
 + A project is qualified in the same way whatever its framework, and Stage III can extend one harness.
 + `playwright-core` is one package without an install script, and the browser suite of Stage III builds on the same library.
 − Every machine and CI that qualifies a project needs a browser.
-− A page that a server makes for each request is checked only when another page leads to it; no list names such pages.
+− A page that a server makes for each request is opened in the browser only when another page leads to it. The check `pages` asks for it by its address.
 − The checks see a page as it loads: no menus, dialogs or clipped content. That is Stage III.
 
 ## Correction, 2026-12-24: menus are opened
@@ -63,3 +64,18 @@ scrolled, a list that shows nothing while it is closed, less than two pixels, an
 letters takes off them. What a round corner, a `clip-path` or `contain: paint` cuts off stays unseen. The pages of the site are not
 held to this: there a slide can wait for its script, or a text show only its start, on purpose, and a false alarm would stop the
 whole project.
+
+## Addition, 2026-12-28: the pages of the plan
+The ninth check, `pages` ([ADR-0009](0009-pages-of-a-generated-project.md), decision 4), asks the running site for each page that `nexora.project.json`
+names, in each language, also for one that no link leads to. It knows a page only by its HTML: status, language, title, first heading, and the marks of
+each block (its id, `data-unfinished`, `data-form`, `data-needs`). `links` tells it what the links alone lead to from the start pages. A page or form that
+the list does not name is written down and is no error, because the owner may add one. One page is an exception: directly below a list, as `/blog/archive/`,
+it counts as an entry and needs the block of an entry, until the check gets the ids of the entries (P16). There the owner names the page in
+`nexora.project.json`, and the message says so. The check needs `build` and not `links`, so a broken link does not
+hide a missing page.
+
+The result has version 3. New in it are what the check found (`pages`), a kind for each finding of the check `project` (`findings`), the number of unit
+tests (`tests`) and the open points of the content (`open`), which is `null` as long as a project has no content. A project that was made before keeps its
+own harness and its own format; the engine reads only the version that it writes.
+
+`responsive` and `design` still open only what links lead to. A page such as the result of a payment is asked for, but not measured.

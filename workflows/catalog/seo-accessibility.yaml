@@ -28,4 +28,23 @@ adaptation:
   configure:
     - when:
         multiLocale: true
+        indexed: true
       note: Multiple locales — add hreflang annotations, localized metadata and per-locale sitemaps.
+    - when:
+        multiLocale: true
+        indexed: false
+      note: Multiple locales — add hreflang annotations and localized metadata.
+    - when:
+        restricted: true
+      note: >-
+        Restricted pages — every page behind a sign-in has `noindex` and no structured data.
+    - when:
+        restricted: true
+        indexed: true
+      note: Restricted pages — only public pages stand in the sitemap.
+    - when:
+        indexed: false
+      note: >-
+        The site is not to be found by search engines — leave out the sitemap; every page has
+        `noindex`; robots.txt does not forbid crawling, or a crawler never sees the `noindex`. The
+        Lighthouse audit `is-crawlable` is expected to fail and does not count.

@@ -5,6 +5,7 @@
  * The rules that read a feature (src/analysis/features/) stand in one order: each module imports only earlier ones, and only
  * src/analysis/features.ts gives them to other modules.
  * The generator (src/generator/, ADR-0005) reads a plan and never plans, so it imports only the modules listed below.
+ * What a site has of its plan (src/plan/completeness.ts, ADR-0009) is judged with the types of the plan and src/knowledge/ alone.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
@@ -227,5 +228,11 @@ describe("import boundaries of src/", () => {
 
   it("finds a loop in a fictional graph", () => {
     expect(inLoops([["a", "b"], ["b", "c"], ["c", "a"], ["d", "a"]])).toEqual(["a", "b", "c"]);
+  });
+
+  it("src/plan/completeness.ts imports only the types of the plan and src/knowledge/, so that everybody who judges a project can use it", () => {
+    const targets = edges.filter(([from]) => from === "plan/completeness.ts").map(([, to]) => to);
+    expect(targets).toContain("types.ts");
+    expect(targets.filter((to) => to !== "types.ts" && directory(to) !== "knowledge")).toEqual([]);
   });
 });

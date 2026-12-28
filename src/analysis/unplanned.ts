@@ -15,6 +15,11 @@ import type {
   StackRecommendation,
 } from "../types.js";
 import { requiresPlainly } from "./certainty.js";
+import { isPageOfVersion, pageWish, wishOf } from "./page-languages.js";
+import { LIST_MARK, withoutWishWords } from "./plain-wording.js";
+import { accessOf } from "./access-wording.js";
+import { statesIndexing, surelyClosed } from "./access.js";
+import { LATER_TERMS, list, OTHER_SITE_TERMS, quote, sentences } from "./prose.js";
 import { readWish, refusesKnown, refusesPage } from "./refused-wishes.js";
 import {
   capabilitiesOfProse,
@@ -25,7 +30,9 @@ import {
   refusedGenitive,
   restated,
   siteLanguages,
+  thingsInLanguages,
   STANDARD_PAGE_TERMS,
+  welcomeThings,
 } from "./features.js";
 import { FURTHER_LANGUAGES, LANGUAGE_NAMES, LANGUAGE_VERSIONS, languageCodes } from "./languages.js";
 
@@ -35,47 +42,6 @@ import { FURTHER_LANGUAGES, LANGUAGE_NAMES, LANGUAGE_VERSIONS, languageCodes } f
  * brief except for the notes, where it names only the line (GF-0113); none adds anything to the plan. They read
  * free text, so they rather miss a case than ask about an ordinary brief.
  */
-
-/** Most quotations in one question, and most characters of each. */
-const MAX_QUOTES = 5;
-const MAX_QUOTE_LENGTH = 200;
-
-function quote(text: string): string {
-  const characters = [...text.replace(/\s+/g, " ").trim()];
-  return `"${characters.length > MAX_QUOTE_LENGTH ? `${characters.slice(0, MAX_QUOTE_LENGTH).join("").trimEnd()}…` : characters.join("")}"`;
-}
-
-/** The items, at most MAX_QUOTES of them, as one list. */
-function list(items: readonly string[], separator = "; "): string {
-  const more = items.length - MAX_QUOTES;
-  return items.slice(0, MAX_QUOTES).join(separator) + (more > 0 ? ` and ${more} more` : "");
-}
-
-/** An answer that begins with "No", and the words with which it asks for the thing after all ("No, but we need one"). */
-const ANSWERED_NO = /^(?:no(?!\. ?1 \p{L})|nie)(?:[.,!]|$| (?:thank|dzięk))/iu;
-const WISH = "(?:want|need|wish|plan|chc|potrzeb|planuj)\\p{L}*";
-const ASKS_AFTER_ALL = new RegExp(`(?<!\\p{L})(?:${WISH}|(?:would|\\p{L}+['’]d) (?:like|love)|(?:please|prosimy|proszę) (?!(?:keep|leave|do|don|only|just|no|not|call|contact|use (?:the|our) phone|o kontakt|tylko|bez|nie)(?!\\p{L}))\\p{L}+|doda(?:ć|nie|j\\p{L}*)|but|ale)(?!\\p{L})`, "iu");
-const NOT_WISHED = new RegExp(`(?<!\\p{L})(?:nie|not?|\\p{L}{2,5}n['’]t) (?:really |even |any )?${WISH}`, "giu");
-
-/**
- * Sentences of a line, without the mark of a list before it: up to a full stop that a capital letter follows ("np. sklep"
- * is no end). A question that "No" answers asks for nothing ("Wersja angielska? Nie, tylko polska."), unless the answer,
- * up to the next question, holds a wish ("Do you have a shop? No. We want one.").
- */
-function sentences(line: string): string[] {
-  const parts = line
-    .replace(/^\s{0,20}(?:[-–—*•·]|\d{1,2}[.)])\s+/u, "")
-    .split(/(?<=[.!?])\s+(?=["„(]?\p{Lu})/u)
-    .map((part) => part.trim())
-    .filter((part) => part !== "");
-  return parts.filter((part, index) => {
-    if (!part.endsWith("?") || !ANSWERED_NO.test(parts[index + 1] ?? "")) return true;
-    const rest = parts.slice(index + 1);
-    const next = rest.findIndex((other) => other.endsWith("?"));
-    const answer = (next === -1 ? rest : rest.slice(0, next)).join(" ");
-    return ASKS_AFTER_ALL.test(answer.replace(NOT_WISHED, " "));
-  });
-}
 
 /** Prose for a capability that the feature rules read only in the short wording of a feature list. */
 const IN_PROSE: readonly (readonly [readonly Capability[], RegExp])[] = [
@@ -625,22 +591,6 @@ function piecesOf(source: string): { piece: string; separator: string }[] {
   return split.flatMap((piece, at) => (at % 2 === 0 ? [{ piece: piece.trim(), separator: (split[at - 1] ?? "").trim() }] : []));
 }
 
-/** The mark at the start of a line in a list: a dash, a dot, a number, or any symbol such as "✓" and the private characters of a word processor. */
-const LIST_MARK = /^[^\S\n]{0,20}(?:(?:[-–—*•·‣→]|[\p{So}\p{Co}]\uFE0F?)\s*|\d{1,2}[.)]\s+)/gmu;
-
-/** The start of a clause that only says that somebody wants what follows ("Online shop, we need a mobile app"). */
-const SAYS_WANTED =
-  /(?<=^|[,;.:!?\n]\s?|\s(?:and|but|i|oraz|ale)\s)(?:(?:we|i)(?:(?:['’]d|\swould)(?:\salso|\sreally)?\slike|(?:\salso|\sreally)?\s(?:want|need))(?:\sto\s(?:have|add))?|(?:chcemy|chcę|chcielibyśmy|chciałbym|chciałabym)(?:\s(?:też|także|również))?(?:\s(?:mieć|dodać))?)\s(?!to\s)/giu;
-
-const withoutWishWords = (text: string): string => text.replace(SAYS_WANTED, "");
-/** The wording of a feature without its list mark, the words that only say it is wanted, and the full stop at its end. */
-export function plainWording(source: string): string {
-  const said = source.replace(LIST_MARK, "").replace(/\s+/g, " ").trim();
-  const thing = withoutWishWords(said);
-  // "We want a calculator" is about a "Calculator".
-  const named = thing === said ? said : thing.replace(/^(?:an?|the|some) /, "").replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
-  return named.replace(/[\s.,;:]+$/, "");
-}
 /** The end of a sentence, which ends a refusal too; a short word before the dot is an abbreviation ("incl. Shop"). */
 const SENTENCE_END = /(?<=\p{L}{4}[.!?])\s+(?=\p{Lu})/u;
 
@@ -841,7 +791,9 @@ export function featurePartsGap(brief: readonly NormalizedFeature[]): Requiremen
   const features = brief.map((feature) => ({ ...feature, source: withoutWishWords(feature.source.replace(LIST_MARK, "")), written: feature.source }));
   const plannedPages = features
     .filter((feature) => feature.standardPage)
-    .flatMap((feature) => [feature.source, ...feature.source.split(PART_SEPARATOR)].map(pageKey));
+    // Of several pages that are not required but welcome only what is left has one ("FAQ and prices not required, but nice to have").
+    .map(({ source }) => (welcomeThings(source) === undefined ? source : readWish(source).wanted))
+    .flatMap((source) => [source, ...source.split(PART_SEPARATOR)].map(pageKey));
   const planned = features.filter((feature) => feature.custom).map((feature) => normalizeText(feature.source));
   const all = features.flatMap((feature) => feature.capabilities);
   const privacy = has(all, ...PERSONAL_DATA_CAPABILITIES) || features.some(mayCollectPersonalData);
@@ -888,6 +840,12 @@ export function featurePartsGap(brief: readonly NormalizedFeature[]): Requiremen
       });
     });
   };
+  /** What is not required and welcome all the same, where the plan has nothing for it ("FAQ and blog not required, but nice to have"). */
+  const welcome = (written: string, { excluded }: NormalizedFeature): string[] =>
+    (welcomeThings(written.replace(LIST_MARK, ""))?.things ?? []).filter((thing) => {
+      const functions = normalizeFeatures([thing]).flatMap(({ capabilities }) => capabilities);
+      return functions.length > 0 ? functions.some((capability) => !all.includes(capability)) : (excluded === true || topicNamed(thing) !== undefined) && !isPlanned(thing);
+    });
   const found = features
     .filter((feature) => !isForStartPage(feature))
     .map(({ written, ...marked }) => {
@@ -895,9 +853,12 @@ export function featurePartsGap(brief: readonly NormalizedFeature[]): Requiremen
       const feature = { ...marked, source: withoutWishWords(said.source) };
       const { functions, pages } = besideStart(feature);
       const beside = feature.capabilities.length > 0 ? [...pageParts(feature), ...functionParts(feature), ...namedParts(said, all, privacy)] : [];
-      const parts = [...beside, ...pages, ...functions].map((part) => part.trim().replace(/^(?:an?|the)\s+/i, ""));
-      const place = (part: string): number => feature.source.indexOf(part);
-      return { source: written, parts: [...new Set(parts)].filter((part) => (functions.includes(part) || !isPlanned(part)) && !refusesKnown(part)).sort((a, b) => place(a) - place(b)) };
+      // What is in several languages, where the plan has only the languages for it.
+      const things = beside.length > 0 || isPageOfVersion({ ...marked, source: written }) ? [] : thingsInLanguages(feature).filter(({ capabilities }) => capabilities.length === 0).map((thing) => thing.source);
+      const parts = [...beside, ...pages, ...functions, ...things].map((part) => part.trim().replace(/^(?:an?|the)\s+/i, ""));
+      const place = (part: string): number => (feature.source.includes(part) ? feature.source : written).indexOf(part);
+      const open = parts.filter((part) => (functions.includes(part) || !isPlanned(part)) && !refusesKnown(part));
+      return { source: written, refused: marked.excluded === true, parts: [...new Set([...open, ...welcome(written, marked)])].sort((a, b) => place(a) - place(b)) };
     })
     .filter(({ parts }) => parts.length > 0);
   if (found.length === 0) return undefined;
@@ -907,7 +868,7 @@ export function featurePartsGap(brief: readonly NormalizedFeature[]): Requiremen
     field: "features",
     severity: "important",
     question: `${list(found.map((entry) => `${quote(entry.source)} also names ${list(entry.parts.map(quote), ", ")}`))}, which no planned workflow builds: should it be built as a feature of its own?`,
-    assumption: `The plan does not include ${parts}: only the other part of the feature is planned. If it is wanted, it is listed as a separate feature and the plan is made again.`,
+    assumption: `The plan does not include ${parts}: ${found.every(({ refused }) => refused) ? "the brief says that it is not required" : "only the other part of the feature is planned"}. If it is wanted, it is listed as a separate feature and the plan is made again.`,
   };
 }
 
@@ -915,6 +876,13 @@ export function featurePartsGap(brief: readonly NormalizedFeature[]): Requiremen
 const USUAL_PAGE = new RegExp(`^(?:${STANDARD_PAGE_TERMS.map((term) => (term.endsWith("*") ? term : `${term}s?`).replaceAll("*", "[a-z0-9]*")).join("|")}|contact|kontakt)$`);
 const isUsualPage = (source: string): boolean =>
   source.split(LIST_SEPARATOR).map((part) => normalizeText(part).replace(/[.!]+$/, "")).every((part) => PAGE_NAME.test(part) || USUAL_PAGE.test(part));
+
+/** The same without the words about languages. A page that is refused in one language only stands under its usual name (page-languages asks). */
+const isUsualWish = (feature: NormalizedFeature): boolean => {
+  const page = pageWish(feature);
+  if (page?.negated === "refused" && topicNamed(page.wording) !== undefined) return true;
+  return isUsualPage(page?.wording ?? (isPageOfVersion(feature) ? wishOf(feature).wanted : feature.source));
+};
 
 const PAYMENT_WORDS = [
   ...["paid", "pay", "payable", "paying", "payment*", "prepay*", "donate", "donation*", "deposit", "fundrais*"],
@@ -987,7 +955,8 @@ const OPEN_NEEDS: readonly OpenNeed[] = [
   {
     id: "accounts-unplanned",
     capabilities: ["user-accounts"],
-    asksFor: ({ source, excluded }) => !excluded && speaksOf(source.replace(NO_NEED_FOR, "you don't need"), LOGIN_WORDS),
+    // Who may see something is a question of its own (site-access).
+    asksFor: ({ source, excluded }) => !excluded && accessOf(source) === undefined && speaksOf(source.replace(NO_NEED_FOR, "you don't need"), LOGIN_WORDS),
     name: "user accounts",
     mayMean: "visitors log in: do they need an account on the website for it?",
     assumption: (features) =>
@@ -1000,17 +969,18 @@ const NO_NEED_FOR = /(?:there(?:\s+is|['’]s)\s+)?no\s+need\s+for(?=\s)/giu;
 
 const REFUSED_FOR_NOW = /\s+(?:yet|for\s+now|at\s+the\s+moment|jeszcze|na\s+razie)[\s.!]*$/iu;
 /** Whether a wish is for the start page: what it lists is planned there or asked about by a question of its own (start-page-parts). */
-const isForStartPage = ({ source }: Pick<NormalizedFeature, "source">): boolean => startPageWish(readWish(plainWording(source)).wanted) !== undefined;
+const isForStartPage = (feature: NormalizedFeature): boolean => startPageWish(wishOf(feature).wanted) !== undefined;
 
 /**
  * True for a feature read as refused that says more than the refusal: "Zapłać rachunek bez logowania" and "Order without
  * online payment" say how a thing is done. A plain refusal leaves nothing, or behind its first word one word of the
  * refused thing ("Bez sklepu internetowego", "We do not want an online shop").
  */
-function saysMoreThanRefusal({ source, excluded, standardPage }: NormalizedFeature): boolean {
+function saysMoreThanRefusal(feature: NormalizedFeature): boolean {
+  const { source, excluded, standardPage } = feature;
   // An ordinary page that is refused for something else ("No shop, only a catalogue"): what else it is, only the client knows.
   if (standardPage) {
-    const wish = readWish(plainWording(source));
+    const wish = wishOf(feature);
     return wish.wanted !== "" && refusesPage(wish);
   }
   if (excluded !== true) return false;
@@ -1054,7 +1024,8 @@ export function silentReadingGaps(profile: ProjectProfile, features: readonly No
     });
   }
 
-  const refused = features.filter((feature) => saysMoreThanRefusal(feature) && siteLanguages([feature]).length === 0);
+  // What closes the site or a part of it is met and has a question of its own ("No accounts, one password for the family").
+  const refused = features.filter((feature) => saysMoreThanRefusal(feature) && !surelyClosed(feature) && siteLanguages([feature]).length === 0);
   if (refused.length > 0) {
     gaps.push({
       id: "refused-features",
@@ -1068,7 +1039,8 @@ export function silentReadingGaps(profile: ProjectProfile, features: readonly No
   }
 
   const pages = features.filter(
-    (feature) => feature.standardPage && !named.has(feature) && siteLanguages([feature]).length === 0 && !isUsualPage(feature.source) && !isForStartPage(feature) && !refusesPage(readWish(plainWording(feature.source))),
+    (feature) =>
+      (feature.standardPage || isPageOfVersion(feature)) && !named.has(feature) && siteLanguages([feature]).length === 0 && !isUsualWish(feature) && !isForStartPage(feature) && !statesIndexing(feature) && accessOf(feature.source) === undefined && !refusesPage(wishOf(feature)),
   );
   if (pages.length === 0) return gaps;
   gaps.push({
@@ -1139,48 +1111,6 @@ const WISH_TERMS = [
   "nice to have",
   "additionally",
   "dodatkowo",
-] as const;
-/** Someone else's site or the present one. */
-const OTHER_SITE_TERMS = [
-  "competitor*",
-  "konkurenc*",
-  "konkurent*",
-  "current",
-  "currently",
-  "existing",
-  "old",
-  "obecn*",
-  "aktualn*",
-  "dotychczas*",
-  "stara",
-  "starej",
-  "starym",
-  "inspirat*",
-  "inspirac*",
-  "similar to",
-  "link*",
-  "allegro",
-  "etsy",
-  "medium",
-] as const;
-/** Not part of this project. */
-const LATER_TERMS = [
-  "later",
-  "in the future",
-  "next year",
-  "second phase",
-  "phase 2",
-  "after launch",
-  "one day",
-  "eventually",
-  "w przyszlosci",
-  "pozniej",
-  "kiedys",
-  "drugi etap*",
-  "drugim etapie",
-  "po starcie",
-  "za rok",
-  "przyszlym roku",
 ] as const;
 /** Working with the client, per capability it is mistaken for: invoices, meetings, access and files. */
 const COLLABORATION_TERMS: Partial<Record<Capability, readonly string[]>> = {
@@ -1384,7 +1314,7 @@ const OFFERED = [
 const READ_FROM = / (?:is|are) planned for ".*$/s;
 /** Gaps that only repeat features and ask what they mean, or say what is not planned ("without a payment or a login"): they settle nothing either. */
 const ONLY_ASK = new Set([
-  ...["server-need", "payment-unplanned", "accounts-unplanned", "refused-features", "feature-parts-unplanned", "capability-conflict", "content-pages", "start-page-parts"],
+  ...["server-need", "payment-unplanned", "accounts-unplanned", "refused-features", "feature-parts-unplanned", "capability-conflict", "content-pages", "start-page-parts", "site-access"],
 ]);
 
 /** A text of the plan without what it only offers; what it quotes is the client's and stays. */

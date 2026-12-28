@@ -1,28 +1,22 @@
 import type { Metadata } from "next";
-import { Heading } from "../components/heading.tsx";
-import { Link } from "../components/link.tsx";
-import { Section } from "../components/section.tsx";
-import { Stack } from "../components/stack.tsx";
+import { Content } from "../blocks/content.tsx";
+import { metadataOf } from "../layouts/metadata.ts";
 import { SiteDocument } from "../layouts/site-document.tsx";
-import { defaultLocale, localePath } from "../locales.ts";
-import { name } from "../site.ts";
+import { structure } from "../structure/pages.ts";
+import { notFoundView } from "../structure/view.ts";
 
-export const metadata: Metadata = { title: "404", icons: "/favicon.svg" };
+const view = notFoundView(structure, null);
 
-/** Answers every address that no page has. No layout stands above it, so it brings its own document. */
+export const metadata: Metadata = metadataOf(view);
+
+/**
+ * Answers every address that no page has; on a site with a server only one with a dot, such as that of a missing file. It does not
+ * know the address, and so not its language. No layout stands above it, so it brings its own document.
+ */
 export default function NotFound() {
   return (
-    <SiteDocument locale={defaultLocale}>
-      <Section>
-        <Stack>
-          <Heading level={1}>404</Heading>
-          <p>
-            <Link href={localePath(defaultLocale)}>
-              <bdi>{name}</bdi>
-            </Link>
-          </p>
-        </Stack>
-      </Section>
+    <SiteDocument view={view}>
+      <Content view={view} />
     </SiteDocument>
   );
 }

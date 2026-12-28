@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { LANGUAGE_NAMES } from "../src/analysis/languages.js";
 import { CHARACTERS, designNotes, paletteOf, textSizes } from "../src/generator/design/characters.js";
 import { ALWAYS_READABLE, contrast, makePalette, PART_CONTRAST, shadeForTabs } from "../src/generator/design/palette.js";
 import type { Palette } from "../src/generator/design/palette.js";
@@ -98,16 +99,43 @@ describe("the characters", () => {
   });
 });
 
+describe("the catalogue of the components", async () => {
+  const load = (file: string): Promise<object> => import(pathToFileURL(join(ROOT, "templates/common", file)).href) as Promise<object>;
+  type Part = string | [name: string, props?: object, children?: Part[], media?: Part[]];
+  type Looks = Record<string, string>;
+  const { catalogue } = (await load("tests/catalogue.ts")) as { catalogue: (locale: string) => Part[] };
+  const { tableParts } = (await load("src/design/table.ts")) as {
+    tableParts: (table: object) => { columns: { look: string }[]; rows: { look: string; isName: boolean }[][] };
+  };
+  const { table } = (await load("src/design/classes.ts")) as { table: { head: Looks; name: Looks; cell: Looks } };
+  const tablesIn = (parts: readonly Part[] = []): object[] =>
+    parts.flatMap((part) => (typeof part === "string" ? [] : [...(part[0] === "Table" ? [part[1] ?? {}] : []), ...tablesIn(part[2]), ...tablesIn(part[3])]));
+
+  // Every project tests its catalogue in its own languages, so a language that fails there cannot be generated. The look of a column is
+  // the only one that depends on the length of the words.
+  it.each([...LANGUAGE_NAMES.map(([tag]) => tag), "zh-Hans", "zh-Hant", "yue", "ii", "th", "km", "am"])("shows every look of a table in %s", (locale) => {
+    const parts = tablesIn(catalogue(locale)).map(tableParts);
+    const cells = parts.flatMap(({ rows }) => rows.flat());
+    const shown = (looks: string[]): string[] => [...new Set(looks)].sort();
+    expect({
+      head: shown(parts.flatMap(({ columns }) => columns.map(({ look }) => look))),
+      name: shown(cells.filter(({ isName }) => isName).map(({ look }) => look)),
+      cell: shown(cells.filter(({ isName }) => !isName).map(({ look }) => look)),
+    }).toEqual({ head: Object.keys(table.head).sort(), name: Object.keys(table.name).sort(), cell: Object.keys(table.cell).sort() });
+  });
+});
+
 describe("the looks of the components", async () => {
   const classes = (await import(pathToFileURL(join(ROOT, "templates/common/src/design/classes.ts")).href)) as object;
   const listed = new Set(ALWAYS_READABLE.map(([front, ground]) => `${front} on ${ground}`));
   const roles = Object.keys(makePalette({ primary: "#000000", tint: 0 }));
   /** Whatever a component stands on that has no ground of its own. A section of the look "brand" has a test of its own below. */
   const PAGE = ["surface", "surface-muted"];
+  const TABLE_LINES = ["root.few", "root.many", "head.text", "head.long", "head.number", "row"].map((look) => `table.${look}`);
   /** Lines that nobody needs to see: around a disabled control (WCAG 2.2, 1.4.11, leaves it out), and for decoration. */
   const NEED_NONE = [
-    ...["button.primary", "button.secondary", "field.control", "field.select"].map((look) => `${look}: disabled:border-line`),
-    ...["card.root.normal", "card.root.compact", "header.root", "header.item", "rows.root", "rows.row"].map((look) => `${look}: border-line`),
+    ...["button.primary", "button.secondary", "field.control", "field.select", "field.file"].map((look) => `${look}: disabled:border-line`),
+    ...["card.root.normal", "card.root.compact", "header.root", "header.item", "rows.root", "rows.row", ...TABLE_LINES].map((look) => `${look}: border-line`),
   ];
 
   const looksOf = (value: unknown, name = ""): [name: string, look: string][] =>
@@ -148,18 +176,77 @@ describe("the looks of the components", async () => {
 
   it("use on a section of the look \"brand\" no such pair either, except for the edge of what a text on its own ground makes known", () => {
     // What props.ts keeps off such a section, or puts in a card there, and what stands above every section.
-    const elsewhere = /^(?:button\.primary|text\.note|field\..*|header\..*)$/;
+    const elsewhere = /^(?:button\.primary|text\.note|field\..*|choices\..*|header\..*)$/;
     const found = looksOf({ ...classes })
       .filter(([name]) => !elsewhere.test(name))
       .flatMap(([name, look]) => unlisted(look, ["primary"]).map((css) => `${name}: ${css}`));
     // For many colours most of these edges have less than 3:1 there. WCAG 2.2, 1.4.11, asks for no edge where the text says what it is.
     const edges = [
       ...["border-field", "hover:border-ink", "disabled:border-line"].map((css) => `button.secondary: ${css}`),
-      ...["card.root.normal", "card.root.compact", "rows.root", "rows.row"].map((look) => `${look}: border-line`),
+      ...["card.root.normal", "card.root.compact", "rows.root", "rows.row", ...TABLE_LINES].map((look) => `${look}: border-line`),
       ...["accordion.root", "badge", ...["wide", "square", "tall", "whole"].map((shape) => `figure.missing.${shape}`)].map((look) => `${look}: border-field`),
+      ...["border-field", "aria-[current]:border-primary-edge"].map((css) => `pagination.page: ${css}`),
       ...["info: border-field", "success: border-success", "error: border-danger"].map((css) => `notices.${css}`),
     ];
     expect(found.sort()).toEqual(edges.sort());
+  });
+
+  it("are dark on paper where they stand on the main colour, because a browser leaves out that ground there", () => {
+    // Printed with their ground, or not at all.
+    const apart = /^(?:field\.checkbox|choices\.radio|header\.skip)$/;
+    const found = looksOf({ ...classes }).filter(([name, look]) => !apart.test(name) && look.includes("text-on-primary"));
+    expect(found.map(([name]) => name).sort()).toEqual(["button.primary", "header.action", "pagination.page", "section.brand"]);
+    // Each in the state in which it is light. The main button is light unless it is disabled, and the action of the header has its classes.
+    const states: Record<string, string> = { "button.primary": "not-disabled:", "header.action": "not-disabled:", "pagination.page": "aria-[current]:", "section.brand": "" };
+    for (const [name, look] of found) {
+      const own = look.split(" ");
+      const state = states[name] ?? "";
+      expect(own, name).toEqual(expect.arrayContaining([`print:${state}bg-surface`, `print:${state}text-ink`]));
+      expect(own.filter((css) => css.endsWith("text-on-primary")), name).toEqual([`${state === "not-disabled:" ? "" : state}text-on-primary`]);
+    }
+    expect(found.find(([name]) => name === "button.primary")?.[1].split(" ")).toContain("disabled:text-ink-muted");
+  });
+
+  // What it looks like is measured by `npm run check:projects`, in the fonts of one machine.
+  it("give a figure of seven digits room on the narrowest phone with large text, in every numbering system and in every box, and let a longer one break", () => {
+    const { text, grid, card } = classes as { text: Record<string, string>; grid: Record<string, string>; card: { body: Record<string, string> } };
+    expect(text["figure"]?.split(" ")).toEqual(expect.arrayContaining(["max-w-full", "text-figure", "break-keep", "wrap-break-word"]));
+    // Without it the figure would go by the width of the window, and not of the box that it stands in.
+    expect(grid["compact"]?.split(" ")).toContain("figures-by-place");
+    const [css = "", rules = ""] = ["tokens", "design"].map((name) => readFileSync(join(ROOT, `templates/common/src/design/${name}.css`), "utf8"));
+    // A box that is as wide as its content would then have no width at all: it gets that of a column of the grid.
+    expect(rules).toMatch(/:has\(> \.text-figure\):not\(article > \*[^{]*\{\s*container-type: inline-size;\s*contain-intrinsic-inline-size: var\(--container-column\);/);
+    expect(css).toMatch(/--grid-template-columns-compact: .*max\(var\(--container-column\), /);
+    const size = /--text-figure: max\(([\d.]+)rem, min\(var\(--text-xl\), 100cqi \/ ([\d.]+), \(100vw - 2 \* var\(--spacing-gutter\)\) \/ ([\d.]+)\)\);/.exec(css) ?? [];
+    const [least = 0, cell = 0, phone = 0] = size.slice(1).map(Number);
+    expect(cell).toBeGreaterThan(0);
+    // On that phone the same holds in a box that is narrower than the page. A card is asked for its own width, so the size has to know its padding.
+    expect(css).toContain(`--text-figure-wide: max(${least}rem, min(var(--text-figure), 100cqi / ${phone}));`);
+    const onPhone = rules.slice(rules.lastIndexOf("@media (width < theme(--container-cells)) {"));
+    expect(onPhone).toMatch(/\n {2}\.text-figure \{\s*font-size: var\(--text-figure-wide\);/);
+    for (const [kind, padding, name] of [["normal", 6, "card"], ["compact", 2, "compact-card"]] as const) {
+      expect(card.body[kind]?.split(" ")).toContain(`p-${padding}`);
+      const place = `(100cqi - var(--spacing-${2 * padding}))`;
+      for (const [look, times] of [["figure", cell], ["figure-wide", phone]] as const) expect(css).toContain(`--text-${look}-in-${name}: max(${least}rem, min(var(--text-figure), ${place} / ${times}));`);
+      expect(rules).toContain(`\n  article > .p-${padding} > .text-figure {\n    font-size: var(--text-figure-in-${name});`);
+      expect(onPhone).toContain(`\n  .figures-by-place article > .p-${padding} > .text-figure {\n    font-size: var(--text-figure-wide-in-${name});`);
+    }
+
+    const systems = Intl.supportedValuesOf("numberingSystem").map((system) => `en-u-nu-${system}`);
+    const languages = [...LANGUAGE_NAMES.map(([tag]) => tag), "my", "ne", "ta", "km", "dz", "ccp", "nqo", "sat", "mr", "de-CH"];
+    /** How many times its size a number can be wide: no digit is wider than it is high, and no mark or space between them wider than 0.4. */
+    const widthOf = (locale: string): number => {
+      const letters = [...new Intl.NumberFormat(locale).format(1250000)];
+      const digits = letters.filter((letter) => /[\p{Nd}\p{Nl}\p{Lo}]/u.test(letter)).length;
+      return (digits * 10 + (letters.length - digits) * 4) / 10;
+    };
+    expect([...systems, ...languages].filter((locale) => widthOf(locale) > phone)).toEqual([]);
+    expect(widthOf("my")).toBeGreaterThan(7);
+    // 320 px with text of 200 % are 10rem, of which the page leaves 8rem. There the figure is still as large as the running text.
+    expect(8 / phone).toBeGreaterThanOrEqual(1);
+    // In a card of the normal size 3rem and its edge are taken from them, and the least size of a figure must not tear it there.
+    expect((8 - 3 - 1 / 16) / phone).toBeGreaterThanOrEqual(least);
+    expect(least).toBeGreaterThan(0);
   });
 
   it.each([
@@ -168,6 +255,8 @@ describe("the looks of the components", async () => {
     ["field.control", ["border", "border-field"]],
     ["field.select", ["border", "border-field"]],
     ["field.checkbox", ["tick", "border", "border-field", "checked:border-primary-edge", "checked:text-on-primary", "aria-invalid:border-danger", "disabled:border-field", "disabled:bg-surface-muted", "disabled:text-ink-muted"]],
+    ["field.file", ["border", "border-field", "file:border", "file:border-field"]],
+    ["choices.radio", ["dot", "border", "border-field", "checked:border-primary-edge", "checked:text-on-primary", "in-aria-invalid:border-danger", "in-aria-invalid:checked:border-danger", "in-aria-invalid:disabled:border-danger", "disabled:border-field", "disabled:bg-surface-muted", "disabled:text-ink-muted"]],
     ["header.button", ["border", "border-field"]],
   ])("show the edge of a control, or its tick: %s", (name, edge) => {
     expect(new Map(looksOf({ ...classes })).get(name)?.split(" ")).toEqual(expect.arrayContaining(edge));

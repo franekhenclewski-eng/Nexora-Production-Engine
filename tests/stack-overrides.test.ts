@@ -37,6 +37,8 @@ function profile(type: ProjectType = "marketing-site", capabilities: Capability[
     locales,
     budgetTier: "medium",
     contentReadiness: "ready",
+    access: "public",
+    indexing: "allowed",
   };
 }
 

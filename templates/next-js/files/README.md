@@ -22,10 +22,10 @@ npm registry for its newest version; it has no option to turn that off.
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Development server |
+| `npm run dev` | Development server, for this computer alone |
 | `npm run build` | Builds the site into `.next/`; with `output: "export"` in `next.config.ts`, as plain files into `out/` |
 | `npm run preview` | Serves the last build on this computer and prints its address |
-| `npx next start` | With a server (no `output: "export"` in `next.config.ts`): starts the last build; `PORT` sets its port |
+| `npx next start` | With a server (no `output: "export"` in `next.config.ts`): starts the last build, also for others in your network; `-H 127.0.0.1` keeps it to this computer, and `PORT` sets its port |
 | `npm run verify` | All checks; the result is in `.harness/result.json` |
 | `npm run types`, `npm run lint`, `npm test` | One check on its own |
 | `npm run harness:browser` | Downloads the browser that opens the pages for `npm run verify` |
@@ -39,9 +39,23 @@ the built site:
   a visitor before a page uses it. So is a link to an address of this computer (`localhost`). So write addresses inside the
   site without a host, also in pages that a server makes: `redirect("/en/")` of `next/navigation`, not
   `NextResponse.redirect(new URL("/en/", request.url))`. For full addresses in metadata, set `metadataBase`.
-- It opens every page at 360, 768, 1024 and 1440 px. Nothing may be wider than the window, also where `overflow-x` hides
+- It asks for every page that `nexora.project.json` names, in every language, and wants there the status 200, the language, a
+  title, one heading of the first level, each block of the page with its form and with what it needs, and a way to the
+  page from a start page where `linked` is `true`. A link in an element with the attribute `hidden` is a way only when a
+  button that can be used opens the element and names its id in `aria-controls` or `popovertarget`, or when React itself
+  moves the element into the page. A block that has the attribute `hidden`, or nothing in it, is an error, and so is a
+  page that sends its visitors on at once. A notice in the place of something that is not finished is no error when
+  `data-unfinished` says so, and neither is a page that the list does not name: `.harness/result.json` holds both under
+  `pages`. But a page directly below a list, such as `/blog/archive/`, counts as an entry of it and needs the block of
+  an entry. When you add a page of another kind there, name it as a page in `nexora.project.json`.
+  A page that search engines may not list has to say so (`noindex`), and no other page of the list may; on a site that is
+  not to be listed at all the page for unknown addresses has to say it too.
+- It opens every page at 360, 768, 1024 and 1440 px, and at 320 px with text of twice its size, as a visitor with weak eyes
+  sets it in the browser (WCAG 2.2, 1.4.4 and 1.4.10). Nothing may be wider than the window, also where `overflow-x` hides
   it, and every page needs a viewport declaration, a title and a language. Each page is measured as it loads, and again
-  with each part that opens by a click (`<details>`), such as the menu of a phone. The catalogue of the components is
+  with each part that opens by a click (`<details>`), such as the menu of a phone. A block that
+  `nexora.project.json` names and the styles hide in one of these views is an error; what is only transparent, or has
+  `visibility: hidden`, is not, because a script may bring it in. The catalogue of the components is
   measured in the same way, and each of its texts, pictures and fields has to be visible, at least with the menu open; a
   link that shows itself only with the focus, such as the one past the menu, gets it. No box with `overflow: hidden` or
   `clip` may cut off a text or field there, not even with an ellipsis. On the pages of the site nothing looks for that.
@@ -55,8 +69,8 @@ the built site:
   what appears only after a click or some time after loading.
 
 The last two checks use the program file named in `HARNESS_BROWSER`, else the browser of `harness:browser`, else an
-installed Chrome or Edge. Without any browser they fail. A page that a server makes for each request is checked only when
-another page leads to it.
+installed Chrome or Edge. Without any browser they fail. They open a page that a server makes for each
+request only when another page leads to it.
 
 Both checks refuse what a page asks another server for; only a redirect from the site itself to one is followed, and
 what a Worker asks for can get through. A page may ask for something, such as a map or a film; the check then sees the
@@ -77,20 +91,60 @@ path is not supported.
 | --- | --- |
 | `src/site.ts` | Name and languages of the site |
 | `src/locales.ts` | Address, name and writing direction of each language |
-| `src/app/` | Pages by address; `[[...path]]` is the start page in every language. A page in another folder needs a `layout.tsx` there that returns `SiteDocument` |
-| `src/layouts/` | The common frame of the pages |
+| `src/structure/` | The pages of the site and what follows from them (below) |
+| `src/app/`, `src/layouts/` | The routes that show them, their common frame |
+| `src/blocks/` | What stands on a page, block by block |
 | `src/components/` | The components that pages are built from (below) |
 | `src/design/` | The look of every page (below) |
 | `src/env.ts`, `.env.example` | Environment variables |
 | `public/` | Files served as they are |
 | `tests/`, `harness/` | Unit tests; the checks of `npm run verify` |
-| `nexora.project.json` | The plan and the versions this project was generated from |
+| `nexora.project.json` | The plan and the versions this project was generated from, and the pages that it should have |
+
+## Pages
+
+`src/structure/pages.ts` holds every page of the site: its title and address in each language, its place in the navigation
+and its blocks. Header, footer, language switch, titles and the page for unknown addresses follow from it.
+`src/blocks/content.tsx` shows a page, one section for each block, whose id in the HTML is that of the block.
+
+- **Nothing is made up.** A title that is missing, a text that is missing and a function that is not built yet show a notice,
+  so the site is not ready to go online before the last one is gone. `src/structure/view.ts` says which kinds of blocks are
+  not built yet.
+- **To add, change or remove a page,** change it in `src/structure/pages.ts` and its entry in `nexora.project.json`, where
+  the pages of the site stand by their ids and addresses, with their blocks; `npm run verify` says what does not agree. Two pages with one address stop the build. A page or a title in a
+  language that is new also needs that language in `src/site.ts`.
+- **Pages without a link:** a page such as the basket or the search is opened by a control. Until that control is built no link
+  leads to the page, and one that is for everybody opens by its address only. The page of a single entry of a list comes with
+  the entries.
+- **Which route shows a page:** `src/app/[[...path]]/` builds every page in advance, and `global-not-found.tsx` is the page
+  for unknown addresses. On a site with a server `src/app/on-request/` makes the pages for each request that are not the same
+  for everybody, such as the result of a payment, and shows the page for every address without one; `next.config.ts` leads
+  there, and `src/proxy.ts` gives the status, 404 or 403.
+- **Pages that are not for everybody** have `access` `guests` or `accounts`, in `src/structure/pages.ts` as in
+  `nexora.project.json`. Every page of the list that has it is made for each request and tells search engines to leave it out;
+  so does the whole site when `indexing` is `refused` in both files. **Such a page is closed to everybody** until
+  its protection is built: the server answers with the status 403 and a page that says in the language of the address that it
+  is not open yet, and nothing else about it. `mayBeShown` in `src/structure/access.ts` decides that, and `src/app/on-request/` asks
+  it for each request; a route that you add for such a page has to ask it, too. A public page names only its title. The
+  project has no `robots.txt` and no sitemap: a `robots.txt` that forbids a page would keep a search engine from reading
+  this mark.
+- **To look at closed pages on your own computer,** set `OPEN_CLOSED_PAGES=only-on-this-computer` in `.env` and start
+  `npm run dev` or `npm run preview` again. No other value opens them, and the server says so in its log. **Never set it where others reach the site,** as
+  they do with `npx next start`: everybody could read these pages. `npm run verify` sets it itself to look at them, and then asks a second server without it
+  whether each one is closed. A site without such pages does not have this variable:
+  with the first page that is not for everybody, write `OPEN_CLOSED_PAGES=` in `.env.example` and
+  `OPEN_CLOSED_PAGES` in the list `optionalEnv` of `src/env.ts`.
+- **A page with a file of its own** stands in a folder of its own in `src/app/`, with a `layout.tsx` that returns
+  `SiteDocument` with the frame of its address: `view={frameOf(structure, "/prices/", "Prices")}`. Its title stands in the same
+  file: `export const metadata = { title: "Prices", icons: "/favicon.svg" };`, with `robots: { index: false }` too where search
+  engines may not list it. No navigation leads to it by itself, and on a
+  site with a server its address has to stand in the list `otherPages` of `src/proxy.ts`, or it gets the status 404.
 
 ## The look
 
 The colours, fonts, larger text sizes and corners of this site stand in `src/design/brand.css`: change them there. The
 spacing, widths, line heights, the forms of pictures and the width of a line are in `tokens.css`, the styles of plain
-elements, of a `Prose` text, of the arrow of a list that opens, of a checkbox and of a picture in its box in `design.css`.
+elements, of a `Prose` text, of the arrow of a list that opens, of a checkbox and a radio button, of a table on paper and of a picture in its box in `design.css`.
 `public/favicon.svg` is a dot in the shade of the main colour that is seen on light and dark tabs alike. It does not change
 with `brand.css`; replace it by a sign of the client. Pages are built from the components (below).
 Where none fits, they use the names of these values and hold none:
@@ -106,6 +160,10 @@ a line in `tests/design.test.ts`.
 `npm test` names the two colours when a text or the edge of a control is no longer readable on its ground (WCAG 2.2 AA). The
 fonts are those a computer or phone already has, so the site looks a little different from one device to another.
 
+A browser prints no grounds unless the visitor asks for them, and a white text would then stand on white paper. So every look with
+a text on the main colour needs a dark one there, with `print:bg-surface print:text-ink` as the main button has it; `npm test` names
+one that lacks it.
+
 A heading breaks a word of 15 letters or more with a hyphen, and a badge or the title of a compact card one of 10, where
 the browser knows the language of the page. Chrome does not know Polish, for example, and breaks a word that is wider than
 its line at any letter. Say in such a word where it may break: with `&shy;` between two tags, as in
@@ -116,8 +174,9 @@ a component. Nobody sees it anywhere else.
 
 Build pages from the components in `src/components/`: `Header`, `Section`, `Stack`, `Cluster`, `Grid`, `Heading`,
 `Text`, `Link`, `Button`, `Badge`, `Card`, `Figure`, `Rows` (prices, opening hours), `Accordion` (questions and
-answers), `Prose` (a text from a CMS or a file), `Notice`, `Input`, `Textarea`, `Select` and `Checkbox`. The start page,
-for example, imports one with `import { Button } from "../../components/button.tsx"`. What each one takes stands in
+answers), `Table`, `Breadcrumbs`, `Pagination`, `Prose` (a text from a CMS or a file), `Notice`, `Input`, `Textarea`,
+`Select`, `Choices` (radio buttons or checkboxes), `FileField` and `Checkbox`. A page in
+`src/app/prices/` imports one with `import { Button } from "../../components/button.tsx"`. What each one takes stands in
 `src/design/props.ts`; the other attributes of its element pass through, except for a class or a style, and `Header`
 takes no others. How they look is in `src/design/classes.ts`. They have no text of their own and work without a script
 in the browser. Where there is one, `next/link` opens a link between two pages below the same `layout.tsx` without
@@ -137,9 +196,30 @@ gets `eager`; every other one loads when the visitor comes near. Where a picture
 nobody takes for a picture. It stands in place of a picture between the tags of the `Figure`, too, so take it out when
 that one is there.
 
+**Tables, choices and files.** Their texts are all yours:
+
+- `Table` is for facts in rows and columns, such as times, sizes or prices. A name stands above each column and at the start of
+  each row; mark the column that names the rows with `names` if it is not the first. `number: true` puts the digits of a column below each
+  other. An empty cell shows the text of `empty`, such as "closed", because nobody can tell nothing from something forgotten;
+  the build, or a page that a server writes, stops at a cell without either. Wider than its place, the table scrolls in its own box, which
+  the keyboard can reach. On paper nothing scrolls: there a long word of a table with many columns can break at any letter. A number does so
+  only where a row of them is wider than an upright sheet of A4, such as amounts for twelve months: give those in thousands, or in two tables.
+  A table in a `Prose` text scrolls in the same way where its columns have no room.
+- `Choices` shows all answers to one question: one of them, or with `multiple` as many as the visitor likes. `free` adds a last choice with a
+  field of its own, such as another amount; give that field a name of its own, too. No script ties the two together, so whoever reads
+  the form has to ask again when the field and the choice do not agree. A closed choice (`disabled`) is struck through, unless it is the
+  chosen one: say why in its `hint`.
+- `FileField` lets a visitor choose files and sends nothing. Its form needs `method="post"`, `enctype="multipart/form-data"` and an address that
+  takes files, and that address has to check the kind, the size and the number again: `accept` is only a proposal to the browser. The
+  browser writes the button in its own language, and the name of a long file goes on below it.
+
+**Ways through the site.** `Breadcrumbs` gets the pages above and the title of the page itself. The pages of `src/structure/pages.ts` that
+have a `parent` show it already. `Pagination` gets the address of every page of a list and the place of the current one, and shows the
+first, the last and those beside it. Answer an address behind the last page as not found: the component stops there.
+
 `npm run verify` draws every component in every look into `.harness/catalogue/`, one picture for each language and width,
-such as `en-360.png`, and `en-360-open.png` with the menu and every closed answer open. The pictures are for people, for example a
-client who has to approve the look. They are no part of the site. Names of months stand for the texts: Node.js has them in
+such as `en-360.png`, and `en-360-open.png` with the menu and every closed answer open; there are none with
+large text. The pictures are for people, for example a client who has to approve the look. They are no part of the site. Names of months stand for the texts: Node.js has them in
 nearly every language, so that nothing is made up, and joined together they make the long words that show whether a text
 leaves its box. There is always a language written from right to left.
 
@@ -156,12 +236,13 @@ To add a component:
 ## Secrets
 
 Copy `.env.example` to `.env` and fill in the values there. Git ignores `.env`; no value belongs in any other file. To add
-a variable, write its name in `src/env.ts` and in `.env.example`; both files show how. Code that needs it calls `readEnv`.
+a variable, write its name in `src/env.ts` and in `.env.example`; both files show how. Code that needs it calls `readEnv`,
+or `readOptionalEnv` for one that may be missing.
 Call it in code that runs on the server or during the build, not in a file with `"use client"`, and pass no secret to such a
 file: what it receives reaches the browser. Next.js also writes the value of every variable named `NEXT_PUBLIC_…` into the
 code for the browser.
 
-A variable of `src/env.ts` that is missing stops the build, and every other command that reads `next.config.ts`: `dev`,
+A variable in `requiredEnv` of `src/env.ts` that is missing stops the build, and every other command that reads `next.config.ts`: `dev`,
 `types`, `next start` and, with a server, `preview`. The message names it and never shows a value. So set it also where
 `npm run verify` runs without `.env`, for example in `.github/workflows/ci.yml`. The variables of the live site are set at
 its host.
@@ -175,6 +256,7 @@ In `.env`, Next.js replaces `$NAME` by the value of the variable `NAME`. Write a
   through a branch and a pull request.
 - `.claude/settings.json` denies Claude Code destructive Git commands and reading `.env`.
 - `.github/workflows/ci.yml` runs `npm run verify` and, as a check that is not required, `npm audit` for every pull request.
+  `timeout-minutes` of its job `verify` fits the pages that were planned. Raise it when the site has many more of them.
 - `.github/main-ruleset.json` protects `main` on GitHub. After the first push, import it once: **Settings > Rules >
   Rulesets > New ruleset > Import a ruleset**.
 

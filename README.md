@@ -24,7 +24,7 @@ Repository tooling (not part of the planning engine):
 | Command | Purpose |
 | --- | --- |
 | `npm run verify` | Lint, typecheck, tests, `check:policy`, `check:ledger` and build: the gate before every push |
-| `npm run check:projects -- [--framework <id>] [--out <file>]` | Makes a project of every example brief with the built CLI and checks each one, and a clone of one per variant (CI job `generated-projects`). Needs what `nexora generate` needs, and minutes |
+| `npm run check:projects -- [--framework <id>] [--runtime static\|server] [--out <file>]` | Makes a project of every example brief with the built CLI and checks each one, and a clone of one per variant (CI job `generated-projects`, one part per framework and runtime). Needs what `nexora generate` needs, and minutes |
 | `npm run check:policy` | Policy integrity: required references, guard-rail deny rules and hook, gated-merge wiring, CI shape, links, secrets |
 | `npm run check:ledger` | Re-runs only the tests the Graphify ledger cites as evidence and checks its cited documents and commits |
 | `npm run check:ledger -- --since <commit>` | Checks instead that the ledger's changes since the merge base with `<commit>` are allowed (CI runs it with `origin/main`) |
@@ -93,8 +93,12 @@ briefs written as examples only.
 
 `nexora generate <plan.json>` makes a website project from a JSON plan of the same engine version, for the frameworks **Astro,
 Next.js and SvelteKit**, each as a static site or with a Node.js server, as the plan says; a plan with another framework is
-refused. The project is a start: its design system, a set of components, a start page for each language, a 404 page, the checks
-and the guard rails. The pages and features of the plan are still to be built.
+refused. The project has every page of the plan in each language that the plan gives it, except for those of single entries of a list,
+such as a product or an article, which come with the entries. Each page has its title, the navigation and a choice of the language. With them come a page
+for unknown addresses, the design system, a set of components, the checks and the guard rails. The project has no content yet and none
+of the functions: a marked notice stands in the place of each block, and no link leads to a page that a control will open, such as
+the basket. The run compares the built site with its plan. Without a page, a block or a form of the plan there is no project; what is there and still open
+gives the status `generated-with-warnings`, and the report names it: pages, functions, connections, texts, files and languages.
 
 ```bash
 npm run nexora -- plan out/projects/<slug>/brief.yaml --format json --out out/projects/<slug>/plan.json
@@ -104,7 +108,7 @@ npm run nexora -- generate out/projects/<slug>/plan.json [--projects-root <dir>]
 - **Place:** `~/nexora-projects/<slug>/`, or `<dir>/<slug>/`. A folder inside a checkout of the engine or another project is
   refused, and nothing that exists is replaced.
 - **What it does:** it plans the embedded brief again and compares, chooses the scaffold, writes the files, installs the exact
-  packages of the lockfile, runs the project's own checks and commits. Only then does the project get its place.
+  packages of the lockfile, runs the project's own checks, compares the pages that they found with the plan, and commits. Only then does the project get its place.
 - **`--dry-run`** checks the plan, the stack, the Node.js version, Git, the place and the names of the files, and writes
   and runs nothing.
 - **Output:** the report, or with `--format json` the result, goes to stdout; the steps and the problem go to stderr.

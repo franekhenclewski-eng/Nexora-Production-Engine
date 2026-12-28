@@ -32,19 +32,19 @@ Engineering standards for NEXORA and for websites produced by NEXORA. Operating 
 - **Template files** (`templates/`) are type-checked, tested and linted with their framework's rules inside a
   generated project; most of them need packages this repository does not install. The root `tsc` does not read them.
   The root Vitest runs `harness/run.ts` with `harness/watch.ts`, whose tests are only here
-  (`tests/harness-run.test.ts`), the pre-push hook, and the templates' own tests of `src/env.ts`, `harness/project.ts`
-  and the link check (`tests/harness-parts.test.ts`; for the last one `parse5` is a development dependency) and of the
+  (`tests/harness-run.test.ts`), the pre-push hook, and the templates' own tests of `src/env.ts`,
+  `src/structure/`, `harness/project.ts` and the link check (`tests/harness-parts.test.ts`; for the last one `parse5` is a development dependency) and of the
   colours (`tests/project-design.test.ts`, with a `brand.css` that the engine makes). It also tries what the form fields share
   (`src/design/field.ts`, in `tests/project-fields.test.ts`). The two checks that use a browser
   are tested here with a stand-in for it (`tests/harness-widths.test.ts`, `tests/harness-design.test.ts`), and so is the
   catalogue of the components that both open (`tests/harness-catalogue.test.ts`);
-  `npm run check:projects` tries them in a real one. Whoever changes what `harness/design.ts` reports adds an example to
+  `npm run check:projects` tries them in a real one. The check `pages` is tried on a small local server (`tests/harness-pages.test.ts`), and in a built site with the defects of `tests/planted/pages/`. Whoever changes what `harness/design.ts` reports adds an example to
   `tests/planted/`: a mistake it must report, or correct code it must not. The root ESLint does read the templates'
   JavaScript and TypeScript files, and it knows no Node.js global (`console`, `process`, `URL`, `fetch`) in a template's
   `.js` or `.mjs` file, so a template's scripts are written in TypeScript. An ESLint configuration is stored as
   `_eslint.config.js`, because `npm run check:policy` refuses a second `eslint.config.*`.
   Before a push that changes a template or the generator, run `npm run check:projects`, with `--framework <id>` when
-  only one framework is concerned; a changed template also needs a new version of its scaffold
+  only one framework is concerned, and `--runtime static` or `server` when only one variant is; a changed template also needs a new version of its scaffold
   (`tests/scaffolds.test.ts`).
 - **Components of the templates:** a component is changed in all three frameworks in the same pull request;
   `templates/common/tests/components.test.ts` holds them to the same HTML. A new one needs its need in the document of a Part.

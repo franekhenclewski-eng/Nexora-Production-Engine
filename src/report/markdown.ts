@@ -3,6 +3,7 @@ import type {
   ExternalDependency,
   FormPurpose,
   NavigationPlace,
+  PageAccess,
   NormalizedFeature,
   PageType,
   PlannedBlock,
@@ -13,6 +14,7 @@ import type {
   SiteSource,
   StackRecommendation,
 } from "../types.js";
+import { closesSiteOnly, statesIndexing, surelyClosed } from "../analysis/access.js";
 import { unreadTopics } from "../analysis/gaps.js";
 import { isRefused, statesLanguage } from "../analysis/pages.js";
 import { MAX_HEADER_ENTRIES } from "../knowledge/pages.js";
@@ -142,12 +144,22 @@ function siteRuntime({ runtime, frameworkId }: StackRecommendation): string {
   return frameworkId === null ? "static files, unless the framework needs a server" : "static files";
 }
 
+/** What the plan does with a wish about the search engines. The wording alone does not tell: another wish can have settled it. */
+function indexingHandling({ profile, gaps }: ProjectPlan): string {
+  if (profile.indexing === "refused") return "not listed by search engines";
+  const isAsked = gaps.some(({ id, question }) => id === "site-access" && question.includes("are search engines to leave out the site"));
+  return isAsked ? "asked about: may search engines list the site" : "search engines may list the site";
+}
+
 /** How a feature is delivered: catalog workflows (capabilities), a standard page, the site's language, custom, or not at all. */
-function featureHandling(feature: NormalizedFeature): string {
+function featureHandling(feature: NormalizedFeature, plan: ProjectPlan): string {
   if (isRefused(feature)) return "excluded (negated in the brief)";
   if (feature.custom) return "**custom** (bespoke workflow)";
   if (feature.standardPage) {
-    return statesLanguage(feature) ? "site language (see Locales)" : "standard page (core-development)";
+    if (statesLanguage(feature)) return "site language (see Locales)";
+    if (statesIndexing(feature)) return indexingHandling(plan);
+    if (closesSiteOnly(feature)) return "decides who may see the pages";
+    return `standard page (core-development)${surelyClosed(feature) ? ", not open to everybody" : ""}`;
   }
   return "catalog workflows";
 }
@@ -280,6 +292,7 @@ const PAGE_TYPE_NAMES: Readonly<Record<PageType, string>> = {
   legal: "legal text, a draft until the client approves it",
 };
 const NAVIGATION_NAMES: Readonly<Record<NavigationPlace, string>> = { primary: "menu", footer: "footer", none: "none" };
+const ACCESS_NAMES: Readonly<Record<PageAccess, string>> = { public: "everybody", guests: "guests with the password", accounts: "people with an account" };
 const FORM_PURPOSE_NAMES: Readonly<Record<FormPurpose, string>> = {
   enquiry: "a message that the client answers",
   application: "an application, such as for a job, a place or a course",
@@ -318,17 +331,19 @@ function renderSite({ site, features, profile }: ProjectPlan): string[] {
   /** The introduction, and what has no heading, is no section that a menu can name. */
   const isSection = ({ id, titles }: PlannedBlock): boolean => id !== "introduction" && titles.length > 0;
   const onePage = profile.type === "landing-page";
+  const restricted = site.pages.some(({ access }) => access !== "public");
   const lines = [
     "## Pages",
     "",
     "The whole list: a page that is not here is not built. The project also has a page for an address that does not exist.",
     "",
     ...table(
-      ["Page", "Type", "Navigation", "Addresses", "Built for", "Holds"],
+      ["Page", "Type", "Navigation", ...(restricted ? ["Open to"] : []), "Addresses", "Built for", "Holds"],
       site.pages.map((page) => [
         markdown(title(page)),
         PAGE_TYPE_NAMES[page.type],
         NAVIGATION_NAMES[page.navigation],
+        ...(restricted ? [ACCESS_NAMES[page.access]] : []),
         markdown(firstOf(page.versions.map(({ locale, path }) => `\`${siteAddress(locale, path, locales)}\``), MAX_SHOWN_ADDRESSES).join(", ")),
         markdown(page.sources.map(reason).join("; ")),
         markdown(page.blocks.map(onePage && page.type === "home" ? section : block).join(", ")),
@@ -339,6 +354,8 @@ function renderSite({ site, features, profile }: ProjectPlan): string[] {
   const notes: string[] = [];
   const names = (pages: readonly PlannedPage[]): string => pages.map(title).join(", ");
   if (site.everywhere.length > 0) notes.push(`On every page: ${site.everywhere.map(block).join(", ")}.`);
+  if (profile.indexing === "refused") notes.push("Search engines: the site is not to be listed (`noindex`, no sitemap).");
+  else if (restricted) notes.push("Search engines: the pages that are not open to everybody are not listed.");
   const beyond = site.pages.filter(({ navigation }) => navigation === "primary").slice(MAX_HEADER_ENTRIES);
   if (beyond.length > 0) notes.push(`The header has room for ${MAX_HEADER_ENTRIES} entries, so these stand in the footer only: ${names(beyond)}.`);
   const sections = onePage ? site.pages.filter(({ type }) => type === "home").flatMap(({ blocks }) => blocks.filter(isSection)).length : 0;
@@ -411,7 +428,7 @@ export function renderPlanMarkdown(plan: ProjectPlan): string {
       plan.features.map((feature) => [
         feature.source,
         feature.capabilities.length > 0 ? feature.capabilities.join(", ") : "—",
-        markdown(featureHandling(feature)),
+        markdown(featureHandling(feature, plan)),
       ]),
     ),
     "",

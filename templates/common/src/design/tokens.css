@@ -16,6 +16,19 @@
   --text-xl--line-height: 1.35;
   --text-2xl--line-height: 1.25;
   --text-3xl--line-height: 1.15;
+  /* A result in numbers, such as 1,250,000: smaller where seven digits would not fit otherwise, in a narrow place of a compact grid
+     and on a phone with large text, but never too small to read. The widest digits of a script of its own, those of Bali, need 6.2
+     times their size, the usual ones 5. On that phone there is room for each digit to be as wide as it is high, as those of Chinese are,
+     and as a font of last resort draws the others, such as those of Burmese. */
+  --text-figure: max(0.625rem, min(var(--text-xl), 100cqi / 6.2, (100vw - 2 * var(--spacing-gutter)) / 7.8));
+  --text-figure--line-height: 1.35;
+  /* The same in a card, whose padding is no place for it: 1.5rem on each side of a normal one and 0.5rem of a compact one. */
+  --text-figure-in-card: max(0.625rem, min(var(--text-figure), (100cqi - var(--spacing-12)) / 6.2));
+  --text-figure-in-compact-card: max(0.625rem, min(var(--text-figure), (100cqi - var(--spacing-4)) / 6.2));
+  /* The three with the same room for each digit in every place on that phone (design.css). */
+  --text-figure-wide: max(0.625rem, min(var(--text-figure), 100cqi / 7.8));
+  --text-figure-wide-in-card: max(0.625rem, min(var(--text-figure), (100cqi - var(--spacing-12)) / 7.8));
+  --text-figure-wide-in-compact-card: max(0.625rem, min(var(--text-figure), (100cqi - var(--spacing-4)) / 7.8));
   --text-underline-offset-link: 0.25em;
 
   --spacing-0: 0rem;
@@ -35,12 +48,20 @@
 
   /* The least width of the first column of a table, and of both when it has two: a name such as that of a weekday does not break. */
   --container-cell: 7.5rem;
+  /* What two such columns need. In a narrower place a table of two is scrolled. */
+  --container-cells: 15rem;
+  /* The least width of a column of a Table that holds whole sentences, which would otherwise be as narrow as its longest word. */
+  --container-sentence: 12rem;
+  /* The least width of a column of a compact grid, and the width of a place for a figure that is as wide as its content. */
+  --container-column: 8.5rem;
   --container-prose: 42rem;
   --container-page: 72rem;
   --grid-template-columns-cards: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
   /* Two in a row on the narrowest phone, and at most four: none is narrower than a quarter without the three gaps between them. In a
      box that is narrower than one of them, that one is as wide as the box. */
-  --grid-template-columns-compact: repeat(auto-fill, minmax(min(100%, max(8.5rem, (100% - var(--spacing-12)) / 4)), 1fr));
+  --grid-template-columns-compact: repeat(auto-fill, minmax(min(100%, max(var(--container-column), (100% - var(--spacing-12)) / 4)), 1fr));
+  /* The same for figures in cards of the normal size, which stand below each other on the narrowest phone. */
+  --grid-template-columns-compact-figures: repeat(auto-fill, minmax(min(100%, max(var(--container-column) + var(--spacing-4), (100% - var(--spacing-12)) / 4)), 1fr));
   --grid-template-columns-side: 15rem minmax(0, 1fr);
   --breakpoint-md: 48rem;
 

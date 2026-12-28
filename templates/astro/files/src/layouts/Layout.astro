@@ -3,47 +3,55 @@ import Cluster from "../components/Cluster.astro";
 import Header from "../components/Header.astro";
 import Link from "../components/Link.astro";
 import Section from "../components/Section.astro";
+import Stack from "../components/Stack.astro";
 import "../design/design.css";
-import { languageName, localePath, textDirection } from "../locales.ts";
-import { locales, name } from "../site.ts";
+import type { Frame } from "../structure/view.ts";
 
 interface Props {
-  title: string;
-  locale: string;
-  /** The page is the start page of its language. */
-  start?: boolean;
+  view: Frame;
 }
 
-const { title, locale, start = false } = Astro.props;
+const { view } = Astro.props;
+const { footer, languages, words, wordsLang } = view;
 ---
 
 <!doctype html>
-<html lang={locale} dir={textDirection(locale)}>
+<html lang={view.locale} dir={view.dir}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <title>{title}</title>
+    <title>{view.title}</title>
+    {view.head.noindex && <meta name="robots" content="noindex" />}
   </head>
   <body class="flex min-h-dvh flex-col">
-    <Header name={name} home={localePath(locale)} />
+    <Header {...view.header} />
     <main id="main" class="grow">
       <slot />
     </main>
     {
-      locales.length > 1 && (
+      footer.length + languages.length > 0 && (
         <Section as="footer" tone="muted">
-          <nav>
-            <Cluster as="ul">
-              {locales.map((other) => (
-                <li>
-                  <Link href={localePath(other)} hreflang={other} lang={other} dir={textDirection(other)} aria-current={start && other === locale ? "page" : undefined}>
-                    {languageName(other)}
-                  </Link>
-                </li>
-              ))}
-            </Cluster>
-          </nav>
+          <Stack>
+            {footer.length > 0 && (
+              <nav aria-label={words.footerNavigation} lang={wordsLang}>
+                <Cluster as="ul">
+                  {footer.map(({ href, label, current }) => (
+                    <li><Link href={href} lang={label.lang} aria-current={current}><bdi>{label.text}</bdi></Link></li>
+                  ))}
+                </Cluster>
+              </nav>
+            )}
+            {languages.length > 0 && (
+              <nav id={view.languagesId} data-needs={view.languagesNeeds} aria-label={words.languages} lang={wordsLang}>
+                <Cluster as="ul">
+                  {languages.map(({ href, locale, name, dir, current }) => (
+                    <li><Link href={href} hreflang={locale} lang={locale} dir={dir} aria-current={current ? "page" : undefined}>{name}</Link></li>
+                  ))}
+                </Cluster>
+              </nav>
+            )}
+          </Stack>
         </Section>
       )
     }

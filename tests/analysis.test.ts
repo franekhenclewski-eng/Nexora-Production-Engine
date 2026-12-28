@@ -9,7 +9,7 @@ import { KNOWN_PLATFORMS } from "../src/knowledge/platforms.js";
 import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS } from "../src/knowledge/providers.js";
 import { anyTerm, containsTerm, normalizeText, remembered } from "../src/knowledge/text.js";
 import { classifyProject } from "../src/analysis/classify.js";
-import { detectPolish, resolveLocales } from "../src/analysis/locale.js";
+import { briefLanguage, languageDoubt, resolveLocales } from "../src/analysis/locale.js";
 import { buildProfile } from "../src/analysis/profile.js";
 import { analyzeGaps } from "../src/analysis/gaps.js";
 import { buildPlan } from "../src/plan/build.js";
@@ -272,14 +272,19 @@ describe("resolveLocales", () => {
     });
   });
 
-  it("detects Polish from diacritics, common words or regions", () => {
+  it("detects Polish from diacritics and common words, and not from the region of the audience", () => {
     expect(localesOf(makeBrief({ project: { purpose: "Strona dla gabinetu weterynaryjnego" } }), [])).toEqual({
       locales: ["pl"],
       assumed: true,
     });
-    expect(detectPolish(makeBrief({ notes: "Zależy nam na czasie" }))).toBe(true);
-    expect(detectPolish(makeBrief({ audience: { primary: "Locals", regions: ["Poland"] } }))).toBe(true);
-    expect(detectPolish(makeBrief())).toBe(false);
+    expect(briefLanguage(makeBrief({ project: { purpose: "Prosta strona" }, notes: "Zalezy nam na czasie" })).language).toBe("pl");
+    // One Polish sentence beside an English brief makes no Polish site, and neither does an audience in Poland (NX-AUD-171).
+    expect(briefLanguage(makeBrief({ notes: "Zależy nam na czasie" })).language).toBe("en");
+    const inPoland = makeBrief({ audience: { primary: "Locals", regions: ["Poland"] } });
+    expect(briefLanguage(inPoland).language).toBe("en");
+    expect(languageDoubt(inPoland, [], ["en"])).toBe("the brief is in English and its audience is where people speak Polish");
+    expect(briefLanguage(makeBrief()).language).toBe("en");
+    expect(languageDoubt(makeBrief(), [], ["en"])).toBeUndefined();
   });
 
   it("defaults to English", () => {
@@ -294,7 +299,8 @@ describe("resolveLocales", () => {
         "multilingual",
       ]).locales,
     ).toEqual(["en", "pl"]);
-    expect(localesOf(makeBrief({ notes: "Strona dla firmy" }), ["multilingual"]).locales).toEqual(["pl", "en"]);
+    // The language of the brief comes first; a note in Polish does not change it (NX-AUD-171).
+    expect(localesOf(makeBrief({ project: { purpose: "Strona dla firmy" } }), ["multilingual"]).locales).toEqual(["pl", "en"]);
     expect(localesOf(makeBrief({ project: { locales: ["de"] } }), ["multilingual"])).toEqual({
       locales: ["de", "en"],
       assumed: true,
@@ -351,6 +357,8 @@ describe("buildProfile", () => {
       locales: ["pl"],
       budgetTier: "medium",
       contentReadiness: "none",
+      access: "public",
+      indexing: "allowed",
     });
   });
 

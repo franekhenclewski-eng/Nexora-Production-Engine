@@ -14,6 +14,7 @@ import type {
   NormalizedFeature,
   ProjectPlan,
 } from "../src/types.js";
+import { worked } from "./worked.js";
 
 type Kind = "page" | "custom" | "excluded";
 
@@ -2526,9 +2527,9 @@ describe("Part I 002 (P10) a refusal is read only when it is plain", () => {
   it("reads 200 long refusals in about the time of 200 long features", { timeout: 120_000 }, () => {
     const time = (lead: string): number => {
       const features = Array.from({ length: 200 }, (_, index) => `${lead} ${"a blog and ".repeat(178)}a newsletter ${index}`);
-      const start = performance.now();
+      const start = worked();
       normalizeFeatures(features);
-      return performance.now() - start;
+      return worked() - start;
     };
     time("We want");
     // It was more than 20 times as long when every word was looked up from the start of the text.
@@ -3063,9 +3064,9 @@ describe("a loyalty programme is bespoke work, a page about it is not", () => {
 
 describe("a feature that is a list of language codes sets the locales", () => {
   it("reads a code list with a long run of spaces in linear time", () => {
-    const started = performance.now();
+    const started = worked();
     expect(languageCodes(`PL${" ".repeat(200_000)}x`)).toBeUndefined();
-    expect(performance.now() - started).toBeLessThan(1000);
+    expect(worked() - started).toBeLessThan(1000);
   });
 
   const planOf = (features: string[], overrides: Partial<ProjectBrief> = {}): ProjectPlan => buildPlan(brief(features, overrides));
@@ -3357,9 +3358,9 @@ describe("sweep: refused lists at the size limits of the brief", () => {
     ["a refusal after every clause", "przebudowa strony, nie planujemy "],
   ])("%s is planned within two seconds", (_, phrase) => {
     const features = Array.from({ length: 10 }, (_unused, index) => `${index} ${phrase.repeat(50)}`.slice(0, 1900));
-    const started = performance.now();
+    const started = worked();
     buildPlan(brief(features));
-    expect(performance.now() - started).toBeLessThan(2000);
+    expect(worked() - started).toBeLessThan(2000);
   });
 });
 

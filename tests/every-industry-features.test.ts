@@ -12,6 +12,7 @@ import { mayCollectPersonalData } from "../src/knowledge/capabilities.js";
 import { buildPlan } from "../src/plan/build.js";
 import { verifyPlan } from "../src/plan/verify.js";
 import type { Capability, ProjectPlan } from "../src/types.js";
+import { worked } from "./worked.js";
 
 type Reading = "page" | "custom" | "excluded" | Capability[];
 
@@ -2279,10 +2280,8 @@ describe("a word of a trade that begins like the word of a function", () => {
     ["Bilingual nursery", "multilingual"],
     ["Bilingual wedding ceremony", "multilingual"],
     ["Multilingual recruitment", "multilingual"],
-    ["Przedszkole dwujęzyczne", "multilingual"],
     ["Dwujęzyczny konferansjer", "multilingual"],
     ["Oddziały dwujęzyczne", "multilingual"],
-    ["Wielojęzyczna obsługa klienta", "multilingual"],
     ["Wielojęzyczne etykiety", "multilingual"],
     ["Coffee and chat", "live-chat"],
     ["Drop in for a chat", "live-chat"],
@@ -2322,11 +2321,7 @@ describe("a word of a trade that begins like the word of a function", () => {
     ["Lista oczekujących do szkoły", "newsletter"],
     ["Lista oczekujących na kocięta", "newsletter"],
     ["Bilingual staff on site", "multilingual"],
-    ["Bilingual classes", "multilingual"],
-    ["Dwujęzyczne klasy", "multilingual"],
-    ["Dwujęzyczna szkoła", "multilingual"],
     ["Blog dwujęzycznej rodziny", "multilingual"],
-    ["Szkoła dwujęzyczna", "multilingual"],
     ["Search and selection of candidates", "search"],
     ["Search marketing agency", "search"],
     ["Statystyki parafialne", "analytics"],
@@ -2339,7 +2334,6 @@ describe("a word of a trade that begins like the word of a function", () => {
     ["Firmware updates", "blog"],
     ["Fixed-term deposits", "payments"],
     ["Popcorn cart for weddings", "e-commerce"],
-    ["Nasze dwujęzyczne przedszkole", "multilingual"],
     ["Szybki dojazd 24h", "maps"],
     ["Zaliczka na podatek klimatyczny", "payments"],
     ["Childcare vouchers accepted online", "payments"],
@@ -2368,6 +2362,13 @@ describe("a word of a trade that begins like the word of a function", () => {
   ])("%s stays %s", (source, capability) => {
     expect(reading(source)).toContain(capability);
   });
+  // A school, its classes or the people at work alone, with no other thing beside them, say nothing about the languages of the site.
+  it.each(["Przedszkole dwujęzyczne", "Wielojęzyczna obsługa klienta", "Bilingual classes", "Dwujęzyczne klasy", "Dwujęzyczna szkoła", "Szkoła dwujęzyczna", "Nasze dwujęzyczne przedszkole"])(
+    "%s is something the client has, and no site in several languages",
+    (source) => {
+      expect(["page", "custom"]).toContain(reading(source));
+    },
+  );
 
   // What else a client writes beside a word of a trade: the functions that are read, and those that are ruled out.
   it.each<[string, string, string]>([
@@ -2948,8 +2949,8 @@ describe("a word of a trade that begins like the word of a function", () => {
 
   // Text of a brief is external input: one long word must not take the square of its length.
   it("reads one very long word in linear time", () => {
-    const started = performance.now();
+    const started = worked();
     for (const stem of ["kontaktowa", "alergia kontaktowa", "artykulowa", "zbiorka zlomua", "rejestracja zgonua", "mapa do celow projektowa", "optymalizacja pod wyszukiwarka"]) normalizeFeatures([stem + "a".repeat(20_000)]);
-    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(worked() - started).toBeLessThan(2_000);
   });
 });

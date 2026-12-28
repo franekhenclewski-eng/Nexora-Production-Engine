@@ -11,6 +11,8 @@ if (existsSync(".env")) process.loadEnvFile(".env");
 readEnv(requiredEnv);
 
 export default defineConfig({
+  // Every page has one address, which ends in "/", as src/structure/addresses.ts writes it.
+  trailingSlash: "always",
   vite: {
     plugins: [tailwindcss()],
     // Given here, even if empty: otherwise Vite may use a PostCSS configuration from a folder above the project.

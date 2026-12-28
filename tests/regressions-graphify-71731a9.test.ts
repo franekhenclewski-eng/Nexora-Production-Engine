@@ -32,6 +32,8 @@ function profile(overrides: Partial<ProjectProfile> = {}): ProjectProfile {
     locales: ["en"],
     budgetTier: "medium",
     contentReadiness: "ready",
+    access: "public",
+    indexing: "allowed",
     ...overrides,
   };
 }

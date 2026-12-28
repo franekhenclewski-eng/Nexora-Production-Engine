@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ClientDocumentTemplateSchema } from "../integrations/documents.js";
 import { KEBAB_CASE_ID } from "../knowledge/identifiers.js";
-import { BLOCK_KINDS, BUDGET_TIERS, CAPABILITIES, CONTENT_READINESS, DESIGN_CHARACTERS, FIELD_TYPES, FORM_PURPOSES, NAVIGATION_PLACES, PAGE_ACCESS, PAGE_TYPES, PROJECT_TYPES, SITE_RUNTIMES, WORKFLOW_PHASES } from "../types.js";
+import { BLOCK_KINDS, BUDGET_TIERS, CAPABILITIES, CONTENT_READINESS, DESIGN_CHARACTERS, FIELD_TYPES, FORM_PURPOSES, NAVIGATION_PLACES, PAGE_ACCESS, PAGE_TYPES, PROJECT_TYPES, SITE_INDEXING, SITE_RUNTIMES, WORKFLOW_PHASES } from "../types.js";
 import type { ProjectPlan } from "../types.js";
 import type { AssertAssignable } from "../workflows/schema.js";
 
@@ -83,6 +83,8 @@ const ProjectProfileSchema = z.object({
   locales: z.array(text),
   budgetTier: z.enum(BUDGET_TIERS),
   contentReadiness: z.enum(CONTENT_READINESS),
+  access: z.enum(PAGE_ACCESS),
+  indexing: z.enum(SITE_INDEXING),
 });
 
 const gapBase = { id, field: text, question: text };
