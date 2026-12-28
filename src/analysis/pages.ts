@@ -640,8 +640,8 @@ function startPageGap(features: readonly NormalizedFeature[]): RequirementGap | 
   };
 }
 
-/** The questions about the pages: those the brief does not name, those without every language, and a blocking one for a site that is too large. */
-export function sitePageGaps(site: PlannedSite, profile: ProjectProfile, features: readonly NormalizedFeature[]): RequirementGap[] {
+/** The questions about the pages: those the brief does not name, those without every language, and a blocking one for a site that is too large. `translates`: see pageLanguagesGap. */
+export function sitePageGaps(site: PlannedSite, profile: ProjectProfile, features: readonly NormalizedFeature[], translates = false): RequirementGap[] {
   const gaps: RequirementGap[] = [];
   const versions = pageVersions(site);
   if (versions > MAX_PAGE_VERSIONS) {
@@ -655,7 +655,7 @@ export function sitePageGaps(site: PlannedSite, profile: ProjectProfile, feature
   }
   const start = startPageGap(features);
   if (start !== undefined) gaps.push(start);
-  const languages = pageLanguagesGap(site.pages, features, profile.locales);
+  const languages = pageLanguagesGap(site.pages, features, profile.locales, translates);
   if (languages !== undefined) gaps.push(languages);
   const wanted = features.filter((feature) => !isRefused(feature)).map((feature) => readingOf(feature).wanted);
   const refused = new Set(features.flatMap((feature) => readingOf(feature).refusedTopics));

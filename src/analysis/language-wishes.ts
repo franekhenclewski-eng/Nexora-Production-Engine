@@ -34,12 +34,6 @@ export const wantedLanguages = (clause: string): string => tidy(withoutReplaced(
 
 /** Where the language is that of a version, a translation or the site, or the wish is nothing but languages. */
 const LIST = `${LANGUAGE}(?:(?: \\|)?(?: (?:and|i|oraz|&))? ${LANGUAGE})*`;
-/** What may stand between the texts of the site and their language: whose they are, and that they are or have to be there. */
-const OF_WHOLE_SITE =
-  "(?:of|on|for) (?:(?:the|our|this|whole|entire) )*(?:web ?)?(?:site|page)|(?:of|on|in) (?:the|our|this) (?:(?:whole|entire|online) )*(?:platform|portal|shop|store|app)|(?:of|on) (?:(?:all|every|each)(?: of)?(?: the| our)? )(?:sub)?pages?|" +
-  "(?:na|dla) (?:(?:nasz(?:a|ej)|cal(?:a|ej)) )?(?:stron(?:e|ie|y)|witryn(?:e|ie|y))(?: internetow(?:a|ej))?|na www|na (?:wszystkich|kazdej) (?:pod)?stron(?:ach|ie)|(?:strony|witryny|serwisu|sklepu|portalu|platformy|aplikacji)(?: internetow(?:ej|ego))?|" +
-  "is|are|be|must|should|will|has|have|had|needs?|to|ought|also|only|both|available|written|published|provided|delivered|" +
-  "jest|sa|ma|maja|musi|musza|powin(?:na|no|ny|ien)|trzeba|byc|bedzie|beda|tez|takze|rowniez|tylko|dostepn[aey]|napisan[aey]";
 const OF_THE_SITE = new RegExp(
   `(?<![a-z])(?:${[
     `(?:translat(?:e|ed|ions?)|(?:prze)?tlumacz[a-z]*)(?: [a-z]+){0,4} (?:in|into|to|na|po)(?: jezyk[a-z]*)? ${LANGUAGE}`,
@@ -48,12 +42,8 @@ const OF_THE_SITE = new RegExp(
     `(?:languages?|jezyk[a-z]*)(?: [a-z]+){0,2} \\| ${LANGUAGE}`,
     `(?:web ?sites?|sites?|stron[a-z]*|witryn[a-z]*|serwis[a-z]*)(?: [a-z]+){0,3} (?:in|po|na|w jezyk(?:u|ach)) ${LANGUAGE}`,
     `${LANGUAGE}(?: language)? (?:web ?sites?|sites?|stron[aey]|witryn[aey])(?= internetow| \\||$)`,
-    // "Website: Polish, English", "All content in Polish and English", "Main language Polish, second English".
+    // "Website: Polish, English", "Main language Polish, second English".
     `(?:web ?sites?|sites?|stron[ay]|witryn[ay]|serwis)(?: internetow[ay])?(?: \\|)? ${LIST}(?= \\||$)`,
-    // Those of the site as a whole. "Content writing in English" and "Exhibition texts in Polish" are what somebody offers or shows.
-    `(?<=^|\\| )(?:(?:all|the|our|its|page|text|full|complete|whole|entire|cal[aey]|peln[aey]|wszystkie|nasz[ae]) )*(?:content|texts?|tresci?|teksty)(?: (?:${OF_WHOLE_SITE}))* (?:in|po|w jezyk(?:u|ach)) ${LANGUAGE}`,
-    // These name nothing that is sold or shown, so any few words may stand behind them.
-    `(?:everything|calosc|wszystko)(?:(?: (?:${OF_WHOLE_SITE}))*|(?: [a-z]+){0,3}) (?:in|po|w jezyk(?:u|ach)) ${LANGUAGE}`,
     `(?:main|first|primary|default|second|glown[a-z]*|pierwsz[a-z]*|podstawow[a-z]*|domysln[a-z]*|drug[a-z]*) (?:languages?|jezyk[a-z]*)(?: [a-z]+){0,2}(?: \\|)? ${LANGUAGE}`,
   ].join("|")})`,
 );
@@ -68,8 +58,139 @@ const isListOfLanguages = (text: string): boolean => {
   return words.every((word) => ORDER.test(word) || tagOf(word) !== undefined) && words.some((word) => tagOf(word) !== undefined);
 };
 /** What is taught, read or shown in a language is no version of the site. */
-export const TAUGHT =
+const TAUGHT =
   /(?<![a-z])(?:courses?|class(?:es)?|lessons?|learn[a-z]*|teach[a-z]*|taught|tutor[a-z]*|exams?|foreign|spoken|books?|films?|kurs[a-z]*|lekcj[a-z]*|nauk[a-z]*|naucza[a-z]*|korepetycj[a-z]*|egzamin[a-z]*|obc(?:y|e|ych)|ksiazk[a-z]*|film[a-z]*)(?![a-z])/;
+/** The site by its name, so that what is taught or read is only what it is about ("Website for our courses in German"). "On-site courses" are courses. */
+const NAMES_SITE = /(?<![a-z])(?:web ?sites?|(?<!on )sites?|homepage|stron[aeyi]|witryn[a-z]*)(?![a-z])/;
+
+// --- what is sold, taught, held or shown in a language ---------------------------------------------------------------------
+
+/** What people do together, at a place or by telephone: whatever stands before it, its language is that of the thing. */
+const HELD_EN =
+  "courses?|class(?:es)?|lessons?|tuition|tutoring|teaching|exams?|talks?|lectures?|speech(?:es)?|sessions?|workshops?|seminars?|webinars?|trainings?|coaching|counselling|mentoring|mass(?:es)?|sermons?|worship|therap(?:y|ies)|consultations?|conversations?|" +
+  "debates?|meetings?|meetups?|evenings?|nights?|walks?|ceremon(?:y|ies)|weddings?|retreats?|camps?|trips?|excursions?|tastings?|dinners?|part(?:y|ies)|festivals?|competitions?|clubs?|childcare|(?:copy)?writing|proofreading|editing|subtitling|interpreting|marketing|advertising|printing|" +
+  "help ?lines?|hotlines?|(?:legal|tax|financial|career|debt|personal) advice|(?:phone|telephone|personal|learning|homework|bereavement) support|(?:personal|roadside) assistance|" +
+  "(?:church|sunday|morning|evening|christmas|easter|carol|prayer|religious|funeral|memorial|wedding|notary|legal|court|interpreting|translation|interpretation|counselling|care|phone|telephone|customer|consular) services?";
+/** What is sold or shown to people, and now and then on the site itself ("Virtual tour", "Film about our company"). One of these alone may be it, too ("Magazine"). */
+const SHOWN_EN =
+  "e?books?|audiobooks?|novels?|comics?|magazines|newspapers|journals|films|movies|cinema|screenings?|songs?|music|games|quizzes|(?:radio|tv|television) programmes?|tours?|audio ?guides?|theat(?:re|er)|plays?|shows?|exhibitions?|performances?|concerts?|readings?|storytelling|podcasts|broadcasts?|discussions?";
+/** The same in Polish, each word with its real endings: "Wystawcy" are no "Wystawy", and a "Kurs walut" is read on the site. */
+const HELD_PL =
+  "kurs(?:y|ow)?(?! (?:walut|wymian|dolar|euro|frank|funt|akcji|gield))|lekcj[aei]|nauk[ai]|korepetycj[ei]|egzamin(?:y|ow)?|wyklad(?:y|ow)?|prelekcj[aei]|wystapieni[ea]|warsztat(?:y|ow)|seminari(?:um|a|ow)|webinar(?:y|ow|ium|ia)?|szkoleni[ea]|szkolen|zajecia|zajec|" +
+  "konferencj[aei]|spotkani[ea]|wieczor(?:y|ki|ow)?|wyciecz(?:ka|ki|ek)|oprowadzani[ea]|nabozenstw[oa]?|kazani[ea]|msz[aey]|koncert(?:y|ow)?|terapi[aei]|konsultacj[aei]|konwersacj[aei]|debat[ay]|dyskusj[aei]|panele? dyskusyjn[a-z]*|coaching|mentoring|marketing|ceremoni[aei]|" +
+  "sluby?|chrzty|rekolekcje|pielgrzymk[ai]|degustacj[aei]|obozy|doradztw[oa]|poradnictw[oa]|porad[ay] (?:prawn|podatkow|finansow|zawodow|psychologiczn)[a-z]*|infolini[aei]|obslug[ai] (?:telefoniczn[a-z]*|klient(?:a|ow)|gosci|pacjent(?:a|ow))|wsparci[ea] (?:telefoniczn|psychologiczn|osobist)[a-z]*|" +
+  "uslugi (?:notarialn|prawn|tlumacz|przewodnic|pogrzebow|opiekuncz|doradcz|konsularn)[a-z]*|(?:pisani[ea]|redagowani[ea]|tworzeni[ea]|korekt[ay])(?= (?:tekst|tresc|artykul|scenariusz|napis|ksiazek|prac|stron|muzyk)|$)";
+const SHOWN_PL =
+  "ksiazk[ai]|ksiazek|czasopism[ao]?|gazety|powiesci?|komiks(?:y|ow)?|filmy|kin[oa]|seans(?:e|ow)?|piosenk[ai]|muzyk[ai]|zwiedzani[ea]|spacer(?:y|ow)?|audioprzewodnik(?:i|ow)?|audiobook(?:i|ow)?|ebook(?:i|ow)?|spektakl(?:e|i)?|przedstawieni[ea]|wystaw[ay]|pokaz(?:y|ow)?|podcasty|audycj[aei]|teatr|" +
+  "gr[ay] (?:planszow|karcian|towarzysk|terenow|miejsk)[a-z]*";
+/** What makes a part of the site of a thing that is shown: it is watched there, or is about the client. */
+const SHOWN_ON_SITE =
+  /(?<![a-z])(?:virtual|online|interactive|digital|video|recorded|streamed|360|slides?|guest|compan(?:y|ies)|corporate|products?|promotional|promo|image|instruction(?:al)?|training|about (?:us|our)|wirtualn[a-z]*|interaktywn[a-z]*|cyfrow[a-z]*|wideo|nagran[a-z]*|slajd[a-z]*|firm(?:a|y|ie)|firmow[a-z]*|produkt[a-z]*|promocyjn[a-z]*|reklamow[a-z]*|wizerunkow[a-z]*|instruktazow[a-z]*|szkoleniow[a-z]*|o (?:nas|nasz[a-z]*))(?![a-z])/;
+/** Where the head of an English name ends: "Guided tours | of the old town". */
+const BEHIND_HEAD = / (?:for|of|with|without|about|on|in|at|by|from|to|during|after|before|that|which|who|where)(?![a-z]).*$/;
+/** A name that begins so is about the thing, or tells people what to do: "How to book lessons", "About our courses". */
+const NO_NAME = /^(?:how|what|why|when|where|who|about|learn|read|find|see|watch|download|book (?:an?|the|our|your)|register|join|jak|co|dlaczego|kiedy|gdzie|o) /;
+const headEn = (heads: string): RegExp => new RegExp(`(?<![a-z])(?:${heads})$`);
+/** A Polish name begins with its head, or with an adjective before it: "Wykłady otwarte", "Publiczne wykłady". No noun has these endings ("Lista kursów"). */
+const headPl = (heads: string): RegExp => new RegExp(`^(?:[a-z]+(?:[ntw]e|[cs]kie) )?(?:${heads})(?![a-z])`);
+const HELD = { en: headEn(HELD_EN), pl: headPl(HELD_PL) };
+const SHOWN = { en: headEn(SHOWN_EN), pl: headPl(SHOWN_PL) };
+/** A wish that names its language in Polish has a Polish name: "Film reviews only in German" begins with no "film". */
+const SAYS_IT_IN_POLISH = /(?<![a-z])(?:po|w jezyk(?:u|ach)|tylko|wylacznie|jedynie)(?![a-z])/;
+export type Wording = "en" | "pl";
+/** The language that a normalized wish names a language in. */
+export const wordingOf = (text: string): Wording => (SAYS_IT_IN_POLISH.test(text) ? "pl" : "en");
+/**
+ * Whether a normalized name is that of a thing which is itself sold, taught, held or shown, so that a language beside it is that of the
+ * thing. Only the head of the name counts: "Theatre plays" are played, and a "Theatre programme" is read on the site, as is a "List of
+ * courses". Whatever is not listed here is in doubt, and the plan asks.
+ */
+function isOfferedItself(name: string, wording: Wording): boolean {
+  if (NO_NAME.test(name)) return false;
+  const head = wording === "en" ? name.replace(BEHIND_HEAD, "") : name;
+  return HELD[wording].test(head) || (SHOWN[wording].test(head) && !SHOWN_ON_SITE.test(name));
+}
+
+// --- the texts of the site -------------------------------------------------------------------------------------------------
+
+/** The texts of the site, or all of it. */
+const CONTENT =
+  "(?:contents?|texts?|copy|wording|descriptions?|captions?|instructions?|information|interface|navigation|everything|(?:sub)?pages|(?:every|each) (?:sub)?page|tresc[a-z]*|zawartosc[a-z]*|podpis(?:y|ow)|instrukcj[a-z]*|tekst(?:y|ow|ami|ach)?|opis(?:y|ow)?|informacj[a-z]*|interfejs[a-z]*|nawigacj[a-z]*|podstron[a-z]*|calosc|wszystko)(?![a-z])";
+const NAMES_CONTENT = new RegExp(`(?<![a-z])${CONTENT}`);
+/** Whether a normalized wording names the site or texts, whoever they are for: the question `locales` is about them. */
+export const namesSiteOrTexts = (wording: string): boolean => NAMES_SITE.test(wording) || NAMES_CONTENT.test(wording);
+/**
+ * Texts that are made for others, or shown elsewhere than on the site, by the name of the work or of the thing: "Content writing", "Song
+ * texts". No verb is among them, as it tells who writes the texts of the site ("Texts we write ourselves", "Teksty pisze redakcja").
+ */
+const MADE_FOR_OTHERS =
+  /(?<![a-z])(?:(?:copy)?writing|marketing|seo|creation|creating|production|producing|editing|proofreading|strateg(?:y|ies)|subtitl(?:es|ed|ing)|exhibitions?|songs?|lyrics|messag(?:es?|ing)|poems?|poetry|speech(?:es)?|adverts?|advertis(?:ing|ements?)|print(?:ed|ing)|leaflets?|brochures?|flyers?|posters?|scripts?|sms|social media|design|copywriting[a-z]*|pisani[ae]|tworzeni[ae]|redagowani[ae]|redakcj[aei]|korekt[aey]|reklam[ay]?|reklamow[a-z]*|marketingow[a-z]*|napis(?:y|ow)|piosen(?:ka|ki|ek)|wiersz[ey]?|poezj[aei]|poetyck[a-z]*|wystaw[aey]?|przemowien[a-z]*|przemow[aey]?|ulot(?:ka|ki|ek)|broszur[ay]?|plakat(?:y|ow)?|druku|drukowan[a-z]*|scenariusz(?:e|y|a)?|literack[a-z]*|projektowani[ae])(?![a-z])/;
+/** The same where a text is for something or by somebody: "Texts for exhibitions", "Texts by local poets", "Teksty na zamówienie". */
+const FOR_OTHERS = / (?:for|by|to|on|do|dla|na) (?:[a-z]+ ){0,3}(?:exhibitions?|magazines?|newspapers?|books?|songs?|films?|poets?|artists?|authors?|leaflets?|brochures?|flyers?|posters?|social media|print|order|commission|wystaw[ey]?|czasopism|gazet|ksiazek|piosenek|filmow|poet(?:y|ow)|ulotek|broszur|plakatow|druku|mediow spolecznosciowych|zamowienie|zlecenie)(?![a-z])/;
+/** A part of the site, or all texts, so that they are its own whatever else is said of them ("Marketing texts on our pages", "Our copywriter delivers all texts"). */
+const ON_SITE = /(?<![a-z])(?:web ?sites?|sites?|(?:sub|home)?pages?|web|portals?|platforms?|apps?|shops?|stores?|(?:pod)?stron[a-z]*|witryn[a-z]*|serwis[a-z]*|portal[a-z]*|platform[a-z]*|aplikacj[a-z]*|sklep[a-z]*|www|all (?:(?:of|the|our) )*(?:contents?|texts?)|cal(?:a|ej) tresci?|wszystkie (?:tresci|teksty))(?![a-z])/;
+/** Whoever says who writes a text, or that it is or has to be so, speaks of the site: "Content by our editors", "Treści przygotuje redakcja". */
+const SAYS_WHO = /(?<![a-z])(?:we|our|ours|ourselves|us|my|is|are|be|will|should|must|has|have|provide[sd]?|deliver(?:s|ed)?|suppl(?:y|ies|ied)|nasz[a-z]*|nam|sam[aie]?|jest|sa|beda|bedzie|ma|maja|powinn[a-z]*|(?:na)?pisz(?:e|a|emy)|tworzymy|tworza|przygot(?:uj|owuj)[a-z]*|dostarcz[a-z]*)(?![a-z])/;
+/** What a text is about says nothing of whom it is made for: "Texts about our courses". */
+const SUBJECT = / (?:about|on(?! commission)|o) .*$/;
+const isMadeForOthers = (part: string, wording: Wording): boolean => {
+  if (isOfferedItself(part, wording)) return true;
+  const said = part.replace(SUBJECT, "");
+  // Information is for its readers, whatever their trade: "Informacje dla reklamodawców".
+  return !ON_SITE.test(part) && !SAYS_WHO.test(part) && (MADE_FOR_OTHERS.test(said.replace(/ (?:for|by|dla) .*$/, "")) || (!/^(?:[a-z]+ )?informa/.test(said) && FOR_OTHERS.test(said)));
+};
+/** The same for any part of a wish: a thing that is offered, or texts for others. */
+export const isOffered = (part: string, wording: Wording): boolean => isOfferedItself(part, wording) || (NAMES_CONTENT.test(part) && isMadeForOthers(part, wording));
+const JOINS_THINGS = / (?:and|or|i|oraz|lub|&) /;
+/** Whether a clause names texts of the site, among other things or alone. In doubt it does: the question is a small harm, and a lost language is not. */
+const isContent = (clause: string, wording: Wording): boolean => clause.split(JOINS_THINGS).some((part) => NAMES_CONTENT.test(part) && !isMadeForOthers(part, wording));
+/** "In German", "in plain German", "should be German". */
+const IN_LANGUAGE = new RegExp(` (?:(?:in|into|po|w jezyk(?:u|ach))(?: [a-z]+)?|be|are|is|byc|sa|jest|beda) ${LANGUAGE}`);
+/** A clause that only names the language of the one before it ("Content, in German", "Treść: niemiecki"). */
+const ONLY_LANGUAGES = new RegExp(`^(?:(?:only|also|both|in|tylko|takze|po|w jezyku) ){0,3}${LIST}(?: only)?$`);
+const LANGUAGE_CONTENT = new RegExp(`(?<![a-z])${LANGUAGE}(?: language)? ${CONTENT}`);
+/** Languages at the end of a clause without a word that leads to them ("User interface Arabic and English"). */
+const ENDS_WITH_LANGUAGES = new RegExp(` ${LIST}$`);
+/** A subject, and no language of the text: "Information about German", "Content for learning German". */
+const LEADS_TO_SUBJECT = / (?:about|on|o|for|dla|to|and|or|from|z|of)$/;
+/** "We also need German", "Prosimy dodać niemiecki": a language that is asked for by its name alone. */
+const ASKS_FOR_LANGUAGE = new RegExp(
+  `(?<![a-z])(?:add|adding|include|including|need|needs|want|wants|potrzebn[a-z]*|potrzebuj[a-z]*|doda[a-z]*|chc(?:e|emy)|przyda(?:lby)? sie)(?: (?:the|a|an|also|to|please|language|version|in|tez|takze|rowniez|jeszcze|jezyk[a-z]*|wersj[a-z]*)){0,3} ${LIST}(?: (?:too|as well|also|please|later|tez|takze|rowniez))?$`,
+);
+const namesSiteOrContent = (clause: string, wording: Wording): boolean => NAMES_SITE.test(clause) || isContent(clause, wording);
+/** Whether a wish gives the site or its texts a language, however much stands between the two. */
+function isContentInLanguage(text: string, wording: Wording): boolean {
+  const clauses = text.split(" | ");
+  return clauses.some((clause, at) => {
+    const said = clause.search(IN_LANGUAGE);
+    if (said >= 0 ? namesSiteOrContent(clause.slice(0, said), wording) : ONLY_LANGUAGES.test(clauses[at + 1] ?? "") && isContent(clause, wording)) return true;
+    const end = clause.search(ENDS_WITH_LANGUAGES);
+    if (end >= 0 && !LEADS_TO_SUBJECT.test(clause.slice(0, end)) && !TAUGHT.test(clause) && isContent(clause.slice(0, end), wording)) return true;
+    return LANGUAGE_CONTENT.test(clause) && isContent(clause, wording);
+  });
+}
+/** Whether a wish that no rule reads may mean the language of the site. `text`: its normalized clauses, `wording`: that of the whole wish. */
+export const mayMeanSite = (text: string, wording = wordingOf(text)): boolean =>
+  isContentInLanguage(text, wording) || ((OF_THE_SITE.test(text) || isListOfLanguages(text) || text.split(" | ").some((clause) => ASKS_FOR_LANGUAGE.test(clause))) && (!TAUGHT.test(text) || NAMES_SITE.test(text)));
+
+/** "... in German", "... po niemiecku dla turystów": where a clause says in which language something is, and nothing that the language belongs to ("in German cuisine"). */
+const SAID_IN = new RegExp(
+  ` (?:(?:also|both|fully|only) )?(?:in|into|po|w jezyk(?:u|ach))(?: (?:both|the|plain|simple|easy|good|fluent|clear))? ${LIST}(?=$| (?:for|on|at|by|with|when|if|as|too|also|please|and|or|dla|na|przy|przez|z|ze|od|do|w|gdy|jesli|tez|takze|rowniez|i|oraz|lub)(?![a-z]))`,
+);
+/** A clause that is nothing but languages, which may say as much of the one before it: "Blog (German)", but not "Wine (German)". */
+const NOTHING_BUT_LANGUAGES = new RegExp(`^ *${LIST} *$`);
+/** What a wish says to be in a language, without an "only", and that language: the clause before it, or the one that it stands behind ("Leaflets, in German"). `bare`: the language stands there alone. */
+export function thingInLanguage(text: string): { thing: string; languages: string[]; bare: boolean } | undefined {
+  const clauses = text.split("|").map((clause) => ` ${wantedLanguages(clause)}`);
+  for (const [at, clause] of clauses.entries()) {
+    const bare = at > 0 && NOTHING_BUT_LANGUAGES.test(clause);
+    const found = bare ? NOTHING_BUT_LANGUAGES.exec(clause) : SAID_IN.exec(clause);
+    if (found === null) continue;
+    const thing = clause.slice(0, found.index).trim() || (clauses[at - 1] ?? "").trim();
+    if (thing !== "") return { thing, languages: [...new Set(found[0].split(/[^a-z]+/).flatMap((word) => tagOf(word) ?? []))], bare };
+  }
+  return undefined;
+}
 
 // --- briefs in other languages than Polish and English --------------------------------------------------------------------
 
@@ -131,7 +252,7 @@ export function openLanguageWishes(features: readonly NormalizedFeature[], plann
     const { source } = feature;
     if (feature.excluded === true || feature.capabilities.includes("multilingual") || languageCodes(source) !== undefined || siteLanguages([feature]).length > 0) return [];
     const text = clausesOf(source).split(" | ").map(wantedLanguages).filter(Boolean).join(" | ");
-    const languages = new Set((OF_THE_SITE.test(text) || isListOfLanguages(text)) && !TAUGHT.test(text) ? text.split(/[^a-z]+/).flatMap((word) => tagOf(word) ?? []) : []);
+    const languages = new Set(mayMeanSite(text, wordingOf(normalizeText(source))) ? text.split(/[^a-z]+/).flatMap((word) => tagOf(word) ?? []) : []);
     if (isVersionInDoubt(source)) languages.add("ar");
     let several = false;
     if (spoken !== undefined && spoken !== "pl" && spoken !== "en") {

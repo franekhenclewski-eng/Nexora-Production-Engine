@@ -342,7 +342,7 @@ export const LIMITS_LANGUAGES = new RegExp(
     `(?:not )?${EN_ONLY} (?:available )?in (?:the )?${EN_LANGUAGE}`,
     `not (?:available )?in (?:the )?${EN_LANGUAGE}`,
     `${EN_LANGUAGE}(?: versions?)? ${EN_ONLY}`,
-    `${EN_ONLY} (?:the |an? )?${EN_LANGUAGE}(?: versions?|$)`,
+    `${EN_ONLY} (?:the |an? )?${EN_LANGUAGE}(?: versions?|(?=[ |]*$))`,
     `(?:nie )?${PL_ONLY} (?:(?:dostepn[aey]|na razie) )*${PL_IN}`,
     `${PL_IN} ${PL_ONLY}`,
     `nie (?:po ${PL_LANGUAGE}u|w (?:jezyku|wersji) ${PL_LANGUAGE}(?:im|iej))`,
