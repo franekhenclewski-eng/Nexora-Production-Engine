@@ -62,6 +62,8 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
 }
 // It reports the end of npm, and ends this process when a page blocks it.
 const watch = new Worker(new URL("./watch.ts", import.meta.url));
+// Nothing runs before it knows npm: an npm that ended earlier would leave the shell that it started, and nobody would stop.
+await once(watch, "message");
 watch.on("message", () => void stop("the program that started it has ended", 1));
 setInterval(() => watch.postMessage("alive"), 1000).unref();
 watch.unref();
