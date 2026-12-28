@@ -473,15 +473,18 @@ const OTHER_WORDS_FOR_KEY: readonly [RegExp, string][] = [
   // From the last word for it on, so that the thing stays named ("Hidden gallery locked until ...").
   [everywhere(`(?:${SHUT_NOW}) ((?:(?!(?:${SHUT_NOW}) )\\w+ ){0,4}?)${UNTIL_PASSWORD}`), "$1password protected"],
 ];
+const PEOPLE = `dzieci|dluznik\\w*|${GROUP}`;
+/** What is shown to somebody and is nothing that visitors do. */
+const SHOWN = `zdjecia|zdjec|fotografie|galeri\\w*|albumy?|dokument\\w*|pliki|wyniki|wynikow|nagrania|filmy?|protokol\\w*|raport\\w*|materialy|list[aey] (?:${PEOPLE})`;
 /**
  * "Zdjęcia dzieci z przedszkola na hasło": what is there already and is shown to some, with other words before "na hasło". A photo
  * session, a print or a discount is sold with a password, and stays open and asked about.
  */
 const SHOWN_BY_KEY = everywhere(
-  `((?:zdjecia|zdjec|fotografie|galeri\\w*|albumy?|dokument\\w*|pliki|wyniki|wynikow|nagrania|filmy?|protokol\\w*|raport\\w*|materialy|list[aey] (?:dzieci|dluznik\\w*|${GROUP})) (?:(?!\\d)\\w+ ){0,6}?)na haslo` +
+  `((?:${SHOWN}) (?:(?!\\d)\\w+ ){0,6}?)na haslo` +
     "(?! (?:reklamow|przewodni|roku|kampani|firmy))",
 );
-const SOLD_BY_KEY = words("^sesj\\w*|w (?:\\w+ )?studi(?:o|u)|upomin\\w*|wydruk\\w*|odbit\\w*|rabat\\w*|znizk\\w*|taniej|promocj\\w*|cen[aye]|zl|pln|konkurs\\w*|plebiscyt\\w*|pomysl\\w*|propozycj\\w*");
+const SOLD_BY_KEY = words("^sesj\\w*|w (?:\\w+ )?studi(?:o|u)|upomin\\w*|reklamow\\w*|promocyjn\\w*|wydruk\\w*|odbit\\w*|rabat\\w*|znizk\\w*|taniej|promocj\\w*|cen[aye]|zl|pln|konkurs\\w*|plebiscyt\\w*|pomysl\\w*|propozycj\\w*");
 /** What visitors come to do and not to see: only the floor closes it. */
 const VISITOR_FUNCTION =
   "bookings?|reservations?|rezerwacj\\w*|appointments?|wizyt\\w*|zapis\\w*|contact|kontakt\\w*|forms?|formularz\\w*|orders?|ordering|zamowieni\\w*|zamawiani\\w*|checkout|cart|koszyk\\w*|payments?|platnosc\\w*|newsletter\\w*|" +
@@ -494,28 +497,37 @@ const KEPT_BACK =
   "nie (?:moze|moga|powinn\\w*|ma|maja) byc (?:dostepn|widoczn|pokazywan|udostepnian|publikowan)\\w* dla (?:wszystkich|kazdego)(?=$| (?:i|a|ale|na|tylko))";
 const IS_KEPT_BACK = words(KEPT_BACK);
 const KEPT_THING = words(`${HELD}|${SITE_NAME}|wynik\\w*|list[aey]|ceny|cen|wszystko`);
-/** A clause about the thing before it: "Galeria z wycieczki, nie może być …", "Zdjęcia dzieci, które nie mogą być …". */
-const ABOUT_THING_BEFORE = /^(?:nie |ktor\w* (?:nie )?(?:moze|moga|powinn\w*|ma|maja) |ktor\w* nie (?:\w+ )?(?:widoczn|pokazywan|udostepnian|publikowan))/;
-/** What is of people is shown, and what "nie jest dostępna" beside anything else may be a hall. */
-const THING_OF_PEOPLE = words(`dzieci|${GROUP}`);
-const saysOfThingBefore = (clause: string, before: string): boolean => ABOUT_THING_BEFORE.test(clause) || (clause.startsWith("ktor") && THING_OF_PEOPLE.test(before));
+const BEFORE_NIE = "(?:(?:ale|i|a|lecz|bo|wiec|to|one|ona|on|absolutnie|oczywiscie|w ogole|w zadnym razie) ){0,2}";
+/**
+ * A clause about the thing before it: "Galeria z wycieczki, nie może być …", "Zdjęcia dzieci, które nie są …". "Galeria sali, która nie
+ * jest dostępna …" may speak of the hall, so that the thing before is only meant where it can be nothing else.
+ */
+const ABOUT_THING_BEFORE = new RegExp(`^${BEFORE_NIE}(?:nie |ktor\\w* ${BEFORE_NIE}(?:(?:nie )?(?:moze|moga|powinn\\w*|ma|maja) |nie (?:\\w+ )?(?:widoczn|pokazywan|udostepnian|publikowan)))`);
+const MANY_BEFORE = /^(?:\w+ )?(?:zdjecia|fotografie|wyniki|dokumenty|pliki|nagrania|filmy|albumy|protokoly|raporty|materialy) .* , ktore /;
+const ONE_BEFORE = new RegExp(`^(?:album|film|(?:${SHOWN}) (?:(?:naszych|wszystkich) )?(?:${PEOPLE})(?![a-z])|list[aey] (?:${PEOPLE})(?![a-z])).* , ktor`);
+const saysOfThingBefore = (clause: string, before: string): boolean => ABOUT_THING_BEFORE.test(clause) || MANY_BEFORE.test(`${before} , ${clause}`) || ONE_BEFORE.test(`${before} , ${clause}`);
+/** "Zdjęcia dzieci z wizyty w zoo" are photos, "Galeria i zapisy" is a function as well. */
+const BEGINS_WITH_SHOWN = new RegExp(`^(?:(?:nasze|wszystkie|te) )?(?:${SHOWN})(?![a-z])`);
+const AND_FUNCTION = words(`(?:i|oraz|lub) (?:\\w+ )?(?:${VISITOR_FUNCTION}|shop|sklep\\w*)`);
+const namesFunction = (clause: string): boolean => (DOES_SOMETHING.test(clause) || SELLS.test(clause)) && (!BEGINS_WITH_SHOWN.test(clause) || AND_FUNCTION.test(clause));
 /**
  * The refusal in words that the floor knows, where its own clause names something that is shown. "Sklep internetowy, dane klientów nie
  * mogą być widoczne dla obcych" speaks of privacy, and "Galeria sali, która nie jest dostępna dla osób z zewnątrz" of the hall.
  */
-const inPlainRefusal = (clauses: string): string =>
-  DOES_SOMETHING.test(clauses) || SELLS.test(clauses)
-    ? clauses
-    : clauses
-        .split(" , ")
-        .map((clause, i, all) => (KEPT_THING.test(saysOfThingBefore(clause, all[i - 1] ?? "") ? `${all[i - 1] ?? ""} ${clause}` : clause) ? clause.replace(IS_KEPT_BACK, "niedostepne dla obcych") : clause))
-        .join(" , ");
+function inPlainRefusal(clauses: string): string {
+  const all = clauses.split(" , ");
+  if (all.some(namesFunction)) return clauses;
+  return all
+    .map((clause, i) => (KEPT_THING.test(saysOfThingBefore(clause, all[i - 1] ?? "") ? `${all[i - 1] ?? ""} ${clause}` : clause) ? clause.replace(IS_KEPT_BACK, "niedostepne dla obcych") : clause))
+    .join(" , ");
+}
 const MAY_BE_SHOWN = words(`${HELD}|wynik\\w*|list[aey]|prices?|ceny|news|shop|sklep\\w*|results`);
 function byOtherWords(source: string): AccessWish | undefined {
   const clauses = clausesOf(withoutQuotedPassword(source));
-  const read = OTHER_WORDS_FOR_KEY.reduce((text, [pattern, plain]) => text.replace(pattern, plain), inPlainRefusal(clauses));
-  const known = squeezed(SOLD_BY_KEY.test(clauses) ? read : read.replace(SHOWN_BY_KEY, "$1password protected"));
-  if (known === clausesOf(source) || DOES_SOMETHING.test(known)) return undefined;
+  const refused = inPlainRefusal(clauses);
+  const read = OTHER_WORDS_FOR_KEY.reduce((text, [pattern, plain]) => text.replace(pattern, plain), refused);
+  const known = squeezed(SOLD_BY_KEY.test(clauses) || SELLS.test(clauses) ? read : read.replace(SHOWN_BY_KEY, "$1password protected"));
+  if (known === clausesOf(source) || (refused === clauses && DOES_SOMETHING.test(known))) return undefined;
   const wish = plainly(known);
   if (wish?.sure !== true || (wish.scope === "part" && !MAY_BE_SHOWN.test(known))) return undefined;
   // "Entry with the password “red door”" may be about the house.

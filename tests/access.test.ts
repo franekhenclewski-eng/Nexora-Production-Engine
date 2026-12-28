@@ -108,6 +108,9 @@ const PART_GUESTS = [
   ...["Zdjęcia dzieci nie mogą być publikowane dla osób z zewnątrz", "Dokumenty nie mogą być dostępne dla wszystkich"],
   ...["Lista gości nie może być widoczna dla obcych", "Zdjęcia dzieci, które nie mogą być widoczne dla obcych", "Zdjęcia dzieci, które nie są dostępne dla obcych", "Zdjęcia, które nie są widoczne dla obcych", "Galeria z wycieczki, nie może być widoczna dla obcych"],
   ...["Lista mieszkańców na hasło", "Lista pracowników oddziału na hasło", "Film ze ślubu dla rodziny na hasło", "Fotografie dzieci z grupy na hasło"],
+  ...["Lista dzieci zapisanych na zajęcia nie może być widoczna dla obcych", "Zdjęcia dzieci z wizyty w zoo nie mogą być widoczne dla obcych", "Zdjęcia dzieci ze sklepiku szkolnego nie mogą być widoczne dla obcych"],
+  ...["Wyniki badań, które nie są dostępne dla osób postronnych", "Zdjęcia córki, które nie są dostępne dla obcych", "Album ze chrztu, który nie jest dostępny dla obcych"],
+  ...["Zdjęcia dzieci, ale nie mogą być widoczne dla obcych", "Zdjęcia dzieci, absolutnie nie mogą być widoczne dla obcych", "Zdjęcia, które absolutnie nie mogą być widoczne dla obcych"],
   ...["Pliki do pobrania dla rodziców na hasło", "Zdjęcia z sesji ślubnej na hasło", "Materiały dla studiów podyplomowych na hasło"],
   ...["Gallery with access codes for each client", "Client gallery with PIN", "Gallery protected by a pin", "Do not make the photos public"],
   ...["Galeria pod hasłem", "Dokumenty pod hasłem dla rodziców", "Galeria zamknięta do momentu podania hasła"],
@@ -285,6 +288,11 @@ const DOUBTFUL = [
   ...["Formularz kontaktowy, wiadomości nie mogą być widoczne dla obcych", "Newsletter, lista adresów nie może być dostępna dla osób postronnych", "Quiz, wyniki nie mogą być widoczne dla wszystkich"],
   ...["Sklep internetowy, dane klientów nie mogą być dostępne dla osób postronnych", "Sklep internetowy, zdjęcia klientów nie mogą być widoczne dla obcych", "Wyszukiwarka zdjęć, które nie są widoczne dla obcych"],
   ...["Galeria sali, która nie jest dostępna dla osób z zewnątrz", "Aktualności o basenie, który nie jest dostępny dla osób z zewnątrz"],
+  ...["Aktualności o basenie dla mieszkańców, który nie jest dostępny dla osób z zewnątrz", "Galeria i zapisy nie mogą być widoczne dla obcych", "Lista rezerwacji nie może być widoczna dla obcych"],
+  ...["Galeria zdjęć dzieci nie może być widoczna dla obcych, zapisy na zajęcia"],
+  // A shop beside something with a password stays a shop, and an advertisement has a slogan.
+  ...["Sklep internetowy, film instruktażowy na hasło", "Sklep internetowy i lista klientów na hasło", "Sklep internetowy, pliki dla klientów hurtowych na hasło", "Sklep z grafikami, fotografie z wesela na hasło"],
+  ...["Film reklamowy na hasło Zima", "Film promocyjny na hasło"],
   // What visitors do, a game and a menu are closed by no added rule.
   ...["Hidden order form unavailable until you type the password", "Locked contact form hidden until the password is entered", "Closed booking calendar locked until the client enters the password"],
   ...["Ukryty formularz zamówienia zablokowany do czasu podania hasła", "Hidden Easter egg game locked until the player types the password", "Hidden menu locked until the password is given"],

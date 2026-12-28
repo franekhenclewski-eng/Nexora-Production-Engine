@@ -246,7 +246,8 @@ A site or a thing on it that is locked, hidden or closed until the password is e
 wants a password in its place. With two such words ("Hidden gallery locked until …") the gallery is closed and not the site. A code from an SMS, an
 e-mail or a picture closes nothing, and no such rule closes what visitors do: booking, contact, order, search, newsletter, quiz, vote. "Nie mogą być widoczne
 dla obcych" closes what its own clause names or directly follows ("Zdjęcia dzieci …"). Beside a shop or anything that visitors do it is a sentence about
-privacy ("Sklep internetowy, dane klientów …"): the page stays open and is asked about.
+privacy ("Sklep internetowy, dane klientów …"): the page stays open and is asked about, also where such a function stands in the same wish as photos
+("Galeria zdjęć dzieci nie może być widoczna dla obcych, zapisy na zajęcia"). So does "Galeria sali, która nie jest dostępna …", which may speak of the hall.
 
 A forum, a discussion board, a poll, a vote, a quiz or an order portal for some people stays a bespoke function beside their account, also when only
 writing in it needs the login. Where nothing closes its page, that page is open to everybody: `site-access` says so and asks who it is for, and
@@ -263,8 +264,8 @@ then says that the name was shortened. Behind a colon ("Dokumenty za hasłem: Ka
 brackets a plain word may be the thing, so it stays in the title. "Pod hasłem" brings in a motto or a password: its words stay in the title, and
 such photos or documents are closed only where nothing follows or the wish says for which group they are. Behind a colon or a comma it is a motto
 ("Album pod hasłem: Polska na rowerze"), which closes nothing and is asked about. "Na hasło" closes the thing directly before it, and photos, films, documents,
-files, results and lists of people also from further away ("Zdjęcia dzieci z przedszkola na hasło"); beside an offer, a print, a photo studio or a contest
-("Sesje zdjęciowe na hasło LATO") it is asked about. Two wishes that only such a value tells
+files, results and lists of people also from further away ("Zdjęcia dzieci z przedszkola na hasło"); beside a shop, an offer, an advertisement, a print, a photo studio
+or a contest ("Sesje zdjęciowe na hasło LATO") it is asked about. Two wishes that only such a value tells
 apart are numbered. Where the question names a feature, `accounts-unplanned`, `refused-features` and `content-pages` do not name it again.
 
 Two more gaps of `src/analysis/gaps.ts` ask about what the engine only assumes: `industry-requirements` (the topics that the
