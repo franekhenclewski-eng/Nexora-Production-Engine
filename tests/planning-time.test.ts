@@ -110,9 +110,10 @@ describe("planning time", () => {
     ["a place", `No prices${" on website".repeat(170)} x`],
     ["spaces behind the word that gives it up", `Zamiast${" ".repeat(1900)}x`],
   ])("a refusal with a long row of %s is read at once", { timeout: 20_000 }, (_, feature) => {
-    // Each further " on website" doubled the time: 30 of them took half a minute.
-    planningTime(brief(["Blog"]));
-    expect(planningTime(brief(Array.from({ length: 20 }, (_, index) => `${feature}${index}`)))).toBeLessThan(2000);
+    const twenty = (text: string): ProjectBrief => brief(Array.from({ length: 20 }, (_, index) => `${text}${index}`));
+    const [ordinary, long] = bestTimes(twenty("No prices on the website "), twenty(feature));
+    // Each further " on website" doubled the time: 30 of them took half a minute, and the row of spaces eleven seconds.
+    expect(long).toBeLessThan(20 * ordinary + 500);
   });
 
   it("the largest list of ordinary features is planned within five seconds", () => {
